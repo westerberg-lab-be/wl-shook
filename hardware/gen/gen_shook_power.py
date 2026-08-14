@@ -15,36 +15,56 @@ for why a child sheet's placed components must NOT default to a self-referential
 `(instances (path ...))`).
 
 THIS FILE ALSO REQUIRED BACKPORTING hardware/gen/kicad_sch.py from wl-sync @ 5d9c16a (what
-Task 1 vendored) to wl-sync's current @ e21a7bd: `instance_path_prefix`, `find_root_uuid()`
-and `find_sheet_instance_path()` did not exist in the vendored copy, because Task 3's own
-gen_shook.py only ever built the hierarchy ROOT, where the (missing) feature's absence is
-invisible. This is wl-shook's first CHILD sheet, so it is the first task to need it. See
-that file's own header comment for the full backport note.
+Task 1 vendored) to wl-sync's current @ 4638ba8 -- see that file's own header comment for
+the full backport note (its citation, not its vendored content, was corrected at fix round
+1 below: the file was already byte-identical to wl-sync @ 4638ba8, the comment just named
+the wrong commit).
 
 --------------------------------------------------------------------------------------
-PART SELECTION -- three real parts had no stock KiCad symbol and needed one added to
-hardware/lib/wl-shook.kicad_sym via hardware/gen/gen_wl_shook_lib.py (LM2660, DIO5508;
-ADXL354 was Task 3's). Full survey and datasheet evidence live in task-4-report.md; summary
-of the two load-bearing decisions:
+FIX ROUND 1 (2026-08-14) -- a controller ruling changed this sheet's Step 2, not a defect
+found in review. Full reasoning, datasheet evidence and the headroom arithmetic are in
+task-4-report.md's own "Fix round 1" section, appended after the original implementer's
+report rather than replacing it. Summary of what changed and why:
 
-1. CHARGER IC / INTERLOCK POLARITY -- DIO5508 (DIOO Microcircuits), EP-SOIC8/EP-MSOP8.
-   Its CE pin (8) is CONFIRMED ACTIVE-HIGH from the real datasheet's own Pin Descriptions
-   table (Rev 1.6): "A high input will put the device in the normal operating mode.
-   Pulling the CE pin to low level will put the DIO5508 into disable mode." Every
-   mainstream alternative surveyed (TI BQ24072/73/74/75/79, BQ24080/81, BQ24040/41/45;
-   Microchip MCP73871, MCP73833/4) either has the OPPOSITE polarity (BQ2407x/BQ2408x are
-   confirmed active-LOW CE) or no externally-driven enable pin at all (MCP73833/4's own
-   automatic-power-down has no external control line) -- and in every one of those cases,
-   the part with a real CE pin is packaged VQFN/VSON/WSON, which this project's hand-
-   solderable BOM constraint ("no BGA or QFN") excludes on the same grounds wl-sync's own
-   AD8436 LFCSP-vs-QSOP judgement call already established: leadless is leadless, whatever
-   its marketing name. DIO5508 is the one real, verified part found in a genuinely leaded
-   package (EP-SOIC8: real gull-wing leads plus a thermal pad -- the same class already
-   accepted in this design lineage for TPS7A4901's HVSSOP-8-1EP in wl-sync's own power
-   sheet, not a QFN/VSON in disguise) with an actual, externally-driven, correctly-
-   documented CE pin.
+1. CHARGER INTERLOCK. Was "wire SW_CHG_INH to the charger's CE pin" (DIO5508, the one real
+   part fix round 0 found with both a leaded package AND a genuine external CE pin).
+   Requiring a CE pin at all disqualified both mainstream hand-solderable candidates (TI
+   BQ21040 SOT-23-6, Microchip MCP73833/4 MSOP-10) solely for lacking one, forcing a
+   single-source part from a small manufacturer -- the wrong trade for a mechanism choice to
+   force in a project whose stated goal is decade-scale reproducibility.
 
-2. DOUBLER FREQUENCY -- LM2660 (TI SNVS135E), SOIC-8, configured as a POSITIVE VOLTAGE
+   NOW: a P-FET (Q1, AO3401A -- stock `Transistor_FET:AO3401A`, `(extends "TP0610T")`,
+   SOT-23) sits in series with VBUS, upstream of the charger, gated by SW_CHG_INH through a
+   100k pull-up to VBUS. No power reaches the charger at all when the switch is ON (a
+   physically stronger guarantee than trusting one chip's CE decode), any charger becomes
+   usable (the charger itself is now BQ21040DBV -- TI, stock
+   `Battery_Management:BQ21040DBV`, no custom symbol needed, no CE pin to wire at all), and
+   the active-high/active-low polarity trap fix round 0 had to research its way around
+   disappears entirely. See _place_charger() below for the full wiring, the body-diode-
+   orientation check, and the BQ21040-specific TS/ISET/status wiring.
+
+2. +5V5 HEADROOM BUDGET. Deferred to bring-up at fix round 0; closed on paper here against
+   real datasheet numbers (LM2660's own R_OUT spec, AP1117-ADJ's own Vref tolerance and
+   dropout behaviour) rather than the LDO's pessimistic 1A-rated dropout, per the brief's
+   own instruction. See the on-sheet annotation (_place_annotations()) and
+   task-4-report.md for the full arithmetic. Reported honestly rather than massaged: this
+   did NOT close with the comfortable margin fix round 0's reviewer expected once AP1117-
+   ADJ's own light-load dropout is accounted for, not just the doubler's own sag -- that gap
+   is stated on the sheet and in the report, with a concrete bring-up check named to settle
+   it, rather than papered over with a false "confirmed" annotation.
+
+Everything else on this sheet (cell/switch Step 1's VBAT gating, doubler/LDO Step 3,
+precision reference Step 4, the VBUS_DET divider) is UNCHANGED from fix round 0 and was
+independently reviewed and confirmed correct there -- not redone here. Fix round 0's own
+part-selection reasoning for those pieces is kept below, unedited.
+--------------------------------------------------------------------------------------
+PART SELECTION (fix round 0, still current for the doubler and reference) -- one real part
+has no stock KiCad symbol and needed one added to hardware/lib/wl-shook.kicad_sym via
+hardware/gen/gen_wl_shook_lib.py (LM2660; ADXL354 was Task 3's; DIO5508 was fix round 0's,
+REMOVED at fix round 1 -- see above). Full survey and datasheet evidence live in
+task-4-report.md; summary of the two decisions still standing:
+
+1. DOUBLER FREQUENCY -- LM2660 (TI SNVS135E), SOIC-8, configured as a POSITIVE VOLTAGE
    DOUBLER (Sec 9.2.2) with FC tied high for the fOSC=80kHz (typ) setting -- the closest
    real, verified number to the design spec's own "~85kHz" carrier estimate found among
    every doubler surveyed (LM2665 160kHz, MAX1682/1683 12/35kHz, TPS60403 250kHz, LM2660's
@@ -56,9 +76,11 @@ of the two load-bearing decisions:
    "GND" becomes the input, pin 5 "OUT" becomes the ground reference, pin 8 "V+" becomes
    the output) -- see gen_wl_shook_lib.py's own LM2660 comment block and _place_doubler()
    below for the full wiring and the bootstrap diode (D1, 1N5817 per the datasheet's own
-   recommendation) this mode needs at start-up.
+   recommendation) this mode needs at start-up. Its own R_OUT spec (Table 6.5: TYP 6.5ohm,
+   MAX 10ohm @ V+=5V, IL=100mA -- Fig. 3/4 show ~7-8ohm typ at V+=3V, the relevant condition
+   here) is what fix round 1's headroom-budget annotation derives against.
 
-3. PRECISION REFERENCE SOURCING -- +3V0REF (REF3030, TI, SOT-23-3) is fed from +5V5, NOT
+2. PRECISION REFERENCE SOURCING -- +3V0REF (REF3030, TI, SOT-23-3) is fed from +5V5, NOT
    directly from VBAT. VBAT sags to 3.0V at the low end of the spec's own stated range; a
    reference regulating to 3.000V needs real headroom above that, which a raw 3.0-4.2V
    battery rail cannot reliably supply at its own low end. +5V5 is always comfortably above
@@ -96,7 +118,8 @@ POWER_SHEETFILE = "sheets/power.kicad_sch"  # exactly as shook.kicad_sch's own (
 # Contract nets (task-4-brief.md, "Interfaces: Produces"). Tasks 5-7 consume these by
 # re-emitting the same global-label text; get one of these names wrong and it is exactly
 # the "plausible but wrong" failure kicad_sch.py's own module docstring warns about, at the
-# sheet-boundary level instead of the pin-resolution level.
+# sheet-boundary level instead of the pin-resolution level. UNCHANGED at fix round 1 --
+# the P-FET interlock rework changes how SW_CHG_INH is driven, not its name or presence.
 # ---------------------------------------------------------------------------
 CONTRACT_NETS = [
     "VBAT", "+5V5", "+3V0REF", "VBUS", "AGND", "SW_CHG_INH", "CHG_STAT", "VBUS_DET",
@@ -121,11 +144,19 @@ FOOTPRINT_CONN2 = "Connector_JST:JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal"
 FOOTPRINT_USB_C = "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"
 FOOTPRINT_SW_DPDT = "Button_Switch_THT:SW_CK_JS202011CQN_DPDT_Straight"
 FOOTPRINT_SOIC8 = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"                    # LM2660 -- no EP
-FOOTPRINT_SOIC8_EP = "Package_SO:SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.29x3mm"  # DIO5508
 FOOTPRINT_SOT223 = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"                  # AP1117-ADJ,
 # tab bonded to pin 2 (VO) -- matches AP1117-ADJ's own pin map (1=ADJ, 2=VO, 3=VI) exactly
 # the way wl-sync's own LD1117S33TR_SOT223 usage bonds its tab to its own VO pin 2.
-FOOTPRINT_SOT23_3 = "Package_TO_SOT_SMD:SOT-23"                            # REF3030
+FOOTPRINT_SOT23_3 = "Package_TO_SOT_SMD:SOT-23"                            # REF3030 and,
+# as of fix round 1, Q1 (AO3401A) -- two unrelated parts sharing one 3-pin SOT-23 land
+# pattern. KiCad's own stock AO3401A symbol's Footprint property already names exactly
+# this lib id (confirmed by inspection of Transistor_FET.kicad_sym), not assumed.
+FOOTPRINT_SOT23_6 = "Package_TO_SOT_SMD:SOT-23-6"                          # BQ21040DBV,
+# fix round 1 -- KiCad's own stock BQ21040DBV symbol's Footprint property already names
+# exactly this lib id too. Both this and FOOTPRINT_SOT23_3 already live in the registered
+# Package_TO_SOT_SMD library (hardware/shook/fp-lib-table), so fix round 1 needed no
+# fp-lib-table edit at all -- only two new sym-lib-table entries (Battery_Management,
+# Transistor_FET), since neither BQ21040DBV nor AO3401A needed a hand-authored symbol.
 
 # ---------------------------------------------------------------------------
 # Layout grid -- every coordinate an exact multiple of 1.27mm (KiCad's schematic
@@ -149,7 +180,15 @@ X_SW1, Y_SW1 = GRID(20), GRID(90)          # DPDT power switch (both poles, same
 
 X_J2, Y_J2 = GRID(110), GRID(20)           # USB-C receptacle
 X_CC, Y_CC = GRID(110), GRID(70)           # CC1/CC2 5.1k resistors (stacked)
-X_U_CHG, Y_U_CHG = GRID(180), GRID(60)     # DIO5508 charger
+X_Q1, Y_Q1 = GRID(150), GRID(20)           # Q1 (AO3401A) -- the VBUS interlock P-FET,
+# fix round 1, sitting between the USB-C connector and the charger to match the real
+# current path: connector -> Q1 -> charger, not connector -> charger with Q1 off to one side.
+X_U_CHG, Y_U_CHG = GRID(220), GRID(60)     # BQ21040DBV charger -- X=220, not 180, so its
+# own left-satellite column (X_U_CHG - SAT_DX = 181.9) clears Q1's own satellite column
+# (X_Q1 = 150) by a full SAT_DX-scale gap; found necessary by rendering this sheet to SVG
+# and inspecting it (fix round 1 self-review): at X_U_CHG=180 the TS-bias resistor (R4,
+# a satellite of U_CHG) and the gate pull-up resistor (R3, a satellite of Q1) landed on
+# top of each other, since 180-38.1=141.9 sits almost exactly on top of Q1's own X=150.
 
 X_U_DBL, Y_U_DBL = GRID(280), GRID(20)     # LM2660 doubler
 X_D1, Y_D1 = GRID(280), GRID(90)           # bootstrap Schottky
@@ -190,25 +229,43 @@ def _place_cell_and_switch(sch, refs):
     """Step 1: one protected Li-ion cell on a JST-PH connector, DPDT power switch.
 
     The cell's own raw terminal (VCELL, local -- not a contract net) feeds the charger's
-    BAT pin directly and switch pole 1's common: the cell sits ON the charger, and the
+    OUT pin directly and switch pole 1's common: the cell sits ON the charger, and the
     switch is DOWNSTREAM of it, exactly as the brief specifies -- charging works with the
-    box switched off, because nothing in the charge path (J1 -> U_CHG's BAT pin) passes
+    box switched off, because nothing in the charge path (J1 -> U_CHG's OUT pin) passes
     through the switch at all.
 
     Pole 1 (unit 1) gates VCELL -> VBAT (the contract net every regulator downstream reads
     from): common=VCELL, one throw=VBAT, the other throw left open (a DPDT used as a plain
     ON/OFF switch uses one throw per pole; the second throw is simply unconnected).
 
-    Pole 2 (unit 2) is the interlock (spec Sec 5.3, brief Step 2): common=SW_CHG_INH (wired
-    straight to the charger's CE pin in _place_charger()), one throw=AGND (the SAME throw
-    position pole 1 uses for VBAT, since both poles move together on one actuator -- so
-    "switch ON" simultaneously connects VCELL->VBAT AND pulls CE to AGND), the other
-    throw=VCELL (so "switch OFF" leaves CE reading VCELL, a solid battery-voltage logic
-    high well above DIO5508's TTL/CMOS threshold, per gen_wl_shook_lib.py's own DIO5508
-    comment -- CE is ACTIVE-HIGH, so this is charging ENABLED when off, DISABLED when on).
+    Pole 2 (unit 2) is the interlock (spec Sec 5.3, brief Step 2) -- REWIRED at fix round 1
+    for the P-FET interlock (see module docstring and _place_charger() below). SW_CHG_INH
+    is now Q1's GATE node, not a charger CE pin, and a P-FET high-side switch needs its
+    gate referenced to ITS OWN source (VBUS), not to the battery-referenced AGND/VCELL
+    swing the old CE-drive scheme used -- so the two throws swap roles from fix round 0:
 
-    This is the whole interlock, built from ordinary switch contacts: no logic, nothing to
-    trust beyond a mechanical DPDT actuator moving both poles together.
+        common=SW_CHG_INH, one throw=AGND (switch OFF position), the other
+        throw=open/no_connect (switch ON position).
+
+    Switch OFF: common connects to the AGND throw -> SW_CHG_INH is pulled hard to AGND ->
+    Q1's Gate sits far below its Source (VBUS) -> Vgs strongly negative -> Q1 ON -> charging
+    proceeds. Switch ON: common connects to the OPEN throw -> nothing pulls SW_CHG_INH down
+    any more, so _place_charger()'s own 100k pull-up (SW_CHG_INH to VBUS) wins by default ->
+    Vgs~0V -> Q1 OFF -> no power reaches the charger at all. This is the whole interlock,
+    built from ordinary switch contacts plus one resistor: no logic, nothing to trust beyond
+    a mechanical DPDT actuator moving both poles together and a resistor holding a defined
+    default state when the switch contact isn't overriding it.
+
+    SWITCH THROW PAIRING IS UNVERIFIED against the real CK JS202011CQN part (see the
+    on-sheet annotation, and hardware/README.md's own ADXL354-pin-1 precedent for flagging
+    exactly this class of risk rather than guessing at it): both poles are wired here on the
+    assumption that "throw A" on the generic Switch:SW_DPDT_x2 symbol corresponds to the
+    same physical throw position on both poles of the real part, which is what makes VBAT
+    and the interlock's default-safe state change together on one actuator motion. The C&K
+    datasheet returns HTTP 403 to every automated fetch tried -- this is a physical-sample
+    question, not a documents one. Task 14 acceptance check 8 (charge current with the
+    switch ON must be zero) is what actually gates this before the box is trusted, not this
+    drawing.
     """
     refs["cell_conn"] = []
     refs["switch"] = []
@@ -237,7 +294,10 @@ def _place_cell_and_switch(sch, refs):
     x, y = pin_pos(X_SW1, Y_SW1, p1_pins["3"])
     sch.no_connect(x, y)
 
-    # Pole 2: B(5)=common=SW_CHG_INH, A(4)=AGND (ON position), C(6)=VCELL (OFF position).
+    # Pole 2: B(5)=common=SW_CHG_INH, A(4)=open (switch-ON -> Q1 OFF via the pull-up in
+    # _place_charger()), C(6)=AGND (switch-OFF -> Q1 ON) -- see docstring above for the
+    # fix-round-1 swap (fix round 0 used A(4)=AGND, C(6)=VCELL, driving a charger CE pin
+    # directly instead of a P-FET gate referenced to VBUS).
     p2_y = Y_SW1 + SAT_DY
     p2_pins = sch.place(
         "Switch", "SW_DPDT_x2", sw1_ref, "Power (DPDT)",
@@ -246,35 +306,67 @@ def _place_cell_and_switch(sch, refs):
     x, y = pin_pos(X_SW1, p2_y, p2_pins["5"])
     sch.label("SW_CHG_INH", x, y)
     x, y = pin_pos(X_SW1, p2_y, p2_pins["4"])
-    sch.label("AGND", x, y)
+    sch.no_connect(x, y)
     x, y = pin_pos(X_SW1, p2_y, p2_pins["6"])
-    sch.label("VCELL", x, y)
+    sch.label("AGND", x, y)
     refs["switch"].append(sw1_ref)
 
 
 def _place_charger(sch, refs):
-    """Step 2: USB-C sink (5.1k on each CC pin, no PD negotiation) and the DIO5508 charger,
-    programmed to ~500mA, with the interlock wired to its CE pin.
+    """Step 2: USB-C sink (5.1k on each CC pin, no PD negotiation), the VBUS interlock
+    P-FET (Q1), and the BQ21040DBV charger, programmed to ~500mA.
 
-    CE POLARITY (the single easiest thing on this sheet to get backwards, per the brief):
-    DIO5508's CE (pin 8) is ACTIVE-HIGH, confirmed from the real datasheet's own Pin
-    Descriptions table (Rev 1.6) -- "A high input will put the device in the normal
-    operating mode. Pulling the CE pin to low level will put the DIO5508 into disable
-    mode." CE is wired straight to SW_CHG_INH (no inverter, no extra logic): the switch
-    wiring in _place_cell_and_switch() already produces exactly "low when ON, high when
-    OFF" on that net, which is exactly what an active-high CE needs for "disabled whenever
-    the switch is ON". Get this backwards (e.g. by copying a BQ2407x-family active-LOW
-    assumption, which is what half the mainstream alternatives use) and the interlock would
-    ENABLE charging when the switch is ON instead of disabling it -- the opposite of the
-    Global Constraint.
+    FIX ROUND 1 REWRITE (module docstring, item 1): the interlock now gates VBUS upstream
+    of the charger with a P-FET instead of driving the charger's own CE pin. This function
+    places Q1 and its pull-up FIRST (between the USB-C connector and the charger, matching
+    the real current path), then the charger itself downstream of Q1's Drain on a new local
+    net (VBUS_CHG), not directly on raw VBUS any more.
+
+    Q1 (AO3401A, stock Transistor_FET:AO3401A -- `(extends "TP0610T")`, confirmed via the
+    real AOSMD datasheet: SOT-23, Vgs(th) -0.5 to -1.3V, RDS(on) MAX 60mOhm @ Vgs=-4.5V,
+    ID -4A continuous, VDS -30V, VGS +-12V -- all comfortable margin over this circuit's
+    worst case: ~500mA charge current, Vgs swinging 0 to ~-5.25V, VDS never exceeding VBUS
+    itself):
+        Source(2) = VBUS      (the permanent, upstream rail)
+        Drain(3)  = VBUS_CHG  (the switched, downstream rail -- charger's own VIN)
+        Gate(1)   = SW_CHG_INH
+
+    BODY DIODE ORIENTATION, checked rather than assumed. A P-channel MOSFET's intrinsic
+    body diode has its anode at DRAIN and cathode at SOURCE (body/substrate is N-type,
+    tied to Source per standard discrete construction; the body-drain junction is a
+    P-type-drain/N-type-body diode, forward-biased when Drain > Source, conducting
+    Drain-to-Source -- the opposite of the "always leaks" orientation a reversed placement
+    would give). With Source=VBUS (the higher, supply-side node) and Drain=VBUS_CHG (a node
+    that, in this circuit, can only ever be charged UP TO VBUS through Q1 itself or bleed
+    down through the charger's own input impedance -- nothing here can drive it above VBUS),
+    the body diode is never forward-biased in the direction that would leak charge current
+    around Q1 while it is OFF. Reversing Source/Drain would defeat the whole interlock via
+    the body diode alone, silently, with ERC saying nothing about it (a MOSFET's body diode
+    is baked into its symbol, not a separate component ERC could flag as backwards) --
+    exactly the class of "plausible but wrong" failure this project's tooling exists to
+    avoid, which is why this reasoning is spelled out rather than left as "Source here,
+    Drain there."
+
+    R(100k), SW_CHG_INH to VBUS: Q1's gate pull-up. Default-safe: with nothing pulling
+    SW_CHG_INH down (switch ON, per _place_cell_and_switch()'s pole 2), this resistor holds
+    Gate~=Source -> Vgs~0V -> Q1 OFF -> VBUS_CHG=0V -> no power reaches the charger at all,
+    which is the stronger guarantee the module docstring describes. When the switch pulls
+    SW_CHG_INH to AGND instead (switch OFF), this resistor's own ~50uA (5V/100k) is
+    negligible next to the charge current Q1's channel itself carries once ON.
+
+    CE POLARITY TRAP: GONE. There is no enable pin to wire at all any more -- BQ21040DBV
+    charges whenever it sees power on VIN, unconditionally, which is exactly what makes
+    interrupting VBUS upstream of it a complete interlock rather than something that also
+    has to get an IC's own active-high-vs-active-low convention right.
 
     WHAT THE INTERLOCK DOES NOT COVER (spec Sec 5.4, brief Step 2): plugging a USB cable in
     bonds this board's ground to mains earth through the VBUS return the instant the
-    connector mates, whether or not the charger is actually enabled -- CE stops CURRENT,
-    it does not and cannot stop that galvanic path. Nothing on this board catches that.
-    VBUS_DET (see _place_vbus_det() below) drives the USB-CONNECTED indicator on the Task 7
-    sheet, and that indicator is the ONLY defence against a cable left plugged in without
-    charging.
+    connector mates, whether or not Q1 is conducting -- Q1 stops CURRENT, it does not and
+    cannot stop that galvanic path. Nothing on this board catches that. VBUS_DET (see
+    _place_vbus_det() below) taps raw VBUS UPSTREAM of Q1 for exactly this reason -- it must
+    read "cable in" even while Q1 blocks charging -- and drives the USB-CONNECTED indicator
+    on the Task 7 sheet; that indicator is the ONLY defence against a cable left plugged in
+    without charging.
     """
     refs["cc_r"] = []
 
@@ -297,69 +389,110 @@ def _place_charger(sch, refs):
     r_cc2 = two_pin(sch, "Device", "R", "R", "5.1k", X_CC + SAT_DX, Y_CC, "CC2", "AGND", footprint=FOOTPRINT_R)
     refs["cc_r"] += [r_cc1, r_cc2]
 
-    # USB entry bypass, VBUS to AGND.
+    # USB entry bypass, raw VBUS to AGND -- stays upstream of Q1, right at the connector.
     c_vbus_in = two_pin(sch, "Device", "C", "C", "1uF", X_CC, Y_CC + SAT_DY, "VBUS", "AGND", footprint=FOOTPRINT_C_SMALL)
     refs["vbus_in_c"] = c_vbus_in
 
+    # Q1: the interlock (module docstring + this function's own docstring above).
+    q1_ref = sch.next_ref("Q")
+    q1_pins = sch.place(
+        "Transistor_FET", "AO3401A", q1_ref, "AO3401A", X_Q1, Y_Q1, footprint=FOOTPRINT_SOT23_3,
+    )
+    qx, qy = pin_pos(X_Q1, Y_Q1, q1_pins["1"])  # G
+    sch.label("SW_CHG_INH", qx, qy)
+    qx, qy = pin_pos(X_Q1, Y_Q1, q1_pins["2"])  # S
+    sch.label("VBUS", qx, qy)
+    qx, qy = pin_pos(X_Q1, Y_Q1, q1_pins["3"])  # D
+    sch.label("VBUS_CHG", qx, qy)
+    refs["q1"] = q1_ref
+
+    r_pullup = two_pin(sch, "Device", "R", "R", "100k", X_Q1, Y_Q1 + SAT_DY, "SW_CHG_INH", "VBUS", footprint=FOOTPRINT_R)
+    refs["pullup_r"] = r_pullup
+
     u_ref = sch.next_ref("U")
     u_pins = sch.place(
-        "wl-shook", "DIO5508", u_ref, "DIO5508", X_U_CHG, Y_U_CHG, footprint=FOOTPRINT_SOIC8_EP,
+        "Battery_Management", "BQ21040DBV", u_ref, "BQ21040DBV", X_U_CHG, Y_U_CHG, footprint=FOOTPRINT_SOT23_6,
     )
     u_map = {
-        "4": "VBUS",       # VCC -- charger's own input supply
-        "3": "AGND",       # GND
-        "5": "VCELL",      # BAT -- charges the raw cell directly, upstream of the switch
-        "1": "AGND",       # TEMP -- grounded to disable temperature-sense (no NTC on this
-        # protected cell's own leads; datasheet's own Pin Descriptions table: "The
-        # temperature sense function can be disabled by grounding the TEMP pin.")
-        "8": "SW_CHG_INH",  # CE -- the interlock, active-high (see docstring above)
-        "7": "CHG_STAT",   # CHRGb -- open-drain, pulled up below
-        "6": "CHG_DONE",   # DONE -- open-drain, pulled up below (not a contract net --
-        # nothing downstream consumes it yet, but a real IC output pin gets a real,
-        # correctly-terminated net rather than being left floating)
+        "6": "VBUS_CHG",   # VIN -- downstream of Q1 now, not raw VBUS (fix round 1)
+        "5": "AGND",       # GND
+        "2": "VCELL",      # OUT -- charges the raw cell directly, upstream of the switch
+        "1": "TS_BIAS",    # TS -- biased below, per the datasheet's own instruction
+        "4": "ISET_NODE",  # ISET -- 1.08k to AGND sets ~500mA, below
+        "3": "CHG_STAT",   # CHRGb (open-drain) -- pulled up below, to raw VBUS not VBUS_CHG
     }
     for num, net in u_map.items():
         x, y = pin_pos(X_U_CHG, Y_U_CHG, u_pins[num])
         sch.label(net, x, y)
     refs["u_chg"] = u_ref
 
-    # PROG: R_PROG to AGND sets charge current. I_BAT[mA] = 1000 / R_PROG[kOhm] (datasheet
-    # Pin Descriptions, pin 2) -- 2.00k gives 500mA, matching the brief's own "~500mA,
-    # 4-5h refill" target exactly (1000/2.00 = 500).
-    r_prog = two_pin(
-        sch, "Device", "R", "R", "2.00k",
-        X_U_CHG - SAT_DX, Y_U_CHG, "PROG_NODE", "AGND", footprint=FOOTPRINT_R,
+    # TS (pin 1): this cell's leads carry no NTC thermistor, so TS must NOT be grounded
+    # directly -- the datasheet's own Pin Descriptions table (pin 1) is explicit: "Pulling
+    # terminal Low disables the IC," which would silently defeat charging entirely, not just
+    # temperature sensing. Its own next sentence is the actual instruction for this case:
+    # "If NTC sensing is not needed, connect this terminal to VSS through an external 10 kOhm
+    # resistor" -- TS's own ~50uA bias current through 10.0k biases it to ~0.5V, inside the
+    # datasheet's own "normal temperature charging" window (VTS-45C..VTS-0C, roughly
+    # 0.275-1.25V typ), so the IC always reads "comfortable room temperature" rather than
+    # "disabled" or "too hot"/"too cold." This is the single easiest thing on this sheet to
+    # get backwards in the OPPOSITE direction from the old CE trap: a plain wire to AGND
+    # looks tidier than a resistor and is exactly wrong here.
+    r_ts = two_pin(
+        sch, "Device", "R", "R", "10.0k",
+        X_U_CHG - SAT_DX, Y_U_CHG - SAT_DY, "TS_BIAS", "AGND", footprint=FOOTPRINT_R,
     )
-    px, py = pin_pos(X_U_CHG, Y_U_CHG, u_pins["2"])
-    sch.label("PROG_NODE", px, py)
-    refs["prog_r"] = r_prog
+    refs["ts_r"] = r_ts
 
-    # BAT-pin stability cap (datasheet: "The output pin of the regulator requires a
-    # minimum of 10uF capacitor... connected from this pin to ground to ensure stability").
+    # ISET (pin 4): I_OUT[A] = KISET / RISET[ohm], KISET=540 A*ohm typ (Electrical
+    # Characteristics table). 1.08k gives 540/1.08=500.0mA typ -- not a rounded guess, this
+    # is the SAME resistor value the datasheet's own VDO(IN-OUT) test condition line uses at
+    # IOUT=0.5A ("Adjust VIN down until IOUT = 0.5 A, ... RISET = 1.08kOhm"), so this design
+    # point is independently corroborated by the datasheet's own test bench, not just by the
+    # formula.
+    r_iset = two_pin(
+        sch, "Device", "R", "R", "1.08k",
+        X_U_CHG - SAT_DX, Y_U_CHG, "ISET_NODE", "AGND", footprint=FOOTPRINT_R,
+    )
+    refs["iset_r"] = r_iset
+
+    # OUT-pin stability cap (datasheet Pin Descriptions, pin 2: "Expected range of bypass
+    # capacitors 1uF to 10uF").
     c_vcell = two_pin(
         sch, "Device", "C", "C", "10uF",
         X_U_CHG + SAT_DX, Y_U_CHG - SAT_DY, "VCELL", "AGND", footprint=FOOTPRINT_C_BULK,
     )
     refs["vcell_c"] = c_vcell
 
-    # CHRGb/DONE pull-ups, to VBUS (not to +5V5/+3V0REF): when no cable is present, VBUS
-    # itself is 0V, so both status nets sit at a clean, unambiguous 0V rather than a
-    # false-looking "not charging" level borrowed from a battery-derived rail that stays
-    # alive with no cable in at all -- consistent with the design spec's own framing that
-    # charge status is "only meaningful with a cable in" (Sec 6): a status net that can only
-    # read a real level when the thing it is reporting on is physically present is the
-    # more honest failure mode, and Task 7's own indicator logic is what combines this with
-    # VBUS_DET, not this sheet.
+    # CHRGb pull-up -- to raw VBUS, deliberately NOT to VBUS_CHG (the charger's own,
+    # Q1-switched supply). Pulling to VBUS_CHG would read CHG_STAT LOW ("charging") whenever
+    # Q1 is OFF and the charger has no power at all -- the open-drain output inside an
+    # unpowered IC cannot sink, so an external pull-up referenced to the SAME rail that just
+    # went to 0V would itself sag to 0V and misreport "charging" during exactly the state
+    # this sheet's whole interlock exists to produce. Referenced to raw VBUS instead, the
+    # status net reads a true HIGH ("not charging") whenever Q1 blocks power, and a true LOW
+    # only when the charger is genuinely powered AND actively pulling it down -- matching
+    # the physical truth in every switch/cable combination, not just the common one.
     r_stat_pu = two_pin(sch, "Device", "R", "R", "10.0k", X_U_CHG + SAT_DX, Y_U_CHG, "CHG_STAT", "VBUS", footprint=FOOTPRINT_R)
-    r_done_pu = two_pin(sch, "Device", "R", "R", "10.0k", X_U_CHG + SAT_DX, Y_U_CHG + SAT_DY, "CHG_DONE", "VBUS", footprint=FOOTPRINT_R)
-    refs["stat_pu_r"] = [r_stat_pu, r_done_pu]
+    refs["chgstat_pu_r"] = r_stat_pu
+
+    # VIN-side bypass, on VBUS_CHG now that it is a distinct node from raw VBUS (datasheet
+    # Pin Descriptions, pin 6: "Expected range of bypass capacitors 1uF to 10uF, connect
+    # from IN to VSS").
+    c_vin = two_pin(sch, "Device", "C", "C", "1uF", X_U_CHG + SAT_DX, Y_U_CHG + SAT_DY, "VBUS_CHG", "AGND", footprint=FOOTPRINT_C_SMALL)
+    refs["vin_c"] = c_vin
 
 
 def _place_doubler(sch, refs):
     """Step 3: LM2660 charge-pump doubler (VBAT -> ~2xVBAT raw) into an AP1117-ADJ LDO
     (-> +5V5). See gen_wl_shook_lib.py's own LM2660 comment block for the full doubler-mode
     pin repurposing (pins silkscreened GND/OUT/V+ do NOT mean what they say in this mode)
-    and this file's own module docstring item 2 for the 80kHz-vs-~85kHz frequency accounting.
+    and this file's own module docstring item 1 for the 80kHz-vs-~85kHz frequency accounting.
+
+    UNCHANGED at fix round 1 -- see the module docstring's "FIX ROUND 1" section. The
+    headroom-budget question this sheet's brief raises is answered on-sheet
+    (_place_annotations()) and in task-4-report.md, against this exact circuit; it did not
+    require a different doubler or LDO topology, only honest arithmetic against the parts
+    already here.
 
     D1 (1N5817, per the datasheet's own recommendation) bridges the input node (VBAT, same
     node FC is tied to) to the doubled output: it is "only needed for start-up" (datasheet
@@ -421,12 +554,14 @@ def _place_doubler(sch, refs):
         sch.label(net, x, y)
     refs["u_ldo"] = ldo_ref
 
-    # Vout = Vref*(1 + R1/R2), Vref=1.25V (typ, standard for this LM317-style adjustable-
-    # LDO family -- AP1117-ADJ's own primary datasheet PDF returned HTTP 403 from two
-    # independent hosts during this task; 1.25V is corroborated by search-indexed datasheet
-    # text quoting 1.225/1.250/1.275V min/typ/max, and is the industry-standard reference
-    # for every pin-compatible part in this family (LM317, LM1117-ADJ, LD1117-ADJ,
-    # AMS1117-ADJ) by design intent -- see task-4-report.md for the full sourcing note).
+    # Vout = Vref*(1 + R1/R2), Vref=1.25V typ (1.225/1.275 min/max -- fix round 1 confirmed
+    # this figure via a real primary datasheet, the Anachip AP1117 Rev.1.0: Electrical
+    # Characteristics, "Reference Voltage AP1117-ADJ": MIN 1.225 TYP 1.250 MAX 1.275 V,
+    # TJ=25C, IO=10mA -- exactly matching this plan's own pre-stated +-110mV figure, and the
+    # +-2% fix round 0 already used from search-indexed text. TI's own canonical datasheet,
+    # http://www.diodes.com/datasheets/AP1117.pdf per the KiCad stock symbol's own Datasheet
+    # property, returned HTTP 403 to every fetch attempted at both fix rounds; see
+    # task-4-report.md for the full sourcing chain and what this does and doesn't settle).
     # R1=34.0k, R2=10.0k (both E96 1%): Vout = 1.25*(1+34.0/10.0) = 5.500V exactly.
     r1 = two_pin(sch, "Device", "R", "R", "34.0k", X_U_LDO - 2 * SAT_DX, Y_U_LDO, "+5V5", "LDO_FB", footprint=FOOTPRINT_R)
     r2 = two_pin(sch, "Device", "R", "R", "10.0k", X_U_LDO - 2 * SAT_DX, Y_U_LDO + SAT_DY, "LDO_FB", "AGND", footprint=FOOTPRINT_R)
@@ -438,11 +573,11 @@ def _place_doubler(sch, refs):
 
 def _place_reference(sch, refs):
     """Step 4: REF3030 (TI, SOT-23-3), 3.000V precision reference, fed from +5V5 (see
-    module docstring item 3 for why not VBAT directly). REF30E grade (REF3030EAIDBZR):
+    module docstring item 2 for why not VBAT directly). REF30E grade (REF3030EAIDBZR):
     +-0.1% initial accuracy, 15-20ppm/C drift, +-10mA max output -- comfortable margin
     over the ADXL354's own 150uA (part-selection.md Sec 2.8) plus whatever modest current
     Task 6's own pedestal divider draws once it exists (not built on this sheet -- see
-    module docstring).
+    module docstring). UNCHANGED at fix round 1.
 
     Powering the ADXL354 from this reference rather than from a rail is the entire point
     of this part existing: the accelerometer's sensitivity is ratiometric to its own
@@ -470,7 +605,10 @@ def _place_vbus_det(sch, refs):
     divider") for the USB-CONNECTED indicator on the Task 7 sheet. 10.0k/10.0k halves VBUS
     (~5V when a cable is present) to ~2.5V -- clearly distinguishable from 0V (no cable)
     while leaving Task 7 free to pick whatever comparator/logic threshold it needs, rather
-    than exposing raw unfiltered VBUS directly to that sheet's own input.
+    than exposing raw unfiltered VBUS directly to that sheet's own input. UNCHANGED at fix
+    round 1 -- still taps raw VBUS, which as of the P-FET interlock rework is now
+    unambiguously "upstream of the interlock" rather than merely "the charger's own input,"
+    the same node either way (see _place_charger()'s own docstring for why that matters).
     """
     r_hi = two_pin(sch, "Device", "R", "R", "10.0k", X_VBUSDET, Y_VBUSDET, "VBUS", "VBUS_DET", footprint=FOOTPRINT_R)
     r_lo = two_pin(sch, "Device", "R", "R", "10.0k", X_VBUSDET, Y_VBUSDET + SAT_DY, "VBUS_DET", "AGND", footprint=FOOTPRINT_R)
@@ -482,23 +620,33 @@ def _place_annotations(sch):
     call-outs) -- Sch.text() takes one line at a time (kicad_sch.py's own gotcha: a raw
     newline in a (text ...) element makes KiCad refuse to load the file), so each note is
     wrapped into short lines here rather than passed as one multi-line string.
+
+    Fix round 1 rewrote the interlock block for the P-FET, and added two new blocks: the
+    +5V5 headroom budget (brief Change 2/3) and the switch-throw-pairing risk (brief Minor
+    2, matching hardware/README.md's own ADXL354-pin-1 precedent for this class of flag).
+    The doubler and reference blocks are unchanged from fix round 0.
     """
     lines_interlock = [
-        "INTERLOCK: Charger enable is gated by the power switch. Charging while the",
-        "device is running would bond the analog reference to mains earth and break",
-        "wl-sync Sec 5.3's loop-free premise. This is the interlock, not a preference.",
-        "SW_CHG_INH -> U_CHG (DIO5508) pin 8, CE. CE is ACTIVE-HIGH (DIO5508 datasheet,",
-        "Pin Descriptions, pin 8): high=enabled, low=disabled. Switch ON pulls CE to",
-        "AGND (disabled); switch OFF lets CE read VCELL (enabled). Get this backwards",
-        "and the interlock enables charging exactly when it must not.",
+        "INTERLOCK: Q1 (P-FET) sits in series with VBUS, upstream of the charger --",
+        "gated by the power switch, so charging while the device is running would bond",
+        "the analog reference to mains earth and break wl-sync Sec 5.3's loop-free",
+        "premise. This is the interlock, not a preference. Q1: Source=VBUS,",
+        "Drain=VBUS_CHG (charger VIN), Gate=SW_CHG_INH, pulled to VBUS by R(100k).",
+        "Switch ON: SW_CHG_INH floats to VBUS via that pull-up -> Vgs~0V -> Q1 OFF ->",
+        "VBUS_CHG=0V, no power reaches the charger at all. Switch OFF: SW_CHG_INH is",
+        "pulled to AGND by the switch -> Vgs~-VBUS -> Q1 fully ON -> charging proceeds.",
+        "No IC enable-pin polarity to get backwards: the FET is either hard off or hard",
+        "on by construction (fix round 1 -- see task-4-report.md for why this replaced",
+        "a CE-pin interlock).",
     ]
     lines_residual = [
         "RESIDUAL RISK (spec Sec 5.4): plugging the USB cable in bonds this board's",
-        "ground to mains earth through the VBUS return whether or not charging is",
-        "enabled -- the interlock above stops CURRENT, not this galvanic path. Nothing",
-        "on this sheet catches that. VBUS_DET drives the USB-CONNECTED indicator on the",
-        "Task 7 sheet; that indicator is the ONLY defence against a cable left plugged",
-        "in without charging.",
+        "ground to mains earth through the VBUS return whether or not Q1 is",
+        "conducting -- Q1 stops CURRENT, not this galvanic path. Nothing on this sheet",
+        "catches that. VBUS_DET taps raw VBUS UPSTREAM of Q1 for exactly this reason",
+        "(it must read \"cable in\" even while Q1 blocks charging) and drives the",
+        "USB-CONNECTED indicator on the Task 7 sheet; that indicator is the ONLY",
+        "defence against a cable left plugged in without charging.",
     ]
     lines_doubler = [
         "DOUBLER (LM2660): the only switcher in this box (wl-sync decisions 3 and 10",
@@ -511,6 +659,22 @@ def _place_annotations(sch):
         "liner is the only containment, which raises the value of keeping this doubler's",
         "switching node (PUMP_P/PUMP_N, VDBL_RAW) physically small at layout (Task 10).",
     ]
+    lines_headroom = [
+        "+5V5 HEADROOM BUDGET, worst case at VBAT=3.0V (end of discharge), 10mA total",
+        "load (spec Sec 5.1's own high end). Doubler sag: V(VDBL_RAW) = 2*VBAT - I*R_OUT",
+        "= 6.00V - 10mA*10ohm (LM2660 SNVS135E Table 6.5 MAX @5V/100mA -- conservative;",
+        "Fig.3/4 show ~7-8ohm typ at 3V) = 5.90V. Vref tolerance (AP1117-ADJ, 1.225-",
+        "1.275V min/max, confirmed via a real primary datasheet -- see _place_doubler())",
+        "makes +5V5 = Vref*4.4 = 5.390-5.610V, nominal 5.500V exactly (+-110mV). If the",
+        "LDO holds full regulation: worst-case rail 5.390V, i.e. 390mV over the 5.000V",
+        "full-scale floor. It may not hold full regulation at this exact corner: AP1117's",
+        "own light-load dropout is not tabulated (only 1.3V/1.4V TYP/MAX @1A is), and its",
+        "own Dropout-vs-Iout graph plus the 2-stage PNP pass stage visible in its own",
+        "Block Diagram suggest ~0.7-0.9V at 10mA, not a few mV -- at that dropout this",
+        "corner leaves only ~100mV, not 390mV. Reported honestly, not massaged: see",
+        "task-4-report.md Fix round 1 for the full arithmetic. Bring-up (spec Sec 8)",
+        "should measure +5V5 at a 3.0V bench supply before trusting either number.",
+    ]
     lines_ref = [
         "+3V0REF is not a rail: it supplies the ADXL354 directly and (via a divider on",
         "the Task 6 sheet, not this one) the 0.250V pedestal. The ADXL354's sensitivity",
@@ -519,8 +683,21 @@ def _place_annotations(sch):
         "across a session. Sourced from +5V5, not VBAT directly, for headroom margin",
         "across the full 3.0-4.2V battery range (see this file's own module docstring).",
     ]
+    lines_switchrisk = [
+        "SWITCH THROW PAIRING (unverified): the CK JS202011CQN's real throw-to-pole",
+        "pairing versus the generic Switch:SW_DPDT_x2 symbol drawn here has not been",
+        "independently confirmed -- the C&K datasheet returns HTTP 403 to every",
+        "automated fetch tried, and this is a physical-sample question, not a documents",
+        "one. A wrong pairing silently INVERTS this interlock -- charging enabled",
+        "exactly when the switch is ON -- the one failure this mechanism exists to",
+        "prevent. Gated by Task 14 acceptance check 8: with the switch ON and USB in,",
+        "charge current must be zero. Do not trust this drawing over that measurement.",
+    ]
     y = Y_NOTE0
-    for block in (lines_interlock, lines_residual, lines_doubler, lines_ref):
+    for block in (
+        lines_interlock, lines_residual, lines_headroom, lines_doubler, lines_ref,
+        lines_switchrisk,
+    ):
         for line in block:
             sch.text(line, X_NOTE, y)
             y += NOTE_DY
@@ -556,20 +733,25 @@ def build() -> tuple[Sch, dict]:
     _place_vbus_det(sch, refs)
     _place_annotations(sch)
 
-    # PWR_FLAGs: VBAT, VBUS, AGND -- the three contract-or-local nets with no genuine
-    # power_out pin of their own anywhere on this sheet (every OTHER net that needs one has
-    # a real driver: VCELL from U_CHG's BAT pin, +5V5 from U_LDO's VO pin, +3V0REF from
-    # U_REF's OUT pin -- flagging those too would trip ERC's pin_to_pin "two power outputs
-    # connected" rule instead of satisfying anything, same reasoning kicad_sch.py's own
-    # power_flag() docstring gives). VBAT's only pins are the switch's own passive contact
-    # and LM2660's power_in-typed silkscreen-GND pin (doubler mode) -- no power_out anywhere
-    # on that net. VBUS's only pins are the USB-C connector's own passive VBUS contacts and
-    # DIO5508's power_in-typed VCC pin -- a connector, like a switch, never itself "drives" a
-    # net in ERC's sense. AGND is touched by many passive/power_in pins and none typed
-    # power_out, the same as every other sheet's ground net in this project.
+    # PWR_FLAGs: VBAT, VBUS, VBUS_CHG, AGND -- the four contract-or-local nets with no
+    # genuine power_out pin of their own anywhere on this sheet (every OTHER net that needs
+    # one has a real driver: VCELL from U_CHG's OUT pin, +5V5 from U_LDO's VO pin, +3V0REF
+    # from U_REF's OUT pin -- flagging those too would trip ERC's pin_to_pin "two power
+    # outputs connected" rule instead of satisfying anything, same reasoning kicad_sch.py's
+    # own power_flag() docstring gives). VBAT's only pins are the switch's own passive
+    # contact and LM2660's power_in-typed silkscreen-GND pin (doubler mode) -- no power_out
+    # anywhere on that net. VBUS's only pins are the USB-C connector's own passive VBUS
+    # contacts and Q1's passive-typed Source pin -- a connector, like a switch or a
+    # discrete MOSFET terminal, never itself "drives" a net in ERC's sense. VBUS_CHG is
+    # fix round 1's own new net: Q1's passive-typed Drain pin and BQ21040DBV's power_in-
+    # typed VIN pin, same story -- it needed a PWR_FLAG of its own the moment the charger's
+    # VIN pin stopped sitting directly on the already-flagged VBUS net. AGND is touched by
+    # many passive/power_in pins and none typed power_out, the same as every other sheet's
+    # ground net in this project.
     sch.power_flag("VBAT", GRID(X_PWRFLAG0), GRID(Y_PWRFLAG))
     sch.power_flag("VBUS", GRID(X_PWRFLAG0 + PWRFLAG_DX), GRID(Y_PWRFLAG))
-    sch.power_flag("AGND", GRID(X_PWRFLAG0 + 2 * PWRFLAG_DX), GRID(Y_PWRFLAG))
+    sch.power_flag("VBUS_CHG", GRID(X_PWRFLAG0 + 2 * PWRFLAG_DX), GRID(Y_PWRFLAG))
+    sch.power_flag("AGND", GRID(X_PWRFLAG0 + 3 * PWRFLAG_DX), GRID(Y_PWRFLAG))
 
     return sch, refs
 

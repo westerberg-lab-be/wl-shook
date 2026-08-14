@@ -1,13 +1,20 @@
-# Vendored from wl-sync @ e21a7bd (hardware/gen/). Do not edit locally without
+# Vendored from wl-sync @ 4638ba8 (hardware/gen/). Do not edit locally without
 # back-porting: fixes found here belong upstream, and drift between the two copies
 # is the failure mode this note exists to make visible.
 #
 #   diff hardware/gen/kicad_sch.py ../wl-sync/hardware/gen/kicad_sch.py
 #
 # Backported 2026-08-14 (wl-shook Task 4, power sheet) from wl-sync @ 5d9c16a to
-# @ e21a7bd: instance_path_prefix/ref_start on Sch, plus find_root_uuid()/
-# find_sheet_instance_path()/find_all_instance_paths()/find_max_refs(). wl-shook's
-# Task 1 vendored before this fix existed, and it stayed latent because gen_shook.py
+# @ 4638ba8: instance_path_prefix on Sch, plus find_root_uuid()/find_sheet_instance_path()/
+# find_all_instance_paths() (these four added at wl-sync @ e21a7bd), and ref_start on Sch
+# plus find_max_refs() (added ONE COMMIT LATER, at wl-sync @ 4638ba8, not e21a7bd -- an
+# earlier version of this header cited e21a7bd for all six items, confirmed wrong at Task 4
+# fix round 1 via `git -C ../wl-sync show <commit> -- hardware/gen/kicad_sch.py` on both
+# commits: e21a7bd's own diff of this file contains zero mentions of ref_start or
+# find_max_refs; both first appear in 4638ba8's diff. This file's own body was already
+# byte-identical to wl-sync @ 4638ba8, not e21a7bd, before this citation fix -- only the
+# citation was stale, not the vendored content, confirmed by `diff` against both commits).
+# wl-shook's Task 1 vendored before this fix existed, and it stayed latent because gen_shook.py
 # (Task 3) only ever built the hierarchy ROOT (shook.kicad_sch) -- a root's own
 # default self-referential (instances (path ...)) is correct. Task 4 is this repo's
 # first CHILD sheet (power.kicad_sch, under shook.kicad_sch), which is exactly the
