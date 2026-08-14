@@ -243,11 +243,11 @@ bandwidth ≥1 kHz; good behavior at crest factor ≥4; SOIC/TSSOP package.
 
 ### 3.2 Comparison table
 
-All figures from each part's own Analog Devices datasheet PDF unless marked "(product page)",
-in which case the PDF could not be retrieved for that specific number and ADI's own official
-product page (still a primary manufacturer source, just not the full datasheet) was used
-instead — see §3.5. All four are Analog Devices parts (Linear Technology, acquired by ADI, for
-the three `LTC` parts); all datasheet URLs and access dates in §3.5.
+All electrical figures below are from each part's own full Analog Devices datasheet PDF (all
+four were retrieved and read in full — see §3.5). The one exception is the lifecycle-status
+badge row, which is a product-page element that doesn't appear inside the PDF itself and is
+sourced separately in §3.3. All four are Analog Devices parts (Linear Technology, acquired by
+ADI, for the three `LTC` parts); all datasheet URLs and access dates in §3.5.
 
 | Requirement | LTC1966 | LTC1967 | LTC1968 | AD8436 |
 |---|---|---|---|---|
