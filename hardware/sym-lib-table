@@ -8,5 +8,6 @@
 	(lib (name "Diode") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Diode.kicad_sym") (options "") (descr "Diodes"))
 	(lib (name "Switch") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Switch.kicad_sym") (options "") (descr "Switch symbols"))
 	(lib (name "Regulator_Linear") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Regulator_Linear.kicad_sym") (options "") (descr "Linear regulators"))
+	(lib (name "Reference_Voltage") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Reference_Voltage.kicad_sym") (options "") (descr "Voltage reference symbols"))
 	(lib (name "power") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/power.kicad_sym") (options "") (descr "Power symbols, special power flags"))
 )

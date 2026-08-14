@@ -3,7 +3,17 @@ that aren't in any KiCad stock library. Task 3 (docs/superpowers/plans/
 2026-08-13-wl-shook.md) confirmed by grepping every .kicad_sym under the KiCad 10.0.5
 install for "ADXL35" (zero matches) that the ADXL354 has no stock symbol, unlike the BNC
 (Connector_Coaxial), USB-C receptacle (Connector), JST-PH cell connector, switches, LEDs
-and every passive this design also uses -- so this file draws exactly one symbol, not many.
+and every passive this design also uses -- so this file drew exactly one symbol at Task 3.
+
+Task 4 (power sheet) adds two more, LM2660 and DIO5508, for the same reason and via the
+SAME build_ic_symbol() helper below -- neither part is stock-covered either, confirmed by
+grepping every .kicad_sym under the KiCad 10.0.5 install (`grep -rl '(symbol "LM2660"'` /
+`'(symbol "DIO5508"'` -- zero matches for both, unlike the charge-pump-doubler-adjacent
+LM2665M6 and the whole BQ2407x/BQ2408x charger family, which ARE stock but were rejected on
+other grounds -- see gen_shook_power.py's own module docstring and task-4-report.md for the
+full part-selection reasoning). Both reuse an ALREADY-STOCK footprint (Package_SO's plain
+SOIC-8 and exposed-pad SOIC-8-1EP respectively), so unlike ADXL354 neither needed a
+gen_wl_shook_footprints.py addition -- only the schematic symbol was missing.
 
 Hand-designed from scratch (no stock symbol to extract from), following the same low-level
 format hardware/gen/kicad_sch.py's extract_symbol()/unit_pins() expect to read back (see
@@ -237,6 +247,132 @@ SYM_ADXL354 = build_ic_symbol(
 )
 
 
+# ---------------------------------------------------------------------------
+# LM2660 -- 8-pin CMOS switched-capacitor voltage converter (TI SNVS135E), placed on the
+# power sheet as a POSITIVE VOLTAGE DOUBLER (datasheet Sec 9.2.2, Figure 24), not the more
+# commonly-drawn inverter. That mode REPURPOSES three pins away from what their own
+# silkscreen names suggest -- confirmed against the real datasheet text (Sec 5 Pin
+# Configuration and Functions, doubler column) rather than assumed from the pin names:
+#   - pin 3, silkscreened "GND", becomes the POSITIVE INPUT SUPPLY in doubler mode.
+#   - pin 5, silkscreened "OUT", becomes the GROUND REFERENCE in doubler mode.
+#   - pin 8, silkscreened "V+", becomes the DOUBLED OUTPUT in doubler mode.
+# Etypes below are assigned by that real doubler-mode function, not by the silkscreen name,
+# which is exactly why this is worth a code comment: a reader wiring "GND" to system ground
+# out of habit would be wrong. FC (pin 1) is tied to the same input node as pin 3, plus a
+# bootstrap Schottky (D1, 1N5817 per the datasheet's own recommendation) from that same node
+# to V+ -- selects the fOSC=80kHz (typ) setting AND charges V+ at start-up before the pump
+# has run (datasheet Sec 9.2.2.2, "Detailed Design Procedure"). See gen_shook_power.py's own
+# _place_doubler() for the full wiring and the reasoning tying 80kHz (this real part's own
+# datasheet number) to the design spec's "~85kHz" carrier estimate.
+# ---------------------------------------------------------------------------
+LM2660_LEFT = [
+    ("3", "VIN", "power_in"),   # SILKSCREEN "GND" -- doubler mode repurposes this as the
+    # positive input supply, not ground (see block comment above). Named "VIN" here, not
+    # "GND", deliberately: this is a hand-authored symbol (no datasheet-mandated pin name
+    # to preserve, unlike ADXL354), and a pin literally named "GND" wired to a non-ground
+    # net (VBAT) both invites the exact human mistake this comment block warns about AND
+    # trips kicad-cli sch erc's own ground_pin_not_ground check (confirmed empirically --
+    # this is what that check flagged before the rename). Pin NUMBER 3 still matches the
+    # real part exactly; only the schematic-displayed NAME differs from the chip's own
+    # silkscreen, which is the one piece of this pin's identity that is actively
+    # misleading for how this design uses it.
+    ("5", "OUT", "power_in"),   # doubler mode: ground reference (AGND) -- NOT an output
+    ("8", "V+", "power_out"),   # doubler mode: doubled positive output
+]
+LM2660_RIGHT = [
+    ("1", "FC", "input"),
+    ("6", "LV", "input"),
+    ("7", "OSC", "input"),
+    ("2", "CAP+", "passive"),
+    ("4", "CAP-", "passive"),
+]
+_ALL_LM2660_PINS = LM2660_LEFT + LM2660_RIGHT
+assert len(_ALL_LM2660_PINS) == 8
+assert sorted((int(n) for n, _, _ in _ALL_LM2660_PINS)) == list(range(1, 9)), (
+    "LM2660 pin table must cover pin numbers 1..8 exactly once each"
+)
+_EXPECTED_LM2660_NAMES = {
+    "1": "FC", "2": "CAP+", "3": "VIN", "4": "CAP-",
+    "5": "OUT", "6": "LV", "7": "OSC", "8": "V+",
+}
+for _num, _name, _etype in _ALL_LM2660_PINS:
+    assert _name == _EXPECTED_LM2660_NAMES[_num], (
+        f"LM2660 pin {_num}: got {_name!r}, expected {_EXPECTED_LM2660_NAMES[_num]!r} "
+        f"(datasheet silkscreen, except pin 3 -- see LM2660_LEFT's own comment)"
+    )
+
+SYM_LM2660 = build_ic_symbol(
+    "LM2660",
+    "U",
+    "LM2660",
+    "CMOS charge-pump switched-capacitor voltage converter, 100mA, SOIC-8/VSSOP-8. Placed "
+    "here as a POSITIVE VOLTAGE DOUBLER (TI SNVS135E Sec 9.2.2): pin 3 (silkscreen GND) is "
+    "the positive input, pin 5 (silkscreen OUT) is the ground reference, pin 8 (silkscreen "
+    "V+) is the doubled output -- doubler mode repurposes all three away from their "
+    "inverter-application silkscreen names. FC=high (tied to the input via a bootstrap "
+    "Schottky) selects the 80kHz (typ) oscillator.",
+    "charge pump doubler switched capacitor voltage converter LM2660",
+    "https://www.ti.com/lit/ds/symlink/lm2660.pdf",
+    "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+    LM2660_LEFT, LM2660_RIGHT,
+)
+
+
+# ---------------------------------------------------------------------------
+# DIO5508 -- 8-pin single-cell Li-Ion linear battery charger (DIOO Microcircuits, Rev 1.6),
+# EP-SOIC8/EP-MSOP8. Selected specifically because it has a genuine, dedicated, externally
+# driven Chip Enable pin in a LEADED (not QFN/DFN/VSON) package -- confirmed against the
+# real datasheet's own Pin Descriptions table (pin 8): "A high input will put the device in
+# the normal operating mode. Pulling the CE pin to low level will put the DIO5508 into
+# disable mode." CE IS ACTIVE-HIGH -- this is the charger IC backing gen_shook_power.py's
+# SW_CHG_INH interlock, and every mainstream TI/Microchip alternative surveyed for this
+# task (BQ2407x, BQ24080/81, BQ24040/41/45 -- all confirmed CE active-LOW; MCP73833/4 --
+# confirmed NO externally-driven enable pin at all) either had the OPPOSITE polarity or no
+# enable pin, in every case in a QFN/VSON/WSON leadless package this design's hand-solderable
+# BOM constraint excludes. See task-4-report.md for the full survey and datasheet evidence.
+# ---------------------------------------------------------------------------
+DIO5508_LEFT = [
+    ("4", "VCC", "power_in"),
+    ("3", "GND", "power_in"),
+    ("5", "BAT", "power_out"),
+]
+DIO5508_RIGHT = [
+    ("8", "CE", "input"),
+    ("2", "PROG", "passive"),
+    ("1", "TEMP", "input"),
+    ("7", "CHRGb", "open_collector"),
+    ("6", "DONE", "open_collector"),
+]
+_ALL_DIO5508_PINS = DIO5508_LEFT + DIO5508_RIGHT
+assert len(_ALL_DIO5508_PINS) == 8
+assert sorted((int(n) for n, _, _ in _ALL_DIO5508_PINS)) == list(range(1, 9)), (
+    "DIO5508 pin table must cover pin numbers 1..8 exactly once each"
+)
+_EXPECTED_DIO5508_NAMES = {
+    "1": "TEMP", "2": "PROG", "3": "GND", "4": "VCC",
+    "5": "BAT", "6": "DONE", "7": "CHRGb", "8": "CE",
+}
+for _num, _name, _etype in _ALL_DIO5508_PINS:
+    assert _name == _EXPECTED_DIO5508_NAMES[_num], (
+        f"DIO5508 pin {_num}: got {_name!r}, datasheet Pin Descriptions table says "
+        f"{_EXPECTED_DIO5508_NAMES[_num]!r}"
+    )
+
+SYM_DIO5508 = build_ic_symbol(
+    "DIO5508",
+    "U",
+    "DIO5508",
+    "1A single-cell Li-Ion linear battery charger, EP-SOIC8/EP-MSOP8. CE (pin 8) is "
+    "ACTIVE-HIGH: high input = normal operating mode, low = disable mode (DIOO DIO5508 "
+    "Rev 1.6, Pin Descriptions, pin 8). Charge current I_BAT[mA] = 1000 / R_PROG[kOhm]. "
+    "CHRGb (pin 7) and DONE (pin 6) are open-drain, active-low status outputs.",
+    "li-ion battery charger chip enable active-high DIO5508",
+    "https://www.dioo.com/uploads/product/20200901/e86d8b7d37c1863ec2c11b0cd733c3a4.pdf",
+    "Package_SO:SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.29x3mm",
+    DIO5508_LEFT, DIO5508_RIGHT,
+)
+
+
 def self_check() -> None:
     """Round-trip the symbol through kicad_sch.py's OWN parser (the same one sch.place()
     uses) before writing anything to disk -- same discipline as
@@ -254,6 +390,30 @@ def self_check() -> None:
             f"{expected_name!r}"
         )
 
+    assert SYM_LM2660.startswith('\t(symbol "LM2660"'), "LM2660: malformed header"
+    lm2660_pins = unit_pins(SYM_LM2660, "LM2660", 1)
+    assert len(lm2660_pins) == 8, f"LM2660: unit_pins() found {len(lm2660_pins)} pins, expected 8"
+    assert sorted(lm2660_pins, key=int) == [str(i) for i in range(1, 9)], (
+        f"LM2660: pin numbers {sorted(lm2660_pins, key=int)} are not a contiguous 1..8 run"
+    )
+    for num, expected_name in _EXPECTED_LM2660_NAMES.items():
+        assert lm2660_pins[num].name == expected_name, (
+            f"LM2660 pin {num}: round-tripped name {lm2660_pins[num].name!r} != "
+            f"{expected_name!r}"
+        )
+
+    assert SYM_DIO5508.startswith('\t(symbol "DIO5508"'), "DIO5508: malformed header"
+    dio5508_pins = unit_pins(SYM_DIO5508, "DIO5508", 1)
+    assert len(dio5508_pins) == 8, f"DIO5508: unit_pins() found {len(dio5508_pins)} pins, expected 8"
+    assert sorted(dio5508_pins, key=int) == [str(i) for i in range(1, 9)], (
+        f"DIO5508: pin numbers {sorted(dio5508_pins, key=int)} are not a contiguous 1..8 run"
+    )
+    for num, expected_name in _EXPECTED_DIO5508_NAMES.items():
+        assert dio5508_pins[num].name == expected_name, (
+            f"DIO5508 pin {num}: round-tripped name {dio5508_pins[num].name!r} != "
+            f"{expected_name!r}"
+        )
+
 
 def main() -> None:
     self_check()
@@ -263,10 +423,12 @@ def main() -> None:
         '\t(generator "kicad_symbol_editor")\n'
         '\t(generator_version "10.0")\n'
     )
-    text = f"{header}{SYM_ADXL354}\n)\n"
+    text = f"{header}{SYM_ADXL354}\n{SYM_LM2660}\n{SYM_DIO5508}\n)\n"
     OUT.write_text(text)
-    print(f"wrote {OUT} ({OUT.stat().st_size} bytes), 1 symbol")
+    print(f"wrote {OUT} ({OUT.stat().st_size} bytes), 3 symbols")
     print("  - ADXL354: 14 pins")
+    print("  - LM2660: 8 pins (used as a positive voltage doubler)")
+    print("  - DIO5508: 8 pins (CE active-high)")
 
 
 if __name__ == "__main__":
