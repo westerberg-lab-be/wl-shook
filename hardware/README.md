@@ -13,18 +13,25 @@ rather than restating its reasoning.
 
 ## Layout
 
-- **`hardware/gen/`** — Python generators emitting `.kicad_sch`/`.kicad_pcb` files. As of this
-  commit it holds only the vendored framework (`kicad_sch.py`, `kicad_pcb.py`); the wl-shook-
-  specific generators (`gen_wl_shook_lib.py`, `gen_shook.py`, `gen_shook_<sheet>.py`,
-  `gen_shook_pcb.py` — see the plan) don't exist yet.
-- **`hardware/lib/`** — this project's own symbols and footprints for parts KiCad doesn't ship
-  (`wl-shook.kicad_sym`, `wl-shook.pretty/`). Neither exists yet; Task 3 creates both.
-- **`hardware/shook/`** — the KiCad project. As of this commit it holds only `sym-lib-table` and
-  `fp-lib-table`; `shook.kicad_pro`, `shook.kicad_sch`, `sheets/*.kicad_sch`, `shook.kicad_pcb`
-  and `fab/` don't exist yet — Task 3 onward creates them.
+- **`hardware/gen/`** — Python generators emitting `.kicad_sch`/`.kicad_pcb` files. Holds the
+  vendored framework (`kicad_sch.py`, `kicad_pcb.py`) plus, as of Task 3, `gen_wl_shook_lib.py`
+  (the `ADXL354` symbol), `gen_wl_shook_footprints.py` (the `ADXL354_LCC14` footprint) and
+  `gen_shook.py` (the root sheet). Each child sheet's own generator (`gen_shook_<sheet>.py` —
+  see the plan) belongs to that sheet's own task (4-7) and doesn't exist yet, nor does
+  `gen_shook_pcb.py` (a later layout task).
+- **`hardware/lib/`** — this project's own symbols and footprints for parts KiCad doesn't ship:
+  `wl-shook.kicad_sym` (one symbol, `ADXL354`) and `wl-shook.pretty/` (one footprint,
+  `ADXL354_LCC14`), both created by Task 3 — see "Custom symbol and footprint" below for the
+  sourcing/derivation record.
+- **`hardware/shook/`** — the KiCad project. Holds `sym-lib-table`, `fp-lib-table`,
+  `shook.kicad_pro` and `shook.kicad_sch` (Task 3's root sheet: four hierarchical sheet symbols
+  — `power`, `frontend`, `detector`, `indicators` — each referencing a `sheets/<name>.kicad_sch`
+  child that doesn't exist yet). `sheets/*.kicad_sch` (Tasks 4-7), `shook.kicad_pcb` and `fab/`
+  (later layout tasks) don't exist yet.
 
-Nothing under `hardware/shook/` is a schematic or a board as of this commit — this task only
-sets up the toolchain and the library paths every later hardware task builds on.
+As of Task 3, `hardware/shook/shook.kicad_sch` is a real, ERC-clean schematic, but it places no
+components — it's purely the four-sheet hierarchy every later hardware task hangs its own
+circuit off of.
 
 ## Toolchain
 
@@ -37,7 +44,7 @@ sets up the toolchain and the library paths every later hardware task builds on.
   it, don't replace it, if a later sheet needs a stock library not yet listed.
 - **`hardware/shook/sym-lib-table`** — the same nine libraries, plus a `wl-shook` entry (`uri`
   relative to `${KIPRJMOD}`, pointing back up to `hardware/lib/wl-shook.kicad_sym`) for this
-  project's own custom symbols once Task 3 draws them.
+  project's own custom symbols, drawn by Task 3.
 - **`hardware/shook/fp-lib-table`** — the footprint-side equivalent: `Resistor_SMD`,
   `Capacitor_SMD`, `Diode_SMD`, `Package_SO` (SOIC/TSSOP, the finest pitch the BOM allows),
   `Package_TO_SOT_SMD` (regulators and the precision reference), `Connector_Coaxial` (the BNC
@@ -45,8 +52,10 @@ sets up the toolchain and the library paths every later hardware task builds on.
   own footprints (the ADXL354C's castellated LCC, at minimum). Extend it the same way, as later
   sheets place parts in package families not yet listed here.
 - **`hardware/lib/wl-shook.kicad_sym`** and **`hardware/lib/wl-shook.pretty/`** — this project's
-  own symbols and footprints for parts KiCad doesn't ship. Neither exists yet; Task 3 owns both,
-  starting from nothing rather than a stub.
+  own symbols and footprints for parts KiCad doesn't ship. Task 3 created both, starting from
+  nothing rather than a stub: one symbol (`ADXL354`, 14 pins) and one footprint
+  (`ADXL354_LCC14`, 14 castellated-LCC land-pattern pads) — see "Custom symbol and footprint"
+  below.
 - **`hardware/gen/kicad_sch.py`** and **`kicad_pcb.py`** — a reusable Python framework for
   generating KiCad files programmatically, vendored from `wl-sync` (see "Gotchas" below).
   `kicad_sch.py` exposes `Sch` and `extract_symbol()`: pull a symbol's definition out of a stock
@@ -57,6 +66,88 @@ sets up the toolchain and the library paths every later hardware task builds on.
   from an exported netlist. Neither file has a `__main__` entry point — they are a library later
   generators import, not something that emits a file on its own. Every later schematic-capture
   and layout task imports one or both directly rather than re-deriving the technique.
+
+## Custom symbol and footprint: ADXL354 / ADXL354_LCC14
+
+One symbol (`ADXL354`, `hardware/gen/gen_wl_shook_lib.py`) and one footprint
+(`ADXL354_LCC14`, `hardware/gen/gen_wl_shook_footprints.py`), both in `hardware/lib/wl-shook.*`.
+**`hardware/part-selection.md` §2 is the authoritative source for every ADXL354 body/pin
+dimension** — package identity, body size, terminal count/pitch/width, the full 14-pin name
+table, and Figure 80's raw pad size/envelope numbers — and is not duplicated here. This section
+records only what part-selection.md doesn't already cover: the land-pattern geometry Task 3
+derived from those raw numbers, and a pin-orientation discrepancy found while doing so.
+
+### Land pattern derivation (new — not in part-selection.md)
+
+part-selection.md §2.4 gives Figure 80's numbers verbatim (pad size 1.8×0.68mm; envelope/gap
+dimensions 3.22mm, 0.70mm ×2, 3.80mm ×2, 4.5mm) but explicitly defers the exact pad layout to
+Task 3: *"Task 3 should look at the figure directly... rather than re-deriving it from this
+description alone."* Task 3 did that — viewed Figure 80 (PCB Footprint Pattern, p.44) and
+Figure 6 (Pin Configuration, p.11) directly from the datasheet PDF via a real browser session
+(`analog.com` blocks plain HTTP fetch tools the same way part-selection.md's own retrieval note
+describes; the PDF was fetched from inside an actual Chrome tab instead, matching how
+part-selection.md itself was sourced) — and derived the full 14-pad layout from there: **3 pads
+each on the top/bottom edges, 4 pads each on the left/right edges**, matching Figure 6's own
+by-side pin count exactly (RANGE/ST1/ST2/TEMP on one 4-pin side, VDDIO/VSSIO/STBY on one 3-pin
+side, V1P8DIG/VSS/V1P8ANA/VSUPPLY on the other 4-pin side, XOUT/YOUT/ZOUT on the other 3-pin
+side).
+
+| Value | Formula | Result | Cross-check |
+|---|---|---|---|
+| `SUBPITCH` — adjacent same-side pad pitch | (3.22mm row envelope − 0.68mm pad width) / 2 | 1.27mm exactly | 3×1.27+0.68 = 4.49mm, rounds to the datasheet's printed 4.5mm column envelope |
+| `INNER` — pad inner-edge distance from package centre | 3.80mm inner-gap ÷ 2 | 1.90mm | — |
+| `CENTER_OFF` — pad-centre distance from centre, along its radial axis | `INNER` + 1.8mm/2 | 2.80mm | — |
+| Outward extension past the 6.00mm body edge | (`INNER`+1.8mm) − 3.00mm body half-width | 0.70mm | **Matches Figure 80's own separate 0.70mm dimension exactly** |
+
+**Confidence: High.** Three independent numbers printed on the same figure (3.22mm, 4.5mm,
+0.70mm) are all reproduced exactly, or to the datasheet's own 1-decimal rounding, by one
+consistent `SUBPITCH`/`INNER` pair — that's what makes this a derivation rather than a fit to
+one number with the others left unchecked. Full working (with pixel/figure cross-references) is
+in `gen_wl_shook_footprints.py`'s own module docstring; `PIN_POSITIONS` in that file is the
+resulting pin-number-to-physical-position table, checked by that generator's own `self_check()`
+against every placed pad's parsed position before the file is written.
+
+### Pin 1 orientation: a discrepancy between Figure 6 and Figure 80, and how it was resolved
+
+Figure 6 ("ADXL354 Pin Configuration") marks pin 1 (`RANGE`) at the corner adjacent to the 4-pin
+**left** side, confirmed two independent ways within that one figure: a standard pin-1 index
+dot printed next to the "RANGE 1" label, and the full 14-pin numbering sequence tracing one
+continuous counterclockwise loop starting there. Figure 80 ("PCB Footprint Pattern")'s own small
+triangular "Detail A" pin-1 marker instead sits in the quadrant nearest the package's **top-right**
+corner — the opposite (4-pin right) side.
+
+Figure 80 also draws one pad with a distinctive notched/flag outline at that same top-right
+position, which first looked like it might BE the pin-1 marker's target pad — but Figure 6 draws
+an identical notched lead symbol at its OWN top-right corner pin (pin 11, `VSUPPLY`, nowhere near
+pin 1), which shows that shape is a generic corner-lead drafting artifact in ADI's own package
+template, not a pin-1 indicator, in at least one of the two figures.
+
+**Resolution: this footprint follows Figure 6's handedness** (pin 1 = `RANGE`, on the side with
+`ST1`/`ST2`/`TEMP`), because Figure 6 is the purpose-built, doubly-self-confirming pin-definition
+figure, while Figure 80's pin-1 evidence is comparatively weaker (a marker placed "near" pin 1 on
+the die's top surface per its own caption, not literally on a specific pad) and coincides with a
+shape that Figure 6 shows is unrelated to pin 1 elsewhere in the same drawing style. Not a silent
+pick: flagged here, in `gen_wl_shook_footprints.py`'s module docstring, and in the physical-sample
+check priority below specifically because a wrong choice here is a topology error (every pin
+silently rotated to the wrong physical position) of exactly the kind this project's tooling
+(`kicad_sch.py`'s own module docstring) is built to avoid — and a footprint error here is not
+caught until boards are assembled.
+
+### Physical-sample check priority (Task 11 Step 3 / part-selection.md §2.7)
+
+part-selection.md §2.7 already lists terminal count/pitch/castellation-visibility as the
+cheapest, most decisive physical-sample check. Task 3 adds one item **ahead of** that list,
+because it's a topological risk rather than a dimensional one:
+
+1. **Pin 1 corner (new, highest priority).** Confirm the real ADXL354C's chamfered/notched
+   pin-1 terminal (part-selection.md §2.5's "0.30 SQ (PIN 1 INDEX)") sits on the side carrying
+   `RANGE`/`ST1`/`ST2`/`TEMP` (this footprint's pins 1-4), not the side carrying
+   `V1P8DIG`/`VSS`/`V1P8ANA`/`VSUPPLY`. If it's the other side, `PIN_POSITIONS` in
+   `gen_wl_shook_footprints.py` needs a left-right mirror (an X-sign flip on every `"col"` pin)
+   before boards are ordered — see "Pin 1 orientation" above for exactly which discrepancy this
+   resolves.
+2. Terminal count, pitch, castellation visibility (part-selection.md §2.7, unchanged, still
+   open).
 
 ## Gotchas found the hard way
 
@@ -106,14 +197,30 @@ mathematics, and the calibration procedure are in spec §3, §4 and §8 — not 
 
 ## Regenerating
 
-No wl-shook-specific generator exists yet. `hardware/gen/kicad_sch.py` and `kicad_pcb.py` are
-the vendored framework every later generator imports; neither writes a file by itself. Once a
-schematic and a board exist, the standard `kicad-cli` invocations are:
+```bash
+# Custom symbol, custom footprint, root sheet (in this order -- gen_shook.py doesn't depend on
+# the other two, but this is the order the plan's Task 3 brief specifies)
+python3 hardware/gen/gen_wl_shook_lib.py
+python3 hardware/gen/gen_wl_shook_footprints.py
+python3 hardware/gen/gen_shook.py
+
+# Bring the generated schematic to the current file format, then check it
+kicad-cli sch upgrade hardware/shook/shook.kicad_sch
+kicad-cli sch erc --exit-code-violations -o hardware/shook/erc.rpt hardware/shook/shook.kicad_sch
+```
+
+Each `gen_*.py` above is deterministic and idempotent (safe to re-run after any edit to the
+generator itself) but is NOT idempotent across a `kicad-cli sch upgrade` in between: upgrade
+rewrites the file in place (bumping its version string, reformatting some whitespace, and
+re-ordering sibling `(sheet ...)` blocks arbitrarily) — re-running `gen_shook.py` after upgrading
+overwrites that rewrite with fresh generator output again, which is fine, just not a no-op diff.
+
+Each child sheet's own task (4-7) adds its own `gen_shook_<sheet>.py` alongside these three, and
+its own `sheets/<name>.kicad_sch` output; ERC treats a `(sheet ...)` referencing a not-yet-created
+child file as empty (zero violations), so this sequence stays green as later tasks land one sheet
+at a time. Once a board exists, the remaining standard `kicad-cli` invocations are:
 
 ```bash
-# Electrical rules check
-kicad-cli sch erc --exit-code-violations -o hardware/shook/erc.rpt hardware/shook/shook.kicad_sch
-
 # Design rules check
 kicad-cli pcb drc --exit-code-violations -o hardware/shook/drc.rpt hardware/shook/shook.kicad_pcb
 
