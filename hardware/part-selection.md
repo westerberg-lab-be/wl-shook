@@ -204,13 +204,29 @@ Matching `../wl-sync/hardware/README.md`'s "Per-dimension sourcing and confidenc
 | Full pin table | 14 named pins, no NCs | Datasheet Table 8 | High |
 | Inner 5.60 mm SQ top-surface feature | Present, dimensioned, uncaptioned | `E_14_1.pdf` top/side view | Medium — the number is directly read; what the feature physically *is* is not stated in the drawing and is not asserted here |
 
+> **Corrected 2026-08-14 (Task 3 review).** This section originally closed by asserting that
+> nothing in this package's findings was topologically uncertain. That was true when written.
+> Drawing the actual `ADXL354_LCC14` footprint, Task 3 found that this datasheet's own Figure 6
+> (Pin Configuration, p.11) and Figure 80 (PCB Footprint Pattern, p.44) disagree on which
+> physical corner is pin 1 — a genuine topological question this section did not anticipate and
+> that falsifies the closing sentence below. Full reasoning, the evidence for each figure, and
+> the resolution Task 3 took are recorded in `hardware/README.md`'s "Pin 1 orientation" and
+> "Physical-sample check priority" sections — not duplicated here, cross-referenced.
+
 **Priority for re-checking against a physical sample** (per plan Task 0 Step 3 / Task 11 Step
-3): the terminal count, pitch and castellation visibility are the cheapest and most decisive to
-verify by eye under magnification once a physical ADXL354C is in hand — count 14 castellations,
-confirm they wrap the side wall, and confirm the pin-1 corner's distinct shape against §2.5.
-Nothing in this package's findings is flagged as topologically uncertain (unlike `wl-sync`'s
-mini-XLR/mini-DIN contact-arrangement risk) — the open item is a missing terminal-length number,
-not a wrong-shape risk, and the recommended land pattern in §2.4 does not depend on it.
+3), in order:
+
+1. **Pin 1 corner handedness — topological, not dimensional, and now the top-priority check.**
+   Confirm which side of the real ADXL354C carries the chamfered/notched pin-1 terminal (§2.5's
+   "0.30 SQ (PIN 1 INDEX)"). See `hardware/README.md` for exactly what to check it against and
+   why this became the top priority.
+2. Terminal count, pitch and castellation visibility remain the cheapest and most decisive
+   *dimensional* check: count 14 castellations, confirm they wrap the side wall, and confirm the
+   pin-1 corner's distinct *shape* (independent of item 1's *side*) against §2.5.
+
+The missing terminal-length number (row above) remains the only other open dimensional item; the
+recommended land pattern in §2.4 does not depend on it. It is no longer accurate to say nothing
+here is topologically uncertain — see item 1.
 
 ### 2.8 Electrical characteristics needed downstream
 

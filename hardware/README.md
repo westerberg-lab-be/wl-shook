@@ -123,15 +123,25 @@ pin 1), which shows that shape is a generic corner-lead drafting artifact in ADI
 template, not a pin-1 indicator, in at least one of the two figures.
 
 **Resolution: this footprint follows Figure 6's handedness** (pin 1 = `RANGE`, on the side with
-`ST1`/`ST2`/`TEMP`), because Figure 6 is the purpose-built, doubly-self-confirming pin-definition
+`ST1`/`ST2`/`TEMP`) — Figure 6 is the purpose-built, doubly-self-confirming pin-definition
 figure, while Figure 80's pin-1 evidence is comparatively weaker (a marker placed "near" pin 1 on
 the die's top surface per its own caption, not literally on a specific pad) and coincides with a
-shape that Figure 6 shows is unrelated to pin 1 elsewhere in the same drawing style. Not a silent
-pick: flagged here, in `gen_wl_shook_footprints.py`'s module docstring, and in the physical-sample
-check priority below specifically because a wrong choice here is a topology error (every pin
-silently rotated to the wrong physical position) of exactly the kind this project's tooling
-(`kicad_sch.py`'s own module docstring) is built to avoid — and a footprint error here is not
-caught until boards are assembled.
+shape that Figure 6 shows is unrelated to pin 1 elsewhere in the same drawing style.
+
+This is a reasoned choice, not a certainty — and the space of explanations is wider than "one of
+the two figures is simply wrong." The ordinary **top-view-vs-bottom-view mirroring convention**
+common to leadless-package datasheets could equally explain the disagreement: Figure 80 may
+simply be drawn from the opposite side of the part, in which case both figures are individually
+correct and only the viewing convention differs, not the physical part. Nothing found while
+researching this ruled that possibility out, and the resolution taken here doesn't depend on
+ruling it out — either explanation is settled by physical inspection, not by further reading of
+the PDF, so Figure 6 is what's implemented now (the more authoritative source available without
+a physical sample), with the check deferred to the priority list below. Flagged here, in
+`gen_wl_shook_footprints.py`'s module docstring, and in the physical-sample check priority below
+specifically because a wrong choice here is a topology error (every pin silently rotated to the
+wrong physical position) of exactly the kind this project's tooling (`kicad_sch.py`'s own module
+docstring) is built to avoid — and a footprint error here is not caught until boards are
+assembled.
 
 ### Physical-sample check priority (Task 11 Step 3 / part-selection.md §2.7)
 
@@ -143,9 +153,29 @@ because it's a topological risk rather than a dimensional one:
    pin-1 terminal (part-selection.md §2.5's "0.30 SQ (PIN 1 INDEX)") sits on the side carrying
    `RANGE`/`ST1`/`ST2`/`TEMP` (this footprint's pins 1-4), not the side carrying
    `V1P8DIG`/`VSS`/`V1P8ANA`/`VSUPPLY`. If it's the other side, `PIN_POSITIONS` in
-   `gen_wl_shook_footprints.py` needs a left-right mirror (an X-sign flip on every `"col"` pin)
-   before boards are ordered — see "Pin 1 orientation" above for exactly which discrepancy this
-   resolves.
+   `gen_wl_shook_footprints.py` needs a genuine left-right mirror: **negate `x` on all 14
+   entries** — `"col"` pins (1-4, 8-11) *and* `"row"` pins (5-7, 12-14) alike.
+
+   **Flipping only the `"col"` entries is wrong, and it's important to say why so this
+   mistake isn't re-derived later**: `"col"`/`"row"` in that table is a pad-*orientation* tag
+   (which axis a pad's long side lies along, purely for sizing its `(w, h)`) — it has nothing
+   to do with which pins move under a mirror. *Every* pin's `x` must flip together, because a
+   left-right mirror acts on the whole package, not on a subset selected by an unrelated
+   internal label. Flipping `"col"` only leaves the six `"row"` pads (5, 6, 7, 12, 13, 14)
+   sitting where they were, which breaks physical adjacency between consecutive pin numbers at
+   all four corners: measured directly from `PIN_POSITIONS`, every real corner transition (as
+   drawn, and under a genuine full mirror) is 1.7725mm, but a `"col"`-only flip opens pin 4 to
+   pin 5 (and 7→8, 11→12, 14→1) out to 4.1672mm — not a valid layout for any
+   perimeter-numbered LCC, since pin numbers on a real part always run sequentially around the
+   physical edge.
+
+   **Nothing in this repo's automated checks would catch a botched mirror**: `self_check()`
+   only verifies the footprint against its own (possibly wrong) `PIN_POSITIONS` table, and
+   neither `kicad-cli sch erc` nor `pcb drc` ever compares a footprint against the datasheet.
+   After regenerating following any mirror, re-verify by eye against Figure 6/Figure 80 (a 1:1
+   print or an on-screen side-by-side) before trusting it — don't rely on the generator's own
+   internal consistency check to catch a geometrically wrong mirror, because it can't. See "Pin
+   1 orientation" above for exactly which discrepancy this resolves.
 2. Terminal count, pitch, castellation visibility (part-selection.md §2.7, unchanged, still
    open).
 
