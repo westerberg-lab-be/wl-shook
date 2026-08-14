@@ -87,6 +87,7 @@ the loop back to pin 1) -- matching Figure 6's counterclockwise sequence exactly
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -295,7 +296,6 @@ def self_check(modname: str, text: str, expected_numbered_pads: int) -> None:
         f"{modname}: {len(pads)} numbered pads, expected {expected_numbered_pads}"
     )
 
-    import re
     at_re = re.compile(r"\(at\s+(-?[\d.]+)\s+(-?[\d.]+)\)")
     size_re = re.compile(r"\(size\s+(-?[\d.]+)\s+(-?[\d.]+)\)")
     num_re = re.compile(r'^\(pad\s+"([^"]*)"')
