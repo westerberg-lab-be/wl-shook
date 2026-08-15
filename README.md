@@ -20,7 +20,7 @@ would be the most damaging possible way to misrepresent this project's actual st
 - **The schematic is complete and ERC-clean** across all four sheets (power, frontend, detector,
   indicators), the BOM is locked, and every cross-sheet net is covered by a passing contract test.
 - **The board is placed but not routed.** Routing is deliberately held behind a pre-layout
-  design-review sign-off that cannot be completed until a physical ADXL354C sample is in hand and
+  design-review sign-off that cannot be completed until ADI's own published artifacts are consulted and
   its pin 1 is checked by eye against the footprint — see [`hardware/README.md`](hardware/README.md),
   "Pin 1 orientation," and `hardware/shook/design-review.md` row 11. This is a genuine open gate,
   not a formality: two of Analog Devices' own datasheet figures disagree on which corner of this

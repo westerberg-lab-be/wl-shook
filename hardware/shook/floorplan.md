@@ -64,7 +64,7 @@ grounded mounting hole to bond *to* even if the floating design allowed one.)
 
 ## Why the doubler is in the far corner
 
-`U2` (LM2660, the charge-pump doubler that makes the negative supply rail) is the only switcher
+`U2` (LM2660, the charge-pump doubler that makes the +5V5 rail, wired as a positive doubler — NOT the inverter its datasheet's default circuit shows) is the only switcher
 in this design -- everything else is a linear regulator, a reference, or an op-amp. The enclosure
 is 3D-printed resin: there is no die-cast metal shell to act as a Faraday cage, and the only
 containment this design gets for the doubler's own switching noise is a copper-foil liner applied

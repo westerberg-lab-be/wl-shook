@@ -133,7 +133,7 @@ this project designed and what it has actually generated.
 
 **No physical unit exists.** The schematic is complete and ERC-clean and the board is placed, but
 routing has not started — it is deliberately held behind a pre-layout design-review sign-off that
-cannot be completed until a physical ADXL354C sample is in hand and its pin 1 is checked by eye
+cannot be completed until pin-1 handedness is confirmed against two of ADI's own published artifacts
 against the footprint (see `hardware/README.md`, "Pin 1 orientation," and
 `hardware/shook/design-review.md` row 11). Nothing has been fabricated, assembled, or
 bench-measured. Every number above is derived or sourced, none of it measured — read this note as
