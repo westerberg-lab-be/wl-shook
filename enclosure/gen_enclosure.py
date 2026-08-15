@@ -51,39 +51,40 @@ under the sensor" section for the full argument this generator was left with
 at the end of Task 12.
 
 build_lid() below closes that gap with a two-stage pillar landing in the
-~2mm annulus between U5's body and the boss's own 5.0mm edge, centred on
-sensor_clamp_centre() -- offset from ACC_XY_MM toward -Y ("south"), not an
+~2.75mm annulus between U5's body and the boss's own 5.75mm edge (TASK 12C
+grew both the boss and this annulus -- see BOSS_D_MM's own comment), centred
+on sensor_clamp_centre() -- offset from ACC_XY_MM toward -Y ("south"), not an
 arbitrary axis: every real part floorplan.md places in the sensor corner was
 read back from hardware/shook/shook.kicad_pcb's own placed footprints
 (hardware/gen/kicad_pcb.py's footprint_courtyard()/place_point(), the same
 technique that module's own docstring documents), not reasoned from U5's
 symmetric footprint alone. The other three axis-aligned directions land at
-3.00mm (+Y, to C15 -- the worst of the four, despite being the direction a
+2.625mm (+Y, to C15 -- the worst of the four, despite being the direction a
 purely-U5-symmetric read would suggest first), 7.00mm (+X, to C16) and
 7.00mm (-X, to C15) -- C15/C16 a pair of tall THT box-film filter capacitors
 with no sourced standing height anywhere in this repository; -Y is the only
-one with double-digit clearance (11.0mm, to C15).
+one with double-digit clearance (11.375mm, to C15). This direction choice
+itself was set at Task 12b and re-verified, not revisited, at Task 12c.
 
 The pillar is NECKED, not a single uniform slender post, because a uniform
-post sized to the annulus buckles (Euler, fixed-free, conservative) under 5N
--- not obviously enough margin over even a generously-estimated vibration
-retention load. Only the bottom PILLAR_NECK_H_MM of the span shares height
-with U5's own package (sourced from the ADXL354's own E-14-1 package drawing,
-hardware/part-selection.md Sec.2.2: body height Max 2.25mm, plus a 0.25mm
-process margin) and needs the tight annulus diameter; above that there is no
-more U5 package to clear, so the pillar flares to the much stiffer
-PILLAR_FAT_D_MM for the rest of its ~22mm span. This is not a marginal
-improvement: the fixed-free buckling mode shape carries essentially zero
-bending moment at the FREE end (the board contact, where the weak neck
-necessarily sits) and its maximum at the FIXED end (the lid, where the pillar
-is fat) -- an energy-method (Rayleigh quotient) estimate using the exact
-uniform-column mode shape as trial function puts the stepped column's true
-buckling capacity within 0.3% of the loose "fat for its whole length" upper
-bound, roughly 16x the conservative uniform-neck lower bound. Full numbers,
-both bounds, and the physically-grounded (board mass x a generous g-level,
-not a sourced vibration spec) retention-force comparison are in
-enclosure/README.md -- not reproduced here because they are numbers to verify
-against that document, not to duplicate and risk drifting from it.
+post sized to the annulus buckles (Euler, fixed-free, conservative) at only a
+small fraction of the stepped design's real capacity -- not obviously enough
+margin over even a generously-estimated vibration retention load. Only the
+bottom PILLAR_NECK_H_MM of the span shares height with U5's own package
+(sourced from the ADXL354's own E-14-1 package drawing, hardware/part-
+selection.md Sec.2.2: body height Max 2.25mm, plus a 0.25mm process margin)
+and needs the tight annulus diameter; above that there is no more U5 package
+to clear, so the pillar flares to the much stiffer PILLAR_FAT_D_MM for the
+rest of its ~22mm span. This is not a marginal improvement: the fixed-free
+buckling mode shape carries essentially zero bending moment at the FREE end
+(the board contact, where the weak neck necessarily sits) and its maximum at
+the FIXED end (the lid, where the pillar is fat), so concentrating the
+tight-diameter section there costs far less capacity than a uniform post of
+the same minimum diameter would. Full numbers, both bounds, and the
+physically-grounded (board mass x a generous g-level, not a sourced vibration
+spec) retention-force comparison are in enclosure/README.md -- not
+reproduced here because they are numbers to verify against that document,
+not to duplicate and risk drifting from it.
 
 TASK 12B FIX ROUND 1 added two more numbers the brief also asked for and a
 controller-ruled constant: the pillar's own LATERAL (bending) stiffness
@@ -93,6 +94,21 @@ PILLAR_INTERFERENCE_MM, a small provisional axial interference build_lid()
 now prints the pillar long by, so it seats under real stored preload rather
 than a zero-margin hard stop. See that constant's own comment and
 enclosure/README.md for both -- again not reproduced here.
+
+TASK 12C found that fix round 1's own pinned interference (0.05mm), while
+safe, was NOT manufacturable at real print tolerance: an independent finite-
+element buckling solver (not the Rayleigh quotient the paragraph above uses,
+which turned out to read 3.7% optimistic) put the true capacity of the OLD
+1.5mm neck at ~75.2N against a ~46N seating force -- and adding Form 4B's own
++-0.1mm print tolerance pushed the worst case to 0.54x margin, a failing
+design. BOSS_D_MM grew from 10.0mm to 11.5mm specifically to open the neck
+from 1.5mm to 2.25mm (I_neck ~ D^4, so a 5.06x stiffness gain from a 50%
+diameter increase), and PILLAR_FAT_D_MM grew from 3.0mm to 6.0mm alongside it
+-- both re-verified radially against the real board, not assumed. See each
+constant's own comment, and enclosure/README.md's "Task 12c" section, for the
+full re-derivation (finite-element eigenvalue, cross-checked against an
+independent closed-form solution) and the new PILLAR_INTERFERENCE_MM this
+capacity now supports.
 """
 
 from pathlib import Path
@@ -117,7 +133,7 @@ from wl_shook.geometry import (
 )
 
 #: Boss outer diameter, millimetres. Deliberately larger than the ADXL354's own
-#: 8.4 x 8.4mm courtyard (radius to the boss edge is 5.0mm; the courtyard's
+#: 8.4 x 8.4mm courtyard (radius to the boss edge is 5.75mm; the courtyard's
 #: nearest edge is 4.2mm out, its far corner 5.94mm out) -- this is fine, not a
 #: defect, because the boss lands on the board's BOTTOM (bare, single-sided
 #: assembly -- every one of this board's 133 footprints, U5 included, is on
@@ -125,7 +141,38 @@ from wl_shook.geometry import (
 #: hardware/shook/shook.kicad_pcb) while the sensor sits on the TOP. A boss
 #: slightly larger than the part it supports gives the solder joints directly
 #: above it MORE direct support, not less -- see README.md's clamp-load section.
-BOSS_D_MM = 10.0
+#:
+#: TASK 12C: grown from 10.0mm to 11.5mm -- a buckling-capacity fix, not styling.
+#: BOSS_D_MM is what pins PILLAR_NECK_D_MM (below), and the neck was too thin at
+#: 1.5mm: an independent finite-element buckling solver put its true capacity at
+#: ~75.2N against a ~46N seating force at the (then) pinned 0.05mm interference --
+#: only 1.6x margin -- and added to Form 4B's own +-0.1mm print tolerance, the
+#: worst case fell to 0.54x margin (fails). Growing the boss by 1.5mm buys +0.75mm
+#: on the neck's own radius (2.25mm diameter, up from 1.5mm); since I_neck ~ D^4,
+#: that is a 5.06x stiffer neck, not a 50% one. Re-verified radially against the
+#: real, committed board, not carried over from a prior round's note: the boss's
+#: new 5.75mm reach still clears every real neighbour (nearest is C15, 7.00mm from
+#: ACC_XY_MM along +Y -- 1.25mm to spare) and hardware/gen/gen_shook_pcb.py's own
+#: shelf_fill() still starts packing the sensor-sheet parts at y=25.0, now 1.25mm
+#: clear of the boss's own y=23.75 reach (25.0 - 23.75) -- tightened from the old
+#: 2.0mm margin, but still clear, not a collision. See enclosure/README.md, "Task
+#: 12c," for the full neighbour survey and the buckling re-derivation (a real
+#: finite-element eigenvalue solve, cross-checked against an independent
+#: closed-form solution) this size was chosen against.
+#:
+#: NOT moved to wl_shook.geometry despite sizing a feature that now reaches close
+#: to real board neighbours -- reviewed, not skipped. Unlike BOARD_THICKNESS_MM (a
+#: literal physical property of the real board that this generator needs to find a
+#: real surface the pillar must touch, independently checked against the committed
+#: board by its own test), BOSS_D_MM is a property of the ENCLOSURE -- a mechanical
+#: sizing choice, not a fact about the board. Its one point of contact with PCB
+#: layout (gen_shook_pcb.py's own shelf_fill() start position, above) is a fact
+#: about an ALREADY-COMMITTED board that will not be regenerated in response to
+#: enclosure changes; it is re-checked here, by reading the real board back, not by
+#: a second generator importing this constant. A future task that needs
+#: gen_shook_pcb.py to assert this relationship in code, not prose, is the point to
+#: revisit this call -- see wl_shook/geometry.py's own note on this same review.
+BOSS_D_MM = 11.5
 
 #: Boss height above the cavity floor, millimetres.
 BOSS_H_MM = 6.0
@@ -155,10 +202,12 @@ U5_BODY_HALFWIDTH_MM = 3.0
 #: spec figure.
 PILLAR_CLEARANCE_MM = 0.25
 
-#: Sensor-boss clamp pillar's neck diameter, millimetres -- whatever is left of the ~2mm
-#: annulus between U5's body and the boss edge once PILLAR_CLEARANCE_MM is taken off both
-#: sides. This is the ONLY part of the pillar sized against that annulus -- see
-#: PILLAR_FAT_D_MM below.
+#: Sensor-boss clamp pillar's neck diameter, millimetres -- whatever is left of the
+#: ~2.75mm annulus between U5's body and the boss edge once PILLAR_CLEARANCE_MM is taken
+#: off both sides. This is the ONLY part of the pillar sized against that annulus -- see
+#: PILLAR_FAT_D_MM below. TASK 12C: 2.25mm now (was 1.5mm), tracking BOSS_D_MM's own
+#: growth -- this formula did not change, only the BOSS_D_MM it depends on did; see that
+#: constant's own comment for why.
 PILLAR_NECK_D_MM = (BOSS_D_MM / 2 - U5_BODY_HALFWIDTH_MM) - 2 * PILLAR_CLEARANCE_MM
 
 #: Radius from ACC_XY_MM at which the clamp pillar's own axis sits, millimetres -- the
@@ -180,10 +229,24 @@ PILLAR_NECK_H_MM = 2.5
 #: U5's courtyard at all (see PILLAR_NECK_H_MM's own comment) -- sized instead against the
 #: real placed neighbours in hardware/shook/shook.kicad_pcb: the nearest of them on the -Y
 #: side the pillar is offset toward (sensor_clamp_centre()) is C15, a THT box-film filter
-#: capacitor, 11.0mm clear of ACC_XY_MM -- more than 9mm to spare over this diameter's own
-#: 1.5mm radius. See enclosure/README.md for the full neighbour survey (every reference
-#: floorplan.md places in the sensor corner, not just U5).
-PILLAR_FAT_D_MM = 3.0
+#: capacitor, 11.375mm clear of ACC_XY_MM (re-verified this round against the real,
+#: committed board, not carried over from a prior round's figure -- it moved from 11.0mm
+#: because PILLAR_CENTRE_R_MM itself grew along with BOSS_D_MM, below).
+#:
+#: TASK 12C: grown from 3.0mm to 6.0mm, alongside the boss/neck growth above. Worth doing
+#: regardless of the neck fix, not just piggy-backed on it: widening this segment raises
+#: its bending stiffness fast (I_fat ~ D^4) while only mildly raising the axial stiffness
+#: that converts a given interference into seating force (k_fat ~ D^2) -- a real net win,
+#: confirmed against a real finite-element eigenvalue solve, not assumed by analogy (at
+#: the OLD, tighter 1.5mm neck this same trade saturated near breakeven -- see
+#: enclosure/README.md's "Task 12c" section for why the neck, not the fat stage, was
+#: always the binding constraint there). 6.0mm (3.0mm radius) leaves 8.375mm clear of C15
+#: at this pillar's own south position -- comfortable room, verified the same way the
+#: radial position itself was (hardware/gen/kicad_pcb.py's footprint_courtyard() +
+#: place_point() against the real board), and bounded going forward by
+#: tests/test_enclosure.py::test_fat_stage_clears_the_real_neighbours_c15_and_c16, which
+#: the neck-vs-U5/boss test above did NOT cover (it only ever checked the neck).
+PILLAR_FAT_D_MM = 6.0
 
 #: Nominal axial interference the pillar is printed long by, millimetres -- PROVISIONAL,
 #: pending first-article measurement (Task 12b fix round 1, controller ruling). At zero
@@ -197,42 +260,70 @@ PILLAR_FAT_D_MM = 3.0
 #: height, a different, already-settled question) moves the whole tolerance band onto the
 #: interference side.
 #:
-#: Chosen at the LOW end of "on the order of the process tolerance" (the ruling's own
-#: figure: roughly 0.1-0.2mm) rather than mid-band, because that band does not survive a
-#: check against this pillar's OWN already-verified buckling capacity. Forcing the pillar
-#: closed by PILLAR_INTERFERENCE_MM generates an axial preload force of roughly
-#: PILLAR_INTERFERENCE_MM x 925 N/mm -- the pillar's own series axial stiffness
-#: (~946 N/mm) combined in series with the boss's (~43,100 N/mm), both independently
-#: re-derived from E, I and the segment lengths already fixed above, not a new
-#: assumption; see README.md's "Sizing the interference against the pillar's own buckling
-#: capacity" for the full derivation. At 0.10mm (this range's own low end) that is
-#: ~92.5N -- already ABOVE even the loose, best-case uniform-fat buckling bound (78.2N)
-#: this same pillar was independently confirmed to have; at 0.15-0.20mm it is 139-185N,
-#: 1.8-2.4x that bound. Simply seating the lid at those figures would drive the neck into
-#: its own buckling instability before any vibration load is ever applied -- self-defeating
-#: for a feature whose entire point is to stay straight and hold contact. This value keeps
-#: the same force (~46N) to about 59% of the Rayleigh best-estimate capacity (78.04N,
-#: reviewer-confirmed) -- a real but not enormous margin, and one that leans on the LESS
-#: conservative of the two confirmed bounds to hold at all (46N is still ~9.5x the
-#: conservative uniform-neck floor of 4.9N, so it is NOT safe against that bound -- it is
-#: safe only if the Rayleigh estimate's own physics, independently confirmed by a
-#: reviewer, is trusted). Flagged as a real, not fully closed, tension -- not a solved one.
+#: TASK 12C: raised from 0.05mm to 0.15mm -- now squarely inside the controller ruling's
+#: own original band (0.1-0.2mm), which the OLD (1.5mm neck, 3.0mm fat) geometry could not
+#: safely reach (round 1 had to retreat below it). The grown neck/fat (above) changes the
+#: arithmetic enough to reopen that band with real margin, re-derived from scratch here,
+#: not scaled from the old figures:
+#:
+#:   I_neck=1.2581mm^4, I_fat=63.6173mm^4 (both ~D^4, so the neck's 1.5x diameter growth
+#:   alone is a 5.06x stiffness gain). Buckling capacity of the stepped column: a real
+#:   finite-element eigenvalue solve (Euler-Bernoulli beam-column elements, consistent
+#:   geometric stiffness matrix, solving K.phi = lambda.Kg.phi) gives P_cr = 1044.18N,
+#:   cross-checked against an independently-derived EXACT closed-form solution (direct
+#:   solution of EI w'''' + P w'' = 0 in each segment, matched at the step) to 6 sig figs
+#:   (1044.1775N vs 1044.1774N), and the same FE method reproduces the OLD geometry's
+#:   independently-reviewed ~75.2N figure to 4 sig figs (75.1909N) before being trusted on
+#:   this one -- see README.md, "Task 12c," for the full verification chain. A Rayleigh
+#:   quotient was deliberately NOT used as the reported figure: Task 12b fix round 1's own
+#:   Rayleigh estimate for the OLD geometry read 78.04N against a true (reviewer-confirmed
+#:   FE) capacity of ~75.2N, 3.7% optimistic -- exactly the kind of gap this task exists to
+#:   close, so leaning on the same shortcut again would have been self-defeating.
+#:
+#:   Axial stiffnesses (E=4000MPa, same figure this project uses throughout): neck
+#:   k=6361.7N/mm, fat k=5683.3N/mm, series k_pillar=3001.7N/mm; boss (11.5mm OD, 4.2mm
+#:   bore, 6.0mm tall) k_boss=60,009.7N/mm; series k_total (pillar+boss, the SEATING-force
+#:   question -- a fixed relative displacement across two stacked springs, not the parallel
+#:   combination the DYNAMIC-stiffness question below uses) = 2858.7N/mm.
+#:
+#:   F = k_total x delta:  0.05mm->142.9N (7.31x)  0.10mm->285.9N (3.65x)
+#:                         0.15mm->428.8N (2.44x)  0.20mm->571.7N (1.83x)
+#:                         0.25mm->714.7N (1.46x, this value + Form 4B's own +-0.1mm print
+#:                         tolerance, worst case)
+#:
+#:   0.15mm keeps real margin (2.44x nominal) at BOTH ends of that +-0.1mm tolerance band:
+#:   worst-case-high (0.25mm) still clears capacity at 1.46x, and worst-case-low (0.05mm)
+#:   still leaves genuine, non-zero preload (7.31x) rather than drifting back to the
+#:   zero-interference defect the way a 0.10mm nominal would (0.10-0.10=0.00mm exactly).
+#:   That two-sided safety, not just hitting the ruling's midpoint, is why 0.15mm and not
+#:   0.10 or 0.20.
+#:
+#: NOT RECONCILED, flagged rather than hidden: the brief motivating this task quoted
+#: "~3.2x margin at 0.15mm, ~2.4x at 0.20mm" for the grown-boss geometry. The derivation
+#: above -- independently triple-checked (FE eigenvalue, exact closed-form, and agreement
+#: with the brief's own separately-cited ~75.2N OLD-geometry figure) -- gives 2.44x and
+#: 1.83x instead. Several reinterpretations were tried (Rayleigh vs FE capacity, parallel
+#: vs series stiffness, different fat diameters, a boundary-condition mismatch) and none
+#: reproduced the quoted figures; whatever produced them is not recovered here. The
+#: numbers actually used to size PILLAR_INTERFERENCE_MM and PILLAR_FAT_D_MM are the
+#: derivation above, not the brief's motivating estimate -- still a real, verified
+#: improvement over Task 12b (which could not reach the ruling's band at all), just a
+#: smaller one than that estimate suggested.
 #:
 #: Justified against two figures, one sourced in this repository, one not. Rigid 4000's
 #: own E~4000 MPa (this project's own consistently-used figure, per PILLAR_NECK_H_MM's own
 #: comment and README.md) gives the elastic "give" over this distance -- the resin's own
 #: compliance under forced compression -- that is the mechanism turning a rigid
 #: interference into stored, working preload rather than a crack or a lid that will not
-#: seat. Formlabs' commonly published SLA dimensional-accuracy figures for this printer
-#: generation are of order +-0.1-0.3mm for parts this size -- stated here for why "the
-#: process tolerance" is of roughly this order, but that figure is NOT sourced from any
-#: document in this repository (unlike BOARD_THICKNESS_MM or E), so it is context for the
-#: choice above, not its basis. It does mean an interference target this much smaller than
-#: the printer's own typical repeatability may not reliably survive real print variance
-#: either -- first-article measurement should check BOTH ends of that tension: whether
-#: contact/preload is actually achieved (the original defect) AND whether the neck shows
-#: any visible bow (this round's new finding) -- not just one.
-PILLAR_INTERFERENCE_MM = 0.05
+#: seat. Form 4B's +-0.1mm print-tolerance figure used above (this task's own brief) is
+#: NOT independently sourced against a Formlabs document anywhere in this repository
+#: either (same status as the older +-0.1-0.3mm figure it replaces) -- carried forward as
+#: context for the worst-case check, not as a citation.
+#:
+#: Still PROVISIONAL pending first-article measurement, same as round 1: confirm
+#: contact/preload is actually achieved AND inspect the neck for any visible bow or set --
+#: not just one.
+PILLAR_INTERFERENCE_MM = 0.15
 
 OUT = Path(__file__).parent / "out"
 
@@ -258,11 +349,21 @@ def sensor_clamp_centre() -> tuple[float, float]:
     That direction is load-bearing, not arbitrary: every real neighbour floorplan.md
     places in the sensor corner was read back from hardware/shook/shook.kicad_pcb's own
     placed footprints (hardware/gen/kicad_pcb.py's footprint_courtyard() + place_point()),
-    not reasoned from U5's own symmetric footprint alone. +Y lands 3.00mm from C15 (the
+    not reasoned from U5's own symmetric footprint alone. +Y lands 2.625mm from C15 (the
     worst of the four), +X lands 7.00mm from C16, and -X lands 7.00mm from C15 (tall THT
     box-film filter capacitors, no sourced standing height anywhere in this repository);
-    -Y is the only axis-aligned direction with double-digit clearance (11.0mm, to C15).
-    See enclosure/README.md for the full neighbour survey.
+    -Y is the only axis-aligned direction with double-digit clearance (11.375mm, to C15).
+
+    TASK 12C: these four figures were re-measured from the real board after
+    PILLAR_CENTRE_R_MM grew from 4.0mm to 4.375mm (tracking BOSS_D_MM's own growth) --
+    +Y tightened (3.00mm -> 2.625mm, reinforcing it as the worst direction, not just
+    unchanged), -Y improved (11.00mm -> 11.375mm), +X/-X are unchanged (C16/C15 sit
+    squarely in line with either candidate centre along the axis that does not move).
+    The DIRECTION choice itself (south) was not revisited -- it was already correct and
+    remains so, by a wider margin than before. See enclosure/README.md for the full
+    neighbour survey, including the fat stage's own (larger) clearance to the same
+    neighbours, which this function's own radius does not by itself bound -- see
+    PILLAR_FAT_D_MM.
     """
     x, y = ACC_XY_MM
     return (x, y - PILLAR_CENTRE_R_MM)

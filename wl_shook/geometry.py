@@ -40,3 +40,14 @@ WALL_MM = 3.0
 #: the board's own TOP face) must not hold its own copy of. See this module's own
 #: docstring above.
 BOARD_THICKNESS_MM = 1.6
+
+#: Reviewed at Task 12c and deliberately NOT added here: enclosure/gen_enclosure.py's
+#: own BOSS_D_MM (the captive-bolt boss diameter). It now sizes a feature that reaches
+#: close to real board neighbours (see that constant's own comment), which is why the
+#: review happened at all, but it stays there rather than joining BOARD_THICKNESS_MM
+#: above: BOARD_THICKNESS_MM is a physical property OF THE BOARD that a second generator
+#: must track accurately; BOSS_D_MM is a mechanical sizing choice OF THE ENCLOSURE that
+#: happens to be checked against the (already-committed, not going to be regenerated)
+#: board, not a fact the board itself has. Revisit this call if a future task ever needs
+#: hardware/gen/gen_shook_pcb.py to import and check against it in code rather than in
+#: prose (see enclosure/README.md's own shelf_fill()/boss-clearance note).

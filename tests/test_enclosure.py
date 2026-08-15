@@ -158,8 +158,10 @@ def test_pillar_interference_is_nonzero_and_provisional():
     # silently-reverted 0.0 (which is exactly the "hard, non-compliant bearing surface"
     # defect this ruling exists to close) and not something implausibly large either --
     # bounded above by the process-tolerance order of magnitude the ruling itself named
-    # (roughly 0.1-0.2mm), even though the chosen figure sits below that band on purpose
-    # (see the constant's own comment for the buckling-capacity reasoning why).
+    # (roughly 0.1-0.2mm). TASK 12C: the chosen figure (0.15mm) now sits INSIDE that band
+    # (round 1's own 0.05mm sat below it, on purpose, because the OLD geometry's buckling
+    # capacity could not safely support the band itself -- see PILLAR_INTERFERENCE_MM's
+    # own comment for the grown-geometry derivation that made 0.15mm safe).
     assert 0.0 < PILLAR_INTERFERENCE_MM <= 0.2
 
 
@@ -178,3 +180,84 @@ def test_lid_pillar_is_longer_than_the_bare_nominal_gap_by_the_interference():
         "the produced lid no longer reaches PILLAR_INTERFERENCE_MM past the bare nominal "
         "board-contact gap -- the interference is missing, wrong-signed, or the wrong size"
     )
+
+
+# ---------------------------------------------------------------------------------------
+# Task 12c: grew BOSS_D_MM (10.0mm -> 11.5mm, opening PILLAR_NECK_D_MM from 1.5mm to
+# 2.25mm) and PILLAR_FAT_D_MM (3.0mm -> 6.0mm) to fix a buckling-capacity shortfall an
+# independent finite-element solver found in the OLD geometry. The existing neck-vs-U5/
+# boss test above (test_sensor_clamp_neck_clears_u5_and_stays_inside_the_boss) has never
+# covered the FAT stage at all -- it sits outside the boss's own radius by construction,
+# so growing it could, in principle, reach a real neighbour with nothing catching it.
+# ---------------------------------------------------------------------------------------
+
+
+def test_fat_stage_clears_the_real_neighbours_c15_and_c16():
+    """Nothing before this test bounded the FAT stage's own clearance to real board
+    neighbours. Reads the real, committed hardware/shook/shook.kicad_pcb -- the same
+    footprint_courtyard()/place_point() technique Task 12b's own neighbour survey used
+    (hardware/gen/kicad_pcb.py), not a hand-typed literal -- and fails if the fat
+    stage's own radius (or the pillar's own position) ever reaches into either
+    capacitor's real courtyard. C15/C16 are the nearest real parts to the pillar
+    (11.375mm and 11.442mm from sensor_clamp_centre() respectively, per the module
+    docstring's own neighbour survey); every other named sensor-corner part sits
+    farther out, so these two are the binding case.
+    """
+    # Local import: only this test needs the raw-file-parsing internals below; every
+    # other test in this file only needs the two PUBLIC functions the module documents
+    # (footprint_courtyard, place_point).
+    from hardware.gen.kicad_pcb import (
+        _child_at,
+        _find_balanced,
+        _REF_PROP_RE,
+        _split_children,
+        footprint_courtyard,
+        place_point,
+    )
+
+    pcb_text = (REPO_ROOT / "hardware/shook/shook.kicad_pcb").read_text()
+    fp_head_re = re.compile(r'\(footprint\s+"([^"]+)"')
+
+    def placed_courtyard(ref: str) -> tuple[float, float, float, float]:
+        """ref's absolute courtyard box, read back from the real committed board --
+        the footprint's own (at ...) placement, rotated onto its library courtyard's
+        corners (footprint_courtyard() + place_point(), both from hardware/gen/
+        kicad_pcb.py), not a coordinate typed by hand anywhere in this file."""
+        for m in re.finditer(r'\(footprint "', pcb_text):
+            block = _find_balanced(pcb_text, m.start())
+            children = _split_children(block)
+            this_ref = None
+            for child in children:
+                rm = _REF_PROP_RE.match(child)
+                if rm:
+                    this_ref = rm.group(1)
+                    break
+            if this_ref != ref:
+                continue
+            libname, modname = fp_head_re.match(block).group(1).split(":", 1)
+            at_child = next(c for c in children if c.startswith("(at "))
+            fx, fy, rot = _child_at(at_child)
+            crtyd = footprint_courtyard(libname, modname)
+            assert crtyd, f"{ref} ({libname}:{modname}) draws no courtyard"
+            cx0, cy0, cx1, cy1 = crtyd
+            corners = [
+                place_point(fx, fy, rot, x, y) for x in (cx0, cx1) for y in (cy0, cy1)
+            ]
+            return (
+                min(c[0] for c in corners), min(c[1] for c in corners),
+                max(c[0] for c in corners), max(c[1] for c in corners),
+            )
+        raise AssertionError(f"{ref!r} not found as a placed footprint on the board")
+
+    cx, cy = sensor_clamp_centre()
+    fat_r = PILLAR_FAT_D_MM / 2
+    for ref in ("C15", "C16"):
+        x0, y0, x1, y1 = placed_courtyard(ref)
+        dx = max(x0 - cx, 0.0, cx - x1)
+        dy = max(y0 - cy, 0.0, cy - y1)
+        dist = math.hypot(dx, dy)
+        assert dist > fat_r, (
+            f"the fat stage (radius {fat_r}mm) reaches into {ref}'s real courtyard "
+            f"({dist:.4f}mm clear, needs > {fat_r}mm) -- PILLAR_FAT_D_MM has grown too "
+            f"large, or the pillar's own position has drifted, for this neighbour"
+        )
