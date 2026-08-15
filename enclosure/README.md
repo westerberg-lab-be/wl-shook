@@ -68,10 +68,13 @@ specifically because it lands on the side that has nothing to foul.
 
 ### Is clamping the board directly under an LCC's solder joints acceptable?
 
-This is the real question, and the honest answer is **conditionally yes, but not the way the
-brief's own flat-plate `build_lid()` currently achieves it** — which it does not yet achieve at
-all; this generator does not close that loop, and this section says so rather than implying
-otherwise.
+This is the real question, and the honest answer is **conditionally yes — and, as of Task 12b,
+`build_lid()` now closes the loop.** Task 12's own flat-plate lid did not, and this section said
+so plainly rather than implying otherwise at the time. See "The sensor-boss clamp pillar (Task
+12b)," below the bushing/boss dimensions table, for the implemented geometry, the real-neighbour
+survey behind where it landed, and the bending/buckling numbers behind its shape — this section
+below is kept as the reasoning for *why* a feature is needed at all and what it must not do
+(bear on the PCB's top face through a through-bolt), which Task 12b did not revisit.
 
 A fastener head, nut or washer bearing on the PCB's *top* face at this exact (x, y) is not a
 design choice to weigh — it is geometrically impossible. U5's ceramic body alone is 6 x 6mm
@@ -93,19 +96,20 @@ so the joint does not rattle under vibration (spec §7.1: no compliant material,
 anywhere in the load path). That has to be a lid-side feature landing on bare board just outside
 U5's 8.4mm courtyard — there is room for it (a roughly 2mm-wide clear annulus between the
 package's 3mm body half-width and the boss's own 5mm radius, in the axis-aligned directions,
-comfortably printable in SLA) — but **the current `build_lid()` is a flat, featureless plate and
-does not implement it.** Flagged here explicitly rather than left to be discovered later: closing
-this is a follow-up task, not a detail this generator has silently absorbed.
+comfortably printable in SLA) — and, as of Task 12b, **`build_lid()` implements it**: a two-stage
+clamp pillar, `sensor_clamp_centre()`, landing in exactly that annulus. Full geometry, sourcing
+and stiffness numbers are below, in "The sensor-boss clamp pillar (Task 12b)."
 
 **This is not, on its own, a reason to move the bolt**, and the ruling that `BOLT_XY_MM[0]` stays
 under the sensor is not being revisited here. If anything, a boss sized to land squarely under the
 LCC's own footprint is the *better* mechanical outcome, not a compromise: it gives the board the
 shortest possible unsupported span right where the solder joints are, which is what minimises
 local bending there. The alternative — clamping somewhere else and letting the board cantilever
-over to the sensor — is exactly the kind of compliance spec §7.1 rules out. The open item is a
-lid feature to design, not a bolt to relocate. **Escalation criterion for a future task: if the
-lid-side retention feature turns out not to fit in that ~2mm annulus once modelled in full, that
-is the point to come back to this ruling — not before.**
+over to the sensor — is exactly the kind of compliance spec §7.1 rules out. The open item was a
+lid feature to design, not a bolt to relocate — the escalation criterion this section originally
+set (*"if the lid-side retention feature turns out not to fit in that ~2mm annulus once modelled
+in full, that is the point to come back to this ruling"*) was tested, not waived: it fits, with a
+necked profile rather than a uniform post (see below), so the bolt stays where it is.
 
 **Caveat on the other three bosses, found while checking this one:** bosses #1–3 sit under bare
 board with no component nearby, so a plain washer-and-screw sandwich works there without
@@ -119,10 +123,156 @@ of those three holes.
 
 | Constant | Value | Basis |
 |---|---|---|
-| `BOSS_D_MM` | 10.0mm | Larger than U5's 8.4mm courtyard on purpose (see above); clears every neighbouring component on the sensor sheet, which `shelf_fill()` starts packing at y=25.0, 2.8mm clear of the boss's own y=23.0 reach (`hardware/gen/gen_shook_pcb.py`) |
+| `BOSS_D_MM` | 10.0mm | Larger than U5's 8.4mm courtyard on purpose (see above); clears every neighbouring component on the sensor sheet, which `shelf_fill()` starts packing at y=25.0, 2.0mm clear of the boss's own y=23.0 reach (25.0 − 23.0; `hardware/gen/gen_shook_pcb.py`) — not the 2.8mm previously stated here, which is the *courtyard's* own reach (y=22.2, 25.0 − 22.2 = 2.8) clearing y=25.0, a different reference point than the boss edge. Both underlying numbers (23.0 and 22.2) are correct; only the arithmetic label attached to 2.8 was wrong |
 | `BOSS_H_MM` | 6.0mm | The "few mm of resin in compression" spec §7.2 describes |
 | `BUSHING_D_MM` | 4.2mm | Resin bore for a press-fit brass bushing OD; a plausible size for a small M2-class threaded insert, not sourced against a specific catalogue part — **treat as unsourced until a real bushing is selected and this value is checked against its actual OD** |
 | `WALL_MM` | 3.0mm | From `wl_shook.geometry` — the floor thickness under every boss, and the wall thickness everywhere else |
+
+---
+
+## The sensor-boss clamp pillar (Task 12b)
+
+This is the feature the previous section flagged as missing: a lid-side clamp,
+`sensor_clamp_centre()` + `build_lid()`, that presses the PCB onto the sensor boss's shoulder so
+the joint cannot separate under vibration. Three questions had to be answered before it could be shipped,
+not assumed: does it land somewhere real (not just clear of U5), is it stiff enough to matter,
+and does it actually appear in the produced solid. All three below, in that order.
+
+### Where it lands, and why south
+
+`floorplan.md` lists more in the sensor corner than just U5: `R12`, `R13`, `C13` (bias network),
+`C10`–`C12` (decoupling), `JP1` (RANGE jumper), `TP1` (ACC_TEMP test point) — and also `U6` (the
+quad op-amp), its bypass `C14`, and each axis's own filter `R14`–`R19`/`C15`–`C20`. Reasoning from
+U5's own symmetric 3.0mm-half-width square footprint alone would suggest any of the four
+axis-aligned directions (±X, ±Y from `ACC_XY_MM`) are equally good. **They are not.** Every one of
+the above was read back from the real, placed `hardware/shook/shook.kicad_pcb` —
+`hardware/gen/kicad_pcb.py`'s `footprint_courtyard()` + `place_point()`, the same technique that
+module's own docstring documents, not a re-typed coordinate — and ranked by courtyard-edge
+distance from `ACC_XY_MM`:
+
+| Direction from `ACC_XY_MM` | Nearest real part | Clearance |
+|---|---|---|
+| +Y ("north") | `C15` (THT box-film filter cap) | 3.00mm |
+| +X ("east") | `C16` (THT box-film filter cap) | 7.00mm |
+| −X ("west") | `C15` | 7.00mm |
+| **−Y ("south")** | `C15` | **11.00mm** |
+
+`C15`/`C16` (`Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2`) are two of the
+"tallest parts on the board," named in "Not yet in this generator" below as having no sourced
+standing height anywhere in this repository — exactly the kind of part a clamp feature must not
+graze. North is the worst direction (3.00mm — the fat stage of the pillar, below, would collide
+with `C15` there), not the best, despite being the first direction most people would try. South
+is the only axis-aligned direction with double-digit clearance, so `sensor_clamp_centre()` offsets
+`PILLAR_CENTRE_R_MM` (4.0mm — the midpoint of the 3.0–5.0mm annulus) from `ACC_XY_MM` toward −Y:
+board coordinate `(24.0, 14.0)`.
+
+### Is a slender post stiff enough? No — so it isn't one
+
+A uniform round post filling the ~2mm annulus (radial margin `PILLAR_CLEARANCE_MM` = 0.25mm to
+both U5's body edge and the boss edge, leaving `PILLAR_NECK_D_MM` = 1.5mm diameter) spans the
+full ~22.4mm from the lid's underside to the board's own top face
+(`INNER_H_MM − BOSS_H_MM − BOARD_THICKNESS_MM` = 30.0 − 6.0 − 1.6 = 22.4mm — not "roughly 22mm"
+once `BOARD_THICKNESS_MM`, sourced from `hardware/shook/shook.kicad_pcb`'s own
+`(general (thickness 1.6))`, is folded in).
+Treated as a free-standing, fixed-free (cantilever, K=2 — conservative: the board-contact end is
+resting, not pinned or bonded) Rigid 4000 column at E ≈ 4000 MPa (this project's own
+consistently-used ~4 GPa figure for Rigid 4000):
+
+```
+P_cr = π²EI / (2L)²,  I = πD⁴/64 = π(1.5)⁴/64 = 0.2485 mm⁴
+P_cr = π² × 4000 × 0.2485 / (2 × 22.4)² ≈ 4.9 N
+```
+
+Under 5N, for a fastener class whose assembly preload is routinely tens to hundreds of newtons —
+**not obviously enough margin**, exactly the brief's own concern. Its flexural rigidity (EI ≈
+994 N·mm²) is roughly **1900× less** than the boss's own (EI ≈ 1.90×10⁶ N·mm², same E, boss
+treated as an annulus of `BOSS_D_MM` OD and `BUSHING_D_MM` bore). A uniform slender post is not
+obviously as stiff as the stubby boss — confirmed, not assumed, and confirmed unfavourably.
+
+**The fix is not a bigger uniform post (the annulus won't allow one) — it is not uniform.** U5's
+own package only occupies the bottom of that 22.4mm span: its E-14-1 body height is Max 2.25mm
+(`hardware/part-selection.md` §2.2, the ADI datasheet's own package drawing — Max, Typ 2.05mm,
+Min 1.85mm, the drawing's authoritative figures, not the datasheet's looser front-page rounding).
+Above `PILLAR_NECK_H_MM` = 2.5mm (that 2.25mm Max plus a 0.25mm process margin) there is no more
+U5 package to clear, so the pillar flares to `PILLAR_FAT_D_MM` = 3.0mm — unconstrained by U5,
+checked above against the real neighbour survey (11.0mm clear at this location, more than 9mm to
+spare over the fat stage's own 1.5mm radius).
+
+This works because of *where* the weak segment ends up, not just that it is short. A fixed-free
+column's buckling mode shape is `y(x) = δ(1 − cos(πx/2L))` (x=0 at the fixed/lid end, x=L at the
+free/board end); its curvature — and so the bending moment the material actually has to
+resist — is `y''(x) = δ(π/2L)² cos(πx/2L)`, **maximum at the fixed end and zero at the free end.**
+The weak neck sits at the free end, forced there by U5's own geometry, which is exactly where a
+weak segment costs the least. Quantified with an energy (Rayleigh quotient) estimate, using that
+exact mode shape as the trial function against the real, two-diameter `I(x)`:
+
+| Bound | Method | P_cr |
+|---|---|---|
+| Rigorous lower bound | Uniform `PILLAR_NECK_D_MM` (1.5mm) for the full 22.4mm | 4.9 N |
+| **Rayleigh estimate (the actual stepped column)** | Numerical energy method, exact mode-shape trial function | **≈ 78.0 N** |
+| Loose upper bound | Uniform `PILLAR_FAT_D_MM` (3.0mm) for the full 22.4mm | 78.2 N |
+
+The Rayleigh estimate lands within 0.3% of the loose upper bound — the 2.5mm weak neck barely
+moves the needle, because it sits precisely where the mode shape's curvature is smallest. (Sanity
+check: the same numerical method reproduces the exact closed-form uniform-column P_cr to 4+
+significant figures when fed a constant `I(x)`, confirming the trial function and the numerical
+integration are not themselves the source of the improvement.) Series axial (compressive)
+stiffness of the two segments together is ≈946 N/mm — softer than the boss's own ≈43,100 N/mm
+axially (≈46×), which does not undermine the boss's own dominance of the joint's dynamic
+stiffness: as long as both the boss (below the board) and the pillar (above it) stay in
+compression simultaneously — a preloaded joint, the board sandwiched between two springs that
+both push, not one push and one pull — their stiffnesses add in *parallel*, and the boss's ≈43,100
+N/mm swamps the pillar's contribution almost entirely. The pillar's job is narrower than matching
+the boss: stay in contact (never let the board separate from the boss) rather than carry the
+primary load path itself, which is what the boss has always done.
+
+**Is ≈78N (or even the 4.9N rigorous floor) enough margin?** There is no sourced vibration
+spec for this device beyond "first resonance above ~500 Hz" (§7.2, verified at bring-up, not a
+force spec). A physically-grounded bound, not a guessed one: the *entire* board's own inertia,
+reacted through this ONE pillar alone (deliberately pessimistic — the other three bosses also
+carry load, and only a fraction of the board's mass is local to this corner) — board volume
+96×66×1.6mm, FR4 density ≈1.85 g/cm³ (a standard material figure, not specific to this board) —
+gives a bare-board weight of ≈0.18N, so even a generous 20g dynamic peak on the *whole* board
+through *one* pillar is ≈3.7N, and 50g (implausibly high for this application) is ≈9.2N — comfortably
+inside the ≈78N Rayleigh estimate, and inside even the 4.9N rigorous floor up to about 27g. This
+is a sanity bound, not a qualification test; see the caveat immediately below.
+
+### What this pillar is, and is not
+
+It is sized to land with **zero designed interference at nominal** — its neck's own bottom face
+sits exactly at the board's computed top-face height, a hard, non-compliant bearing surface the
+moment the lid is seated, closing the "board rests on the boss, isn't clamped to it" gap this
+task exists to fix. It is **not** a preloaded structural member sized against fastener torque —
+the chair-mounting bolt's own preload reacts entirely within the base/bushing/chair stack (see
+above) and never bears on the pillar or the PCB at this position. Turning nominal contact into an
+actual clamping *preload* needs a small, deliberate manufacturing interference (the pillar printed
+very slightly longer than the nominal 22.4mm gap) — this geometry task does not pin that figure
+down, the same way `BUSHING_D_MM` is flagged unsourced above rather than guessed: it depends on a
+tolerance stack (SLA dimensional accuracy, PCB thickness variation, boss height as printed) that
+needs a physical fit-check, not a modelled assumption. **Flagged here explicitly, not silently
+absorbed** — the same discipline the rest of this document holds.
+
+### Verifying the pillar actually exists in the produced solid
+
+Confirmed by slicing the real, exported `build_lid()` solid (`Part.intersect()` against thin
+200×200mm slabs at known Z, the same discipline Task 12 used for the base's floor) rather than
+trusting the code that is supposed to produce it:
+
+| Slice (this part's local Z) | Measured volume | Cross-section matches |
+|---|---|---|
+| z = 1.0–1.1mm (flat plate, above the pillar) | 734.400 mm³ | `102 × 72 × 0.1` exactly — full plate, no pillar material above z=0 |
+| z = −10.0…−9.9mm (fat stage) | 0.70686 mm³ | `π×1.5²×0.1` exactly, centred at local `(−24.0, −19.0)` |
+| z = −19.95…−19.85mm (straddling the fat/neck step at z=−19.9) | 0.44179 mm³ | Half fat + half neck cross-section (`π×1.5²×0.05 + π×0.75²×0.05`) — confirms the step lands exactly at `fat_len`, no gap, no overlap |
+| z = −21.0…−20.9mm (neck stage) | 0.17671 mm³ | `π×0.75²×0.1` exactly, same local centre |
+| z = −22.4…−22.3mm (neck, at the board contact face) | 0.17671 mm³ | Same as above — the neck reaches exactly to z=−22.4, the board's own top face, not short of it or past it |
+| z = −22.5…−22.4mm (past the board's top face) | 0.00000 mm³ | Nothing there — the pillar does not overshoot into where the board itself sits |
+
+Lid bounding box: `102.00 × 72.00 × 25.40mm` (was `102.00 × 72.00 × 3.00mm` before this task —
+the added 22.4mm is exactly `pillar_len`). Lid volume: `22177.1 mm³` (flat plate `22032.0` + fat
+stage `140.65` + neck stage `4.42`, matching hand computation to one decimal place).
+`tests/test_enclosure.py` encodes the centre-offset, annulus-clearance and volume/bounding-box
+checks as permanent, automated assertions — see that file for what fails if this feature drifts
+or disappears.
 
 ---
 
@@ -192,9 +342,10 @@ expected to matter, but it has not been measured against a specific tape product
 Stated plainly rather than left to be discovered by a missing feature:
 
 - **Panel penetrations for the BNC, USB-C, power switch, TEST button and indicators are not cut.**
-  `build_lid()` is a flat, featureless plate. Their board-side coordinates exist only in the
-  committed, unrouted `hardware/shook/shook.kicad_pcb` — not in `wl_shook/geometry.py` — so this
-  generator has no shared, tested source for them and does not invent one:
+  `build_lid()` is otherwise still a flat plate (Task 12b added the sensor-boss clamp pillar, not
+  any panel cutouts). Their board-side coordinates exist only in the committed, unrouted
+  `hardware/shook/shook.kicad_pcb` — not in `wl_shook/geometry.py` — so this generator has no
+  shared, tested source for them and does not invent one:
   - `J3` (BNC, `Connector_Coaxial:BNC_PanelMountable_Vertical`) at board `(73.95, 7.5)`, vertical
     mount — its mating axis is perpendicular to the PCB, which is why a straightforward reading
     puts its cutout in the lid, directly above this point, rather than in a side wall.
@@ -209,14 +360,18 @@ Stated plainly rather than left to be discovered by a missing feature:
   Which wall each side-mount connector actually exits through depends on how the PCB is oriented
   inside the shell (resting flat on the four bosses, which face up) — a decision this task was not
   asked to make and has not made silently.
-- **The lid-side PCB retention feature near the sensor boss** (described above) — geometry, not
-  just a placeholder plate.
+- ~~The lid-side PCB retention feature near the sensor boss~~ — **done, Task 12b**: see "The
+  sensor-boss clamp pillar," above.
 - **Counterbore geometry for the captive panel screws** at all four bosses.
 - **Component height clearance under the lid has not been checked against `INNER_H_MM = 30.0mm`.**
   The tallest parts on the board are THT box-film capacitors
   (`Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2`, WIMA MKS2-class or
-  equivalent) and the vertical BNC; neither has a sourced standing height in this repository.
-  30mm is expected to be generous but this is not asserted as checked — say so rather than guess.
+  equivalent — `C15`–`C20`, the same parts the clamp pillar's own placement was checked against
+  above) and the vertical BNC; neither has a sourced standing height in this repository. 30mm is
+  expected to be generous but this is not asserted as checked — say so rather than guess. (The
+  clamp pillar's own reach, 22.4mm, was checked, precisely because it is a new feature landing
+  inside this same cavity — see above — but that does not extend to the *other* components this
+  bullet is about.)
 
 ## Regenerating and testing
 
