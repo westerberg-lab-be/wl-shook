@@ -57,8 +57,10 @@ arbitrary axis: every real part floorplan.md places in the sensor corner was
 read back from hardware/shook/shook.kicad_pcb's own placed footprints
 (hardware/gen/kicad_pcb.py's footprint_courtyard()/place_point(), the same
 technique that module's own docstring documents), not reasoned from U5's
-symmetric footprint alone. The other three axis-aligned directions each land
-within 7.0-7.11mm of C15/C16, a pair of tall THT box-film filter capacitors
+symmetric footprint alone. The other three axis-aligned directions land at
+3.00mm (+Y, to C15 -- the worst of the four, despite being the direction a
+purely-U5-symmetric read would suggest first), 7.00mm (+X, to C16) and
+7.00mm (-X, to C15) -- C15/C16 a pair of tall THT box-film filter capacitors
 with no sourced standing height anywhere in this repository; -Y is the only
 one with double-digit clearance (11.0mm, to C15).
 
@@ -82,6 +84,15 @@ both bounds, and the physically-grounded (board mass x a generous g-level,
 not a sourced vibration spec) retention-force comparison are in
 enclosure/README.md -- not reproduced here because they are numbers to verify
 against that document, not to duplicate and risk drifting from it.
+
+TASK 12B FIX ROUND 1 added two more numbers the brief also asked for and a
+controller-ruled constant: the pillar's own LATERAL (bending) stiffness
+(derived, not assumed -- and found not to govern the sensor's own load path,
+for reasons specific to this joint, not just "buckling is worse"), and
+PILLAR_INTERFERENCE_MM, a small provisional axial interference build_lid()
+now prints the pillar long by, so it seats under real stored preload rather
+than a zero-margin hard stop. See that constant's own comment and
+enclosure/README.md for both -- again not reproduced here.
 """
 
 from pathlib import Path
@@ -97,7 +108,13 @@ from build123d import (
     export_stl,
 )
 
-from wl_shook.geometry import ACC_XY_MM, BOARD_OUTLINE_MM, BOLT_XY_MM, WALL_MM
+from wl_shook.geometry import (
+    ACC_XY_MM,
+    BOARD_OUTLINE_MM,
+    BOARD_THICKNESS_MM,
+    BOLT_XY_MM,
+    WALL_MM,
+)
 
 #: Boss outer diameter, millimetres. Deliberately larger than the ADXL354's own
 #: 8.4 x 8.4mm courtyard (radius to the boss edge is 5.0mm; the courtyard's
@@ -168,12 +185,54 @@ PILLAR_NECK_H_MM = 2.5
 #: floorplan.md places in the sensor corner, not just U5).
 PILLAR_FAT_D_MM = 3.0
 
-#: Board thickness, millimetres -- hardware/shook/shook.kicad_pcb's own
-#: `(general (thickness 1.6))`, cross-checked against that committed file (not trusted as
-#: a bare literal) by tests/test_enclosure.py::test_board_thickness_matches_the_real_pcb.
-#: Needed together with BOSS_H_MM to find the board's own TOP face, which BOSS_H_MM alone
-#: only reaches the BOTTOM of.
-BOARD_THICKNESS_MM = 1.6
+#: Nominal axial interference the pillar is printed long by, millimetres -- PROVISIONAL,
+#: pending first-article measurement (Task 12b fix round 1, controller ruling). At zero
+#: interference the pillar's neck meets the board's own top face as a hard, non-compliant
+#: bearing surface with no stored preload; real print and board tolerances put the
+#: as-built gap in a band straddling zero, so roughly half of realistic builds would land
+#: on the clearance side -- silently reopening a smaller version of the exact defect this
+#: task exists to close, while every test and document reports it shut. Printing the
+#: pillar this much longer than nominal (absorbed entirely by lengthening the FAT stage,
+#: below -- PILLAR_NECK_H_MM is left untouched because it is sized against U5's package
+#: height, a different, already-settled question) moves the whole tolerance band onto the
+#: interference side.
+#:
+#: Chosen at the LOW end of "on the order of the process tolerance" (the ruling's own
+#: figure: roughly 0.1-0.2mm) rather than mid-band, because that band does not survive a
+#: check against this pillar's OWN already-verified buckling capacity. Forcing the pillar
+#: closed by PILLAR_INTERFERENCE_MM generates an axial preload force of roughly
+#: PILLAR_INTERFERENCE_MM x 925 N/mm -- the pillar's own series axial stiffness
+#: (~946 N/mm) combined in series with the boss's (~43,100 N/mm), both independently
+#: re-derived from E, I and the segment lengths already fixed above, not a new
+#: assumption; see README.md's "Sizing the interference against the pillar's own buckling
+#: capacity" for the full derivation. At 0.10mm (this range's own low end) that is
+#: ~92.5N -- already ABOVE even the loose, best-case uniform-fat buckling bound (78.2N)
+#: this same pillar was independently confirmed to have; at 0.15-0.20mm it is 139-185N,
+#: 1.8-2.4x that bound. Simply seating the lid at those figures would drive the neck into
+#: its own buckling instability before any vibration load is ever applied -- self-defeating
+#: for a feature whose entire point is to stay straight and hold contact. This value keeps
+#: the same force (~46N) to about 59% of the Rayleigh best-estimate capacity (78.04N,
+#: reviewer-confirmed) -- a real but not enormous margin, and one that leans on the LESS
+#: conservative of the two confirmed bounds to hold at all (46N is still ~9.5x the
+#: conservative uniform-neck floor of 4.9N, so it is NOT safe against that bound -- it is
+#: safe only if the Rayleigh estimate's own physics, independently confirmed by a
+#: reviewer, is trusted). Flagged as a real, not fully closed, tension -- not a solved one.
+#:
+#: Justified against two figures, one sourced in this repository, one not. Rigid 4000's
+#: own E~4000 MPa (this project's own consistently-used figure, per PILLAR_NECK_H_MM's own
+#: comment and README.md) gives the elastic "give" over this distance -- the resin's own
+#: compliance under forced compression -- that is the mechanism turning a rigid
+#: interference into stored, working preload rather than a crack or a lid that will not
+#: seat. Formlabs' commonly published SLA dimensional-accuracy figures for this printer
+#: generation are of order +-0.1-0.3mm for parts this size -- stated here for why "the
+#: process tolerance" is of roughly this order, but that figure is NOT sourced from any
+#: document in this repository (unlike BOARD_THICKNESS_MM or E), so it is context for the
+#: choice above, not its basis. It does mean an interference target this much smaller than
+#: the printer's own typical repeatability may not reliably survive real print variance
+#: either -- first-article measurement should check BOTH ends of that tension: whether
+#: contact/preload is actually achieved (the original defect) AND whether the neck shows
+#: any visible bow (this round's new finding) -- not just one.
+PILLAR_INTERFERENCE_MM = 0.05
 
 OUT = Path(__file__).parent / "out"
 
@@ -199,11 +258,11 @@ def sensor_clamp_centre() -> tuple[float, float]:
     That direction is load-bearing, not arbitrary: every real neighbour floorplan.md
     places in the sensor corner was read back from hardware/shook/shook.kicad_pcb's own
     placed footprints (hardware/gen/kicad_pcb.py's footprint_courtyard() + place_point()),
-    not reasoned from U5's own symmetric footprint alone. +Y, +X and -X each land within
-    7.0-7.11mm of C15/C16 (tall THT box-film filter capacitors, no sourced standing
-    height anywhere in this repository); -Y is the only axis-aligned direction with
-    double-digit clearance (11.0mm, to C15). See enclosure/README.md for the full
-    neighbour survey.
+    not reasoned from U5's own symmetric footprint alone. +Y lands 3.00mm from C15 (the
+    worst of the four), +X lands 7.00mm from C16, and -X lands 7.00mm from C15 (tall THT
+    box-film filter capacitors, no sourced standing height anywhere in this repository);
+    -Y is the only axis-aligned direction with double-digit clearance (11.0mm, to C15).
+    See enclosure/README.md for the full neighbour survey.
     """
     x, y = ACC_XY_MM
     return (x, y - PILLAR_CENTRE_R_MM)
@@ -280,10 +339,14 @@ def build_lid():
     z=0) down to that step, then PILLAR_NECK_D_MM the rest of the way to the board's
     own top face (z=-pillar_len, computed from INNER_H_MM, BOSS_H_MM and
     BOARD_THICKNESS_MM -- not a separate literal, so it cannot silently drift from
-    the geometry that actually determines it). Sized to land with zero designed
-    interference at nominal -- a hard, non-compliant bearing surface, closing the
-    "rests, isn't clamped" gap -- an actual clamping PRELOAD needs a small
-    manufacturing interference this geometry task does not pin down; see README.md.
+    the geometry that actually determines it), PLUS PILLAR_INTERFERENCE_MM: the pillar
+    is printed that much longer than the bare nominal gap, on purpose (Task 12b fix
+    round 1, controller ruling) -- see PILLAR_INTERFERENCE_MM's own comment above for
+    why zero designed interference is not safe at real print tolerances, and why this
+    figure specifically. The extra length is absorbed entirely by the FAT stage (its
+    own length is computed below as whatever is left of the interference-lengthened
+    pillar once PILLAR_NECK_H_MM, sized separately against U5's own package height,
+    is taken off) -- the neck's own geometry is untouched by this change.
     """
     w, h = BOARD_OUTLINE_MM
     ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
@@ -299,8 +362,16 @@ def build_lid():
 
         # Lid underside (z=0 here) down to the board's own TOP face -- BOSS_H_MM
         # alone only reaches the board's BOTTOM face; BOARD_THICKNESS_MM is what
-        # gets from there to the top the pillar actually has to touch.
-        pillar_len = INNER_H_MM - BOSS_H_MM - BOARD_THICKNESS_MM
+        # gets from there to the top the pillar actually has to touch. Then
+        # PILLAR_INTERFERENCE_MM on top of that nominal gap, on purpose: printed
+        # this much longer than the bare nominal distance so the pillar meets the
+        # board under a real, non-zero stored preload rather than a hard contact
+        # that real print/board tolerances could just as easily open into a gap
+        # -- see PILLAR_INTERFERENCE_MM's own comment for the full justification
+        # and why this specific figure. Absorbed by the FAT stage only (fat_len
+        # below); PILLAR_NECK_H_MM is untouched, since it is sized against a
+        # different, already-settled question (U5's own package height).
+        pillar_len = INNER_H_MM - BOSS_H_MM - BOARD_THICKNESS_MM + PILLAR_INTERFERENCE_MM
         fat_len = pillar_len - PILLAR_NECK_H_MM
 
         with Locations((lx, ly, 0.0)):

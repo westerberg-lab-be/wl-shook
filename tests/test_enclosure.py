@@ -7,13 +7,13 @@ import pytest
 build123d = pytest.importorskip("build123d")
 
 from enclosure.gen_enclosure import (  # noqa: E402
-    BOARD_THICKNESS_MM,
     BOSS_D_MM,
     BOSS_H_MM,
     INNER_H_MM,
     PILLAR_CENTRE_R_MM,
     PILLAR_CLEARANCE_MM,
     PILLAR_FAT_D_MM,
+    PILLAR_INTERFERENCE_MM,
     PILLAR_NECK_D_MM,
     PILLAR_NECK_H_MM,
     U5_BODY_HALFWIDTH_MM,
@@ -22,7 +22,13 @@ from enclosure.gen_enclosure import (  # noqa: E402
     boss_centres,
     sensor_clamp_centre,
 )
-from wl_shook.geometry import ACC_XY_MM, BOARD_OUTLINE_MM, BOLT_XY_MM, WALL_MM  # noqa: E402
+from wl_shook.geometry import (  # noqa: E402
+    ACC_XY_MM,
+    BOARD_OUTLINE_MM,
+    BOARD_THICKNESS_MM,
+    BOLT_XY_MM,
+    WALL_MM,
+)
 
 REPO_ROOT = Path(__file__).parents[1]
 
@@ -111,7 +117,10 @@ def test_lid_gains_a_clamp_pillar_over_the_sensor_boss():
     w, h = BOARD_OUTLINE_MM
     ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
 
-    pillar_len = INNER_H_MM - BOSS_H_MM - BOARD_THICKNESS_MM
+    # PILLAR_INTERFERENCE_MM (Task 12b fix round 1) is part of the pillar's real,
+    # designed length now, not an extra to ignore -- omitting it here would make this
+    # test fail the moment build_lid() correctly applies it, which defeats the point.
+    pillar_len = INNER_H_MM - BOSS_H_MM - BOARD_THICKNESS_MM + PILLAR_INTERFERENCE_MM
     fat_len = pillar_len - PILLAR_NECK_H_MM
 
     bb = lid.bounding_box()
@@ -129,4 +138,43 @@ def test_lid_gains_a_clamp_pillar_over_the_sensor_boss():
     assert lid.volume == pytest.approx(expected_vol, rel=1e-3), (
         "lid volume no longer matches flat plate + fat stage + neck stage -- the clamp "
         "pillar feature has drifted from what build_lid() is documented to build"
+    )
+
+
+# ---------------------------------------------------------------------------------------
+# Task 12b fix round 1: the nominal interference (controller ruling -- zero designed
+# interference at nominal is only safe at infinite precision; see PILLAR_INTERFERENCE_MM's
+# own comment in gen_enclosure.py). Two checks, same "same discipline" pattern as above: a
+# guard against the constant silently reverting to 0, and a check that reads the actual
+# PRODUCED solid and isolates the interference's own effect from the rest of the pillar's
+# geometry, rather than re-deriving the same combined formula test_lid_gains_a_clamp_
+# pillar_over_the_sensor_boss already does (which would not by itself catch, say, the sign
+# of PILLAR_INTERFERENCE_MM flipping while some other constant coincidentally absorbed it).
+# ---------------------------------------------------------------------------------------
+
+
+def test_pillar_interference_is_nonzero_and_provisional():
+    # Guards the controller ruling itself: a strictly positive, named interference, not a
+    # silently-reverted 0.0 (which is exactly the "hard, non-compliant bearing surface"
+    # defect this ruling exists to close) and not something implausibly large either --
+    # bounded above by the process-tolerance order of magnitude the ruling itself named
+    # (roughly 0.1-0.2mm), even though the chosen figure sits below that band on purpose
+    # (see the constant's own comment for the buckling-capacity reasoning why).
+    assert 0.0 < PILLAR_INTERFERENCE_MM <= 0.2
+
+
+def test_lid_pillar_is_longer_than_the_bare_nominal_gap_by_the_interference():
+    # Reads the actual PRODUCED solid's own bounding box (not the formula that computed
+    # it) and isolates PILLAR_INTERFERENCE_MM's own contribution: the built pillar must
+    # reach exactly PILLAR_INTERFERENCE_MM past where a zero-interference pillar would
+    # have stopped (INNER_H_MM - BOSS_H_MM - BOARD_THICKNESS_MM, the board's own top face
+    # at nominal). Fails if the interference stops being applied even in a way that
+    # leaves the combined bounding-box check above coincidentally passing.
+    lid = build_lid()
+    bb = lid.bounding_box()
+    nominal_gap = INNER_H_MM - BOSS_H_MM - BOARD_THICKNESS_MM
+    built_overshoot = bb.size.Z - (WALL_MM + nominal_gap)
+    assert built_overshoot == pytest.approx(PILLAR_INTERFERENCE_MM, abs=1e-6), (
+        "the produced lid no longer reaches PILLAR_INTERFERENCE_MM past the bare nominal "
+        "board-contact gap -- the interference is missing, wrong-signed, or the wrong size"
     )

@@ -30,3 +30,13 @@ BOLT_XY_MM = ((24.0, 18.0), (24.0, 52.0), (78.0, 18.0), (78.0, 52.0))
 
 #: Internal wall thickness of the printed shell, millimetres.
 WALL_MM = 3.0
+
+#: Board thickness, millimetres -- hardware/shook/shook.kicad_pcb's own
+#: `(general (thickness 1.6))`, cross-checked against that committed file (not trusted as
+#: a bare literal) by tests/test_enclosure.py::test_board_thickness_matches_the_real_pcb.
+#: Lives here, not as a local literal in enclosure/gen_enclosure.py, for the same reason
+#: every other constant in this module does: it is a physical property of the real board
+#: that a second generator (today, the enclosure's clamp pillar, which needs it to find
+#: the board's own TOP face) must not hold its own copy of. See this module's own
+#: docstring above.
+BOARD_THICKNESS_MM = 1.6

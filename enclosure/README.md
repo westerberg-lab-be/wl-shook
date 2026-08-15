@@ -134,9 +134,12 @@ of those three holes.
 
 This is the feature the previous section flagged as missing: a lid-side clamp,
 `sensor_clamp_centre()` + `build_lid()`, that presses the PCB onto the sensor boss's shoulder so
-the joint cannot separate under vibration. Three questions had to be answered before it could be shipped,
-not assumed: does it land somewhere real (not just clear of U5), is it stiff enough to matter,
-and does it actually appear in the produced solid. All three below, in that order.
+the joint cannot separate under vibration. Four questions had to be answered before it could be
+shipped, not assumed: does it land somewhere real (not just clear of U5), is it stiff enough to
+matter — in both the axial sense (buckling) and, added at Task 12b fix round 1, the lateral sense
+(bending) the brief also asked for — does it actually appear in the produced solid, and (also
+added at fix round 1) does it clamp with an actual stored preload rather than a hard, zero-margin
+stop. All four below, in that order.
 
 ### Where it lands, and why south
 
@@ -237,42 +240,197 @@ through *one* pillar is ≈3.7N, and 50g (implausibly high for this application)
 inside the ≈78N Rayleigh estimate, and inside even the 4.9N rigorous floor up to about 27g. This
 is a sanity bound, not a qualification test; see the caveat immediately below.
 
+### Bending stiffness — the brief's other number, and whether it actually governs
+
+`task-12b-brief.md`'s own Step 2 asked for two numbers, not one: *"Bending **and** buckling
+stiffness both need a number, not an assumption."* Round 0 delivered only the second. Every
+occurrence of "bending" in that round's artifacts refers to the bending-*moment* distribution
+**inside** the buckling mode shape above — a fact about buckling, not an independent lateral
+(transverse) stiffness check. This section derives that missing number, then asks the harder
+question: does it actually sit in the sensor's own measurement load path, or is it a number that
+is real but does not matter here.
+
+**The number, derived, not copied.** Model the pillar as a stepped cantilever — fixed at the lid
+(continuous printed material, matching the buckling section's own K=2 fixed-end assumption), free
+at the board-contact end — and ask for the tip's own sideways stiffness under a transverse point
+load `P`. By Castigliano's theorem, tip deflection is `δ = ∂U/∂P` with strain energy
+`U = ∫ M(x)²/(2EI(x)) dx`; for a tip load, `M(x) = P(L−x)`, so:
+
+```
+δ/P = (1/3E) × [ (L³ − b³)/I_fat + b³/I_neck ]      (L = 22.4mm, b = PILLAR_NECK_H_MM = 2.5mm)
+
+I_fat  = π(3.0)⁴/64 = 3.9761 mm⁴
+I_neck = π(1.5)⁴/64 = 0.2485 mm⁴   (the same I_neck the buckling section already uses)
+
+k_lateral = P/δ = 3E / [ (22.4³ − 2.5³)/3.9761 + 2.5³/0.2485 ] ≈ 4.16 N/mm
+```
+
+Cross-checked by a second, independent method (superposition: deflection and rotation at the
+fat/neck step under the transmitted tip load and moment, then the neck's own local cantilever
+deflection plus the rigid-body carry-through of that rotation over the neck's length) — the two
+methods agree to more than 4 significant figures, the same "two ways, same answer" discipline the
+buckling section's own numeric/closed-form cross-check uses.
+
+The same formula, applied to the boss (uniform annulus, `BOSS_D_MM` OD, `BUSHING_D_MM` bore,
+`BOSS_H_MM` = 6.0mm tall, `k = 3EI/L³`) gives `I_boss = π(10.0⁴−4.2⁴)/64 = 475.60 mm⁴` and
+`k_boss_lateral ≈ 26,422 N/mm`.
+
+| Member | Lateral (bending) stiffness |
+|---|---|
+| Pillar (stepped, neck+fat) | **≈ 4.16 N/mm** |
+| Boss (uniform annulus) | ≈ 26,422 N/mm |
+| Ratio | **≈ 6,354×** |
+
+That disparity is real — confirmed twice, independently, not assumed — and on its own looks like
+exactly the kind of number that should worry the same way the buckling number did before it was
+put in context. It should not be waved off. But it should also not be restated as alarming without
+finishing the analysis, which is the actual point of this section.
+
+**Does it govern? No — and the reason is more specific than "the other bosses are clamped."** The
+board's own in-plane (X-Y) registration at the sensor corner does not come from this pillar at
+all. It comes from a separate, already-existing feature: "*The PCB's own resting contact on the
+boss's top shoulder gives it correct X-Y registration (the bolt shank fills the 2.2mm hole)*" —
+this document's own words, above, describing the mechanism Task 10/12 already put in place before
+this pillar existed. The bolt shank sits in board mounting hole `H1`, in direct bearing contact
+with the hole's own edge, at the *same* corner, independently of whichever three bosses are
+conventionally through-bolted. A metal shank bearing in a close-fitting hole resists lateral
+motion by bearing/shear contact over a fraction of a millimetre of engagement, not by bending over
+a span — it does not need to be quantified here to be obviously, categorically stiffer than a
+22.4mm-long, 1.5–3.0mm-diameter resin cantilever, the same qualitative-but-confident comparison
+this project already makes elsewhere between material classes.
+
+The clamp pillar's own contact with the board, by contrast, is a bare, unbonded resting face —
+built, on purpose, to carry axial (compressive) force and nothing else. Lateral force can only
+cross that joint via friction at a light contact, which is weak next to the shank's direct bearing
+engagement. So the pillar was never assigned lateral-registration duty; a low lateral stiffness is
+consistent with the role it actually has, not a gap in it. (The three conventionally-clamped
+bosses reinforce the same conclusion a second way — three non-collinear clamped points already
+fix a stiff plate's in-plane translation and rotation on their own — but that is not the primary
+reason here, since the sensor corner's own shank-in-hole registration does not depend on the other
+three at all.)
+
+What the pillar *does* control at this corner is the out-of-plane (axial) constraint — and that is
+exactly what §7.2 calls "the load path": *"chair → bolt → bonded bushing → a few mm of resin **in
+compression** → PCB → sensor."* Axial, not lateral, by the spec's own words. That is why buckling,
+not bending, is the correct governing check for this feature, and why round 0's emphasis was not
+misplaced even though it left the brief's other number undelivered.
+
+**One honest residual, not a reason to revisit the axial conclusion.** A pillar this lateral-soft
+can still sway on its own inertia without dragging the board with it, since there is no stiff
+lateral linkage to do the dragging — a locally-resonant rattle of the pillar itself, not a
+corrupted accelerometer signal. Worth a bring-up listen/look for audible chatter or contact wear
+at the unbonded neck/board interface; not a reason to think the sensor's own measurement is
+compromised, and not a design change this section is making.
+
+### Sizing the interference against the pillar's own buckling capacity
+
+Task 12b fix round 1's controller ruling: zero designed interference at nominal (below) is sound
+only at infinite precision. Real print and board tolerances put the as-built gap in a band
+straddling zero, so roughly half of realistic builds would land on the clearance side — silently
+reopening a smaller version of the exact defect this task exists to close, while every test and
+document reports it shut. The ruling: pin a nominal interference now, on the order of the process
+tolerance (roughly 0.1–0.2mm), named and provisional.
+
+That range does not survive a check against numbers this same document already established.
+Forcing the pillar closed by an interference `δ` generates an axial preload force `F = k_total × δ`,
+where `k_total` is the pillar's own series axial stiffness (≈946 N/mm, above) combined **in
+series** with the boss's (≈43,100 N/mm, above) — series, not parallel, because this is the force a
+fixed relative *displacement* between two stacked springs produces, not the dynamic stiffness
+question the parallel combination above answers:
+
+```
+1/k_total = 1/946 + 1/43,100  →  k_total ≈ 925 N/mm
+```
+
+| Interference `δ` | Force `F = k_total × δ` | vs. Rayleigh estimate (78.04N) | vs. loose upper bound (78.21N) | vs. conservative floor (4.89N) |
+|---|---|---|---|---|
+| 0.05mm | ≈ 46.3 N | 0.59× | 0.59× | 9.5× |
+| 0.10mm (ruling's own low end) | ≈ 92.5 N | **1.19×** | **1.18×** | 18.9× |
+| 0.15mm | ≈ 138.8 N | 1.78× | 1.78× | 28.4× |
+| 0.20mm (ruling's own high end) | ≈ 185.1 N | 2.37× | 2.37× | 37.9× |
+
+Even the ruling's own low end (0.10mm) generates an assembly-seating force that exceeds **every**
+previously-verified buckling bound for this pillar, including the loose, best-case, uninterrupted
+uniform-fat bound (78.21N) — not just the conservative floor. Simply seating the lid at that
+figure would drive the neck into its own buckling instability before any vibration load is ever
+applied, which would be self-defeating for a feature whose entire point is to stay straight and
+hold contact.
+
+**`PILLAR_INTERFERENCE_MM = 0.05mm`** — chosen below the ruling's own stated band, for that
+reason, made explicit rather than silently substituted. At 0.05mm the induced force (≈46.3N) sits
+at ≈59% of the Rayleigh best-estimate capacity — a real but not enormous margin, and one that
+leans on the *less* conservative of the two confirmed bounds to hold at all: 46.3N is still ≈9.5×
+the rigorous, conservative uniform-neck floor (4.89N), so this figure is safe against the Rayleigh
+estimate but **not** safe against the conservative floor. Accepting it means trusting the
+reviewer-confirmed physics behind the Rayleigh number (essentially zero bending moment at the
+free/neck end under buckling) over the more conservative bound — a defensible position given that
+physics was independently re-derived and confirmed, but a real, not manufactured, tension, stated
+plainly rather than absorbed.
+
+**Justified against two figures, one sourced here, one not.** Rigid 4000's own E≈4000 MPa (this
+project's consistently-used figure, same as the buckling and bending sections above) is what turns
+a rigid dimensional interference into stored, working preload rather than a crack or a lid that
+will not seat — the elastic "give" over this exact distance is the mechanism. Formlabs' commonly
+published SLA dimensional-accuracy figures for this printer generation are of order ±0.1–0.3mm for
+parts this size — given here for why "the process tolerance" is of roughly that order, but **that
+figure is not sourced from any document in this repository** (unlike `BOARD_THICKNESS_MM` or `E`),
+so it is context for the choice above, not its basis. It also means a 0.05mm *target* is smaller
+than the printer's own typical repeatability, so the as-built interference could easily land
+anywhere from near-zero to several tenths of a millimetre regardless of the target chosen here.
+
+**PROVISIONAL, pending first-article measurement — and that measurement needs to check both ends
+of this tension, not one.** Confirm contact/preload is actually achieved (the original defect this
+task exists to close) **and** inspect the neck for any visible bow or set (this round's own new
+finding). If first-article measurement shows either failure mode, the right fix is very likely the
+neck geometry itself (shorter, thicker, or a different clamp mechanism entirely) — a design
+question this task is not authorized to resolve by adjusting the pillar's own designed
+cross-section or position (see the top of this document), and is flagged here for exactly that
+reason, the same way the brief's own Step 2 asked buckling margin to be flagged rather than
+absorbed if the annulus could not be made stiff enough.
+
 ### What this pillar is, and is not
 
-It is sized to land with **zero designed interference at nominal** — its neck's own bottom face
-sits exactly at the board's computed top-face height, a hard, non-compliant bearing surface the
-moment the lid is seated, closing the "board rests on the boss, isn't clamped to it" gap this
-task exists to fix. It is **not** a preloaded structural member sized against fastener torque —
-the chair-mounting bolt's own preload reacts entirely within the base/bushing/chair stack (see
-above) and never bears on the pillar or the PCB at this position. Turning nominal contact into an
-actual clamping *preload* needs a small, deliberate manufacturing interference (the pillar printed
-very slightly longer than the nominal 22.4mm gap) — this geometry task does not pin that figure
-down, the same way `BUSHING_D_MM` is flagged unsourced above rather than guessed: it depends on a
-tolerance stack (SLA dimensional accuracy, PCB thickness variation, boss height as printed) that
-needs a physical fit-check, not a modelled assumption. **Flagged here explicitly, not silently
-absorbed** — the same discipline the rest of this document holds.
+As of Task 12b fix round 1, it is sized to land with a **small, deliberate, provisional axial
+interference** (`PILLAR_INTERFERENCE_MM` = 0.05mm, above) rather than zero: the neck's own bottom
+face is printed 0.05mm past the board's computed nominal top-face height, so seating the lid
+elastically compresses the pillar (and, to a much smaller extent, the boss) by that amount,
+storing a real, working preload — not just a hard, non-compliant bearing surface at time zero. It
+is still **not** a preloaded structural member sized against fastener *torque* — the chair-mounting
+bolt's own preload reacts entirely within the base/bushing/chair stack (see above) and never bears
+on the pillar or the PCB at this position; the pillar's own preload comes entirely from this
+printed-in interference and the resin's own elastic give over it, not from any fastener tightened
+against it. The figure is provisional pending first-article measurement, and deliberately chosen
+below the controller ruling's own suggested band for a specific, derived reason — see "Sizing the
+interference against the pillar's own buckling capacity," above, for the full reasoning, including
+the residual tension it does not fully close. **Flagged here explicitly, not silently absorbed** —
+the same discipline the rest of this document holds.
 
 ### Verifying the pillar actually exists in the produced solid
 
 Confirmed by slicing the real, exported `build_lid()` solid (`Part.intersect()` against thin
 200×200mm slabs at known Z, the same discipline Task 12 used for the base's floor) rather than
-trusting the code that is supposed to produce it:
+trusting the code that is supposed to produce it. Re-verified from a clean regenerate after Task
+12b fix round 1's interference change — figures below are the AS-BUILT (post-interference) solid,
+not the round-0 (zero-interference) one:
 
 | Slice (this part's local Z) | Measured volume | Cross-section matches |
 |---|---|---|
-| z = 1.0–1.1mm (flat plate, above the pillar) | 734.400 mm³ | `102 × 72 × 0.1` exactly — full plate, no pillar material above z=0 |
-| z = −10.0…−9.9mm (fat stage) | 0.70686 mm³ | `π×1.5²×0.1` exactly, centred at local `(−24.0, −19.0)` |
-| z = −19.95…−19.85mm (straddling the fat/neck step at z=−19.9) | 0.44179 mm³ | Half fat + half neck cross-section (`π×1.5²×0.05 + π×0.75²×0.05`) — confirms the step lands exactly at `fat_len`, no gap, no overlap |
-| z = −21.0…−20.9mm (neck stage) | 0.17671 mm³ | `π×0.75²×0.1` exactly, same local centre |
-| z = −22.4…−22.3mm (neck, at the board contact face) | 0.17671 mm³ | Same as above — the neck reaches exactly to z=−22.4, the board's own top face, not short of it or past it |
-| z = −22.5…−22.4mm (past the board's top face) | 0.00000 mm³ | Nothing there — the pillar does not overshoot into where the board itself sits |
+| z = 1.0–1.1mm (flat plate, above the pillar) | 734.400000 mm³ | `102 × 72 × 0.1` exactly — full plate, no pillar material above z=0 |
+| z = −10.0…−9.9mm (fat stage) | 0.706858 mm³ | `π×1.5²×0.1` exactly, centred at local `(−24.0, −19.0)` |
+| z = −20.00…−19.90mm (straddling the fat/neck step, now at z=−19.95) | 0.441786 mm³ | Half fat + half neck cross-section (`π×1.5²×0.05 + π×0.75²×0.05`) — confirms the step lands exactly at the new `fat_len` (19.95mm = 19.9mm + `PILLAR_INTERFERENCE_MM`), no gap, no overlap |
+| z = −21.0…−20.9mm (neck stage) | 0.176715 mm³ | `π×0.75²×0.1` exactly, same local centre |
+| z = −22.45…−22.35mm (neck, at the board contact face, now 0.05mm deeper than round 0) | 0.176715 mm³ | Same as above — the neck reaches exactly to z=−22.45 (`pillar_len` = 22.4mm + interference), not short of it or past it |
+| z = −22.55…−22.45mm (past the board's nominal top face) | 0.000000 mm³ | Nothing there — the pillar overshoots the *nominal* board face by exactly the interference, and no further |
 
-Lid bounding box: `102.00 × 72.00 × 25.40mm` (was `102.00 × 72.00 × 3.00mm` before this task —
-the added 22.4mm is exactly `pillar_len`). Lid volume: `22177.1 mm³` (flat plate `22032.0` + fat
-stage `140.65` + neck stage `4.42`, matching hand computation to one decimal place).
-`tests/test_enclosure.py` encodes the centre-offset, annulus-clearance and volume/bounding-box
-checks as permanent, automated assertions — see that file for what fails if this feature drifts
-or disappears.
+Lid bounding box: `102.00 × 72.00 × 25.45mm` — grew from `25.40mm` (round 0) by exactly
+`PILLAR_INTERFERENCE_MM` (0.05mm), confirming the interference is real in the produced solid, not
+just in the formula that computed it. Lid volume: `22177.436 mm³` (flat plate `22032.000` + fat
+stage `141.018` + neck stage `4.418`, matching hand computation to 6 decimal places — the fat
+stage grew from round 0's `140.6648` mm³, which rounds to `140.66`, not the `140.65` this document
+previously stated, a since-fixed arithmetic rounding slip, not a re-derivation). `tests/
+test_enclosure.py` encodes the centre-offset, annulus-clearance, volume/bounding-box and — new
+this round — interference-specific checks as permanent, automated assertions; see that file for
+what fails if any of this drifts or disappears.
 
 ---
 
