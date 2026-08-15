@@ -464,9 +464,10 @@ sheet and the report cannot silently drift apart):
         continuous, it does not meaningfully move the board's own ~200-300h runtime
         estimate (also spec Sec.5.1), which is computed against continuous/idle draw.
     VBUS-drawn, NOT from the battery (charging in progress, and/or a cable plugged
-        in): charge-status LED ~4.7-7.9mA combined with its own existing pull-up
-        (STEP 2 -- fix round 1 corrected this line to match STEP 2's own detailed
-        ~5.2-7.9mA derivation exactly; nothing electrical changed, only the summary
+        in): charge-status LED ~5.2-7.9mA combined with its own existing pull-up
+        (STEP 2's own detailed combined derivation -- fix round 1 corrected this
+        line's upper bound only; fix round 2 corrected the remaining lower bound
+        to match STEP 2 exactly. Nothing electrical changed, only the summary
         figure); USB-CONNECTED ~9.7-12.7mA (STEP 3). Neither competes with the
         battery-runtime budget at all -- both draw entirely from the USB source.
 --------------------------------------------------------------------------------------
@@ -912,11 +913,11 @@ def _place_annotations(sch):
         "0.008C on a 2000mAh cell at its peak, and bounded to a few seconds",
         "per press, so it does not move the board's own ~200-300h runtime",
         "estimate (computed against continuous draw, spec Sec.5.1).",
-        "VBUS-drawn, not from the battery: charge-status ~4.7-7.9mA while",
-        "actively charging (fix round 1 corrected this line to match the",
-        "~5.2-7.9mA detailed derivation above exactly); USB-CONNECTED",
-        "~9.7-12.7mA while a cable is in. Neither competes with the",
-        "battery-runtime budget at all.",
+        "VBUS-drawn, not from the battery: charge-status ~5.2-7.9mA while",
+        "actively charging (STEP 2's own combined derivation -- fix",
+        "round 1 corrected this line's upper bound, fix round 2 the",
+        "lower); USB-CONNECTED ~9.7-12.7mA while a cable is in. Neither",
+        "competes with the battery-runtime budget at all.",
     ]
     columns = (
         (X_NOTE_A, (lines_panel, lines_momentary, lines_threshold_flag)),
