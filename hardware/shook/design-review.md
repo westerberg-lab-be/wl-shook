@@ -240,7 +240,18 @@ anything above; they're the honest state of the design as of this sign-off.
    caps) is not asserted correct at 12 µF — a real film capacitor at that value is markedly
    larger. Not a defect in the *as-shipped* BOM (only the 2.2 µF/200 ms position is populated),
    but a real gap if this alternate is ever built.
-5. **Gauge threshold voltages are still explicitly provisional** (indicators sheet, fix round 1).
+5. **Gauge threshold voltages are still explicitly provisional** (indicators sheet, fix round 1),
+   and `hardware/gauge-thresholds.md` (2026-08-15) does **not** close this — it deliberately
+   declines to fit them to a guessed curve. What it does establish is that **the thresholds must
+   be read off an open-circuit curve, not a datasheet discharge curve**: this device draws
+   6–10 mA, which from a 2000 mAh cell is C/200, where IR sag is ~1 mV; published curves are
+   plotted at 0.2C, where it is ~48 mV. Reading the thresholds off a 0.2C curve therefore
+   **overstates the charge remaining when the gauge trips**, so the only warning this design has
+   (decision 9 declined a cutoff) would fire later than intended — and 50 mV is a quarter of the
+   3.9–3.7 V span where the ruling says most of the usable charge sits. That file also carries the
+   verified target→E96 recompute table and points out that Task 14 check 7's runtime measurement
+   *is* the experiment that produces the real curve, for the cost of logging `VBAT` during a run
+   already required.
    The three thresholds (3.90 V / 3.70 V / 3.50 V targets) follow a reasoned discharge-curve
    rationale rather than an even quartering, but no cell part number has been ordered yet, so
    there is still no real discharge curve to fit against. Recomputing against a real cell's own
