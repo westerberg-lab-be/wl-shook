@@ -536,8 +536,9 @@ brief's "~3.2×/~2.4×" figures assumed "boss growth alone" — `PILLAR_FAT_D_MM
 the OLD geometry's ≈75.2N, because the un-widened fat stage becomes the new bottleneck — giving
 **0.45× / 0.34×** margin at 0.15mm/0.20mm, a clear failure, not "~3.2×/~2.4×". The real
 explanation is `PILLAR_FAT_D_MM=8.0mm`: one step past the 3.0–6.0mm range Task 12c's own search
-covered, it reproduces the brief's figures to within ~2.4% (**3.15× / 2.36×** at 0.15mm/0.20mm,
-against the correct fat_len basis throughout). Flagging the gap instead of quietly forcing a
+covered, it reproduces the brief's figures to within ~1.5% (**3.15× / 2.36×** at 0.15mm/0.20mm,
+against the correct fat_len basis throughout — corrected from an earlier, wrong "~2.4%" claim
+here; see "Fix round 2," below, for the arithmetic). Flagging the gap instead of quietly forcing a
 match, in Task 12c's own report, is what made this resolution possible.
 
 **Ruling: take the free margin.** `PILLAR_FAT_D_MM` grew again, 6.0mm to 8.0mm —
@@ -560,6 +561,170 @@ once before (see "Also fixed: the stale footnote," Task 12b, above).
 directly, importing both constants independently and failing the moment they drift into each
 other — without either constant moving from where it already lives; see "Should `BOSS_D_MM` move
 to `wl_shook.geometry`?" below for why it stays put.
+
+### Fix round 2: restoring the U5 clearance budget
+
+**One defect, found out of scope by the arbitrating review that closed fix round 1, not left
+before fabrication.** `PILLAR_NECK_H_MM`'s own comment budgets `U5_BODY_MAX_HEIGHT_MM` (2.25mm,
+the E-14-1 package drawing's own Max column) + `PILLAR_CLEARANCE_MM` (0.25mm, this design's own
+process-margin standard) = 2.5mm, on the assumption the fat/neck step sits that far above the
+board **regardless of `PILLAR_INTERFERENCE_MM`**. `build_lid()` broke that assumption: it folded
+the interference entirely into `fat_len`, which pushed the step down by the same amount —
+`fat_len = pillar_len − PILLAR_NECK_H_MM = (nominal_gap + PILLAR_INTERFERENCE_MM) −
+PILLAR_NECK_H_MM`, so growing the interference grows `fat_len`, moving the step closer to the
+board one-for-one. At the `0.15mm` interference this project settled on, that left only
+`2.5−0.15=2.35mm` of real step height above the board's own nominal top face, i.e. only
+`2.35−2.25=0.10mm` of real clearance to U5's own Max height: thinner than `PILLAR_CLEARANCE_MM`'s
+own 0.25mm standard (the standard this design applies everywhere else), and thinner than Form
+4B's own ±0.1mm print tolerance — so roughly half of real printed units would land with the fat
+stage (8.0mm diameter, over U5's 6.0mm-square package — it overhangs on every side) touching or
+bearing on U5's own ceramic package. If it lands there, clamp load transfers through the
+accelerometer instead of the board, defeating this pillar's entire reason to exist, in a way
+nothing downstream would detect: the neck-vs-U5/boss test has only ever bounded the RADIAL
+clearance, never this axial one. **Not a present collision** — confirmed by a literal
+`build123d` Boolean of the produced lid against a box standing in for U5's real footprint and
+real Max height, both at nominal and at Form 4B's own worst case (both give exactly `0.0mm³`) —
+but a margin defect, and this project's own repeated experience (the "7.11mm" figure, the "2.8mm"
+footnote, the `fat_len` basis error two sections above) is that unlabelled margin defects become
+collisions the moment a real tolerance stack goes the wrong way. This dates to Task 12b fix round
+1's own introduction of the interference; Task 12c fix round 1 did not cause it and did not touch
+it.
+
+**The fix: charge the interference to the NECK, not the fat stage.** `build_lid()` now computes
+
+```
+pillar_len = INNER_H_MM − BOSS_H_MM − BOARD_THICKNESS_MM + PILLAR_INTERFERENCE_MM   (unchanged)
+neck_len   = PILLAR_NECK_H_MM + PILLAR_INTERFERENCE_MM                              (NEW)
+fat_len    = pillar_len − neck_len                                                  (was: pillar_len − PILLAR_NECK_H_MM)
+```
+
+Substituting shows `fat_len = INNER_H_MM − BOSS_H_MM − BOARD_THICKNESS_MM − PILLAR_NECK_H_MM`
+exactly — `PILLAR_INTERFERENCE_MM` cancels out of `fat_len` completely, appearing only in
+`neck_len`. The pillar's total reach (`pillar_len`, hence the produced lid's overall Z-height and
+the tip's own position against the board) is **unchanged** — only which segment the interference's
+length is charged to moved, and only toward the neck, exactly the brief's own framing ("the
+interference should not move the fat/neck step relative to the board at all — only the tip").
+`fat_len` is now `19.9mm`, a **constant**, independent of `PILLAR_INTERFERENCE_MM` (was `20.05mm`,
+varying with it); `neck_len` is `2.65mm` at the nominal `0.15mm` interference (was `2.5mm`,
+`PILLAR_NECK_H_MM` used bare). The step's height above the board is therefore always
+`PILLAR_NECK_H_MM` — restoring the true nominal clearance to exactly `0.25mm` (`2.5−2.25`, by
+construction, not a coincidence: `PILLAR_NECK_H_MM` was always defined as `U5_BODY_MAX_HEIGHT_MM +
+PILLAR_CLEARANCE_MM`) and the worst-case-at-Form-4B's-±0.1mm clearance to `0.15mm` (`2.5−0.1−2.25`)
+— both real margin, not razor-thin, and both an improvement on the pre-fix `0.10mm`/`0.00mm`.
+
+**U5 clearance, before and after:**
+
+| | Nominal | Form 4B worst case (−0.1mm) | Form 4B best case (+0.1mm) |
+|---|---|---|---|
+| Before this fix | 0.10mm | 0.00mm exactly | 0.20mm |
+| **After this fix** | **0.25mm** | **0.15mm** | **0.35mm** |
+
+**Verified against the produced solid, not arithmetic alone — and confirmed to have teeth.** A
+bare re-check of the constants (`PILLAR_NECK_H_MM − U5_BODY_MAX_HEIGHT_MM`) would NOT have caught
+this defect: `PILLAR_NECK_H_MM`'s own *value* never changed (it was always `2.5mm`) — only how
+`build_lid()` used it did. So `tests/test_enclosure.py::
+test_fat_neck_step_clears_u5s_real_package_height` reads the PRODUCED solid directly: it probes
+thin (`0.02mm`) slabs of the actual `build_lid()` output with `Part.intersect()` (the same
+technique every prior round's own produced-solid verification, below, used) at the height where
+the step belongs (computed from `INNER_H_MM`/`BOSS_H_MM`/`BOARD_THICKNESS_MM`/`PILLAR_NECK_H_MM`
+directly, not from `build_lid()`'s own `fat_len`, so the check cannot coincidentally re-derive
+whatever bug it exists to catch) and confirms the solid has already narrowed to the neck's own
+radius there, plus a second probe at Form 4B's own worst-case height confirming the same, plus a
+literal Boolean intersection against a box standing in for U5's real footprint and Max height (the
+same check the arbitrating review ran by hand for this exact defect), plus a sanity check that the
+Boolean mechanism itself can detect a real collision (a box reaching through the whole neck span
+does show positive overlap). **Confirmed to fail on the pre-fix code**: reconstructing the exact
+prior `fat_len = pillar_len − PILLAR_NECK_H_MM` formula in a scratch check and running this same
+test against it fails with `"0.05mm below where the fat/neck step belongs ... the produced lid
+measures radius 4.0000mm, not the neck's 1.125mm"` — the fat stage, not the fixed nominal 2.5mm
+neck. Confirmed passing again against the real, fixed `build_lid()`.
+
+**The cost: buckling capacity, re-derived, not assumed unaffected.** A longer neck is a longer
+*weak* segment (`I_neck=1.2581mm⁴` vs `I_fat=201.0619mm⁴` — a ≈160× stiffness ratio), so lengthening
+it by `0.15mm` at the strong fat segment's expense costs real capacity. Re-derived by the same two
+independent methods every prior round used — a genuine FE Euler–Bernoulli beam-column eigensolve,
+and an independently hand-derived exact closed-form solution (the governing ODE `EI w'''' + P w''
+= 0` in each segment, matched at the step, reduces — shown by hand, not just asserted — to the
+clean transcendental equation `cos(k₁L₁)cos(k₂L₂) = (k₁/k₂)sin(k₁L₁)sin(k₂L₂)`, `kᵢ=√(P/EIᵢ)`,
+which collapses to the classical Euler fixed-free result `cos(kL)=0` when `I₁=I₂`) — both
+validated first against closed-form uniform-column theory (exact to 6 decimal places) and against
+this task's own already-cited figures (reproducing `75.190908N`/`75.190896N` on the OLD Task 12b
+geometry against the cited ≈75.2N, and `1728.584357N`/`1728.584515N` on the CURRENT pre-round-2
+design against the committed `1728.5844N`/`1728.5839N`) before being trusted on the new split:
+
+```
+fat_len=19.9mm (constant), neck_len=2.65mm (nominal 0.15mm interference)
+P_cr: exact closed-form 1561.1831N, FE 1561.1831N -- agree to 7 significant figures
+      DOWN from 1728.5844N: a 9.68% capacity loss
+
+k_neck_axial = E·A_neck/2.65  = 6001.6 N/mm   (was 6361.7 N/mm, divided by 2.5)
+k_fat_axial  = E·A_fat/19.9   = 10,103.6 N/mm (was 10,028.0 N/mm, divided by a delta-dependent 20.05)
+k_pillar (series)             = 3765.1 N/mm   (was 3892.4 N/mm)
+k_boss (unchanged)            = 60,009.7 N/mm
+k_total (series)              = 3542.8 N/mm   (was 3655.3 N/mm)
+```
+
+| Interference `δ` | Seating force `F = k_total·δ` | Margin vs `P_cr` (1561.18N) | Margin before this fix (1728.58N) |
+|---|---|---|---|
+| 0.05mm | 177.1N | 8.81× | 9.46× |
+| 0.10mm | 354.3N | 4.41× | 4.73× |
+| **0.15mm (chosen, unchanged)** | **531.4N** | **2.94×** | 3.15× |
+| 0.20mm | 708.6N | 2.20× | 2.36× |
+| 0.25mm (Form 4B ±0.1mm, worst case) | 885.7N | **1.76×** | 1.89× |
+
+**Worst-case margin fell from 1.89× to 1.76×** — a real cost, quantified rather than assumed
+negligible, but still comfortably above the ≈1.5× floor this chain has treated as the point to
+stop and report rather than silently accept, and nowhere near the failing designs already
+rejected earlier in this chain (0.54×; 0.45×/0.34× for "boss growth alone"). **The clearance
+restored is worth more than the margin spent**: the alternative was roughly half of real printed
+units bearing clamp preload directly on a precision MEMS package, undetected by anything
+downstream, against a buckling-margin gain of 0.13× at the worst case. Both numbers are reported
+here, not one silently absorbed into the other, because that is what this fix was asked to do if
+the trade went the other way — it did not.
+
+**Lateral (bending) stiffness, re-checked for completeness — still nowhere close to governing.**
+Same Castigliano formula as fix round 1 (`k = 3E / [(L³−b³)/I_fat + b³/I_neck]`), `L=22.55mm`
+unchanged (total pillar length does not move), `b=neck_len=2.65mm` (was `2.5mm`):
+`k_lateral_pillar ≈ 167.3N/mm` (was ≈173.0N/mm), boss unchanged at `≈46,848N/mm`, ratio
+**≈280×** (was ≈271×) — narrower is the wrong direction to worry about here (a *stiffer* pillar
+relative to the boss would matter more, not less), and the actual governing reason (bolt-shank
+in-plane registration, unrelated to either spring figure) is untouched by this round, same as
+every round before it.
+
+**The "~2.4%" claim, corrected.** "Fix round 1," above, and "The discrepancy, resolved at fix
+round 1," below, both stated that `PILLAR_FAT_D_MM=8.0mm`'s own margins (3.15×/2.36× at
+0.15mm/0.20mm) reproduced the brief's own motivating "≈3.2×/≈2.4×" figures "within ~2.4%" — an
+arithmetic error, not a re-derivation, caught on review. Recomputed here, every way tried: against
+the quoted targets using the full-precision derived margins (`3.1526×`/`2.3645×`, not the numbers
+as rounded for display), the gap is `(3.2−3.1526)/3.2 = 1.48%` and `(2.4−2.3645)/2.4 = 1.48%`;
+using the rounded display figures (`3.15×`, `2.36×`) as the numerator instead widens it slightly to
+`1.56%`/`1.67%`. Every interpretation lands in **~1.5–1.7%**, well inside "~2.4%," not close to
+it — the agreement was, and is, better than previously claimed. Both `enclosure/gen_enclosure.py`
+and this document's own two prior mentions are corrected in place (this paragraph is the audit
+trail for the correction, not a third live claim).
+
+**Verified in the produced solid, not just the test.** Regenerated from a clean-room state and
+re-ran this task's own six-band `Part.intersect()` Z-slice technique against the new split:
+
+| Slice | Measured volume | Expected |
+|---|---|---|
+| Flat plate (away from the pillar entirely) | 734.400000 mm³ | `102×72×0.1` exactly |
+| Fat stage (radius 4.0mm) | 5.026548 mm³ | `π×4.0²×0.1` exactly |
+| Straddling the fat/neck step, centred exactly at local `z=−19.9mm` | 2.712078 mm³ | `π×4.0²×0.05 + π×1.125²×0.05` exactly — confirms the step now lands at the CONSTANT `19.9mm`, not the previous delta-dependent `20.05mm` |
+| Neck stage | 0.397608 mm³ | `π×1.125²×0.1` exactly |
+| Neck at the board-contact face (interference-inclusive tip) | 0.397608 mm³ | same, no shortfall |
+| Past the interference tip | 0.000000 mm³ | nothing there — no overshoot |
+
+All six matched their analytic cross-sections exactly. Lid bounding box: `102.00 × 72.00 ×
+25.55mm` — **Z unchanged** from before this fix (`pillar_len` did not move, only the internal
+fat/neck split did). Lid volume: `23042.819708mm³` (down from `23049.763119mm³` — shifting
+`0.15mm` of length from the fat cross-section (`50.265mm²`) to the much smaller neck
+cross-section (`3.976mm²`) removes `(50.265−3.976)×0.15≈6.94mm³`, matching the measured
+`23049.763−23042.820=6.943mm³` drop), matching a hand computation (flat plate `22032.000000` +
+fat stage `1000.283101` + neck stage `10.536607`) to 6 decimal places. Independent of `build123d`
+entirely: the exported STL still declares `1020` triangles at the exact expected file size
+(`80+4+1020×50=51084` bytes) and the STEP file still declares `10` `CYLINDRICAL_SURFACE`/`CIRCLE`
+entities — both unchanged, since this fix resized a length split, not the topology.
 
 ### Radial room, re-verified against the real board, not carried over from a note
 
@@ -646,80 +811,101 @@ FE 1034.6974N) — not the previously-published 1044.18N, which both methods rep
 when deliberately re-run at the wrong `fat_len=19.9mm`, confirming the basis, not the method, was
 the discrepancy.
 
-**On the current geometry** (`BOSS_D_MM=11.5`, `PILLAR_FAT_D_MM=8.0` as of fix round 1):
-`I_neck = 1.2581mm⁴` (unchanged — the neck's own diameter did not move this round; up from
-0.2485mm⁴ at Task 12b — the neck's 1.5× diameter growth there is a 5.06× stiffness gain,
-`I∝D⁴`), `I_fat = 201.0619mm⁴` (up from 63.6173mm⁴ at 6.0mm, up from 3.9761mm⁴ at Task 12b).
-**FE buckling capacity: P_cr = 1728.58N** (closed-form 1728.5844N, FE 1728.5839N, agreeing to
-5+ significant figures) — both computed at the correct `fat_len=20.05mm` basis throughout.
+**At fix round 1** (`BOSS_D_MM=11.5`, `PILLAR_FAT_D_MM=8.0`): `I_neck = 1.2581mm⁴` (unchanged —
+the neck's own diameter did not move this round; up from 0.2485mm⁴ at Task 12b — the neck's 1.5×
+diameter growth there is a 5.06× stiffness gain, `I∝D⁴`), `I_fat = 201.0619mm⁴` (up from
+63.6173mm⁴ at 6.0mm, up from 3.9761mm⁴ at Task 12b). **FE buckling capacity: P_cr = 1728.58N**
+(closed-form 1728.5844N, FE 1728.5839N, agreeing to 5+ significant figures) — computed at
+`fat_len=20.05mm`, `neck_len=2.5mm` (PILLAR_NECK_H_MM used bare, the interference-in-fat basis
+fix round 2 found ate into the U5 clearance budget — see "Fix round 2," above).
+
+**At fix round 2** (cross-sections unchanged; only the fat/neck length split moved):
+`fat_len=19.9mm` (constant now, was `20.05mm`, varying with the interference), `neck_len=2.65mm`
+at the nominal `0.15mm` interference (was `2.5mm`, bare `PILLAR_NECK_H_MM`). **FE buckling
+capacity: P_cr = 1561.18N** (closed-form `1561.1831N`, FE `1561.1831N`, agreeing to 7 significant
+figures — both independently re-derived from scratch: a hand-derived exact closed-form
+transcendental equation, `cos(k₁L₁)cos(k₂L₂) = (k₁/k₂)sin(k₁L₁)sin(k₂L₂)` with `kᵢ=√(P/EIᵢ)`,
+which collapses to the classical Euler fixed-free `cos(kL)=0` when `I₁=I₂`, plus an independent FE
+Euler–Bernoulli beam-column eigensolve — both validated first against closed-form uniform-column
+theory and against this document's own already-cited figures before being trusted here) — a
+**9.68% capacity loss** from lengthening the weak neck by the interference at the strong fat
+segment's expense. See "Fix round 2," above, for the full re-derivation, the restored U5
+clearance this cost buys, and why the trade was worth it.
 
 ### Axial stiffness and seating force, redone from scratch
 
 Both the pillar's own series stiffness and the boss's changed since Task 12b, since both
-diameters moved; `fat_len=20.05mm` throughout (the correct basis — see "Fix round 1," above):
+diameters moved. **As of fix round 2, `fat_len=19.9mm` (a constant, independent of
+`PILLAR_INTERFERENCE_MM`) and `neck_len=2.65mm` (`PILLAR_NECK_H_MM + PILLAR_INTERFERENCE_MM` at
+the nominal `0.15mm`)** — see "Fix round 2," above, for why the interference moved from the fat
+stage to the neck:
 
 ```
-k_neck_axial = E·A_neck/PILLAR_NECK_H_MM   = 4000 × (π/4 × 2.25²) / 2.5    = 6361.7 N/mm
-k_fat_axial  = E·A_fat/fat_len             = 4000 × (π/4 × 8.00²) / 20.05  = 10,028.0 N/mm
-k_pillar (series, neck+fat)                                               = 3892.4 N/mm
+k_neck_axial = E·A_neck/neck_len  = 4000 × (π/4 × 2.25²) / 2.65   = 6001.6 N/mm
+k_fat_axial  = E·A_fat/fat_len    = 4000 × (π/4 × 8.00²) / 19.9   = 10,103.6 N/mm
+k_pillar (series, neck+fat)                                       = 3765.1 N/mm
 
 k_boss_axial = E·A_boss/BOSS_H_MM
-             = 4000 × (π/4 × (11.5² − 4.2²)) / 6.0                        = 60,009.7 N/mm
+             = 4000 × (π/4 × (11.5² − 4.2²)) / 6.0                = 60,009.7 N/mm
 
 k_total (series, pillar+boss — the SEATING-force question: a fixed relative displacement across
 two stacked springs, not the parallel combination the DYNAMIC-stiffness question uses)
-             = 1 / (1/3892.4 + 1/60,009.7)                                = 3655.3 N/mm
+             = 1 / (1/3765.1 + 1/60,009.7)                        = 3542.8 N/mm
 ```
 
-(`k_neck_axial` divides by `PILLAR_NECK_H_MM=2.5mm`, unchanged from Task 12c — the neck's own
-length is untouched by this fix, only `k_fat_axial`'s divisor, `fat_len`, was ever computed at
-the wrong basis.)
-
-| Interference `δ` | Seating force `F = k_total·δ` | Margin vs FE `P_cr` (1728.58N) |
+| Interference `δ` | Seating force `F = k_total·δ` | Margin vs FE `P_cr` (1561.18N) |
 |---|---|---|
-| 0.05mm | 182.8N | 9.46× |
-| 0.10mm | 365.5N | 4.73× |
-| **0.15mm (chosen)** | **548.3N** | **3.15×** |
-| 0.20mm | 731.1N | 2.36× |
-| 0.25mm (0.15mm + Form 4B's ±0.1mm, worst case) | 913.8N | 1.89× |
+| 0.05mm | 177.1N | 8.81× |
+| 0.10mm | 354.3N | 4.41× |
+| **0.15mm (chosen)** | **531.4N** | **2.94×** |
+| 0.20mm | 708.6N | 2.20× |
+| 0.25mm (0.15mm + Form 4B's ±0.1mm, worst case) | 885.7N | 1.76× |
 
-(At the previous 6.0mm fat diameter, correct `fat_len=20.05mm` basis: `k_fat_axial=5640.8N/mm`,
-`k_total=2847.9N/mm`, margins 7.27× / 3.63× / **2.42×** / 1.82× / 1.45× at the same five
-interference values, against `P_cr=1034.70N` — the Fix-round-1 checkpoint table above.)
+(At fix round 1, before the neck/fat reallocation above (`fat_len=20.05mm`, `neck_len` = bare
+`PILLAR_NECK_H_MM=2.5mm`): `k_neck_axial=6361.7N/mm`, `k_fat_axial=10,028.0N/mm`,
+`k_pillar=3892.4N/mm`, `k_total=3655.3N/mm`, margins 9.46× / 4.73× / **3.15×** / 2.36× / 1.89× at
+the same five interference values, against `P_cr=1728.58N` — kept as the audit trail for the
+fix-round-2 change specifically, not as a second live set of numbers. At the still-earlier 6.0mm
+fat diameter, correct `fat_len=20.05mm` basis: `k_fat_axial=5640.8N/mm`, `k_total=2847.9N/mm`,
+margins 7.27× / 3.63× / **2.42**× / 1.82× / 1.45× against `P_cr=1034.70N` — the Fix-round-1
+checkpoint table above.)
 
 ### Why 0.15mm, not 0.10 or 0.20
 
 0.15mm sits at the midpoint of the controller ruling's original band (0.1–0.2mm) — the band Task
 12b fix round 1 could not safely occupy at the old geometry and had to retreat below (0.05mm,
-outside the band). At the new geometry it is safe with real margin at **both** ends of Form 4B's
-own ±0.1mm print tolerance, not just at nominal:
+outside the band). At the current geometry (fix round 2) it is safe with real margin at **both**
+ends of Form 4B's own ±0.1mm print tolerance, not just at nominal:
 
-- **Worst-case-high** (0.15+0.10 = 0.25mm): **1.89×** margin against the FE capacity (up from
-  1.45× at the previous, correct-basis 6.0mm fat — see "Fix round 1," above) — comfortably clear,
-  using the more rigorous FE number rather than leaning on Rayleigh's optimism the way Task 12b
-  fix round 1's 0.05mm choice had to.
-- **Worst-case-low** (0.15−0.10 = 0.05mm): **9.46×** margin, i.e. still genuine, substantial
-  preload — not just barely non-zero. This is a deliberate reason to prefer 0.15mm over 0.10mm:
-  a 0.10mm nominal's own worst-case-low is 0.10−0.10 = **0.00mm exactly**, which would silently
-  reopen the original zero-interference defect in the unlucky half of real print variance, the
-  same failure mode Task 12b fix round 1 pinned an interference to close in the first place.
+- **Worst-case-high** (0.15+0.10 = 0.25mm): **1.76×** margin against the FE capacity (down from
+  1.89× before fix round 2's neck/fat reallocation — a real cost, quantified in "Fix round 2,"
+  above, not assumed negligible — but still comfortably clear) — using the more rigorous FE
+  number rather than leaning on Rayleigh's optimism the way Task 12b fix round 1's 0.05mm choice
+  had to.
+- **Worst-case-low** (0.15−0.10 = 0.05mm): **8.81×** margin (was 9.46×), i.e. still genuine,
+  substantial preload — not just barely non-zero. This is a deliberate reason to prefer 0.15mm
+  over 0.10mm: a 0.10mm nominal's own worst-case-low is 0.10−0.10 = **0.00mm exactly**, which
+  would silently reopen the original zero-interference defect in the unlucky half of real print
+  variance, the same failure mode Task 12b fix round 1 pinned an interference to close in the
+  first place.
 
 Still **PROVISIONAL**, same as Task 12b fix round 1: pending first-article measurement that checks
 both ends of the tension (contact/preload actually achieved, and no visible bow or set at the
 neck), not just the original defect.
 
-### Lateral (bending) stiffness, redone again at fix round 1 — still does not govern
+### Lateral (bending) stiffness, redone again at fix round 2 — still does not govern
 
-Using the same Castigliano derivation Task 12b fix round 1 used (`k = 3E / [(L³−b³)/I_fat +
-b³/I_neck]`, with `L` the pillar's own total built length — `fat_len+PILLAR_NECK_H_MM =
-22.55mm`, the correct, interference-inclusive figure; Task 12c's own 6.0mm-fat number used
-`L=22.4mm`, the bare-nominal length, the same basis slip as `k_fat_axial`'s — see "Fix round 1,"
-above), the current cross-sections give `k_lateral_pillar ≈ 173.0N/mm` (up from ≈62.4N/mm at
-6.0mm/correct-basis — Task 12c's own published ≈63.5N/mm used both the wrong `fat_len` and the
-wrong `L`) and, for the boss (unchanged by this fix, `I_boss = π(11.5⁴−4.2⁴)/64 = 843.27mm⁴`),
-`k_lateral_boss ≈ 46,848N/mm` (unchanged). The ratio narrows further, from ≈751× (6.0mm,
-correct basis) to **≈271×** — real narrowing, but the conclusion is unchanged, because it was
-never about the ratio itself: the board's in-plane registration at this corner comes from the
+Same Castigliano formula every round has used (`k = 3E / [(L³−b³)/I_fat + b³/I_neck]`), `L`
+the pillar's own total built length (`22.55mm`, unchanged by fix round 2 — the total reach does
+not move, only the internal fat/neck split does), `b` the neck's own built length. **At fix round
+1** (`b=neck_len=2.5mm`, bare `PILLAR_NECK_H_MM`): `k_lateral_pillar ≈ 173.0N/mm`, boss
+(`I_boss = π(11.5⁴−4.2⁴)/64 = 843.27mm⁴`) `k_lateral_boss ≈ 46,848N/mm`, ratio ≈271×. **At fix
+round 2** (`b=neck_len=2.65mm`, the interference-inclusive built length): `k_lateral_pillar ≈
+167.3N/mm` (down slightly — a longer neck is a more flexible one laterally too, consistent with
+the axial capacity loss above), boss unchanged at `≈46,848N/mm`, ratio **≈280×** — narrower is not
+the direction that would matter here (a *stiffer* pillar relative to the boss is what would erode
+this margin, not a softer one), so this reinforces rather than revisits the conclusion: it was
+never about the ratio itself. The board's in-plane registration at this corner comes from the
 bolt shank bearing directly in the 2.2mm mounting hole, a categorically stiffer, entirely
 separate mechanism from either spring figure above (see "Bending stiffness," above, for the full
 argument — a reviewer independently confirmed it holds quantitatively, and nothing in this
@@ -746,7 +932,11 @@ tested.
 
 **`PILLAR_FAT_D_MM=8.0mm` does**: one step past the 3.0–6.0mm range Task 12c's own search
 covered, at the correct `fat_len` basis it gives **3.15× and 2.36×** at 0.15mm/0.20mm — within
-~2.4% of "≈3.2×/≈2.4×", and consistent with the direction of every other check this task ran
+~1.5% of "≈3.2×/≈2.4×" (corrected at fix round 2 from an earlier, wrong "~2.4%" claim here — see
+"Fix round 2," below: full precision gives 3.1526×/2.3645× against the quoted targets, a
+1.480–1.502% gap depending on which value is the denominator; using the rounded display figures
+(3.15×, 2.36×) instead widens it slightly to 1.563–1.667%, still nowhere near "~2.4%" under any
+interpretation tried), and consistent with the direction of every other check this task ran
 (higher fat diameter, more margin, more radial room used, still clear of `C15`/`C16`). Whether
 8.0mm is precisely what produced the original brief's own figures, or a close independent
 match, was not settled further — the practical result (widen to 8.0mm, confirmed safe and
@@ -780,7 +970,14 @@ constants independently and checks the relationship directly. This is the "asser
 relationship in code" outcome the paragraph above anticipated, achieved without either constant
 moving from its own file — a coupling *check*, not a relocation.
 
-### Verifying the NEW geometry in the produced solid
+### Verifying the geometry in the produced solid, as of fix round 1
+
+> **Superseded by fix round 2 for the fat/neck length split specifically, kept as history.**
+> `PILLAR_FAT_D_MM`, the cross-sections, and the bounding box below are all still current — this
+> round did not touch diameters or the pillar's total reach. Only `fat_len`/`neck_len` (hence the
+> lid's own volume and the step's own Z-position) changed; see "Fix round 2," above, for the
+> current six-band table (step now at the constant `z=−19.9mm`, not the delta-dependent `−20.05mm`
+> below) and the current volume (`23042.819708mm³`, not `23049.763119mm³`).
 
 Same discipline as every prior round: read the actual exported artifact, not the code that is
 supposed to produce it. Regenerated from a clean-room state (`enclosure/out/`, all `__pycache__`
@@ -828,7 +1025,7 @@ the triangle count had changed, that would mean the topology drifted, not just t
 The exported STEP file likewise still declares 10 `CYLINDRICAL_SURFACE`/`CIRCLE` entities,
 unchanged for the same reason.
 
-### Tests added (1 new at first commit, 1 more at fix round 1; 12 total in `test_enclosure.py`, 37 in the full suite)
+### Tests added (1 new at first commit, 1 more at fix round 1, 1 more at fix round 2; 13 total in `test_enclosure.py`, 38 in the full suite)
 
 - `test_fat_stage_clears_the_real_neighbours_c15_and_c16` — reads `C15`/`C16`'s real, placed
   courtyards from the committed board (the same `footprint_courtyard()`/`place_point()` technique
@@ -853,6 +1050,23 @@ reasoning) — imports `BOSS_D_MM` from this module and the newly-named `SENSOR_
 have teeth by monkeypatching `BOSS_D_MM` to 15.0mm in a scratch check (boss reach 25.5mm would
 then exceed the shelf's own 25.0mm start) and confirming the expected `AssertionError` fires,
 then confirming it passes again at the real 11.5mm.
+
+**Fix round 2 added one more**: `test_fat_neck_step_clears_u5s_real_package_height` (see "Fix
+round 2," above, for the full reasoning) — an analytic clearance guard on `PILLAR_NECK_H_MM`,
+`U5_BODY_MAX_HEIGHT_MM` and `PILLAR_CLEARANCE_MM` directly, plus two thin-slab
+`Part.intersect()` probes of the actual produced `build_lid()` solid (one at the height the
+fat/neck step belongs at — computed independently of `build_lid()`'s own `fat_len`, so it cannot
+coincidentally re-derive whatever bug it exists to catch — one at Form 4B's own worst-case
+height), plus a real Boolean intersection against a box standing in for U5's actual footprint and
+Max height, plus a sanity check that the Boolean check itself can detect a real collision.
+**Verified to have teeth against the actual historical defect**: reconstructed the pre-fix
+`fat_len = pillar_len − PILLAR_NECK_H_MM` formula in a scratch check (monkeypatching this test
+module's own `build_lid` name, not `gen_enclosure.py`) and confirmed the step-location probe
+fails with the exact expected message (measures the fat stage's 4.0mm radius, not the neck's
+1.125mm, 0.05mm below where the step belongs); confirmed it passes again against the real, fixed
+`build_lid()`. The analytic clearance check alone would NOT have caught this: `PILLAR_NECK_H_MM`'s
+own value never changed, only how `build_lid()` used it did — the slab probes against the
+produced solid are what actually verify the fix, not the constants.
 
 ---
 

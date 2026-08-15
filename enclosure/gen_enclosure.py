@@ -127,6 +127,36 @@ first-article measurement is still pending, worth taking. PILLAR_FAT_D_MM
 grew again, 6.0mm to 8.0mm, this round; PILLAR_INTERFERENCE_MM did not move.
 See each constant's own comment, and enclosure/README.md's "Task 12c" section
 ("Fix round 1" specifically), for the corrected derivation.
+
+TASK 12C FIX ROUND 2 found a defect out of that round's own scope but not
+willing to leave before fabrication: PILLAR_NECK_H_MM's own comment budgets
+U5_BODY_MAX_HEIGHT_MM + PILLAR_CLEARANCE_MM (2.25+0.25=2.5mm) on the
+assumption the fat/neck step sits that far above the board regardless of
+PILLAR_INTERFERENCE_MM. build_lid() broke that assumption by folding the
+interference into fat_len -- which pushed the step down by the same amount,
+eating PILLAR_INTERFERENCE_MM's own length out of the U5 clearance budget and
+leaving only 0.10mm of real clearance at the 0.15mm interference this project
+settled on: thinner than PILLAR_CLEARANCE_MM's own 0.25mm standard, and
+thinner than Form 4B's own +-0.1mm print tolerance, so roughly half of
+printed units would land with the 8.0mm fat stage (which overhangs U5's
+6.0mm-square package on every side) touching or bearing on the sensor's own
+ceramic package -- clamp load through the accelerometer, not the board,
+undetected by any test that existed before this round. Not a present
+collision (re-confirmed by Boolean intersection against U5's real footprint
+and Max height, both at nominal and at Form 4B's own worst case), but a
+margin defect, and this project's own repeated experience is that margin
+defects become collisions the first time a real tolerance stack goes the
+wrong way. Fixed by charging PILLAR_INTERFERENCE_MM to the NECK instead of
+the fat stage, restoring the step's height above the board to exactly
+PILLAR_NECK_H_MM regardless of the interference chosen -- true nominal
+clearance restored to 0.25mm, worst-case clearance to 0.15mm. Cost: a longer
+neck is a longer weak segment, so buckling capacity fell from 1728.58N to
+1561.18N (-9.68%) and the worst-case margin at 0.25mm from 1.89x to 1.76x --
+re-derived by the same two independent methods (exact closed-form and FE)
+every prior round used, still comfortably above the margin this project has
+treated as a floor. See PILLAR_NECK_H_MM's and PILLAR_INTERFERENCE_MM's own
+comments, and enclosure/README.md's "Task 12c" section ("Fix round 2"
+specifically), for the full re-derivation and the Boolean verification.
 """
 
 from pathlib import Path
@@ -223,11 +253,29 @@ INNER_H_MM = 30.0
 #: rounding ("6 x 5.6 x 2.2mm").
 U5_BODY_HALFWIDTH_MM = 3.0
 
+#: U5's own body height, millimetres -- the E-14-1 package drawing's own Max column
+#: (hardware/part-selection.md Sec.2.2: Max 2.25, Typ 2.05, Min 1.85mm), the conservative
+#: figure to clear, not the Typ or the datasheet's own looser front-page rounding
+#: ("2.2mm"). PILLAR_NECK_H_MM (below) is sized directly against this -- see that
+#: constant's own comment, including TASK 12C FIX ROUND 2's note on why this needed to
+#: become a named constant rather than stay folded into a bare literal.
+U5_BODY_MAX_HEIGHT_MM = 2.25
+
 #: Radial clearance the sensor-boss clamp pillar (below) keeps from both U5's body edge
 #: and the boss's own outer edge, millimetres -- an SLA/assembly tolerance allowance
 #: (Form 4B dimensional accuracy plus SMT placement accuracy for U5 itself), not a sourced
 #: spec figure.
 PILLAR_CLEARANCE_MM = 0.25
+
+#: Formlabs Form 4B's own worst-case per-feature dimensional-accuracy figure, millimetres
+#: -- used throughout this module as the worst-case print-tolerance envelope on a single
+#: printed dimension (Task 12b fix round 1's own controller ruling introduced this "+-0.1mm"
+#: figure in prose; TASK 12C FIX ROUND 2 is the first time it is used in more than one
+#: place, hence named here rather than restated). NOT independently sourced against a
+#: Formlabs document anywhere in this repository -- same status as the looser +-0.1-0.3mm
+#: estimate it replaced -- carried as a worst-case-envelope input for margin checks, not a
+#: citation.
+FORM4B_PRINT_TOLERANCE_MM = 0.1
 
 #: Sensor-boss clamp pillar's neck diameter, millimetres -- whatever is left of the
 #: ~2.75mm annulus between U5's body and the boss edge once PILLAR_CLEARANCE_MM is taken
@@ -243,14 +291,48 @@ PILLAR_CENTRE_R_MM = U5_BODY_HALFWIDTH_MM + PILLAR_CLEARANCE_MM + PILLAR_NECK_D_
 
 #: Sensor-boss clamp pillar's neck height, millimetres -- must clear U5's own package
 #: height along the neck's ENTIRE span, since the neck's diameter is only that tight
-#: because U5's body occupies that space. Sourced from the ADXL354's own E-14-1 package
-#: drawing (hardware/part-selection.md Sec.2.2: body height Max 2.25mm, Typ 2.05mm,
-#: Min 1.85mm -- the drawing's own Max/Typ/Min figures are authoritative there, not the
-#: datasheet's looser front-page rounding): 2.25mm, the conservative MAX rather than Typ,
-#: plus a 0.25mm process margin. Above this height there is no more U5 package to clear,
-#: so the pillar is free to flare out to PILLAR_FAT_D_MM for the remainder of its span --
-#: see build_lid().
-PILLAR_NECK_H_MM = 2.5
+#: because U5's body occupies that space. U5_BODY_MAX_HEIGHT_MM (above, the E-14-1
+#: package drawing's own conservative Max column, hardware/part-selection.md Sec.2.2)
+#: plus PILLAR_CLEARANCE_MM's own standard process margin -- the SAME clearance standard
+#: this design applies everywhere else, not a one-off number. Above this height there is
+#: no more U5 package to clear, so the pillar is free to flare out to PILLAR_FAT_D_MM for
+#: the remainder of its span -- see build_lid().
+#:
+#: TASK 12C FIX ROUND 2: this constant's own VALUE is unchanged (2.25+0.25=2.5mm, same as
+#: every prior round), but it stopped being what the BUILT solid actually delivered the
+#: moment PILLAR_INTERFERENCE_MM became nonzero (Task 12b fix round 1): build_lid() folded
+#: the interference entirely into fat_len, which pushed the fat/neck STEP itself down by
+#: the same amount -- silently eating PILLAR_INTERFERENCE_MM's own length out of this
+#: constant's 0.25mm process margin. At the 0.15mm interference this project settled on,
+#: that left only 2.5-0.15=2.35mm of real step height above the board, i.e. only
+#: 2.35-2.25=0.10mm of real clearance to U5's own Max height: thinner than
+#: PILLAR_CLEARANCE_MM's own standard, and thinner than FORM4B_PRINT_TOLERANCE_MM itself
+#: -- so roughly half of real printed units would have landed with the fat stage touching
+#: or bearing on U5's ceramic package. The fat stage is 8.0mm diameter over a 6.0mm-square
+#: package, so it overhangs U5 on every side; if it lands there, clamp load transfers
+#: through the accelerometer instead of the board, defeating this pillar's entire reason
+#: to exist -- and nothing previously bounded this axially (the neck-vs-U5/boss test below
+#: only ever bounded the RADIAL clearance). Not a present collision -- re-confirmed by a
+#: real Boolean intersection against a box standing in for U5's real footprint and Max
+#: height, both at nominal and at FORM4B_PRINT_TOLERANCE_MM's own worst case (see
+#: tests/test_enclosure.py::test_fat_neck_step_clears_u5s_real_package_height) -- but a
+#: margin defect, not a rounding nicety.
+#:
+#: FIXED in build_lid(): the interference is now absorbed by lengthening the NECK, not the
+#: fat stage (`neck_len = PILLAR_NECK_H_MM + PILLAR_INTERFERENCE_MM`; `fat_len = pillar_len
+#: - neck_len`, which cancels PILLAR_INTERFERENCE_MM out of fat_len exactly -- see
+#: build_lid()'s own comment). The step's height above the board is therefore THIS
+#: constant's own value, always, regardless of whatever PILLAR_INTERFERENCE_MM is chosen --
+#: restoring the true nominal clearance to exactly PILLAR_CLEARANCE_MM (0.25mm = 2.5-2.25,
+#: by construction, not a coincidence) and FORM4B_PRINT_TOLERANCE_MM's own worst case to
+#: 0.15mm (2.5-0.1-2.25) -- both real margin, not razor-thin. The pillar's total reach
+#: (pillar_len) is UNCHANGED by this fix -- only which segment the interference's own
+#: length is charged to -- so the produced lid's overall Z-height and board-contact tip
+#: position are both unchanged; only the internal fat/neck SPLIT moved, and only toward the
+#: neck. See PILLAR_INTERFERENCE_MM's own comment, "TASK 12C FIX ROUND 2," for the
+#: buckling-capacity cost this incurs (a longer neck is a longer weak segment -- quantified
+#: there, not assumed negligible) and the re-derived margins.
+PILLAR_NECK_H_MM = U5_BODY_MAX_HEIGHT_MM + PILLAR_CLEARANCE_MM
 
 #: Sensor-boss clamp pillar's diameter above the neck, millimetres. NOT constrained by
 #: U5's courtyard at all (see PILLAR_NECK_H_MM's own comment) -- sized instead against the
@@ -290,10 +372,10 @@ PILLAR_FAT_D_MM = 8.0
 #: as-built gap in a band straddling zero, so roughly half of realistic builds would land
 #: on the clearance side -- silently reopening a smaller version of the exact defect this
 #: task exists to close, while every test and document reports it shut. Printing the
-#: pillar this much longer than nominal (absorbed entirely by lengthening the FAT stage,
-#: below -- PILLAR_NECK_H_MM is left untouched because it is sized against U5's package
-#: height, a different, already-settled question) moves the whole tolerance band onto the
-#: interference side.
+#: pillar this much longer than nominal (absorbed entirely by lengthening the NECK stage in
+#: build_lid() -- see PILLAR_NECK_H_MM's own comment, "TASK 12C FIX ROUND 2," for why the
+#: neck rather than the fat stage, and what went wrong when an earlier version of this
+#: comment said the opposite) moves the whole tolerance band onto the interference side.
 #:
 #: TASK 12C: raised from 0.05mm to 0.15mm -- now squarely inside the controller ruling's
 #: own original band (0.1-0.2mm), which the OLD (1.5mm neck, 3.0mm fat) geometry could not
@@ -358,8 +440,50 @@ PILLAR_FAT_D_MM = 8.0
 #: fat=3.0mm with the NEW 2.25mm neck, P_cr~=76.8N (barely above the OLD geometry, because
 #: the unwidened fat stage becomes the new bottleneck), giving 0.45x/0.34x margin at
 #: 0.15mm/0.20mm -- a clear failure, not "~3.2x/~2.4x." fat=8.0mm is what actually
-#: reproduces the brief's figures (3.15x/2.36x, within ~2.4%) -- one step past the
-#: 3.0-6.0mm range Task 12c searched.
+#: reproduces the brief's figures (3.15x/2.36x) -- one step past the 3.0-6.0mm range Task
+#: 12c searched. CORRECTED at fix round 2: this comment previously said the agreement was
+#: "within ~2.4%" -- arithmetic error, not a re-derivation. The real gap, computed both
+#: ways (against the quoted ~3.2x/~2.4x, and against the full-precision derived
+#: 3.1526x/2.3645x, not the numbers as rounded for display) is ~1.5%; using the rounded
+#: display figures (3.15x, 2.36x) as the numerator instead widens it slightly to
+#: ~1.6-1.7%. Every interpretation lands well inside "~1.5-1.7%", nowhere near "~2.4%" --
+#: the agreement was, and is, better than previously claimed.
+#:
+#: TASK 12C FIX ROUND 2: the margins immediately above (3.15x/2.36x/1.89x at
+#: 0.15/0.20/0.25mm) described this task's OWN interference-allocation bug -- fat_len
+#: carrying PILLAR_INTERFERENCE_MM, which is what silently ate into PILLAR_NECK_H_MM's own
+#: U5-clearance margin (see that constant's own comment for the defect and
+#: enclosure/README.md's "Task 12c fix round 2" section for the Boolean-verified fix).
+#: Moving the interference to the neck instead makes the neck a longer weak segment, which
+#: costs real buckling capacity -- quantified, not assumed small:
+#:
+#:   New split at nominal interference (0.15mm): fat_len=19.9mm (CONSTANT now, independent
+#:   of PILLAR_INTERFERENCE_MM -- was 20.05mm, varying with it), neck_len=2.65mm (was
+#:   2.5mm, fixed). I_fat, I_neck unchanged (cross-sections did not move, only lengths).
+#:   P_cr: exact closed-form 1561.1831N, FE 1561.1831N (agree to 7 sig figs) -- DOWN from
+#:   1728.5844N, a 9.68% capacity loss, entirely from re-lengthening the weak segment by
+#:   0.15mm at the strong segment's expense.
+#:
+#:   Axial stiffnesses at the new split: neck k=6001.6N/mm (was 6361.7N/mm, now divided by
+#:   2.65mm not 2.5mm), fat k=10,103.6N/mm (was 10,028.0N/mm, now divided by the constant
+#:   19.9mm not a delta-dependent 20.05mm), series k_pillar=3765.1N/mm (was 3892.4N/mm);
+#:   k_boss=60,009.7N/mm unchanged (the boss itself was not touched); series
+#:   k_total=3542.8N/mm (was 3655.3N/mm).
+#:
+#:   F = k_total x delta, P_cr held at the design-nominal (0.15mm) value, same convention
+#:   as the table above:  0.05mm->177.1N (8.81x)  0.10mm->354.3N (4.41x)
+#:                         0.15mm->531.4N (2.94x)  0.20mm->708.6N (2.20x)
+#:                         0.25mm->885.7N (1.76x, worst case -- down from 1.89x, but still
+#:                         comfortably above the ~1.5x floor this margin was checked
+#:                         against before accepting the fix)
+#:
+#: The clearance restored is worth more than the margin spent: the alternative (leaving
+#: the bug in place) has ~half of real printed units bearing directly on U5's ceramic
+#: package under full clamp preload, an undetected load path onto a precision MEMS part;
+#: the buckling margin after the fix (1.76x worst case) is still real, verified two
+#: independent ways, and nowhere near the failing designs this whole chain has already
+#: rejected (0.54x, 0.45x/0.34x). Not a silent trade -- both numbers are here because the
+#: brief for this fix asked for both, explicitly, rather than one absorbed into the other.
 #:
 #: Justified against two figures, one sourced in this repository, one not. Rigid 4000's
 #: own E~4000 MPa (this project's own consistently-used figure, per PILLAR_NECK_H_MM's own
@@ -495,10 +619,14 @@ def build_lid():
     is printed that much longer than the bare nominal gap, on purpose (Task 12b fix
     round 1, controller ruling) -- see PILLAR_INTERFERENCE_MM's own comment above for
     why zero designed interference is not safe at real print tolerances, and why this
-    figure specifically. The extra length is absorbed entirely by the FAT stage (its
-    own length is computed below as whatever is left of the interference-lengthened
-    pillar once PILLAR_NECK_H_MM, sized separately against U5's own package height,
-    is taken off) -- the neck's own geometry is untouched by this change.
+    figure specifically. TASK 12C FIX ROUND 2: the extra length is absorbed entirely by
+    the NECK stage (neck_len below), not the fat stage -- charging it to the fat stage
+    (an earlier version of this generator did exactly that) moves the fat/neck step
+    itself closer to the board by the same amount, silently eating into the U5-package
+    clearance PILLAR_NECK_H_MM's own comment budgets; charging it to the neck instead
+    cancels PILLAR_INTERFERENCE_MM out of fat_len exactly, so the step's height above the
+    board -- and so the clearance to U5's real package -- is always PILLAR_NECK_H_MM,
+    independent of whatever interference is chosen. Only the pillar's own TIP moves.
     """
     w, h = BOARD_OUTLINE_MM
     ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
@@ -520,11 +648,23 @@ def build_lid():
         # board under a real, non-zero stored preload rather than a hard contact
         # that real print/board tolerances could just as easily open into a gap
         # -- see PILLAR_INTERFERENCE_MM's own comment for the full justification
-        # and why this specific figure. Absorbed by the FAT stage only (fat_len
-        # below); PILLAR_NECK_H_MM is untouched, since it is sized against a
-        # different, already-settled question (U5's own package height).
+        # and why this specific figure.
+        #
+        # TASK 12C FIX ROUND 2: absorbed by the NECK, not the fat stage -- neck_len
+        # grows by PILLAR_INTERFERENCE_MM instead of fat_len (the opposite of every
+        # prior round). Charging it to the fat stage moved the fat/neck STEP itself
+        # closer to the board by the same amount, silently eating PILLAR_NECK_H_MM's
+        # own U5-clearance margin -- see that constant's own comment for the defect
+        # this caused and the fix. Charging it to the neck instead cancels
+        # PILLAR_INTERFERENCE_MM out of fat_len exactly:
+        #   fat_len = pillar_len - neck_len
+        #           = (nominal_gap + PILLAR_INTERFERENCE_MM) - (PILLAR_NECK_H_MM + PILLAR_INTERFERENCE_MM)
+        #           = nominal_gap - PILLAR_NECK_H_MM   -- independent of PILLAR_INTERFERENCE_MM
+        # so the step's height above the board is always PILLAR_NECK_H_MM. Only the
+        # pillar's own TIP (neck_len's far end) moves with the interference.
         pillar_len = INNER_H_MM - BOSS_H_MM - BOARD_THICKNESS_MM + PILLAR_INTERFERENCE_MM
-        fat_len = pillar_len - PILLAR_NECK_H_MM
+        neck_len = PILLAR_NECK_H_MM + PILLAR_INTERFERENCE_MM
+        fat_len = pillar_len - neck_len
 
         with Locations((lx, ly, 0.0)):
             Cylinder(
@@ -535,7 +675,7 @@ def build_lid():
         with Locations((lx, ly, -fat_len)):
             Cylinder(
                 PILLAR_NECK_D_MM / 2,
-                PILLAR_NECK_H_MM,
+                neck_len,
                 align=(Align.CENTER, Align.CENTER, Align.MAX),
             )
     return lid.part
