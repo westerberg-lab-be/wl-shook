@@ -246,12 +246,28 @@ X_PWRFLAG0, Y_PWRFLAG = GRID(20), GRID(320)  # well clear of the note block abov
 PWRFLAG_DX = GRID(25.4)
 
 
-def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint=""):
+def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint="", extra_props=None):
     """Place a 2-pin part between two labeled nets -- local copy of the same helper
     gen_mule.py/gen_breakout_power.py each carry (kicad_sch.py is this project's shared
-    machinery, not gen_breakout_power.py itself; see hardware/README.md)."""
+    machinery, not gen_breakout_power.py itself; see hardware/README.md).
+
+    TASK 9 (BOM lock): every Device:R placed through this helper gets a structured
+    "Tolerance" property of "1%" by default -- this sheet's own resistor choices (the
+    LDO feedback divider R1/R2, the VBUS_DET divider, TS_BIAS, ISET, the CC1/CC2 sink-
+    advertisement pair, the Q1 gate pull-up, the CHG_STAT pull-up, the ESR resistor) are
+    all E96 values, matching this project's project-wide 1% resistor discipline (stated
+    explicitly, e.g., "R1=34.8k/R2=10.0k (E96): +5V5 = Vref*4.48" in this file's own
+    annotation text) -- but until this task, that discipline lived only in comments and
+    on-sheet text, not in a field `kicad-cli sch export bom` can emit. A caller-supplied
+    `extra_props["Tolerance"]` would override this default (no call site on this sheet
+    does). Tolerance is intentionally NOT added to any Device:C here -- none of this
+    sheet's capacitors are precision/matched components (bypass, bulk-storage, pump
+    caps), so a manufacturing tolerance number would be invented rather than sourced.
+    """
+    if libname == "Device" and symname == "R":
+        extra_props = {"Tolerance": "1%", **(extra_props or {})}
     ref = sch.next_ref(ref_prefix)
-    pins = sch.place(libname, symname, ref, value, x, y, footprint=footprint)
+    pins = sch.place(libname, symname, ref, value, x, y, footprint=footprint, extra_props=extra_props)
     x1, y1 = pin_pos(x, y, pins["1"])
     sch.label(net1, x1, y1)
     x2, y2 = pin_pos(x, y, pins["2"])

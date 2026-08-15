@@ -242,7 +242,19 @@ NOTE_DY = GRID(3.81)
 def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint="", extra_props=None):
     """Place a 2-pin part between two labeled nets -- local copy of the same helper
     gen_shook_power.py/gen_breakout_power.py each carry (kicad_sch.py is this project's
-    shared machinery, not something to import a helper out of)."""
+    shared machinery, not something to import a helper out of).
+
+    TASK 9 (BOM lock): every Device:R placed through this helper gets a structured
+    "Tolerance" property of "1%" by default, per this sheet's own explicit brief text
+    ("Use 1% resistors and 5% film capacitors from the same reel across all three
+    axes") and its own module docstring ("R = 169k (E96, 1%)") -- R1/R2 on all three
+    axis filters and the VBIAS divider are all E96 1% values. A caller-supplied
+    `extra_props["Tolerance"]` overrides this (no call site on this sheet does). Film
+    capacitor tolerance (5%) is carried separately, via FILM_DIELECTRIC below, since
+    it applies to Device:C, not Device:R.
+    """
+    if libname == "Device" and symname == "R":
+        extra_props = {"Tolerance": "1%", **(extra_props or {})}
     ref = sch.next_ref(ref_prefix)
     pins = sch.place(libname, symname, ref, value, x, y, footprint=footprint, extra_props=extra_props)
     x1, y1 = pin_pos(x, y, pins["1"])
@@ -404,9 +416,19 @@ def _place_opamp_power(sch, refs, opamp_ref):
 # Device:C's own library-level Description field; place()'s extra_props appends a genuinely
 # new property rather than overriding an existing one, but there is no reason to court the
 # ambiguity when a distinct name is free.
+#
+# TASK 9 (BOM lock): "Tolerance" is now a SEPARATE structured property (not just parsed out
+# of the Dielectric string above) so `kicad-cli sch export bom --fields "...,Tolerance,..."`
+# actually emits a populated column for these six parts (C1/C2 on all three axis filters) --
+# 5%, per this sheet's own brief text ("Use 1% resistors and 5% film capacitors... across all
+# three axes") and Global Constraints. This is the one place on this board where a wrong
+# capacitor tolerance is not cosmetic: these six parts are what Task 14's spin test can only
+# tell apart from three genuinely-matched channels by disagreeing readings, not by an ERC or
+# DRC check.
 FILM_DIELECTRIC = {
     "Dielectric": "Film (WIMA MKS2-class polyester/PP or equivalent, 5% per brief Step 3) "
     "-- NOT ceramic, see sheet note HIGH-PASS STAGE",
+    "Tolerance": "5%",
 }
 
 

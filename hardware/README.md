@@ -258,11 +258,33 @@ kicad-cli pcb drc --exit-code-violations -o hardware/shook/drc.rpt hardware/shoo
 kicad-cli pcb export gerbers -o hardware/shook/fab/ hardware/shook/shook.kicad_pcb
 kicad-cli pcb export drill -o hardware/shook/fab/ hardware/shook/shook.kicad_pcb
 
-# Bill of materials
-kicad-cli sch export bom -o hardware/shook/shook-bom.csv hardware/shook/shook.kicad_sch
+# Bill of materials -- NOT the bare `kicad-cli sch export bom -o ... schook.kicad_sch` form.
+# Task 9 found two real defects in that naive command: (1) it emits no Tolerance column at
+# all, even though every fixed resistor and film capacitor on this board carries a real,
+# structured Tolerance property (see gen_shook_*.py's own two_pin() helpers and the
+# FILM_DIELECTRIC dicts) -- ordering from the naive BOM would silently accept 5% parts
+# wherever 1%/5% is required; (2) the field name "Qty" is not a real kicad-cli field --
+# only "QUANTITY" is -- so a BOM asking for "Qty" gets a silently EMPTY quantity column,
+# not an error. Both are load-bearing; see hardware/shook/design-review.md Sec.1 for the
+# full explanation.
+kicad-cli sch export bom \
+  --fields "Reference,Value,Tolerance,Footprint,MPN,Manufacturer,QUANTITY" \
+  --labels "Reference,Value,Tolerance,Footprint,MPN,Manufacturer,Qty" \
+  --group-by Value \
+  -o hardware/shook/shook-bom.csv hardware/shook/shook.kicad_sch
 ```
 
 All of these are deterministic from the checked-in source files once they exist, and fab
 outputs (`fab/`, the BOM CSV) are committed alongside them so a board can be re-ordered without
 re-running layout. `hardware/.gitignore` excludes only KiCad's own transient files — backups,
 lock files, the footprint-info cache — not fab outputs.
+
+## BOM lock and pre-layout design review (Task 9)
+
+`hardware/shook/shook-bom.csv` and `hardware/shook/design-review.md` are the pre-layout gate —
+**do not proceed to Task 10 (layout) without design-review.md's own Sign-off section
+completed by a person**, per the plan. The review carries forward every still-open item from
+Tasks 0a/3–8 that bears on ordering or layout (ADXL354 pin-1 handedness, the MSOP-8-vs-
+"SOIC/TSSOP" reading, the unverified switch throw-pairing, the still-provisional gauge
+thresholds) rather than treating a clean ERC/test run as the whole story — see that file
+directly rather than a summary here.

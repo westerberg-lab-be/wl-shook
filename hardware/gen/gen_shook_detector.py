@@ -582,7 +582,23 @@ NOTE_DY = GRID(3.81)
 def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint="", extra_props=None):
     """Place a 2-pin part between two labeled nets -- local copy of the same helper
     every earlier generator in this project carries (kicad_sch.py is this project's
-    shared machinery, not something to import a helper out of)."""
+    shared machinery, not something to import a helper out of).
+
+    TASK 9 (BOM lock): every Device:R placed through this helper gets a structured
+    "Tolerance" property of "1%" by default -- this sheet's own module docstring tags
+    almost every resistor value "(E96)" (Ra/Rb, Rf_a, R_gtrim_fixed, R_fs, the pedestal
+    divider, the output-filter R1/R2, the SUMV gain resistors...), matching this
+    project's project-wide 1% resistor discipline. A caller-supplied
+    `extra_props["Tolerance"]` overrides this (no call site on this sheet does).
+    DELIBERATELY EXCLUDED: RV1 (Device:R_Potentiometer_Trim), placed directly via
+    sch.place() below, not through this helper (it has 3 pins) -- its own
+    manufacturing tolerance does not matter, since Task 14 Step 2 trims it empirically
+    to the correct gain at bring-up; giving it a numeric "Tolerance" here would assert
+    a spec that has no bearing on the circuit. Film capacitor tolerance (5%) is carried
+    separately, via FILM_DIELECTRIC below, since it applies to Device:C, not Device:R.
+    """
+    if libname == "Device" and symname == "R":
+        extra_props = {"Tolerance": "1%", **(extra_props or {})}
     ref = sch.next_ref(ref_prefix)
     pins = sch.place(libname, symname, ref, value, x, y, footprint=footprint, extra_props=extra_props)
     x1, y1 = pin_pos(x, y, pins["1"])
@@ -592,9 +608,21 @@ def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprin
     return ref
 
 
+# TASK 9 (BOM lock): "Tolerance" is a structured property, not just prose in "Dielectric" --
+# same reasoning as gen_shook_frontend.py's own FILM_DIELECTRIC. Set to 5%: task-6-brief.md
+# and this sheet's own module docstring do not separately restate a percentage for the
+# averaging-capacitor bank the way task-5-brief.md's own text states "5% film capacitors"
+# for the high-pass stage -- this value is carried over BY ANALOGY to that sibling ruling
+# (same physical part class -- WIMA MKS2-class film, same "must match across all three
+# axes" role this design keeps flagging for the averaging bank specifically), not
+# independently re-sourced from a brief that is silent on the number. Flagged here, in
+# task-9-report.md, and in hardware/shook/design-review.md rather than asserted as an
+# equally-sourced fact: if this needs a different (or explicitly stated) percentage, it is
+# a one-line change, isolated to this dict.
 FILM_DIELECTRIC = {
-    "Dielectric": "Film (WIMA MKS2-class polyester/PP or equivalent) -- NOT ceramic, "
-    "see sheet note AVERAGING CAPACITOR BANK",
+    "Dielectric": "Film (WIMA MKS2-class polyester/PP or equivalent, 5% -- see Task 9 "
+    "note on this dict) -- NOT ceramic, see sheet note AVERAGING CAPACITOR BANK",
+    "Tolerance": "5%",
 }
 
 

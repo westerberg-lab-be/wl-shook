@@ -614,7 +614,21 @@ NOTE_DY = GRID(3.81)
 def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint="", extra_props=None):
     """Place a 2-pin part between two labeled nets -- local copy of the same helper
     every earlier generator in this project carries (kicad_sch.py is this project's
-    shared machinery, not something to import a helper out of)."""
+    shared machinery, not something to import a helper out of).
+
+    TASK 9 (BOM lock): every Device:R placed through this helper gets a structured
+    "Tolerance" property of "1%" by default -- this sheet's own module docstring tags
+    the VBAT_SENSE and threshold-ladder dividers, the gauge/charge-status LED series
+    resistors, and USB_BASE/USB_LED "(E96)", matching this project's project-wide 1%
+    resistor discipline (none of these need 1% for their own function -- an LED series
+    resistor or a gauge threshold divider would work fine at 5% -- but this sheet
+    follows the same single-tolerance-grade-for-every-fixed-resistor policy the other
+    three sheets use, rather than inventing a second BOM line class for "doesn't need
+    to be tight"). A caller-supplied `extra_props["Tolerance"]` overrides this (no call
+    site on this sheet does).
+    """
+    if libname == "Device" and symname == "R":
+        extra_props = {"Tolerance": "1%", **(extra_props or {})}
     ref = sch.next_ref(ref_prefix)
     pins = sch.place(libname, symname, ref, value, x, y, footprint=footprint, extra_props=extra_props)
     x1, y1 = pin_pos(x, y, pins["1"])
