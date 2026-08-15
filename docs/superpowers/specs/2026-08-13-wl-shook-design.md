@@ -5,10 +5,21 @@
 voltage on a BNC. It answers one question continuously: *is the animal shaking the chair?*
 
 The device is the custom accelerometer named in the sync-box breakout PCB design
-(`wl-sync/docs/superpowers/specs/2026-08-13-syncbox-breakout-pcb-design.md`, §3.2 and §6.5) as
-"custom device, single analog out". That document's §12 open item 5 — *"Accelerometer is a
-custom device emitting one analog motion-energy channel; its output range sets the front-end
-scaling"* — is closed by §3 below.
+(`wl-sync/docs/superpowers/specs/2026-08-13-syncbox-breakout-pcb-design.md`). Its §3.2 analog-source
+table lists one channel, *"Accelerometer motion energy"*, sourced from a **"battery-powered custom
+device"**, muxed and differentially received; §6.5 runs that same signal into a comparator whose
+threshold is an I²C-DAC-set behavioural parameter. That document's §12 open item 5,
+**"Accelerometer output range"**, is closed by §3 below.
+
+> **Attribution corrected 2026-08-15.** This paragraph previously quoted `wl-sync` as saying
+> *"custom device, single analog out"* and rendered open item 5 as a full sentence in quotation
+> marks. **Neither string occurs in that document.** The first was a fair paraphrase of the §3.2
+> table row above, but it was set in quotation marks, which makes it a fabricated citation rather
+> than a summary — and this specification's own §1 opens by saying interface facts restated here
+> originate in that public document, so its quotations are load-bearing. The second was a
+> reasonable gloss of an item whose real title is just four words. Both are now attributions to
+> what the source actually says, with the paraphrasing visibly outside the quote marks. (For the
+> record, `wl-sync` has since marked item 5 closed, crediting this repository's §3.)
 
 Interface facts restated here originate in that document, which is itself public. No private
 source material is reproduced.
@@ -65,7 +76,7 @@ This section is what `wl-sync` needs and the whole of what this repository owes 
 | Resting output (pedestal) | **0.250 V** |
 | Transfer function | `Vout = 0.250 V + 4.750 V × (a_rms / FS)`, saturating at 5.000 V |
 | Full-scale acceleration `FS` | **1.0 g** vector RMS default; 0.25 g by internal jumper |
-| Averaging time constant | **200 ms** default; 50 ms / 1 s by internal solder-selectable bank |
+| Averaging time constant | **187 ms** typical, **165–209 ms** part-to-part (see note); 47.6 ms / 1.02 s by internal solder-selectable bank |
 | High-pass corner | **2 Hz**, 2nd order, solder-selectable |
 | Output bandwidth | ~10 Hz, 2-pole |
 | Output impedance | 100 Ω series, protected (§4.5) |
@@ -81,6 +92,21 @@ flat, or broken, and the NI record proves liveness sample by sample.
 which is inside that board's own ±5 V convention (§6.1), so the input stage is a unity buffer
 with nothing to derive.
 
+> **The averaging time constant, corrected 2026-08-15.** This row used to read "200 ms", which
+> is the *name* of the bank position, not what the shipped parts realize. τ = Z<sub>OUT</sub> ×
+> C<sub>AVE</sub>, and the LTC1966's Z<sub>OUT</sub> is 85 kΩ typ, so the stuffed 2.2 µF gives
+> **187 ms** — 6.5% below the label, and the worst-deviating of the three positions (0.56 µF is
+> 47.6 ms against a "50 ms" label; 12 µF is 1.02 s against "1 s"). `gen_shook_detector.py` had
+> derived and printed 187 ms from the start; only the outward-facing documents rounded it.
+>
+> **The wider point matters more than the 13 ms.** Z<sub>OUT</sub> is specified 75/85/95 kΩ
+> min/typ/max, so the default position is **165–209 ms part to part** whatever capacitor is
+> fitted. This design correctly requires C<sub>AVE</sub> to match across all three axes — a
+> per-axis mismatch is a channel *gain* error, not just a timing one — but **matching the
+> capacitors cannot match Z<sub>OUT</sub>**, and that spread is three times larger than the
+> label error being corrected here. Any consumer of this contract that needs the time constant
+> to better than ±12% must measure it per unit, not read it from this table.
+
 ---
 
 ## 4. Signal chain
@@ -89,7 +115,7 @@ with nothing to derive.
 ADXL354C  (supply = precision 3.000 V reference, so sensitivity is ratiometrically stable)
   │
   ├── X ─┐
-  ├── Y ─┼── 2nd-order high-pass, 2 Hz ── true-RMS-to-DC, 200 ms averaging ──┐
+  ├── Y ─┼── 2nd-order high-pass, 2 Hz ── true-RMS-to-DC, 187 ms averaging ──┐
   └── Z ─┘                                                                    │
                                                                               ▼
                                                         isotropic combiner: 0.544·max + 0.385·Σ
@@ -134,7 +160,8 @@ solder-selectable for that reason (§12 item 8).
 ### 4.3 Per-axis true RMS, and why the order is not negotiable
 
 Each high-passed axis feeds its own true-RMS-to-DC converter. The averaging capacitor sets the
-200 ms time constant, and is a solder-selectable bank giving 50 ms / 200 ms / 1 s.
+time constant, and is a solder-selectable bank whose three positions are named 50 ms / 200 ms /
+1 s and realize 47.6 ms / 187 ms / 1.02 s at Z<sub>OUT</sub> typ (§3).
 
 **Averaging happens per axis, before combining, because that is what the mathematics requires.**
 Vector RMS over a window is
@@ -231,9 +258,26 @@ is set by self-discharge rather than by use.
 
 **The doubler is the only switcher in the box** and deserves the scrutiny `wl-sync` decision 10
 applies to switchers near headstages. It is benign here for a specific, checkable reason: the
-carrier is ~85 kHz, the output carries a 2-pole ~10 Hz filter, and that is roughly 80 dB of
+carrier is **80 kHz**, the output carries a 2-pole ~10 Hz filter, and that is at least 80 dB of
 attenuation before the LDO's own PSRR is counted. What it is *not* protected by any more is a
 metal enclosure — see §7.4.
+
+> **Corrected 2026-08-15: the carrier is 80 kHz, not the ~85 kHz this spec used to estimate.**
+> The shipped part is an LM2660 with `FC` tied high, which the datasheet gives as
+> f<sub>OSC</sub> = 80 kHz typ (the alternative, `FC` low, is 10 kHz — far worse here, and not
+> selected). `gen_shook_power.py` had already found and reconciled this when the part was
+> chosen; the number was simply never propagated back out to this spec, the plan, or
+> `enclosure/README.md`, and `README.md` names this spec as authoritative for every electrical
+> fact. The 6% shift changes nothing downstream — it is 1.05 dB of filter rejection.
+>
+> **Separately, the "80 dB" figure is a conservative floor, not the filter's arithmetic.** A
+> 2-pole corner at the realized 10.07 Hz gives 40·log₁₀(80000/10.07) ≈ **156 dB** at the carrier
+> if the poles held ideally. They will not — real stopband is limited by the MCP6004's own
+> gain-bandwidth, by board-level coupling that bypasses the filter entirely, and by capacitor
+> ESL — so quoting ~80 dB is defensible engineering conservatism. It is flagged here only
+> because the sentence reads as though 80 dB *follows from* the filter, and it does not; the
+> figure is a floor someone chose, and no source in this repository derives it. If the emissions
+> check at Task 14 ever matters quantitatively, this is the number to pin down properly.
 
 ### 5.2 Charging
 
@@ -258,6 +302,15 @@ catches that, by the same reasoning applied to liveness in decision 8.
 
 What it gets instead: a recessed connector with a sealing plug, an unmissable USB-CONNECTED
 indicator, and a `wl-works` checklist line beside the ON/green one.
+
+> **Build status of these three, as of 2026-08-15.** The indicator is built (`D10`, USB-CONNECTED,
+> on the experimenter face). The checklist line is `wl-works`'s to carry. **The recessed connector
+> and its sealing plug were tracked nowhere in this repository** — no plan task, no generator, and
+> not in `enclosure/README.md`'s own list of things it has not built, which does name the
+> uncut USB-C opening itself. Now recorded in both, as a Task 12 follow-up. Flagged rather than
+> quietly fixed because it is a geometric requirement on wall thickness and on the `J2` cutout's
+> surround, not a finish detail, and because it is one third of the mitigation for the one hazard
+> this section exists to concede is otherwise uncaught.
 
 ---
 
@@ -324,7 +377,7 @@ printed hex pockets capturing standard nuts.
 ### 7.4 The Faraday cage that a printed enclosure does not provide
 
 A die-cast box would have done two jobs — stiffness and shielding. Resin does neither, and the
-shielding loss cuts both ways: the charge-pump doubler (§5.1) becomes an unshielded ~85 kHz
+shielding loss cuts both ways: the charge-pump doubler (§5.1) becomes an unshielded 80 kHz
 emitter in a rig whose design philosophy (`wl-sync` decisions 3 and 10) is specifically about not
 putting carriers near headstages, and the high-impedance analog front end is opened to the rig's
 own fields.
@@ -359,15 +412,30 @@ Repeating about each of the three body axes gives three readings that must agree
 channel gain matching — the error that actually bites in practice.
 
 **Target value, and why it is not 5.000 V.** Spinning about one body axis puts the per-axis RMS
-vector at `(g/√2, g/√2, 0)` — the combiner's two-axis corner, which §4.4 places at 0.929 of a
-true L2 norm. So at the 1.0 g full-scale setting, an exact 1.000 g vector RMS reads
+vector at `(g/√2, g/√2, 0)` — the combiner's two-axis corner. So at the 1.0 g full-scale setting,
+an exact 1.000 g vector RMS reads
 
 ```
-0.250 V + 4.750 V × 0.929 = 4.663 V
+0.250 V + 4.750 V × 0.9306 = 4.670 V
 ```
 
 Trim span to that, not to full scale. Calibrating to 5.000 V here would fold the combiner's
 approximation error into the gain constant and bias every other direction high by 7%.
+
+> **Corrected 2026-08-15: this figure was 4.663 V, computed from 0.929.** The correction is
+> small — +7.65 mV, +0.16%, about 2% of the ±7.4% budget — but it is worth stating exactly
+> because the mistake was a conflation, not a rounding. **0.929 is the SINGLE-axis corner**: it
+> is `a + b`, the sum of the combiner coefficients, which the gain trim holds fixed by
+> construction and which §4.4 correctly gives as the bottom of the error band. The **two-axis**
+> corner — the one the spin test actually lands on — equals it only for the *ideal* 0.544/0.385
+> pair, where the two differ by 0.015% and the distinction is invisible. The shipped design
+> realizes those coefficients with E96 resistors `Ra` = 100 kΩ, `Rb` = 140 kΩ, giving
+> a = 0.541917 and b = 0.387083; that pair separates the two corners by 0.17%, putting the
+> two-axis corner at **0.930611**. `gen_shook_detector.py` had already computed and recorded that
+> 0.17% separation, and states the rule that the corner and the target voltage "are one derived
+> pair, not two independent numbers" — but then kept the old target. This is that rule applied to
+> itself. `tests/test_netlist.py` now asserts `Ra`/`Rb` and recomputes the target from them, so
+> the pair cannot drift apart again silently.
 
 **What this does not cover:** it exercises the combiner's two-axis case only. Confirming isotropy
 across every direction needs single-axis linear excitation, i.e. a shaker, and that is a one-time
@@ -379,7 +447,7 @@ mathematics, not a measurement.
 | Check | Criterion |
 |---|---|
 | Pedestal at rest | 0.250 V, within tolerance |
-| Spin test, three axes | 4.663 V at 1.0 g FS (§8.1), all three in agreement |
+| Spin test, three axes | 4.670 V at 1.0 g FS (§8.1), all three in agreement |
 | Tap test | First mechanical resonance above ~500 Hz (§7.2) |
 | Noise floor at rest | Recorded as equivalent milli-g |
 | Runtime | Measured current converted to hours |

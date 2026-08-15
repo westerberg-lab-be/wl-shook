@@ -1104,7 +1104,8 @@ for the charge-pump doubler (`U2`, LM2660) now that the shell is plastic.** It i
 switcher on this board (everything else is linear — a regulator, a reference, three op-amp
 stages); floorplan.md's own placement already puts it as far from the sensor corner as the 96 x
 66mm outline allows, but distance alone is not shielding, and a copper liner is what spec §7.4
-counts on to keep its ~85kHz switching noise off the accelerometer's own high-impedance analog
+counts on to keep its 80kHz switching noise (LM2660 with FC tied high; corrected 2026-08-15
+from an earlier ~85kHz estimate) off the accelerometer's own high-impedance analog
 front end and off the chair's shared environment generally.
 
 Build it as:
@@ -1140,8 +1141,14 @@ Stated plainly rather than left to be discovered by a missing feature:
   any panel cutouts). Their board-side coordinates exist only in the committed, unrouted
   `hardware/shook/shook.kicad_pcb` — not in `wl_shook/geometry.py` — so this generator has no
   shared, tested source for them and does not invent one:
-  - `J3` (BNC, `Connector_Coaxial:BNC_PanelMountable_Vertical`) at board `(73.95, 7.5)`, vertical
-    mount — its mating axis is perpendicular to the PCB, which is why a straightforward reading
+  - `J3` (BNC, `Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`) at board `(73.95, 7.5)`,
+    vertical mount. **Footprint changed 2026-08-15** from `BNC_PanelMountable_Vertical`, whose
+    9.65 mm body hole sat 12.7 mm off-centre and landed on `U10`/`U11` — see design-review row 13.
+    The replacement is a *PCB*-mount BNC standing on the board rather than a panel-mount one the
+    board slots past, which is the reading this list already assumed anyway ("its mating axis is
+    perpendicular to the PCB, which is why a straightforward reading puts its cutout in the lid").
+    Its standing height is still unsourced here, and the lid cutout must now clear a connector
+    body that rises from the board rather than a bulkhead nut — its mating axis is perpendicular to the PCB, which is why a straightforward reading
     puts its cutout in the lid, directly above this point, rather than in a side wall.
   - `J2` (USB-C, `..._TopMnt_Horizontal`) at board `(33.02, 47.65)`, horizontal mount — its mating
     axis is parallel to the PCB, so its cutout belongs in whichever side wall the Experimenter
@@ -1154,6 +1161,20 @@ Stated plainly rather than left to be discovered by a missing feature:
   Which wall each side-mount connector actually exits through depends on how the PCB is oriented
   inside the shell (resting flat on the four bosses, which face up) — a decision this task was not
   asked to make and has not made silently.
+- **The USB-C opening must be RECESSED and must take a SEALING PLUG, and nothing in this
+  repository said so before 2026-08-15.** Spec §5.4 requires it, and it is not decoration: §5.4 is
+  the section conceding that the charge-inhibit interlock (§5.3) stops *charging* but not the
+  *galvanic path* to mains — a USB cable left plugged in during a session defeats the whole
+  floating-supply premise `wl-sync` §5.3 depends on, and no interlock in this box catches it. The
+  spec's stated mitigations are three: this recessed-and-plugged connector, an unmissable
+  USB-CONNECTED indicator, and a `wl-works` checklist line. **Two of the three were built** (`D10`
+  is the indicator; the checklist is `wl-works`'s). The third was tracked in no plan task, no
+  generator, and — until this entry — not even in this list, which is otherwise scrupulous about
+  naming the USB-C cutout it has not cut. Whoever eventually cuts these panel openings would have
+  produced a plain flush hole and nothing would have flagged it.
+  A recess deep enough to swallow the plug's grip, plus the plug itself, is a real geometric
+  requirement on the wall thickness (`WALL_MM`) and on the `J2` cutout's surround — not a finish
+  detail — so it belongs in this generator rather than in an assembly note.
 - ~~The lid-side PCB retention feature near the sensor boss~~ — **done, Task 12b**: see "The
   sensor-boss clamp pillar," above.
 - **Counterbore geometry for the captive panel screws** at all four bosses.
