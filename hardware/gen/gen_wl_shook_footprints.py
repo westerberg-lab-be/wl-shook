@@ -64,21 +64,45 @@ continuous counterclockwise loop starting there (1-4 down the left side, 5-7 lef
 along the bottom, 8-11 bottom-to-top up the right side, 12-14 right-to-left along the top,
 closing back at pin 1) -- two independent confirmations agreeing, not one.
 
->>> KNOWN DISCREPANCY, flagged rather than silently resolved: Figure 80's own small
->>> triangular "Detail A" pin-1 marker sits in the quadrant nearest the package's TOP-RIGHT
->>> corner (i.e. near the 4-pin RIGHT side, not the 4-pin LEFT side Figure 6 marks). Figure
->>> 80 also happens to draw one pad with a distinctive notched/flag outline at that same
->>> top-right position -- but Figure 6 draws an IDENTICAL notched lead symbol at pin 11 (its
->>> own top-right corner pin, nowhere near pin 1), which shows that shape is a generic
->>> corner-lead drafting artifact in ADI's own template, not a pin-1 indicator, in at least
->>> one of the two figures. Given Figure 6 is the purpose-built, doubly-self-confirming pin
->>> definition source and Figure 80's pin-1 evidence is comparatively weaker (a marker
->>> placed "near" pin 1 on the die's top surface, not on a specific pad, per Figure 80's own
->>> caption quoted in part-selection.md Sec.2.4), this file follows FIGURE 6's handedness.
->>> Recorded in hardware/README.md as the #1 priority item for the physical-sample check
->>> part-selection.md Sec.2.7 and the plan's Task 11 Step 3 already call for -- confirm
->>> which corner carries the real chamfered pin-1 terminal (part-selection.md Sec.2.5)
->>> against the LEFT side (RANGE, pin 1), not the right, before boards are ordered.
+>>> THE FIGURE 6 / FIGURE 80 DISCREPANCY IS RESOLVED (2026-08-15) -- Figure 6 is correct,
+>>> this footprint is correct, and NO MIRROR IS REQUIRED. Resolved from ADI's own
+>>> artifacts, per the plan's Task 11 Step 3; the full evidence table, including the
+>>> mechanism that explains the disagreement, is in hardware/README.md's "Pin 1
+>>> orientation" section. In brief, four ADI artifacts, three of which agree with Figure 6:
+>>>
+>>>   1. EVAL-ADXL354Z (ADI drawing 301-735 Rev.2, 2015-09-21) -- the IPC-D-356A netlist
+>>>      exported from ADI's own Allegro board database, which carries U1's 14 pin numbers
+>>>      at explicit XY coordinates. Pin 1 is at the TOP of the LEFT 4-pad column. This is
+>>>      ADI laying out ADI's own part in copper, and it is not a drawing that can be
+>>>      misread: it is machine-readable coordinates. See ADI_EVAL_PIN_XY_MILS below.
+>>>   2. EVAL-ADXL355Z (ADI drawing 301-736 Rev.2) -- a SEPARATE board design using the
+>>>      same E-14-1 package. Identical geometry, pin for pin. Independent of (1).
+>>>   3. Datasheet Figure 5 (Rev.A/Rev.0 numbering; = "Figure 6" in the Rev.D copy this
+>>>      file was originally written from), which is labelled "TOP VIEW (Not to Scale)"
+>>>      IN THE FIGURE ITSELF and carries the pin-1 index dot at the upper LEFT.
+>>>   4. Figure 76 (Rev.A/0 numbering; = "Figure 80" in Rev.D), "PCB Footprint Pattern" --
+>>>      the lone dissenter, and now explained rather than merely outvoted. Its pin-1
+>>>      triangle sits in the TOP-RIGHT quadrant because it was copied from the package
+>>>      OUTLINE drawing (Figure 77 Rev.A / Figure 79 Rev.D), where that same 0.30mm-SQ
+>>>      "PIN 1 INDEX" triangle is drawn on the **BOTTOM VIEW** -- a bottom view is
+>>>      mirrored by construction. Pasting it into a top-view land pattern without
+>>>      mirroring it back is what produced the contradiction. Figure 76's PAD GEOMETRY is
+>>>      symmetric (4/3/4/3), so that stray triangle was the figure's only handedness
+>>>      claim, and it is a drafting error. Every DIMENSION this file takes from Figure 76
+>>>      (1.8 x 0.68 pad, 0.70mm overhang, 3.22/3.80/4.5mm envelopes) is unaffected and
+>>>      remains in force -- the error is in one decorative glyph, not in the metrology.
+>>>
+>>> hardware/README.md's original hypothesis for the disagreement -- "a top-view/bottom-view
+>>> mismatch common to leadless-package datasheets could equally explain it" -- was right.
+>>> The note there that Figure 6's notched corner-lead glyph at pin 11 is a generic drafting
+>>> artifact rather than a pin-1 cue also survives: it is unrelated to the triangle above.
+>>>
+>>> This resolution is now ENFORCED, not just documented: check_against_adi_eval_boards()
+>>> below asserts PIN_POSITIONS against ADI's own measured board coordinates on every
+>>> regeneration, and tests/test_footprint.py asserts it in the suite. Before this, ERC,
+>>> DRC and all 38 tests were structurally blind to a mirrored footprint -- the board is
+>>> internally consistent either way -- so a wrong resolution would have survived every
+>>> check this project had and been found only in an assembled board.
 
 PIN_POSITIONS below encodes Figure 6's mapping: LEFT column (x=-2.80) top-to-bottom is
 pins 1,2,3,4; BOTTOM row (y=-2.80) left-to-right is pins 5,6,7; RIGHT column (x=+2.80)
@@ -95,6 +119,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kicad_pcb import _find_balanced, _split_children, _child_tag  # noqa: E402
 
 OUT_DIR = Path(__file__).resolve().parent.parent / "lib" / "wl-shook.pretty"
+
+#: 3D body for this footprint, built by gen_wl_shook_3dmodels.py from ADI's own E-14-1 package
+#: drawing. `${KIPRJMOD}` is hardware/shook/ (the KiCad project directory), so this resolves to
+#: hardware/lib/wl-shook.3dshapes/ -- the same `${KIPRJMOD}/../lib/` convention
+#: hardware/shook/fp-lib-table already uses to reach wl-shook.pretty.
+#:
+#: Referenced here rather than attached by hand in the PCB editor so it survives regeneration:
+#: `main()` rewrites this .kicad_mod from scratch every run, and anything added downstream of
+#: that would be silently discarded (the plan's Task 11 Step 3b asks for exactly this).
+MODEL_PATH = "${KIPRJMOD}/../lib/wl-shook.3dshapes/ADXL354_LCC14.step"
 
 # -- geometry constants (see module docstring for full derivation/sourcing) -----------
 PAD_LONG = 1.8
@@ -136,6 +170,78 @@ PIN_POSITIONS: dict[str, tuple[float, float, str]] = {
 }
 assert len(PIN_POSITIONS) == 14
 assert sorted((int(n) for n in PIN_POSITIONS)) == list(range(1, 15))
+
+# -- ADI's own answer, for the handedness check (see module docstring) ----------------
+# Verbatim from the `301-735.ipc` file inside ADI's published EVAL-ADXL354Z Gerber
+# package (`301-735_adxl354z_rev_2_-_gerbers.zip`, wiki.analog.com) -- an IPC-D-356A
+# netlist exported from Allegro on 2015-09-21, header "Unit of Measure: mils, Decimal
+# Place Accuracy: 1". Each U1 record reads e.g.
+#     327m0002            U1    -1          A01X+002839Y+004750X0880Y0265     S1
+# i.e. pin 1 at X=283.9 mils, Y=475.0 mils, pad 88.0 x 26.5 mils. The package centre on
+# that board is exactly (400.0, 400.0) mils, so the offsets below are (X-400, Y-400) in
+# mils, in the board's own +Y-up frame -- the SAME drafting sense PIN_POSITIONS uses.
+#
+# Kept in mils, exactly as ADI's file states them, rather than pre-converted: this table
+# is meant to be diffable against the source file by eye. EVAL-ADXL355Z (301-736 Rev.2)
+# was checked independently and is identical to the last digit on all 14 pins.
+ADI_EVAL_PIN_XY_MILS: dict[str, tuple[float, float]] = {
+    "1": (-116.1, +75.0), "2": (-116.1, +25.0), "3": (-116.1, -25.0), "4": (-116.1, -75.0),
+    "5": (-50.0, -116.1), "6": (0.0, -116.1), "7": (+50.0, -116.1),
+    "8": (+116.1, -75.0), "9": (+116.1, -25.0), "10": (+116.1, +25.0), "11": (+116.1, +75.0),
+    "12": (+50.0, +116.1), "13": (0.0, +116.1), "14": (-50.0, +116.1),
+}
+MIL_MM = 0.0254
+# ADI's eval boards use a 2.235mm-long pad where Figure 76/80 specifies 1.8mm, so their pad
+# CENTRES sit further out radially (2.949mm vs our 2.800mm). That is a deliberate,
+# documented difference in land-pattern generosity, not a disagreement about the package --
+# the two agree exactly on pitch, on the along-edge position of all 14 pads, and on which
+# corner is pin 1, which are the only things handedness depends on.
+ADI_EVAL_PAD_LONG_MM = 2.235
+
+
+def check_against_adi_eval_boards() -> None:
+    """Assert PIN_POSITIONS matches ADI's own published board layouts for this package.
+
+    This is the ONE check in this project that can catch a mirrored footprint. `self_check()`
+    only verifies the emitted .kicad_mod against PIN_POSITIONS -- it would happily certify a
+    perfectly self-consistent, perfectly mirrored footprint. `kicad-cli sch erc`, `pcb drc`
+    and the netlist contract tests are blind to it for the same reason: the 4/3/4/3 pad
+    pattern is symmetric under x-negation, so a mirrored board is internally consistent and
+    every terminal simply lands on the wrong pad. The failure would surface only as a dead
+    (or destroyed) accelerometer on an assembled board -- a 4-6 week respin, per the schedule
+    note this project's design review opens with.
+
+    Two things are asserted, and deliberately only two:
+
+      * ALONG-EDGE position, exactly. For a left/right column pad that is its y; for a
+        top/bottom row pad its x. This is where the pitch and the pin ORDER live, and it is
+        the quantity a mirror changes.
+      * The SIGN of the outward coordinate -- which side of the package the pad is on.
+
+    The MAGNITUDE of the outward coordinate is deliberately NOT asserted equal, because ADI's
+    eval boards legitimately differ there (see ADI_EVAL_PAD_LONG_MM). Asserting it would make
+    this check fail for a reason that has nothing to do with handedness, and a check that
+    cries wolf gets deleted.
+    """
+    for num, (ax_mil, ay_mil) in ADI_EVAL_PIN_XY_MILS.items():
+        ox, oy, side = PIN_POSITIONS[num]
+        ax, ay = ax_mil * MIL_MM, ay_mil * MIL_MM
+        along_ours, along_adi, axis = (oy, ay, "y") if side == "col" else (ox, ax, "x")
+        out_ours, out_adi = (ox, ax) if side == "col" else (oy, ay)
+        assert abs(along_ours - along_adi) < 1e-9, (
+            f"pin {num}: along-edge {axis}={along_ours}mm disagrees with ADI's own "
+            f"EVAL-ADXL354Z at {along_adi}mm -- pin ORDER around the package is wrong"
+        )
+        assert (out_ours < 0) == (out_adi < 0), (
+            f"pin {num}: sits on the {'negative' if out_ours < 0 else 'positive'} side "
+            f"where ADI's own EVAL-ADXL354Z puts it on the "
+            f"{'negative' if out_adi < 0 else 'positive'} side -- THE FOOTPRINT IS "
+            f"MIRRORED. Negate x on all 14 PIN_POSITIONS entries, not just the 8 'col' ones."
+        )
+
+
+check_against_adi_eval_boards()
+
 _OUTER = INNER + PAD_LONG
 assert abs(_OUTER - BODY_HALF - 0.70) < 1e-9, (
     f"outward extension past body edge = {_OUTER - BODY_HALF}mm, expected 0.70mm "
@@ -235,8 +341,40 @@ def fp_property_val(x: float, y: float, value: str, size: float = 1.0) -> str:
     )
 
 
-def assemble(modname: str, descr: str, tags: str, elements: list[str], attr: str = "smd") -> str:
+def fp_model(path: str) -> str:
+    """A `(model ...)` reference, in the exact shape and field order KiCad 10 writes -- checked
+    against a real stock footprint (Package_SO.pretty/SOIC-8_3.9x4.9mm_P1.27mm.kicad_mod), the
+    same way `fp_pad_smd()`'s pad syntax was.
+
+    Two details that are easy to get wrong and would both fail silently:
+
+    * `(model ...)` comes AFTER `(embedded_fonts no)`, not up with the graphics. That is where
+      the stock footprint puts it; `assemble()` places it accordingly.
+    * The path uses `${KIPRJMOD}`, matching how `hardware/shook/fp-lib-table` already points at
+      this project's own `wl-shook.pretty`. `${KICAD10_3DMODEL_DIR}` would be wrong -- that
+      resolves inside KiCad's own installed libraries, not this repository, and a model path
+      that does not resolve renders as nothing at all, which is indistinguishable from the
+      missing-model state this is meant to fix.
+    """
+    return (
+        f'\t(model "{path}"\n'
+        f"\t\t(offset\n\t\t\t(xyz 0 0 0)\n\t\t)\n"
+        f"\t\t(scale\n\t\t\t(xyz 1 1 1)\n\t\t)\n"
+        f"\t\t(rotate\n\t\t\t(xyz 0 0 0)\n\t\t)\n"
+        f"\t)"
+    )
+
+
+def assemble(
+    modname: str,
+    descr: str,
+    tags: str,
+    elements: list[str],
+    attr: str = "smd",
+    model: str | None = None,
+) -> str:
     body = "\n".join(elements)
+    tail = "\t(embedded_fonts no)\n" + (f"{fp_model(model)}\n" if model else "")
     return (
         f'(footprint "{modname}"\n'
         f"\t(version 20241229)\n"
@@ -248,7 +386,7 @@ def assemble(modname: str, descr: str, tags: str, elements: list[str], attr: str
         f'\t(attr {attr})\n'
         f"\t(duplicate_pad_numbers_are_jumpers no)\n"
         f"{body}\n"
-        f"\t(embedded_fonts no)\n"
+        f"{tail}"
         f")\n"
     )
 
@@ -299,11 +437,13 @@ def build_adxl354_lcc14() -> str:
         "past the package edge for hand-solderability/inspectability). Pad size 1.8mm x "
         "0.68mm, 14 places; 3 pads on the top/bottom edges, 4 on the left/right edges. "
         "Geometry reconstructed from the datasheet's own Figure 80 (PCB Footprint "
-        "Pattern); pin assignment from Figure 6 (Pin Configuration) -- see this file's "
-        "own module docstring and hardware/README.md for full derivation, sourcing and "
-        "the Figure 6 vs Figure 80 pin-1 discrepancy this footprint resolves.",
+        "Pattern); pin assignment from Figure 6 (Pin Configuration), CONFIRMED 2026-08-15 "
+        "against ADI's own EVAL-ADXL354Z/EVAL-ADXL355Z board files -- see this file's own "
+        "module docstring and hardware/README.md for the full evidence table and for why "
+        "Figure 80's dissenting pin-1 marker is a bottom-view glyph in a top-view drawing.",
         "accelerometer MEMS ADXL354 LCC castellated E-14-1",
         els,
+        model=MODEL_PATH,
     )
 
 

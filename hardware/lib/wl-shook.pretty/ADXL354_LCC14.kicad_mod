@@ -3,7 +3,7 @@
 	(generator "wl-shook-gen")
 	(generator_version "10.0")
 	(layer "F.Cu")
-	(descr "ADXL354/ADXL355, 14-terminal ceramic LCC (E-14-1), castellated (pads extend past the package edge for hand-solderability/inspectability). Pad size 1.8mm x 0.68mm, 14 places; 3 pads on the top/bottom edges, 4 on the left/right edges. Geometry reconstructed from the datasheet's own Figure 80 (PCB Footprint Pattern); pin assignment from Figure 6 (Pin Configuration) -- see this file's own module docstring and hardware/README.md for full derivation, sourcing and the Figure 6 vs Figure 80 pin-1 discrepancy this footprint resolves.")
+	(descr "ADXL354/ADXL355, 14-terminal ceramic LCC (E-14-1), castellated (pads extend past the package edge for hand-solderability/inspectability). Pad size 1.8mm x 0.68mm, 14 places; 3 pads on the top/bottom edges, 4 on the left/right edges. Geometry reconstructed from the datasheet's own Figure 80 (PCB Footprint Pattern); pin assignment from Figure 6 (Pin Configuration), CONFIRMED 2026-08-15 against ADI's own EVAL-ADXL354Z/EVAL-ADXL355Z board files -- see this file's own module docstring and hardware/README.md for the full evidence table and for why Figure 80's dissenting pin-1 marker is a bottom-view glyph in a top-view drawing.")
 	(tags "accelerometer MEMS ADXL354 LCC castellated E-14-1")
 	(attr smd)
 	(duplicate_pad_numbers_are_jumpers no)
@@ -128,4 +128,15 @@
 		(effects (font (size 1 1) (thickness 0.15)))
 	)
 	(embedded_fonts no)
+	(model "${KIPRJMOD}/../lib/wl-shook.3dshapes/ADXL354_LCC14.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
 )
