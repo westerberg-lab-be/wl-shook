@@ -2,9 +2,21 @@
 docs/superpowers/plans/2026-08-13-wl-shook.md (.superpowers/sdd/2026-08-13-wl-shook/
 task-6-brief.md): the wl-shook DETECTOR sheet. **This sheet is the device** -- everything
 else on the board supports it. Three true-RMS-to-DC converters (one per axis), a
-precision-max/sum combiner, a two-stage weighted summing amplifier (trimmed span gain,
-then a fixed pedestal add), a 2-pole ~10Hz output filter, and a protected buffer driving
-the BNC.
+precision-max/sum combiner, a two-stage weighted summing amplifier (trimmed span gain --
+with a solder-selectable 1.0g/0.25g full-scale gain jumper, JP2, added fix round 1 -- then
+a fixed pedestal add), a 2-pole ~10Hz output filter, and a protected buffer driving the
+BNC.
+
+FIX ROUND 1 (2026-08-15) -- three changes on top of the original, cleanly-reviewed build
+(commit 5e45da1): (1) the JP2 full-scale gain jumper this summary just mentioned, confined
+to Stage 3a -- see "FULL-SCALE GAIN JUMPER" under STEP 3 below; (2) a clarity-only fix to
+the Stage 3a trim-pot wiring comment, naming pin 2 as the wiper and citing the symbol's
+own Sim.Pins property (the wiring itself was already correct and is unchanged); (3) a
+clarity-only fix to the on-sheet CALIBRATION CROSS-REFERENCE annotation's wording, which
+had overstated the two-axis spin-test corner as exactly "the bottom of the error band by
+construction" -- for the realized Ra/Rb it is very slightly (~0.17%) above the true
+minimum, which sits at the single-axis corner instead. No resistor value changed for
+either (2) or (3).
 
 Modelled directly on hardware/gen/gen_shook_frontend.py (Task 5), the immediately
 preceding generator of this exact kind in this repo: same GRID()/two_pin()/per-stage
@@ -245,7 +257,9 @@ ratio, which is exactly the behaviour "G is trimmed" needs.
     matching this project's "state the real number" discipline (e.g. frontend's own
     169k giving 2.004Hz against a 2.000Hz target).
 Gain stage: Rf_a=100k fixed, Rg_a = R_gtrim_fixed(8.06k) in series with a 5.00k trim pot
-wired as a rheostat (pins 1+2 shorted, pin 3 to AGND) -- bounded 8.06k..13.06k, giving a
+wired as a rheostat (pins 1+2 shorted -- pin 2 is the WIPER, confirmed against the stock
+Device:R_Potentiometer_Trim symbol's own Sim.Pins property, "1=r0 2=wiper 3=r1", not
+assumed from the pin numbering alone -- pin 3 to AGND) -- bounded 8.06k..13.06k, giving a
 non-inverting gain G' = 1+Rf_a/Rg_a range of 13.41x down to 8.66x. Center point chosen
 against a worked NOMINAL estimate (not a spec'd target -- G is explicitly empirical,
 Task 14 Step 2): at the two-axis spin-test point (spec Sec.8.1), MAXV=RMS_z/sqrt2-style
@@ -254,6 +268,87 @@ target COMB there is 4.750V*0.929=4.41275V (spec Sec.8.1's own 4.663V minus the 
 pedestal) -- G' ~= 11.0, landing at ~39% of the pot's travel, comfortably clear of both
 ends. This nominal is expected to move once real sensor/session data exists (spec Sec.12
 item 3) -- the pot's whole job is to absorb exactly that.
+
+FULL-SCALE GAIN JUMPER (JP2) -- added 2026-08-15, fix round 1. task-6-brief.md was
+regenerated after a plan change to require this: spec Sec.3 specifies a 1.0g/0.25g
+full-scale jumper and the plan's Global Constraints repeat it, but no task step asked for
+it until now -- the original implementer flagged the gap rather than guessing (see
+task-6-report.md's own "Concerns" item 3), and this fix round closes it.
+
+NOT redundant with Task 5's own sensor RANGE jumper -- the two extend range in OPPOSITE
+directions. RANGE moves the ADXL354's OWN output range +-2g -> +-8g, cutting the sensor's
+own V/g sensitivity 4x for a LOUDER chair (part-selection.md Sec.2.8: "ground = lower
+range"). JP2 here moves the DETECTOR's full-scale acceleration 1.0g -> 0.25g, raising
+Stage 3a's OWN gain ~4x for a QUIETER one -- spec Sec.12 item 3 flags the 1.0g full-scale
+figure itself as an estimate nobody has measured, "as likely to move down as up" once real
+session data exists.
+
+PLACEMENT CONSTRAINT, satisfied by construction, not merely by argument: JP2 and its own
+series resistor R_fs are placed entirely inside THIS function (_place_combiner_gain(),
+Stage 3a) and touch ONLY the Rg_a branch (GTRIM_FB to AGND) that RV1 already lives on.
+Ra, Rb (the combiner ratio, above) and Rf_a (the fixed feedback resistor, above) are
+untouched, and every part of Stage 3b (_place_pedestal_adder(), a SEPARATE function,
+below -- the 0.250V pedestal) is not edited by this change at all. Selecting JP2 cannot
+perturb the pedestal or the 0.929 two-axis-corner coefficient the calibration annotation
+depends on.
+
+TOPOLOGY: R_fs (3.01k, E96) runs from GTRIM_FB to JP2's own common/wiper pin ("C",
+number 2). JP2 is Jumper:Jumper_3_Bridged12 -- the SAME symbol Task 5's own RANGE jumper
+already uses (pin1="A", pin2="C"/common, pin3="B", pins 1-2 pre-bridged in the symbol's
+own drawn default; confirmed directly against the real Jumper.kicad_sym library file this
+session, not assumed from the RANGE jumper's own docstring). Default (as drawn, pins 1-2
+bridged): JP2 pin1("A") -> GTRIM_FB. With the default bridge in place, R_fs's own far end
+(reached via the jumper's common pin) ties back to GTRIM_FB -- R_fs's OWN near end -- so
+both of R_fs's terminals land on the same net: no potential difference, no current, no
+effect on the circuit. Rg_a is exactly R_gtrim_fixed+RV1, bit-for-bit the pre-jumper
+design. Alt (shunt moved to bridge pins 2-3): JP2 pin3("B") -> AGND. R_fs's far end now
+ties to AGND instead, placing R_fs in PARALLEL with the existing (R_gtrim_fixed+RV1)
+network from GTRIM_FB to AGND -- Rg_a drops, G' rises.
+
+Schematic-netlist note (same pattern Task 5's own RANGE jumper already establishes, and
+already ERC-clean there -- not a new risk introduced here): JP2's three pins are three
+SEPARATE schematic nets (GTRIM_FB, GTRIM_FS_COM, AGND); the physical bridge that actually
+joins two of them is a real-world fact invisible to schematic-level connectivity, exactly
+like RANGE's own ACC_RANGE/AGND/+3V0REF split (gen_shook_frontend.py's own docstring,
+"_place_range_jumper()"). GTRIM_FB already carries several passive pins (op-amp -in,
+Rf_a, R_gtrim_fixed); JP2's own pin1 is one more, not a new ERC concern. GTRIM_FS_COM is
+a clean 2-pin net (R_fs's far end + JP2 pin2), no dangling/single-pin net anywhere.
+
+SIZING R_fs: a computed, reasoned resistor-network choice, same category as Ra/Rb/Rf_a/
+R_gtrim_fixed themselves -- NOT a datasheet number. Target: at the SAME trim-pot position
+that gives the 1.0g design's own nominal G'=11.0 (Rg_a=10.0k, ~39% of RV1's travel, see
+the paragraph above), G' should read ~4x higher (44.0) once R_fs is switched in, so the
+SAME physical pot setting is a sensible starting point in either jumper position. Solving
+1/2.326k = 1/R_fs + 1/10.0k gives R_fs = 3.031k; nearest E96 is 3.01k (-0.66%). Realized:
+Rg_a_alt = 3.01k || (8.06k+RV1) ranges 2.1916k (RV1=0) to 2.4462k (RV1=5.00k) -> G'_alt =
+46.63x .. 41.88x. At RV1's own 38.8%-travel point (the exact position giving 11.0x in
+1.0g mode), G'_alt computes to 44.223x -- a 4.020x ratio to the 1.0g nominal, matching the
+~4x design intent to within 0.5%, not forced exact (like G' itself, the FS ratio is not a
+spec'd tolerance -- it is verified empirically at bring-up).
+
+KNOWN LIMITATION, stated rather than hidden: RV1's own 5.00k of travel produces a much
+SMALLER relative adjustment once R_fs (3.01k) is switched in parallel -- R_fs dominates
+the parallel sum, compressing the alt-position gain range to 41.88x..46.63x (a 1.113x,
+~11% relative spread) versus the default range's own 8.66x..13.41x (a 1.549x, ~55%
+spread). The alt-position target (44.0x) sits comfortably inside this compressed range
+(~43% of RV1's own travel solves it exactly), but if a future 0.25g-mode full-scale
+re-estimate needs MORE adjustment range than +-11% can absorb, R_fs's own value would need
+revisiting, not just RV1's position -- the same open-item category already flagged for
+R_gtrim_fixed itself, two paragraphs up.
+
+INTERACTION WITH THE TASK 14 STEP 2 TRIM, stated exactly because getting this wrong would
+be silently dangerous at bring-up, not merely inelegant: selecting JP2 does NOT change the
+calibration TARGET VOLTAGE -- still 0.250V + 4.750V*0.929 = 4.663V, because that number
+depends only on the +5V5/AGND rail headroom and the Ra/Rb ratio, and JP2 touches neither.
+It DOES mean RV1 must be RE-TRIMMED from scratch: the alt-position range (41.88x-46.63x)
+does not overlap the default range (8.66x-13.41x) at all, so no single RV1 setting is
+correct for both jumper positions. And it DOES mean the two-axis spin-test STIMULUS itself
+must be roughly 4x weaker (~0.25g of real two-axis acceleration, not ~1.0g) when trimming
+in the alt position -- reusing the SAME ~1.0g stimulus that calibrates the default position
+would, at the alt position's ~4x higher gain, try to drive OUT_SUM toward something like
+4x4.663V, which a +5V5-supplied op-amp simply cannot produce: Stage 3a would saturate at
+the rail well before RV1 reached the correct setting, and the spin test would read a
+meaningless, rail-clamped value instead of a usable calibration point.
 
 STAGE 3b -- FIXED PEDESTAL ADD, producing OUT_SUM = COMB + 0.250V.
 PEDREF divider off +3V0REF (brief's own "+3V0REF through a divider into the summing
@@ -413,6 +508,13 @@ FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"  # BAT54S -- same lib id wl-sync's
 # gen_breakout_analog_frontend.py uses for the identical part.
 FOOTPRINT_TRIMPOT = "Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical"  # Bourns
 # 3296-series cermet trimmer, industry-standard small THT trim pot, hand-solderable.
+FOOTPRINT_JUMPER3 = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"  # 0.1"
+# 3-pin header + a removable 2-pin shunt -- added 2026-08-15 for the Stage 3a full-scale
+# gain jumper (JP2). Same lib id gen_shook_frontend.py's own RANGE jumper already uses for
+# the identical symbol (Jumper:Jumper_3_Bridged12) -- both the symbol library ("Jumper")
+# and this footprint library ("Connector_PinHeader_2.54mm") were already registered in
+# hardware/shook/sym-lib-table and hardware/shook/fp-lib-table at Task 5; no library table
+# edit needed for this addition.
 FOOTPRINT_BNC = "Connector_Coaxial:BNC_PanelMountable_Vertical"  # same isolated (2-pad,
 # no separate chassis pad) BNC wl-sync's own gen_breakout_analog_frontend.py uses for
 # every one of its own panel BNCs (FOOTPRINT_BNC there) -- already registered in this
@@ -463,6 +565,16 @@ X_NOTE_A, X_NOTE_B = GRID(150), GRID(550)  # Sch.text() has no justify option --
 # left edge on-page with margin, where an earlier draft at X=40 would have run it well
 # into negative X (the same off-page-text failure mode gen_shook_power.py's own
 # docstring already names, here avoided up front rather than found by rendering).
+X_NOTE_C = GRID(950)  # THIRD note column, added 2026-08-15 for the new FS-gain-jumper
+# note (lines_fsjumper) and lines_solder (relocated here from column A). Needed because
+# column A's own height, with lines_calib's corrected wording (+6 lines) AND a ~24-line
+# fsjumper block simply appended, would run to ~837mm on this A0 page's own 841mm height
+# -- under 4mm of margin, confirmed by hand before this was ever rendered (see
+# task-6-report.md's fix-round entry). X=950 clears column B's own widest line (X=550,
+# +-75mm half-width -> right edge ~625mm) with a large margin, and its own right edge
+# (~1025mm) stays well inside the page's 1189mm width. Column C's own text starts at the
+# same Y_NOTE0 the other two columns use -- safe because every placed COMPONENT on this
+# sheet stays at Y<=~530mm (per the original collision check), well clear of Y_NOTE0=620.
 Y_NOTE0 = GRID(620)
 NOTE_DY = GRID(3.81)
 
@@ -622,6 +734,15 @@ def _place_combiner_gain(sch, refs, x: float, y: float, u_sum: str):
     r_gtrim_fixed = two_pin(sch, "Device", "R", "R", "8.06k", x + SAT_DX, y, "GTRIM_FB", "GTRIM_MID", footprint=FOOTPRINT_R)
 
     # Trim pot as a bounded rheostat: pins 1+2 shorted (both -> GTRIM_MID), pin 3 -> AGND.
+    # Pin 2 is the WIPER -- confirmed against the stock Device:R_Potentiometer_Trim
+    # symbol's own Sim.Pins property ("1=r0 2=wiper 3=r1"), not assumed from the pin
+    # numbering alone. Shorting the wiper (2) to one end of the track (1) is the
+    # textbook FAIL-SAFE rheostat: the 2-terminal resistance (GTRIM_MID to AGND) sweeps
+    # the full 0..5.00k range monotonically as the wiper travels from the r0 end to the
+    # r1 end, and if the wiper ever loses contact (a real trim-pot wear failure mode),
+    # pin 1's own hard connection to r0 still carries current through the WHOLE track to
+    # pin 3 -- a bounded, known resistance, not an open circuit that could let GTRIM_MID
+    # float.
     rv_ref = sch.next_ref("RV")
     rv_pins = sch.place("Device", "R_Potentiometer_Trim", rv_ref, "5.00k", x + SAT_DX, y + SAT_DY, footprint=FOOTPRINT_TRIMPOT)
     px, py = pin_pos(x + SAT_DX, y + SAT_DY, rv_pins["1"])
@@ -631,8 +752,38 @@ def _place_combiner_gain(sch, refs, x: float, y: float, u_sum: str):
     px, py = pin_pos(x + SAT_DX, y + SAT_DY, rv_pins["3"])
     sch.label("AGND", px, py)
 
+    # FULL-SCALE GAIN JUMPER (JP2, 1.0g default / 0.25g alt) -- added fix round 1, see
+    # module docstring "FULL-SCALE GAIN JUMPER" for the complete derivation. Confined
+    # entirely to THIS function (Stage 3a): touches only the Rg_a branch (GTRIM_FB to
+    # AGND) that RV1 already lives on. Ra, Rb, Rf_a above, and all of Stage 3b
+    # (_place_pedestal_adder(), the 0.250V pedestal -- a separate function, untouched by
+    # this change) are unaffected by construction.
+    r_fs = two_pin(sch, "Device", "R", "R", "3.01k", x + 2 * SAT_DX, y - SAT_DY, "GTRIM_FB", "GTRIM_FS_COM", footprint=FOOTPRINT_R)
+
+    jp_ref = sch.next_ref("JP")
+    jp_pins = sch.place(
+        "Jumper", "Jumper_3_Bridged12", jp_ref, "FS select (1.0g default, 0.25g alt)",
+        x + 2 * SAT_DX, y + SAT_DY, footprint=FOOTPRINT_JUMPER3,
+    )
+    # Default (pins 1-2 bridged, as drawn): pin "A"(1) -> GTRIM_FB, the SAME net R_fs's
+    # own near end sits on. With the default bridge in place, R_fs's far end (reached via
+    # the jumper's common "C"/pin2) ties back to GTRIM_FB too -- both of R_fs's terminals
+    # on the same net, no potential difference, no current: R_fs is electrically inert
+    # and Rg_a is exactly R_gtrim_fixed+RV1, bit-for-bit unchanged from the pre-jumper
+    # design. Alt (shunt moved to bridge pins 2-3): pin "B"(3) -> AGND instead, placing
+    # R_fs in PARALLEL with the existing (R_gtrim_fixed+RV1) network -- Rg_a drops, G'
+    # rises ~4x (41.88x..46.63x vs the default 8.66x..13.41x -- module docstring has the
+    # full derivation). Same three-separate-schematic-nets pattern Task 5's own RANGE
+    # jumper already establishes (ERC-clean there); GTRIM_FS_COM is a clean 2-pin net.
+    jp_map = {"1": "GTRIM_FB", "2": "GTRIM_FS_COM", "3": "AGND"}
+    for num, net in jp_map.items():
+        px, py = pin_pos(x + 2 * SAT_DX, y + SAT_DY, jp_pins[num])
+        sch.label(net, px, py)
+
     refs["comb_r"] = [r_a, r_b, rf_a, r_gtrim_fixed]
     refs["rv_gain"] = rv_ref
+    refs["r_fs"] = r_fs
+    refs["jp_fs"] = jp_ref
 
 
 # ---------------------------------------------------------------------------
@@ -768,13 +919,19 @@ def _place_annotations(sch):
     ]
     lines_calib = [
         "CALIBRATION CROSS-REFERENCE (spec Sec.8.1): the two-axis spin test lands",
-        "the combiner exactly at its own two-axis corner, 0.929 of a true L2",
-        "norm -- the BOTTOM of the +-7.4% error band by construction. Target at",
-        "1.0g FS: 0.250V + 4.750V*0.929 = 4.663V. Task 14 Step 2 trims G to hit",
-        "THIS value, not 5.000V. If the resistor ratios on this sheet ever move",
-        "(Ra/Rb in Stage 3a), 0.929 moves with them and 4.663V must be",
-        "recomputed and re-targeted together -- they are one derived pair, not",
-        "two independent numbers.",
+        "the combiner at its own two-axis corner, 0.929 of a true L2 norm --",
+        "VERY NEAR the bottom of the +-7.4% error band, not exactly at it: for",
+        "the realized Ra=100k/Rb=140k, the octant minimum is at the SINGLE-axis",
+        "corner and the two-axis corner sits ~0.17% above it (for the ideal",
+        "0.544/0.385 the two are ~0.01% apart -- a resistor-realization",
+        "distinction, not a design error: two orders below this +-7.4% budget",
+        "and smaller than the MCP6004 offset (1.8%) or LTC1966 matching spread",
+        "(3.5%) already accepted on this sheet -- no resistor change here).",
+        "Target at 1.0g FS: 0.250V + 4.750V*0.929 = 4.663V. Task 14 Step 2",
+        "trims G to hit THIS value, not 5.000V. If the resistor ratios on this",
+        "sheet ever move (Ra/Rb in Stage 3a), 0.929 moves with them and 4.663V",
+        "must be recomputed and re-targeted together -- they are one derived",
+        "pair, not two independent numbers.",
     ]
     lines_solder = [
         "AVERAGING CAPACITOR BANK (per axis): ONE film capacitor stuffed per",
@@ -853,8 +1010,34 @@ def _place_annotations(sch):
         "it, one static discharge takes out the buffer (spec Sec.4.5). Same",
         "part and topology as wl-sync's own panel-input clamps.",
     ]
+    lines_fsjumper = [
+        "FULL-SCALE GAIN JUMPER (JP2, spec Sec.3 + Sec.12 item 3) -- Stage 3a's",
+        "OWN gain range, NOT Task 5's sensor RANGE jumper: RANGE cuts sensor",
+        "sensitivity 4x (+-2g->+-8g) for a LOUDER chair; JP2 raises Stage 3a's",
+        "gain ~4x (1.0g->0.25g FS) for a QUIETER one -- Sec.12 item 3's own FS",
+        "estimate is unmeasured, as likely to move down as up.",
+        "Default (pins 1-2 bridged, as drawn): R_fs(3.01k) shorts to its own",
+        "near end via GTRIM_FB -- electrically inert. Rg_a = R_gtrim_fixed+RV1",
+        "exactly as already designed, UNCHANGED: 1.0g FS, G'=8.66x..13.41x.",
+        "Alt (shunt moved to 2-3): R_fs parallels Rg_a to AGND. Rg_a_alt =",
+        "2.19k..2.45k, G' = 41.88x..46.63x -- 0.25g FS, ~4.02x the default",
+        "gain at the same pot position. Touches ONLY Rg_a: Ra, Rb, Rf_a, and",
+        "all of Stage 3b (the pedestal) are untouched -- the 0.250V pedestal",
+        "cannot move from selecting JP2.",
+        "RV1 MUST BE RE-TRIMMED after moving JP2 -- the alt range is a",
+        "DIFFERENT set of pot positions, not a superset of the default one.",
+        "Task 14 Step 2 TARGET VOLTAGE is UNCHANGED (0.250V+4.750V*0.929=",
+        "4.663V -- depends only on rail headroom and Ra/Rb, neither touched",
+        "by JP2), but reaching it now needs a two-axis spin at ~0.25g, not",
+        "~1.0g: the old ~1.0g stimulus would drive Stage 3a toward the rail",
+        "at the new gain, not through it.",
+        "CAVEAT: JP2's alt-position adjustability is proportionally narrower",
+        "(~11% vs the default range's ~55%, since 3.01k dominates the",
+        "parallel sum) -- comfortably brackets today's working estimate but",
+        "flagged here for whoever retrims against real session data.",
+    ]
     y = Y_NOTE0
-    col_a = (lines_device, lines_order, lines_combiner, lines_calib, lines_solder)
+    col_a = (lines_device, lines_order, lines_combiner, lines_calib)
     for block in col_a:
         for line in block:
             sch.text(line, X_NOTE_A, y)
@@ -865,6 +1048,15 @@ def _place_annotations(sch):
     for block in col_b:
         for line in block:
             sch.text(line, X_NOTE_B, y)
+            y += NOTE_DY
+        y += NOTE_DY
+    y = Y_NOTE0
+    col_c = (lines_solder, lines_fsjumper)  # column C, added fix round 1 -- see X_NOTE_C's
+    # own comment for why lines_solder moved here (column A no longer has margin for it
+    # once lines_calib grows and a new block is added).
+    for block in col_c:
+        for line in block:
+            sch.text(line, X_NOTE_C, y)
             y += NOTE_DY
         y += NOTE_DY
 
