@@ -26,7 +26,9 @@ combiner mathematics, the power and isolation scheme — lives in
 | Resting output (pedestal) | **0.250 V** — see "What the pedestal is for," below |
 | Transfer function | `Vout = 0.250 V + 4.750 V × (a_rms / FS)`, saturating at 5.000 V |
 | Full-scale acceleration `FS` | **1.0 g** vector RMS by default; **0.25 g** by internal jumper |
-| Output bandwidth | **~10 Hz**, 2-pole low-pass |
+| Output bandwidth | **~10 Hz**, 2-pole low-pass (10.07 Hz as realized) |
+| Averaging time constant | **187 ms** typical, **165–209 ms** part to part — see note below |
+| High-pass corner | **2 Hz**, 2nd order (2.004 Hz as realized) |
 | Output impedance | **100 Ω series**, with clamp diodes to the rails at the connector |
 | Polarity | **Non-inverted** — more motion is more volts |
 | Grounding | **Floating.** Battery only — no supply drawn from the rig, and no mains reference while the device is running |
@@ -35,6 +37,23 @@ combiner mathematics, the power and isolation scheme — lives in
 convention (`wl-sync` design spec §6.1), so the input stage on that side is a unity buffer with
 nothing left to derive from these numbers — there is no scaling network to design against this
 note.
+
+> **The averaging time constant was added to this table on 2026-08-15, and it belongs here.**
+> This note opens by calling itself "the whole of what this project owes `wl-sync`", and it was
+> not: the time constant is part of the output contract in the design spec §3, and it is the
+> number that sets how fast this device's envelope responds. `wl-sync` §6.5 runs this signal
+> into a comparator whose threshold is a *behavioural parameter* — so how long the envelope
+> takes to cross that threshold is a behavioural property of the task, not an internal detail
+> of this box.
+>
+> Two things about it that a scaling-free interface does not make harmless:
+>
+> - It is **187 ms**, not the 200 ms the bank position is named after
+>   (τ = Z<sub>OUT</sub> × C<sub>AVE</sub> = 85 kΩ × 2.2 µF).
+> - **It varies 165–209 ms unit to unit** — the LTC1966's Z<sub>OUT</sub> is specified
+>   75/85/95 kΩ, and no capacitor tolerance addresses that. Anything on the `wl-sync` side
+>   that needs the envelope timing to better than ±12% must measure it per unit rather than
+>   read it here.
 
 ## What the pedestal is for
 
