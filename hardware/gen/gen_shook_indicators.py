@@ -140,30 +140,49 @@ always-on quiescent draw small.
 THRESHOLD LADDER -- three INDEPENDENT 2-resistor dividers off +3V0REF (brief Step 1:
 "against +3V0REF through a divider"), not one shared series ladder. Independent
 dividers were chosen over a single 4-resistor string deliberately: the three target
-taps (see below) are close together as a FRACTION of +3V0REF (27-33% of full scale),
+taps (see below) are close together as a FRACTION of +3V0REF (29-32% of full scale),
 which would force a single series ladder's own resistors into an extremely uneven
-ratio (one arm ~27x the others) for no benefit -- three independent dividers let each
-threshold be sized, and independently retargeted later, without recomputing the other
-two. All three share R_lo=100k (matching VBAT_SENSE's own scale, for the same
-low-quiescent-draw reason) with an individually computed R_hi.
+ratio (the two closest-spaced taps would need adjacent segment resistors differing by
+roughly 45x, computed the same way as the realized-voltage table below) for no
+benefit -- three independent dividers let each threshold be sized, and independently
+retargeted later, without recomputing the other two. All three share R_lo=100k
+(matching VBAT_SENSE's own scale, for the same low-quiescent-draw reason) with an
+individually computed R_hi.
 
-*** GAUGE THRESHOLD VOLTAGES ARE A PROVISIONAL DEFAULT, NOT A SOURCED FIGURE -- FLAGGED
-FOR OWNER SIGN-OFF, PER THIS TASK'S OWN EXPLICIT INSTRUCTION. *** No specific cell part
-number has been ordered (power.kicad_sch's own J1 value is literally "Battery cell
-(JST-PH)", generic), so there is no real discharge curve to fit thresholds to, and this
-project's own discipline ("do not guess at a datasheet number -- say it is unsourced")
-applies exactly here. What IS an established project fact (Task 4, used twice already
-in gen_shook_power.py's own headroom-budget arithmetic) is VBAT's own 3.0V-4.2V
-operating window. The three thresholds below are simply that 1.2V window divided into
-even quarters (3.3V, 3.6V, 3.9V) -- a defensible, round, easy-to-explain default, NOT a
-claim about state-of-charge percentage (li-ion discharge curves are famously nonlinear
-in voltage -- a flat plateau through the middle of the range and steep knees at both
-ends -- and asserting e.g. "3.6V = 50%" for an unspecified cell would be exactly the
-kind of unsourced number this project's own discipline warns against). Realized (E96
-resistors, computed below, not forced exact):
-    GAUGE1 (lowest threshold): target 3.300V, R_hi=267k -> realized 3.278V (-22mV)
-    GAUGE2 (mid threshold):    target 3.600V, R_hi=232k -> realized 3.624V (+24mV)
-    GAUGE3 (highest threshold):target 3.900V, R_hi=210k -> realized 3.881V (-19mV)
+*** GAUGE THRESHOLD VOLTAGES FOLLOW THE DISCHARGE CURVE, NOT AN EVEN QUARTERING --
+RULED 2026-08-15 (plan amended, commit 10147c1), AND STILL FLAGGED PROVISIONAL. ***
+The sheet this generator originally produced used an even quartering of VBAT's
+established 3.0-4.2V operating window (Task 4) -- 3.3V/3.6V/3.9V target -- and
+flagged that default explicitly provisional rather than picking it silently. That
+caution was correct, and the ruling is that even quartering itself is wrong for this
+cell chemistry: a single lithium cell's discharge curve is not linear in voltage.
+Most of the usable charge sits between 3.9V and 3.7V, where the curve is flat; below
+roughly 3.6V it falls away steeply, so a first warning that trips at 3.3V arrives
+when almost nothing is left.
+
+This gauge carries more weight than an ordinary fuel gauge because spec decision 9
+declined a low-battery cutoff: a cell that goes flat mid-session drops this board's
+own output to 0V, which the downstream comparator reads as stillness, so the task
+runs ungated for the rest of the day with nothing else catching that failure in real
+time -- this gauge is the ONLY warning it ever gets. At the spec's own 6-10mA draw, a
+week of sessions costs roughly 320mAh, about 16% of a 2000mAh cell (spec Sec.5.1), so
+the first trip is set to leave a full week of sessions in reserve, not a token
+margin: tripping at 3.70V leaves roughly a quarter of the charge, real warning rather
+than a countdown.
+
+No specific cell part number has been ordered (power.kicad_sch's own J1 value is
+still literally "Battery cell (JST-PH)", generic), so there is STILL no real
+discharge curve to fit these thresholds to, and this project's own discipline ("do
+not guess at a datasheet number -- say it is unsourced") still applies exactly here
+-- the 3.90V/3.70V/3.50V targets below are a chemistry-informed default, not a claim
+about state-of-charge percentage for this specific unordered cell. Recomputing these
+against a real cell's own datasheet discharge curve once one is actually ordered is
+booked as a TASK 13 (order and assemble) procurement follow-up, not silently
+dropped -- see this sheet's own annotation. Realized (E96 resistors, computed below,
+not forced exact):
+    GAUGE1 (lowest threshold):  target 3.50V, R_hi=243k -> realized 3.507V (+7mV)
+    GAUGE2 (mid threshold):     target 3.70V, R_hi=226k -> realized 3.690V (-10mV)
+    GAUGE3 (highest threshold): target 3.90V, R_hi=210k -> realized 3.881V (-19mV)
 Retargeting any one of these later is a single resistor (R_hi on that channel's own
 divider) -- the three dividers' independence (above) is what makes that a one-line
 change rather than a full ladder recompute.
@@ -171,7 +190,7 @@ change rather than a full ladder recompute.
 COMMON-MODE RANGE CHECK -- the datasheet's own "0V to V+ - 1.5V" limit, worst case at
 TEST_BTN's own lowest voltage (VBAT=3.0V): ceiling = 3.0 - 1.5 = 1.5V. Every signal
 into this comparator (VBAT_SENSE: 0.748-1.047V across VBAT's own 3.0-4.2V range; the
-three REF taps: 0.817-0.968V) sits comfortably under that ceiling with real margin
+three REF taps: 0.875-0.968V) sits comfortably under that ceiling with real margin
 (>=450mV at the worst corner) -- checked against the REAL sourced number, not assumed.
 
 GAUGE-LED SERIES RESISTOR -- R=392ohm (E96) per channel, deliberately sized so the
@@ -186,7 +205,7 @@ typ/max) rather than extrapolating past it:
         honestly rather than rounded away. This all-worst-corners-at-once combination
         is conservative, not typical, AND -- worth noting explicitly -- it can only
         ever actually apply to GAUGE1 (the lowest threshold): GAUGE2/GAUGE3 require
-        VBAT to be simultaneously ABOVE their own, higher thresholds (3.624V/3.881V) to
+        VBAT to be simultaneously ABOVE their own, higher thresholds (3.690V/3.881V) to
         be lit AT ALL, which directly contradicts the VBAT=3.0V assumption the dim
         corner needs -- so GAUGE2 and GAUGE3, whenever they are lit, are never dimmer
         than their own "typical" figures above.
@@ -230,15 +249,19 @@ couple to the inputs... during the output voltage transition intervals" for a
 near-balanced input pair) -- decisively tied off, this channel never enters that
 regime at all.
 
-QUIESCENT CURRENT (TEST_BTN released, device switched ON) -- VBAT_SENSE divider:
-VBAT/(100k+301k) = 7.5-10.5uA across VBAT's own 3.0-4.2V range. Three REF-ladder
-dividers combined: 3.000V/(100k+R_hi) summed across the three R_hi values above =
-26.9uA. Total: ~35-37uA, permanently drawn from VBAT and +3V0REF whenever the device is
-switched on, whether or not the button is ever pressed. Stated exactly because the
-brief's own reasoning ("momentary... removes MOST of the current budget") says most,
-not all -- this is the honest, bounded "not all" residual, three orders of magnitude
-below the LED currents it is being compared against, not a number worth engineering
-away further.
+QUIESCENT CURRENT (TEST_BTN released, device switched ON) -- RECOMPUTED against the
+new threshold R_hi values above (fix round 1; the divider network is the quiescent
+path, so retargeting the thresholds moves this number too). VBAT_SENSE divider:
+VBAT/(100k+301k) = 7.5-10.5uA across VBAT's own 3.0-4.2V range -- unchanged, this
+divider was not touched by the threshold ruling. Three REF-ladder dividers combined:
+3.000V/(100k+R_hi) summed across the three (now 243k/226k/210k) R_hi values above =
+27.6uA (was 26.9uA against the old 267k/232k/210k set -- slightly higher because two
+of the three R_hi values are now smaller). Total: ~35-38uA, permanently drawn from
+VBAT and +3V0REF whenever the device is switched on, whether or not the button is
+ever pressed. Stated exactly because the brief's own reasoning ("momentary... removes
+MOST of the current budget") says most, not all -- this is the honest, bounded "not
+all" residual, three orders of magnitude below the LED currents it is being compared
+against, not a number worth engineering away further.
 --------------------------------------------------------------------------------------
 STEP 2 -- CHARGE STATUS.
 
@@ -426,9 +449,11 @@ not left to be inferred from which parts happen to look "panel-shaped".
 CURRENT BUDGET SUMMARY (task-7-report.md restates this; recorded here too so the
 sheet and the report cannot silently drift apart):
     Quiescent, battery-drawn (TEST_BTN released, no cable, device switched on):
-        ~35-37uA (VBAT_SENSE + 3x REF-ladder dividers). Nothing else on this sheet
-        draws from the battery when idle -- charge-status and USB-CONNECTED are both
-        entirely VBUS-sourced (zero battery draw in every state, cable in or out).
+        ~35-38uA (VBAT_SENSE + 3x REF-ladder dividers, recomputed fix round 1 against
+        the new 243k/226k/210k threshold R_hi set -- see "QUIESCENT CURRENT" above).
+        Nothing else on this sheet draws from the battery when idle -- charge-status
+        and USB-CONNECTED are both entirely VBUS-sourced (zero battery draw in every
+        state, cable in or out).
     Momentary, battery-drawn (TEST_BTN held): LM339 supply current (0.8mA typ/2.0mA
         max) PLUS up to three gauge LEDs simultaneously (2.9-4.5mA typical-to-bright
         each, per channel, per "GAUGE-LED SERIES RESISTOR" above) = roughly 9.5-15.5mA
@@ -439,8 +464,10 @@ sheet and the report cannot silently drift apart):
         continuous, it does not meaningfully move the board's own ~200-300h runtime
         estimate (also spec Sec.5.1), which is computed against continuous/idle draw.
     VBUS-drawn, NOT from the battery (charging in progress, and/or a cable plugged
-        in): charge-status LED ~4.7-7.1mA combined with its own existing pull-up
-        (STEP 2); USB-CONNECTED ~9.7-12.7mA (STEP 3). Neither competes with the
+        in): charge-status LED ~4.7-7.9mA combined with its own existing pull-up
+        (STEP 2 -- fix round 1 corrected this line to match STEP 2's own detailed
+        ~5.2-7.9mA derivation exactly; nothing electrical changed, only the summary
+        figure); USB-CONNECTED ~9.7-12.7mA (STEP 3). Neither competes with the
         battery-runtime budget at all -- both draw entirely from the USB source.
 --------------------------------------------------------------------------------------
 Run directly: `python3 hardware/gen/gen_shook_indicators.py` (writes
@@ -640,9 +667,9 @@ def _place_vbat_sense(sch, refs):
 # ---------------------------------------------------------------------------
 GAUGE_CHANNELS = [
     # (kicad unit, in- pin, in+ pin, out pin, row Y, net name, r_hi ohms, target V, r_hi value string)
-    (1, "4", "5", "2", Y_ROW1, "GAUGE1", 267_000, 3.3, "267k"),
-    (2, "6", "7", "1", Y_ROW2, "GAUGE2", 232_000, 3.6, "232k"),
-    (3, "10", "11", "13", Y_ROW3, "GAUGE3", 210_000, 3.9, "210k"),
+    (1, "4", "5", "2", Y_ROW1, "GAUGE1", 243_000, 3.50, "243k"),
+    (2, "6", "7", "1", Y_ROW2, "GAUGE2", 226_000, 3.70, "226k"),
+    (3, "10", "11", "13", Y_ROW3, "GAUGE3", 210_000, 3.90, "210k"),
 ]
 
 
@@ -753,21 +780,27 @@ def _place_annotations(sch):
         "independent of this button (see their own blocks below).",
     ]
     lines_threshold_flag = [
-        "*** GAUGE THRESHOLDS ARE A PROVISIONAL DEFAULT, NOT A SOURCED FIGURE. ***",
-        "No specific cell has been ordered (J1 on power.kicad_sch is generic,",
-        '"Battery cell (JST-PH)"), so there is no real discharge curve to fit',
-        "against -- asserting e.g. \"3.6V = 50% charge\" for an unspecified cell",
-        "would be exactly the unsourced-number problem this project's own",
-        "discipline warns against. What IS an established project fact (Task 4)",
-        "is VBAT's own 3.0-4.2V operating window. These three thresholds are",
-        "simply that window divided into even quarters -- 3.3V / 3.6V / 3.9V",
-        "target, realized 3.278V / 3.624V / 3.881V (E96 resistors, see below).",
-        "FLAGGED FOR OWNER SIGN-OFF before fab, per this task's own explicit",
-        "instruction that this specific figure is a real design choice against",
-        "a cell discharge curve, not something to pick silently. Retargeting",
-        "any one threshold later is a single resistor (that channel's own R_hi)",
-        "-- the three dividers are independent by construction, not a shared",
-        "ladder, exactly so one can move without recomputing the other two.",
+        "*** GAUGE THRESHOLDS FOLLOW THE DISCHARGE CURVE, NOT AN EVEN",
+        "QUARTERING. *** Ruled 2026-08-15 (plan amended, commit 10147c1).",
+        "An even quartering of VBAT's 3.0-4.2V window (3.3/3.6/3.9V) is the",
+        "obvious default and is wrong for this chemistry: a Li-ion cell's",
+        "discharge curve is not linear in voltage. Most usable charge sits",
+        "between 3.9V and 3.7V, where the curve is flat; below ~3.6V it",
+        "falls away steeply, so a first warning at 3.3V arrives when almost",
+        "nothing is left. This gauge matters more than a typical fuel gauge",
+        "because spec decision 9 declined a low-battery cutoff -- a cell",
+        "going flat mid-session drops the output to 0V, read downstream as",
+        "stillness, so the task runs ungated with nothing else catching it",
+        "in real time. New targets, realized (E96 resistors):",
+        "    GAUGE1 (lowest):  target 3.50V, R_hi=243k -> realized 3.507V",
+        "    GAUGE2 (mid):     target 3.70V, R_hi=226k -> realized 3.690V",
+        "    GAUGE3 (highest): target 3.90V, R_hi=210k -> realized 3.881V",
+        "STILL PROVISIONAL until a cell is actually chosen -- the exact",
+        "curve is part-specific. Recompute is booked as a TASK 13",
+        "procurement follow-up, not silently dropped. Retargeting one",
+        "threshold later is still a single resistor (that channel's own",
+        "R_hi) -- the three dividers stay independent by construction,",
+        "exactly so one can move without recomputing the other two.",
     ]
     lines_gauge_elec = [
         "GAUGE ELECTRICAL SUMMARY (full derivation in this generator's own",
@@ -869,18 +902,21 @@ def _place_annotations(sch):
     ]
     lines_budget = [
         "CURRENT BUDGET SUMMARY (task-7-report.md restates this).",
-        "Quiescent, battery-drawn (TEST_BTN released, device on): ~35-37uA",
-        "(VBAT_SENSE + 3x threshold-ladder dividers only -- charge-status and",
-        "USB-CONNECTED draw nothing from the battery, ever, cable in or out).",
+        "Quiescent, battery-drawn (TEST_BTN released, device on): ~35-38uA",
+        "(VBAT_SENSE + 3x threshold-ladder dividers, recomputed fix round 1",
+        "against the new 243k/226k/210k R_hi set -- charge-status and USB-",
+        "CONNECTED draw nothing from the battery, ever, cable in or out).",
         "Momentary, battery-drawn (TEST_BTN held): LM339 (0.8/2.0mA typ/max)",
         "+ up to 3 gauge LEDs simultaneously (~2.9-4.5mA each) = roughly",
         "9.5-15.5mA for as long as the button is physically held -- ~0.007-",
         "0.008C on a 2000mAh cell at its peak, and bounded to a few seconds",
         "per press, so it does not move the board's own ~200-300h runtime",
         "estimate (computed against continuous draw, spec Sec.5.1).",
-        "VBUS-drawn, not from the battery: charge-status ~4.7-7.1mA while",
-        "actively charging; USB-CONNECTED ~9.7-12.7mA while a cable is in.",
-        "Neither competes with the battery-runtime budget at all.",
+        "VBUS-drawn, not from the battery: charge-status ~4.7-7.9mA while",
+        "actively charging (fix round 1 corrected this line to match the",
+        "~5.2-7.9mA detailed derivation above exactly); USB-CONNECTED",
+        "~9.7-12.7mA while a cable is in. Neither competes with the",
+        "battery-runtime budget at all.",
     ]
     columns = (
         (X_NOTE_A, (lines_panel, lines_momentary, lines_threshold_flag)),
