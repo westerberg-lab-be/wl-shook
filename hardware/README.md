@@ -336,6 +336,45 @@ outputs (`fab/`, the BOM CSV) are committed alongside them so a board can be re-
 re-running layout. `hardware/.gitignore` excludes only KiCad's own transient files — backups,
 lock files, the footprint-info cache — not fab outputs.
 
+## Routing (Task 11 Step 4)
+
+Four steps, and **the order matters** — each one's output is the next one's input, and
+skipping the fill makes the DRC report meaningless rather than merely incomplete.
+
+```bash
+python3 hardware/gen/gen_shook_pcb.py          # placement (wipes any existing copper)
+python3 hardware/gen/shook_router.py           # tracks, vias, the AGND zone outline. ~30-45 min
+
+# fill the pour with KiCad's OWN filler -- note the interpreter
+/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/3.9/bin/python3 \
+    hardware/gen/fill_zones.py
+
+kicad-cli pcb drc --severity-all --format json -o /tmp/drc.json hardware/shook/shook.kicad_pcb
+python3 -c "import sys; sys.path.insert(0,'hardware/gen'); \
+  from pathlib import Path; import shook_router as r; \
+  print(r.write_routing_report(drc_json=Path('/tmp/drc.json')))"
+```
+
+**Why the fill is not optional.** `AGND` is carried by a pour, not by tracks — 22% of every
+connection on this board. `shook_router.py` emits the zone as an outline with no fill polygons
+on purpose: computing a fill is a polygon boolean against every pad, track and via on the
+layer, and a hand-rolled version silently produces almost-right copper, which is the worst
+possible outcome for a ground plane. KiCad ships `pcbnew` as an importable module, so
+`fill_zones.py` runs the same filler the GUI's *Edit ▸ Fill All Zones* does.
+
+`kicad-cli pcb drc` does **not** fill zones. Run it on an unfilled board and it reports every
+ground via as dangling and every ground pad as unconnected — a report structurally incapable of
+telling a good board from a bad one in the net that matters most.
+
+**Design rules live in `shook.kicad_pro`, not in the board.** A `(rules ...)` block inside the
+`.kicad_pcb`'s `(setup)` makes KiCad refuse to load the file outright. And within the project
+file, `board.design_settings.rules.min_clearance` is a *floor the checker enforces*, not the
+clearance DRC applies between two nets — that comes from the **net class**. Setting only the
+former leaves DRC silently checking its own 0.2 mm default. `write_design_rules()` sets both.
+
+`hardware/shook/routing.md` is generated from the finished board and a real DRC report, never
+from the router's own tallies — the two can disagree, and did.
+
 ## BOM lock and pre-layout design review (Task 9)
 
 `hardware/shook/shook-bom.csv` and `hardware/shook/design-review.md` are the pre-layout gate —
