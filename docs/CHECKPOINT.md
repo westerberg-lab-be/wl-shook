@@ -84,6 +84,85 @@ built device**, not characterising its parts:
 - **First-article print check** — measure the clamp pillar. Check for **neck bow as well as
   contact**; both failure modes, not just the obvious one.
 
+## From the final whole-branch review
+
+Two of its blocking findings are **already fixed** (commit `8061ddb`): the pin-1 gate had been
+corrected in the plan only, leaving four other documents — including the sign-off instrument itself
+— still demanding a purchased sample; and `floorplan.md` claimed the LM2660 "makes the negative
+supply rail", when there is no negative rail and it is wired as a positive doubler. That second one
+was sticky because the LM2660's *default* datasheet circuit **is** an inverter, and it sat in the
+one file written for whoever routes the board.
+
+What it found that is still open:
+
+### The `+5V5` stability question is ~3× larger than logged — and it is a seam, not an oversight
+
+The deferred note scoped it to REF3030's single 0.1 µF. From the netlist the near-zero-ESR ceramic
+sitting on `+5V5`→`AGND` and bypassing `R_esr` entirely is **0.33 µF across six capacitors on two
+sheets**: `C8` (REF3030), `C33`/`C36` (MCP6004 ×2), and `C24`/`C28`/`C32` (LTC1966 ×3). Only `C7`
+sits behind `R_esr`.
+
+**70% of it is the detector sheet's**, and no file outside `gen_shook_power.py` mentions ESR at all
+— Task 6 added that capacitance with no way to know `R_esr` existed. The corner where the bank
+shorts out the 1 Ω is **≈482 kHz**, not the "multi-MHz" the deferred note inferred from 0.1 µF.
+Still above an LP2951 light-load loop bandwidth, so the conclusion probably survives — but with far
+less margin, via a number nobody had computed. Add a row to `design-review.md` (it has eleven and
+none about LDO stability), record the real total in `gen_shook_power.py`, and name a bring-up check.
+
+### The trim target should be 4.670 V, not 4.663 V
+
+`gen_shook_detector.py:958-962` states the rule itself — *"if the resistor ratios ever move, 0.929
+moves with them and 4.663 V must be recomputed and re-targeted together; they are one derived pair,
+not two independent numbers"* — and at `:952` correctly computes that the realized `Ra`=100k /
+`Rb`=140k put the two-axis corner 0.17% above the ideal. Then it keeps 4.663 V.
+
+Realized coefficients 0.541917 / 0.387083 give a two-axis corner of **0.930611**, so the target is
+0.250 + 4.750 × 0.930611 = **4.670 V**. Delta +7.4 mV (+0.16%), negligible against ±7.4% — but it
+is the project's own stated rule not applied to itself, in the number bring-up trims against, and
+4.663 V now appears in **six places** (spec ×2, plan ×5, the sheet annotation, `test_convert.py:31`,
+and above in this file).
+
+### Smaller, all recorded with locations in the review
+
+- **~85 kHz vs 80 kHz.** Spec §5.1/§7.4, plan, and `enclosure/README.md` all say ~85 kHz; the built
+  LM2660 with FC tied high is 80 kHz typ. Reconciled inside the generators, never propagated —
+  and `README.md` calls the spec authoritative for every electrical fact.
+- **200 ms is realized as 187 ms.** `gen_shook_detector.py:113` derives τ = 85k × 2.2 µF and says so
+  plainly; the spec, plan, `hardware/README.md` and the **on-sheet annotation** all say 200 ms. The
+  sheet gives exact values for the other two bank positions and rounds only the default — which is
+  the worst-deviating of the three. (LTC1966 `Z_OUT` is 75/85/95 kΩ, so τ is 165–209 ms part-to-part
+  regardless; capacitor matching cannot match `Z_OUT`.)
+- **Spec §5.4's "recessed connector with a sealing plug" is tracked nowhere** — not in any plan task,
+  no generator, and not even in `enclosure/README.md`'s otherwise scrupulous "Not yet in this
+  generator" list, which *does* name the missing USB-C cutout. Whoever cuts panel openings will not
+  be told it needs to be recessed and take a plug.
+- **`design-review.md` §7 is unsigned though Task 10 already ran**, and its row 10 still says "must
+  be re-checked against the real placed board once Task 10 exists." Both now exist, and the review
+  confirmed the floorplan *does* satisfy it — nobody upgraded the row.
+- **A paraphrase presented as a quotation** — `"custom device, single analog out"` does not occur in
+  `wl-sync`'s spec; the nearest source is one table row. It is in this project's spec as well as its
+  README.
+- **`floorplan.md:21`** says the detector places 54 refs with a 50/4 split; the real split is 51/3.
+- **Upstream `wl-sync` has moved on.** Its `kicad_sch.py` gained `dnp` support in `Sch.place()` and a
+  `merge_max_refs()` helper. The first partially undercuts Ruling 16's stated justification for
+  rejecting a DNP bank; the second was independently reimplemented here, twice. The vendored files
+  themselves are confirmed **byte-identical apart from their headers** — the constraint held.
+
+### Where the test suite does not reach
+
+Worth knowing because the suite's strengths invite over-trust. It has genuinely excellent parts —
+the axis-chain walk with a committed negative control, the auto-export that refuses to skip when
+`kicad-cli` is present, the bolt-under-sensor assertion. But:
+
+**No test asserts any absolute electrical value.** Nothing checks that `Ra`/`Rb` realize
+0.544/0.385, that the pedestal divider is 1/12, that fc = 10.07 Hz, or that the trim target is
+right. Edit a resistor in any generator and all 38 tests still pass. The netlist tests assert
+**topology**; nothing asserts **values** — on a project whose own stated failure mode is wrong
+numbers. `parse_component_values()` already exists and is already imported by `test_netlist.py`, so
+a handful of assertions (`R32`, `R33`, `R37`/`R38`, `R43`/`R44`, `R45`) would be the highest-value
+tests to add. Promoting the combiner arithmetic out of the plan's shell heredoc into `tests/` is
+exactly what would have caught the 4.663/4.670 drift.
+
 ## Two things to fix before merge
 
 Triaged from the deferred-minor list across all task reviews:
