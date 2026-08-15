@@ -105,16 +105,12 @@ generalised past it.
 from __future__ import annotations
 
 import math
-import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_shook_netlist import DEFAULT_NET_PATH, parse_netlist  # noqa: E402
-from kicad_pcb import (  # noqa: E402
-    Board, _child_tag, _find_balanced, _split_children,
-    footprint_courtyard, read_placed_pads,
-)
+from kicad_pcb import Board, footprint_courtyard, read_placed_pads  # noqa: E402
 import gen_shook_power as _power  # noqa: E402
 import gen_shook_frontend as _frontend  # noqa: E402
 import gen_shook_detector as _detector  # noqa: E402
@@ -236,91 +232,6 @@ def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=()):
     bottom = y + row_h
     assert bottom <= 66.0, f"shelf starting at ({x0},{y0}) ran to y={bottom:.1f}, off the 66mm board"
     return bottom
-
-
-_LEGACY_FP_TEXT_RE = re.compile(r'^\(fp_text\s+(reference|value)\b')
-
-
-def drop_stale_legacy_reference_text(board_text: str) -> tuple[str, int]:
-    """Strip any leftover `(fp_text reference "...")` / `(fp_text value "...")` child
-    from every placed footprint in `board_text`. Returns (fixed_text, count_removed).
-
-    WHY THIS EXISTS -- a real defect found writing this generator, not a hypothetical:
-    `wl-shook:ADXL354_LCC14` (hardware/lib/wl-shook.pretty/, Task 3's own custom
-    footprint) encodes its Reference/Value using the LEGACY `(fp_text reference "REF**"
-    ...)` / `(fp_text value "ADXL354_LCC14" ...)` form, not the modern `(property
-    "Reference" ...)` / `(property "Value" ...)` form every STOCK footprint this board
-    places uses instead (confirmed directly: Resistor_SMD:R_0603_1608Metric carries
-    `property` entries for Reference/Value plus a SEPARATE, harmless `(fp_text user
-    "${REFERENCE}" ...)` -- a live-substituted F.Fab label, not a stale duplicate; this
-    function's own type check, `(reference|value)` only, leaves that `user`-typed one
-    alone on purpose). kicad_pcb.py's own `Board.place()` drops every LIBRARY `property`
-    child (`_DROP_TAGS` includes `"property"`) before writing its own fresh one carrying
-    the REAL reference -- but `_DROP_TAGS` has no entry for `fp_text`, so a footprint
-    using the legacy form keeps its stale `(fp_text reference "REF**" ...)` sitting
-    alongside Board.place()'s own correct `(property "Reference" "U5" ...)`, silently:
-    nothing in generation raises, and `self_check()`'s own courtyard-overlap check can't
-    see it either, since it is pure silkscreen text, not geometry. The collision only
-    became visible re-reading the WRITTEN file with kicad_pcb.py's own read_placed_pads()
-    after `kicad-cli pcb upgrade` -- confirmed empirically that the upgrade step is what
-    actually converts the legacy `fp_text` into a second, competing `(property
-    "Reference" ...)`, and that the STALE one wins: U5's own silkscreen reference read
-    "REF**" in the upgraded file, not "U5", even though every one of its 14 pads,
-    correctly netted, were untouched (this is a SILKSCREEN-TEXT-ONLY defect, not an
-    electrical one -- no pad, no net, no courtyard is affected, which is also why
-    self_check()'s own collision gate above stayed clean throughout).
-
-    FIX SCOPE, AND WHY IT LIVES HERE RATHER THAN IN THE FOOTPRINT ITSELF -- the root
-    cause is in a Task 3 deliverable (gen_wl_shook_footprints.py / the .kicad_mod it
-    writes), already reviewed and committed before this task existed, and
-    hardware/gen/kicad_pcb.py is vendored and must stay byte-identical (this task's own
-    brief). Both are out of this task's own scope to edit. This function is the
-    contained alternative: a post-process this generator applies to its OWN output only,
-    written generically (any footprint's stale `fp_text reference`/`value`, not
-    hardcoded to ADXL354_LCC14 specifically) rather than special-cased to the one part
-    that happens to exhibit it today. Recommending the real fix (regenerate
-    ADXL354_LCC14.kicad_mod emitting `property`, not `fp_text`) is left to
-    task-10-report.md for a human to action deliberately, the same "Fix round" pattern
-    every earlier task in this project already uses for a defect found in reviewing
-    committed work, rather than silently folding an edit to another task's file into
-    this one's own commit.
-    """
-    # Surgical, not reconstructive: each offending child is removed from the ORIGINAL
-    # block text as an exact substring match (found via the same _split_children() that
-    # confirmed it is a real top-level child, not a reconstruction of the block from its
-    # parts) -- everything else in the file, including whitespace this generator did not
-    # author, is untouched. Positions are re-found on the CURRENT (possibly already
-    # shortened) board_text on every iteration, via a forward-only cursor, rather than
-    # off a match list computed once up front -- board_text's own length changes each
-    # time a block is edited, which would silently invalidate any earlier match's own
-    # offset into it.
-    removed = 0
-    cursor = 0
-    while True:
-        m = re.search(r'\(footprint "', board_text[cursor:])
-        if not m:
-            break
-        start = cursor + m.start()
-        block = _find_balanced(board_text, start)
-        offenders = [
-            child for child in _split_children(block)
-            if _child_tag(child) == "fp_text" and _LEGACY_FP_TEXT_RE.match(child)
-        ]
-        fixed_block = block
-        for child in offenders:
-            # Board.place() joins a footprint's kept children with a bare "\n" (each
-            # child's own first line carries no extra tab -- its OWN nested lines do,
-            # confirmed against a real b.place() call's raw output before assuming it).
-            candidate = fixed_block.replace("\n" + child, "", 1)
-            assert candidate != fixed_block, (
-                f"expected to find {child[:40]!r} preceded by a newline in its own block"
-            )
-            fixed_block = candidate
-            removed += 1
-        if fixed_block != block:
-            board_text = board_text[:start] + fixed_block + board_text[start + len(block):]
-        cursor = start + len(fixed_block)
-    return board_text, removed
 
 
 def real_bbox(b: Board, footprints: dict, ref: str) -> tuple[float, float, float, float] | None:
@@ -589,17 +500,7 @@ def main() -> int:
         )
     )
 
-    board_text, n_legacy_refs = drop_stale_legacy_reference_text(b.render())
-    print(
-        f"dropped {n_legacy_refs} stale legacy (fp_text reference/value ...) "
-        f"child(ren) -- see drop_stale_legacy_reference_text()'s own docstring"
-    )
-    assert n_legacy_refs >= 1, (
-        "expected to find and drop at least ADXL354_LCC14's own stale (fp_text "
-        "reference \"REF**\") -- if this footprint was regenerated to emit `property` "
-        "instead, drop_stale_legacy_reference_text() and this assertion are now dead "
-        "code and should be removed, not silently left passing on zero matches"
-    )
+    board_text = b.render()
 
     OUT.mkdir(parents=True, exist_ok=True)
     PCB_PATH.write_text(board_text)
@@ -614,19 +515,29 @@ def main() -> int:
     # the artifact rather than the arithmetic that produced it").
     placed = read_placed_pads(PCB_PATH.read_text())
     u5_pads = [pos for (ref, _pad), pos in placed.items() if ref == u_sensor]
-    # This is the check that would have caught drop_stale_legacy_reference_text()'s own
-    # reason for existing, directly: before that fix, read_placed_pads() -- which
-    # identifies a footprint by its own (property "Reference" ...) text -- found U5's
-    # instance keyed under "REF**" instead of "U5" (the stale legacy fp_text had
-    # silently won out over Board.place()'s own correct property after `kicad-cli pcb
-    # upgrade`), so this exact list came back empty even though all 14 pads were present
-    # and correctly netted in the file. Asserting 14 here, not just truthiness, confirms
-    # every pad resolved under the RIGHT name, not merely that the name resolved at all.
+    # OUTCOME check, independent of how the fix that makes it pass actually works: until
+    # task-10 fix round 1 (2026-08-13/14, task-10-report.md), ADXL354_LCC14.kicad_mod
+    # (hardware/lib/wl-shook.pretty/, gen_wl_shook_footprints.py) encoded its Reference/
+    # Value using the LEGACY `(fp_text reference "REF**" ...)` form, which kicad_pcb.py's
+    # own Board.place() does not filter out of a library footprint (`_DROP_TAGS` has no
+    # `fp_text` entry, only `"property"`) -- so the stale text survived placement sitting
+    # alongside Board.place()'s own correct `(property "Reference" "U5" ...)`, and
+    # `kicad-cli pcb upgrade` later promoted the stale one over the correct one. Since
+    # read_placed_pads() identifies a footprint by its `(property "Reference" ...)` text,
+    # it found U5's instance keyed under "REF**" instead of "U5": this exact list came
+    # back empty even though all 14 pads were present and correctly netted in the file.
+    # gen_wl_shook_footprints.py now emits the modern `property` form instead (matching
+    # every stock footprint this board places, and MountingHole:MountingHole_2.2mm_M2),
+    # which lets Board.place()'s existing `_DROP_TAGS` drop the stale placeholder itself
+    # -- fixed at the root, not patched here. This check stays regardless: it verifies
+    # the written artifact, not whether the root fix holds. Asserting 14 here, not just
+    # truthiness, confirms every pad resolved under the RIGHT name, not merely that the
+    # name resolved at all.
     assert len(u5_pads) == 14, (
         f"found {len(u5_pads)} pads under reference {u_sensor!r} in the written file "
         f"(ADXL354_LCC14 has 14) -- if this is 0, U5's silkscreen reference likely "
-        f"reverted to the library's own stale placeholder; see "
-        f"drop_stale_legacy_reference_text()'s own docstring"
+        f"reverted to a stale placeholder (check ADXL354_LCC14.kicad_mod for a "
+        f"reintroduced legacy `fp_text reference/value` -- see task-10-report.md)"
     )
     hole1_pos = [pos for (ref, _pad), pos in placed.items() if ref == hole_refs[0]]
     assert hole1_pos, f"{hole_refs[0]} has no pad in the written file"

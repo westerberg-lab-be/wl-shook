@@ -190,9 +190,31 @@ def fp_rect(x1: float, y1: float, x2: float, y2: float, layer: str, width: float
     )
 
 
-def fp_text_ref(x: float, y: float, size: float = 1.0) -> str:
+def fp_property_ref(x: float, y: float, size: float = 1.0) -> str:
+    """Library-level `(property "Reference" "REF**" ...)` -- the MODERN form every stock
+    KiCad footprint uses for its Reference field (confirmed directly against a real one,
+    Resistor_SMD.pretty/R_0603_1608Metric.kicad_mod's own `(property "Reference" "REF**"
+    (at 0 -1.43 0) (layer "F.SilkS") (effects ...))`), and the same form
+    MountingHole:MountingHole_2.2mm_M2 -- already placed on this same board -- uses too.
+
+    This function used to emit the LEGACY `(fp_text reference "REF**" ...)` form instead.
+    That was a real, previously-shipped defect (see task-10-report.md, "A real,
+    previously-undocumented defect found and worked around," 2026-08-13 fix round 0):
+    hardware/gen/kicad_pcb.py's own Board.place() unconditionally drops every LIBRARY
+    `property` child before writing its own fresh, correctly-numbered one (`_DROP_TAGS`
+    includes `"property"`) -- exactly the mechanism that makes this a non-issue for every
+    stock footprint this board places -- but `_DROP_TAGS` has no entry for `fp_text`, so
+    the legacy form's stale `(fp_text reference "REF**" ...)` survived placement sitting
+    alongside Board.place()'s own correct `(property "Reference" "U5" ...)`, and
+    `kicad-cli pcb upgrade` then silently converted the stale survivor into a second,
+    competing `property` that won over the correct one -- U5's silkscreen read "REF**",
+    not "U5", in the written board. Emitting `property` here at the ROOT closes that gap
+    (Board.place() now drops this footprint's stale placeholder the same way it already
+    drops a stock footprint's) rather than requiring a downstream post-process to strip it
+    (gen_shook_pcb.py's now-removed drop_stale_legacy_reference_text() was that
+    post-process; task-10-report.md's fix round 1 removed it once this landed)."""
     return (
-        f'\t(fp_text reference "REF**"\n'
+        f'\t(property "Reference" "REF**"\n'
         f"\t\t(at {_fmt(x)} {_fmt(y)} 0)\n"
         f'\t\t(layer "F.SilkS")\n'
         f"\t\t(effects (font (size {_fmt(size)} {_fmt(size)}) (thickness 0.15)))\n"
@@ -200,9 +222,12 @@ def fp_text_ref(x: float, y: float, size: float = 1.0) -> str:
     )
 
 
-def fp_text_val(x: float, y: float, value: str, size: float = 1.0) -> str:
+def fp_property_val(x: float, y: float, value: str, size: float = 1.0) -> str:
+    """Library-level `(property "Value" "..." ...)` -- see fp_property_ref()'s own
+    docstring for the full defect history and root-cause reasoning this mirrors for the
+    Value field (legacy form was `(fp_text value "..." ...)`)."""
     return (
-        f'\t(fp_text value "{value}"\n'
+        f'\t(property "Value" "{value}"\n'
         f"\t\t(at {_fmt(x)} {_fmt(y)} 0)\n"
         f'\t\t(layer "F.Fab")\n'
         f"\t\t(effects (font (size {_fmt(size)} {_fmt(size)}) (thickness 0.15)))\n"
@@ -265,8 +290,8 @@ def build_adxl354_lcc14() -> str:
     crtyd = _OUTER + COURTYARD_MARGIN
     els.append(fp_rect(-crtyd, -crtyd, crtyd, crtyd, "F.CrtYd", 0.05))
 
-    els.append(fp_text_ref(0, -(crtyd + 1.0)))
-    els.append(fp_text_val(0, crtyd + 1.0, "ADXL354_LCC14"))
+    els.append(fp_property_ref(0, -(crtyd + 1.0)))
+    els.append(fp_property_val(0, crtyd + 1.0, "ADXL354_LCC14"))
 
     return assemble(
         "ADXL354_LCC14",
