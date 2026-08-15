@@ -17,6 +17,17 @@ clone that is every test in this file reporting "skipped", pytest exiting 0, and
 checked nothing looking green (see `_ensure_netlist()` below, its replacement). Full
 reasoning for all three lives in task-8-report.md's fix-round-1 entry.
 
+FIX ROUND 2 (2026-08-15) -- a re-review of round 1's own fix (c) found that
+`_ensure_netlist()` set its memoization flag True the moment an export was ATTEMPTED,
+before its exit code was ever checked. A first test hitting a broken export still raised
+correctly, but a SECOND test in the same pytest process found the flag already set, skipped
+the retry, and fell through to `assert NETLIST.exists()` -- which a stale `.net` already on
+disk (gitignored, never cleaned between runs) would satisfy, passing silently against a
+known-broken export. Fixed by memoizing SUCCESS, not ATTEMPT: the flag is now set only after
+`result.returncode == 0` is confirmed, and a genuine failure is cached and re-raised on every
+later call in the same process instead of being able to fall through. Full reasoning in
+task-8-report.md's fix-round-2 entry.
+
 Regenerate the netlist this file reads via:
     kicad-cli sch export netlist --format kicadsexpr \\
         -o hardware/shook/shook.net hardware/shook/shook.kicad_sch
@@ -44,8 +55,13 @@ NETLIST = REPO_ROOT / "hardware/shook/shook.net"
 SHOOK_SCH = REPO_ROOT / "hardware/shook/shook.kicad_sch"
 KICAD_CLI = shutil.which("kicad-cli")
 
-_exported_this_session = False  # see _ensure_netlist()'s own docstring for why this is
-# process-lifetime, not per-test, memoization.
+_exported_this_session = False  # True ONLY once an export has SUCCEEDED this session --
+# see _ensure_netlist()'s own docstring, "FIX ROUND 2", for why a merely-ATTEMPTED export
+# must never set this.
+_export_failure = None  # str, once an attempted export fails this session; re-raised on
+# every later call so a broken export cannot be silently skipped past (see "FIX ROUND 2").
+# Both flags are process-lifetime, not per-test, memoization -- see _ensure_netlist()'s own
+# docstring for why.
 
 
 def _ensure_netlist() -> None:
@@ -76,12 +92,41 @@ def _ensure_netlist() -> None:
       module flag) purely so nine-odd tests don't each pay a fresh kicad-cli invocation;
       correctness does not depend on that granularity, since the schematic is not being
       edited while pytest is running.
+
+    FIX ROUND 2 (2026-08-15): `_exported_this_session` used to be set True the moment an
+    export was ATTEMPTED, before its exit code was even checked -- so a first call whose
+    export genuinely failed would correctly raise, but a SECOND call in the same pytest
+    process saw the flag already True, skipped the retry entirely, and fell through
+    straight to `assert NETLIST.exists()`, which a stale `.net` already on disk (gitignored,
+    never cleaned between runs -- see module docstring) would satisfy. Every test after the
+    first would then quietly pass against yesterday's wiring -- exactly the false-green
+    shape this function's own "ALWAYS re-exports" reasoning above was written to prevent,
+    reintroduced one layer down by memoizing the ATTEMPT instead of the SUCCESS.
+
+    Fixed by two changes, both required together: `_exported_this_session` is now set True
+    only AFTER `result.returncode == 0` is confirmed, never before; and a failed attempt is
+    recorded in `_export_failure` and re-raised verbatim on every later call in the same
+    process, so a second (or ninth) test cannot silently skip past a known-broken export by
+    finding the memoization flag already set. Re-raising the cached failure, rather than
+    simply leaving the flag False and letting every remaining call retry the subprocess,
+    also preserves this function's own "once per pytest PROCESS" performance intent on the
+    failure path, not just the success path -- a broken schematic now costs one kicad-cli
+    invocation across the whole suite, not up to nine. Reproduced first (isolated scratch
+    paths, a stale fixture, a genuinely-broken export, two tests in one pytest process --
+    exactly what round 1's own verification never exercised), then fixed, then re-verified;
+    full evidence in task-8-report.md's fix-round-2 entry.
     """
-    global _exported_this_session
+    global _exported_this_session, _export_failure
     if KICAD_CLI is None:
         pytest.skip("kicad-cli not installed; cannot export or verify the netlist")
+    if _export_failure is not None:
+        # A prior call THIS SESSION already tried and genuinely failed. Re-raise the same
+        # verdict rather than either falling through as if nothing happened (the round-2
+        # bug) or re-running a possibly-slow subprocess for every remaining test -- the
+        # schematic is not being edited mid-run (see above), so a retry cannot discover a
+        # different outcome.
+        raise AssertionError(_export_failure)
     if not _exported_this_session:
-        _exported_this_session = True
         result = subprocess.run(
             [
                 KICAD_CLI, "sch", "export", "netlist", "--format", "kicadsexpr",
@@ -89,14 +134,18 @@ def _ensure_netlist() -> None:
             ],
             capture_output=True, text=True,
         )
-        assert result.returncode == 0, (
-            f"kicad-cli is installed but exporting the netlist failed (exit "
-            f"{result.returncode}) -- a real problem, not a reason to skip:\n"
-            f"stdout: {result.stdout}\nstderr: {result.stderr}"
-        )
+        if result.returncode != 0:
+            _export_failure = (
+                f"kicad-cli is installed but exporting the netlist failed (exit "
+                f"{result.returncode}) -- a real problem, not a reason to skip:\n"
+                f"stdout: {result.stdout}\nstderr: {result.stderr}"
+            )
+            raise AssertionError(_export_failure)
+        _exported_this_session = True  # only ever set True once success is confirmed
     assert NETLIST.exists(), (
-        f"kicad-cli is installed and the export command exited 0, but {NETLIST} still "
-        f"does not exist -- investigate before trusting any test in this file"
+        f"kicad-cli reported a successful netlist export earlier this session (this call "
+        f"or an earlier one this process -- see _exported_this_session), but {NETLIST} "
+        f"still does not exist -- investigate before trusting any test in this file"
     )
 
 
