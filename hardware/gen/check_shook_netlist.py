@@ -1,22 +1,28 @@
-"""Parse hardware/shook/shook.net and expose its connectivity as {reference: {pad: net}}.
+"""Parse hardware/shook/shook.net and expose its connectivity as {reference: {pad: net}} --
+a COMPONENT-keyed view, deliberately NOT wl-sync's own check_mule_netlist.py::parse_netlist()
+NET-keyed shape ({net_name: [Node, ...]}). Said up front, not two paragraphs in: the parsing
+TECHNIQUE below mirrors wl-sync's (same regexes, same reasoning -- see "PARSING TECHNIQUE"
+below), but the RETURN SHAPE is a considered divergence, not an inconsistency -- see "RETURN
+SHAPE" below for why a PCB generator specifically wants this project's own shape instead.
 
-Why this exists, not just the regex inline in tests/test_netlist.py: `tests/test_netlist.py`'s
-own `nets()` helper only proves a net NAME appears somewhere in the design -- it cannot tell
-"+3V0REF exists" from "+3V0REF exists and the accelerometer is actually on it". Answering that
-needs node-level connectivity (which reference's which pad lands on which net), which is what
-`parse_netlist()` below provides. Task 10's PCB generator imports this module directly rather
-than re-implementing the parse, so the ratsnest it builds matches the schematic exactly and a
-change to the netlist export format only needs fixing in one place.
+Why this exists at all, not just the regex inline in tests/test_netlist.py: `tests/
+test_netlist.py`'s own `nets()` helper only proves a net NAME appears somewhere in the
+design -- it cannot tell "+3V0REF exists" from "+3V0REF exists and the accelerometer is
+actually on it". Answering that needs node-level connectivity (which reference's which pad
+lands on which net), which is what `parse_netlist()` below provides. Task 10's PCB generator
+imports this module directly rather than re-implementing the parse, so the ratsnest it
+builds matches the schematic exactly and a change to the netlist export format only needs
+fixing in one place.
 
-Mirrors `../wl-sync/hardware/gen/check_mule_netlist.py` (read first, per this task's own
-brief) in its parsing technique -- same `\\s+`-tolerant regexes, for the same reason: KiCad
-10.0.5 pretty-prints a netlist's `(nets ...)` section across many lines, not the single-line
+PARSING TECHNIQUE -- mirrors `../wl-sync/hardware/gen/check_mule_netlist.py` (read first,
+per this task's own brief): same `\\s+`-tolerant regexes, for the same reason: KiCad 10.0.5
+pretty-prints a netlist's `(nets ...)` section across many lines, not the single-line
 `(net (code "1") (name "FOO"))` form older tooling (and a naive literal-space regex) expects.
 Confirmed against a real `kicad-cli sch export netlist --format kicadsexpr` run on this
 project's own hardware/shook/shook.kicad_sch: the literal-space pattern parses zero nets from
 a file containing 89 of them.
 
-The RETURN SHAPE deliberately differs from wl-sync's own `parse_netlist()` (which returns
+RETURN SHAPE -- deliberately differs from wl-sync's own `parse_netlist()` (which returns
 `{net_name: [Node, ...]}`, a net-keyed view): this one returns `{reference: {pad: net}}`, a
 component-keyed view, because that's what a PCB generator (Task 10) actually consumes -- for
 each footprint it places, and each of that footprint's own numbered pads, which net must that

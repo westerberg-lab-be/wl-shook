@@ -5,15 +5,31 @@ schematic is correct -- a sheet can be ERC-clean and still not implement the spe
 assertions are what catch that: they read the exported netlist and check that the specific
 nets/nodes the design spec requires actually exist and are wired the way the spec demands.
 
+FIX ROUND 1 (2026-08-15) -- task-8-brief.md's own Step 3b, added after a review found three
+Important gaps, all in the ORIGINAL brief's own scoping, not the first implementer's
+execution: (a) 10 of 28 contract nets -- the whole indicators sheet plus most of power --
+had no assertion of any kind (see CONTRACT_NETS below); (b) nothing checked that the three
+accelerometer axis chains stay disjoint end to end -- existence alone cannot tell "wired
+right" from "two axes silently sharing one source, a third never measured" (see
+test_axis_chains_are_disjoint_and_complete() below); (c) `_require_netlist()` used to skip
+identically whether kicad-cli was missing or someone just forgot to export -- on a fresh
+clone that is every test in this file reporting "skipped", pytest exiting 0, and a run that
+checked nothing looking green (see `_ensure_netlist()` below, its replacement). Full
+reasoning for all three lives in task-8-report.md's fix-round-1 entry.
+
 Regenerate the netlist this file reads via:
     kicad-cli sch export netlist --format kicadsexpr \\
         -o hardware/shook/shook.net hardware/shook/shook.kicad_sch
 
-hardware/shook/shook.net is gitignored (hardware/.gitignore: `*.net`), so every test here
-skips gracefully (not silently "passes") when it is absent -- see `_require_netlist()`.
+...though you should not normally need to run that yourself: `_ensure_netlist()` below does
+it automatically whenever kicad-cli is installed. It stays a manual step only on a machine
+with no kicad-cli at all, where every test in this file skips instead of running.
 """
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -25,15 +41,67 @@ if str(REPO_ROOT) not in sys.path:
 from hardware.gen.check_shook_netlist import parse_component_values, parse_netlist  # noqa: E402
 
 NETLIST = REPO_ROOT / "hardware/shook/shook.net"
+SHOOK_SCH = REPO_ROOT / "hardware/shook/shook.kicad_sch"
+KICAD_CLI = shutil.which("kicad-cli")
+
+_exported_this_session = False  # see _ensure_netlist()'s own docstring for why this is
+# process-lifetime, not per-test, memoization.
 
 
-def _require_netlist() -> None:
-    if not NETLIST.exists():
-        pytest.skip("netlist not exported; run kicad-cli sch export netlist")
+def _ensure_netlist() -> None:
+    """Fix (c): make hardware/shook/shook.net exist and reflect the CURRENT
+    shook.kicad_sch before any test reads it. Replaces the old `_require_netlist()`, which
+    skipped identically whether kicad-cli was missing or someone just forgot the export
+    step -- indistinguishable in a pytest summary, and indistinguishable from a run that
+    actually checked something once every test in the file is skipping (module docstring,
+    "FIX ROUND 1").
+
+    Two genuinely different cases, deliberately handled differently:
+
+    - kicad-cli not installed (`shutil.which` found nothing): skip. There is nothing this
+      suite can do about that on this machine, and pytest's own summary line distinguishes
+      "skipped" from "passed" (confirmed directly -- see task-8-report.md's own "Skip-not-
+      vacuous-pass" section from the original round) -- so a CI consumer checking for
+      "passed" in the output is not fooled the way a bare `exit 0` would fool it.
+    - kicad-cli IS installed: export automatically, rather than skip OR fail-with-
+      instructions (the brief's other offered option). Chosen because kicad-cli being
+      present is exactly the condition under which this function CAN just do the export
+      itself -- failing instead would only move the human-memory dependency one step
+      later (from "remember to export" to "remember to read the failure message and go
+      export"), not remove it. ALWAYS re-exports rather than trusting a file that merely
+      happens to already exist: a stale .net left over from before the last schematic edit
+      would make every test below quietly pass against yesterday's wiring -- the same
+      false-green shape as skipping, just relocated from "missing" to "stale", and no
+      better. Exported once per pytest PROCESS, not once per test (`_exported_this_session`
+      module flag) purely so nine-odd tests don't each pay a fresh kicad-cli invocation;
+      correctness does not depend on that granularity, since the schematic is not being
+      edited while pytest is running.
+    """
+    global _exported_this_session
+    if KICAD_CLI is None:
+        pytest.skip("kicad-cli not installed; cannot export or verify the netlist")
+    if not _exported_this_session:
+        _exported_this_session = True
+        result = subprocess.run(
+            [
+                KICAD_CLI, "sch", "export", "netlist", "--format", "kicadsexpr",
+                "-o", str(NETLIST), str(SHOOK_SCH),
+            ],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 0, (
+            f"kicad-cli is installed but exporting the netlist failed (exit "
+            f"{result.returncode}) -- a real problem, not a reason to skip:\n"
+            f"stdout: {result.stdout}\nstderr: {result.stderr}"
+        )
+    assert NETLIST.exists(), (
+        f"kicad-cli is installed and the export command exited 0, but {NETLIST} still "
+        f"does not exist -- investigate before trusting any test in this file"
+    )
 
 
 def nets() -> set[str]:
-    _require_netlist()
+    _ensure_netlist()
     text = NETLIST.read_text()
     # KiCad 10.0.5 pretty-prints the netlist across multiple lines -- the net blocks
     # are NOT the single-line `(net (code "1") (name "FOO"))` form older tooling wrote.
@@ -89,7 +157,7 @@ def test_accelerometer_runs_from_the_precision_reference_not_the_rail():
     # supply-domain pads by pin NUMBER (VSUPPLY=11, VDDIO=5, STBY=7 -- from
     # hardware/gen/gen_wl_shook_lib.py's ADXL354_LEFT/ADXL354_RIGHT pin table) land on
     # +3V0REF specifically, not just that the net exists somewhere in the design.
-    _require_netlist()
+    _ensure_netlist()
     values = parse_component_values(NETLIST)
     adxl_refs = [ref for ref, value in values.items() if value == "ADXL354C"]
     assert len(adxl_refs) == 1, (
@@ -116,3 +184,288 @@ def test_no_digital_or_mcu_nets_crept_in():
     # Global constraint: no MCU, no firmware, no digital output.
     forbidden = {"SCL", "SDA", "SWDIO", "SWCLK", "MISO", "MOSI", "SCK", "UART_TX", "UART_RX"}
     assert not (forbidden & nets())
+
+
+# ---------------------------------------------------------------------------------------
+# Fix (a): every contract net, not just the 18 the original test set touched by name.
+# ---------------------------------------------------------------------------------------
+# Sourced from each sheet generator's OWN CONTRACT_NETS list (hardware/gen/gen_shook_
+# power.py, gen_shook_frontend.py, gen_shook_detector.py, gen_shook_indicators.py) --
+# cross-checked directly against that source, not trusted from the brief's own prose
+# (task-8-brief.md's own instruction: "verify that list against the four generators
+# before trusting it -- if a name here disagrees with what a sheet actually builds, say
+# so rather than making the test match a name I gave you").
+#
+# One net named in the brief's own "full contract, by sheet" list does NOT appear below:
+# VBUS_CHG, listed there under "power". Checked directly against gen_shook_power.py:
+# VBUS_CHG is a real net (Q1's drain -- the switched supply feeding the charger's own VIN
+# pin, see that file's _place_charger()) but it is NOT part of the power sheet's own
+# produced interface contract. gen_shook_power.py's own CONTRACT_NETS asserts
+# `len(...) == 8` and does not include it; VBUS_CHG never crosses a sheet boundary as a
+# documented interface point the way the other 8 power nets do -- it stays local to
+# power.kicad_sch, upstream and downstream of Q1 only. This also self-checks
+# arithmetically: the brief's OWN "18 touched + 10 unguarded = 28 total" accounting (and
+# its own list of the 10 unguarded names) only balances against the 8-net power contract,
+# not a 9-net one with VBUS_CHG folded in -- the brief's summary and its own by-sheet list
+# disagree with each other by exactly this one name, and the summary (28, matching every
+# generator's own CONTRACT_NETS) is the one used here. Reported per this task's own
+# instruction rather than silently resolved either direction.
+CONTRACT_NETS = {
+    # power (gen_shook_power.py CONTRACT_NETS, 8)
+    "VBAT", "+5V5", "+3V0REF", "VBUS", "AGND", "SW_CHG_INH", "CHG_STAT", "VBUS_DET",
+    # frontend (gen_shook_frontend.py CONTRACT_NETS, 7)
+    "ACC_X", "ACC_Y", "ACC_Z", "HP_X", "HP_Y", "HP_Z", "ACC_TEMP",
+    # detector (gen_shook_detector.py CONTRACT_NETS, 9)
+    "RMS_X", "RMS_Y", "RMS_Z", "MAXV", "SUMV", "COMB", "OUT_SUM", "OUT_FILT", "SHOOK_OUT",
+    # indicators (gen_shook_indicators.py CONTRACT_NETS, 4)
+    "TEST_BTN", "GAUGE1", "GAUGE2", "GAUGE3",
+}
+assert len(CONTRACT_NETS) == 28
+
+
+def test_every_contract_net_exists():
+    """Fix (a). The original test set touched 18 of these 28 nets by name and left the
+    other 10 -- TEST_BTN, GAUGE1, GAUGE2, GAUGE3, VBAT, +5V5, VBUS, AGND, CHG_STAT,
+    VBUS_DET -- entirely unguarded: no test failed if any of them silently vanished from
+    the design. Existence checks are cheap; this closes all 28 at once. See
+    test_battery_gauge_nets_exist() below for why the indicators sheet specifically also
+    gets its own, separately-named test rather than relying on this one alone.
+    """
+    present = nets()
+    missing = CONTRACT_NETS - present
+    assert not missing, f"contract nets missing from the exported netlist: {sorted(missing)}"
+
+
+def test_battery_gauge_nets_exist():
+    """Singled out from test_every_contract_net_exists() above because of what these four
+    nets ARE, not merely to re-check them under a friendlier name. Spec decision 9
+    declined a low-battery cutoff, so a cell that goes flat mid-session drops this board's
+    own output to 0V, which a downstream comparator reads as stillness -- the task then
+    runs ungated for the rest of the day with nothing else catching that failure in real
+    time. gen_shook_indicators.py:163-171 states plainly that this momentary gauge
+    (TEST_BTN gates it; GAUGE1/2/3 are its three threshold LEDs) is the ONLY warning a
+    session ever gets of that failure mode. A safety-relevant sheet with zero assertions
+    of any kind was the single largest gap in the original test set -- this is that gap
+    closed, named specifically enough that a future reader grepping test names finds it
+    immediately, not just folded anonymously into a 28-item bulk check.
+    """
+    present = nets()
+    for net in ("TEST_BTN", "GAUGE1", "GAUGE2", "GAUGE3"):
+        assert net in present, f"{net} missing -- the battery gauge is not fully wired"
+
+
+# ---------------------------------------------------------------------------------------
+# Fix (b): the three axis chains are pairwise disjoint and cover all three axes.
+# ---------------------------------------------------------------------------------------
+# Sourced pin numbers, not guessed: ADXL354 XOUT/YOUT/ZOUT = pins 12/13/14
+# (gen_shook_frontend.py's own _place_sensor() u_map, cross-checked against
+# gen_wl_shook_lib.py's ADXL354_LEFT/ADXL354_RIGHT pin table -- the same source the
+# accelerometer test above already cites for VSUPPLY/VDDIO/STBY); LTC1966 VOUT = pin 5
+# (gen_shook_detector.py's own _place_rms_axis() u_map).
+_ADXL354_AXIS_PINS = ("12", "13", "14")
+_LTC1966_VOUT_PIN = "5"
+
+
+def _refs_on_net(pads: dict, net: str, prefix: str) -> list[str]:
+    """Every component reference starting with `prefix` (e.g. "C") that has at least one
+    pad landing on `net`. Safe to scan the WHOLE parsed netlist rather than some local
+    neighbourhood: net names are unique strings in a KiCad netlist, so two electrically
+    unrelated components can never accidentally share one -- any ref this finds genuinely
+    touches this exact net, wherever in the design it lives."""
+    return [ref for ref, by_pad in pads.items() if ref.startswith(prefix) and net in by_pad.values()]
+
+
+def _other_pad(pads: dict, ref: str, known_net: str) -> str:
+    """For a 2-pin part `ref`, the net on whichever pad is NOT `known_net`. Asserts the
+    part genuinely has exactly 2 pads first, rather than silently indexing past a part
+    that turned out to have more or fewer -- that would itself be a surprise worth
+    stopping on, not a case to paper over with a "first non-matching pad" guess."""
+    by_pad = pads[ref]
+    assert len(by_pad) == 2, f"{ref}: expected a 2-pin part, has pads {sorted(by_pad)}"
+    others = [net for pad, net in by_pad.items() if net != known_net]
+    assert len(others) == 1, f"{ref}: both pads land on {known_net!r}"
+    return others[0]
+
+
+def _walk_axis_chain(pads: dict, adxl_ref: str, sensor_pin: str) -> tuple[str, str, str]:
+    """Walk ONE physical axis chain end to end, starting at one of the ADXL354's own
+    three output pins, and return (acc_net, hp_net, rms_net) -- the three contract nets
+    THIS SPECIFIC PHYSICAL CHAIN passes through. Ties each hop to the next via the SAME
+    component reference, never by assuming a net-name suffix carries through, following
+    gen_shook_frontend.py's _place_axis_filter() topology (in_net --C1--> FA --R1-->
+    out_net) and gen_shook_detector.py's _place_rms_axis() (hp_net --Cc--> RMSIN --[same
+    LTC1966, IN1 to VOUT]--> rms_net). This is the same "walk the real parts, don't trust
+    the label" discipline task-8-brief.md cites from wl-sync's own
+    check_mule_netlist.py::_walk_channel(), adapted to this board's actual topology rather
+    than copied verbatim -- there is no 74x541-style fixed pin-pairing invariant to check
+    here, so the LTC1966's own IN1->VOUT relationship is instead asserted as a documented
+    IC function, the same way this file's accelerometer test already trusts a sourced pin
+    table rather than re-deriving one from first principles.
+
+    Every `assert len(candidates) == 1` below IS the actual defect detector: 0 candidates
+    means nothing downstream reads this net (an axis silently dropped); 2+ means something
+    ELSE also reads it (two axes silently sharing one source). See
+    test_axis_chain_duplication_is_caught() below for this observed firing, both
+    directions, on a synthetic fixture built to reproduce exactly that failure.
+    """
+    acc_net = pads[adxl_ref][sensor_pin]
+
+    c1_candidates = _refs_on_net(pads, acc_net, "C")
+    assert len(c1_candidates) == 1, (
+        f"{acc_net}: expected exactly 1 filter input cap reading it, found {c1_candidates}"
+    )
+    fa_net = _other_pad(pads, c1_candidates[0], acc_net)
+
+    r1_candidates = _refs_on_net(pads, fa_net, "R")
+    assert len(r1_candidates) == 1, (
+        f"{fa_net} (downstream of {acc_net} via {c1_candidates[0]}): expected exactly 1 "
+        f"feedback resistor, found {r1_candidates}"
+    )
+    hp_net = _other_pad(pads, r1_candidates[0], fa_net)
+
+    cc_candidates = _refs_on_net(pads, hp_net, "C")
+    assert len(cc_candidates) == 1, (
+        f"{hp_net}: expected exactly 1 RMS-converter coupling cap reading it, found "
+        f"{cc_candidates} -- 0 means no RMS channel reads this high-pass output (an axis "
+        f"silently dropped), 2+ means two RMS channels share the same source (one axis "
+        f"measured twice while another is never measured)"
+    )
+    rmsin_net = _other_pad(pads, cc_candidates[0], hp_net)
+
+    ltc_candidates = _refs_on_net(pads, rmsin_net, "U")
+    assert len(ltc_candidates) == 1, (
+        f"{rmsin_net}: expected exactly 1 LTC1966 reading it, found {ltc_candidates}"
+    )
+    rms_net = pads[ltc_candidates[0]][_LTC1966_VOUT_PIN]
+
+    return acc_net, hp_net, rms_net
+
+
+def test_axis_chains_are_disjoint_and_complete():
+    """Fix (b). The existence checks above (and the original test set) prove ACC_X/HP_X/
+    RMS_X etc. all appear SOMEWHERE in the design. They cannot tell a correctly-wired
+    board from one where, say, RMS_X and RMS_Y are both fed from HP_Y: every one of those
+    six net NAMES would still exist, `nets()` would still find all of them, and nothing
+    above would notice that one axis is silently measured twice while another is never
+    measured at all.
+
+    This test deliberately does NOT require "X feeds HP_X feeds RMS_X" in that literal
+    order. A pure permutation -- the physical X-axis output consistently ending up on the
+    channel labelled HP_Y/RMS_Y instead -- is electrically harmless on this board: the
+    combiner computes a*max(Rx,Ry,Rz) + b*(Rx+Ry+Rz) (spec Sec.4.4), and both max() and
+    sum() are symmetric in their three arguments, so relabelling which physical axis
+    drives which channel changes the computed output not at all. A test demanding a
+    specific label assignment would fail on a board that works perfectly.
+
+    What the circuit DOES require, and what this test actually checks: each of the three
+    physical sensor outputs feeds exactly one high-pass stage, each high-pass stage feeds
+    exactly one RMS converter, and -- walked end to end via _walk_axis_chain() -- the
+    three resulting chains are pairwise disjoint and, together, cover all three of each
+    stage's contract nets. Duplication or omission anywhere along that chain is exactly
+    the failure class described above, and is exactly what this test exists to catch.
+    """
+    _ensure_netlist()
+    values = parse_component_values(NETLIST)
+    adxl_refs = [ref for ref, value in values.items() if value == "ADXL354C"]
+    assert len(adxl_refs) == 1, f"expected exactly one ADXL354C component, found {adxl_refs}"
+    adxl_ref = adxl_refs[0]
+
+    pads = parse_netlist(NETLIST)
+    chains = [_walk_axis_chain(pads, adxl_ref, pin) for pin in _ADXL354_AXIS_PINS]
+
+    acc_nets = {chain[0] for chain in chains}
+    hp_nets = {chain[1] for chain in chains}
+    rms_nets = {chain[2] for chain in chains}
+
+    assert len(acc_nets) == 3, (
+        f"the 3 sensor pins do not land on 3 distinct nets: {[c[0] for c in chains]}"
+    )
+    assert acc_nets == {"ACC_X", "ACC_Y", "ACC_Z"}, acc_nets
+    assert len(hp_nets) == 3, (
+        f"the 3 axis chains do not reach 3 distinct high-pass nets: {[c[1] for c in chains]}"
+    )
+    assert hp_nets == {"HP_X", "HP_Y", "HP_Z"}, hp_nets
+    assert len(rms_nets) == 3, (
+        f"the 3 axis chains do not reach 3 distinct RMS nets: {[c[2] for c in chains]}"
+    )
+    assert rms_nets == {"RMS_X", "RMS_Y", "RMS_Z"}, rms_nets
+
+
+def test_axis_chain_duplication_is_caught():
+    """Negative control for test_axis_chains_are_disjoint_and_complete() above, built the
+    way the accelerometer test's own strengthening was verified (task-8-report.md, "TDD
+    evidence" #4): a synthetic netlist fixture run through the REAL parse_netlist(), not a
+    claim that the logic above "would presumably" catch a problem. Unlike that precedent
+    this one is committed, not scratch-only -- the walk above is multi-hop and meaningfully
+    more complex than a single-pin check, so it is worth a permanent guard that runs every
+    time this file runs rather than a one-time verification taken on faith afterwards (the
+    same reasoning wl-sync's own check_mule_netlist.py::self_test() is built on, cited in
+    task-8-brief.md as this fix's own precedent: "A test never observed failing is not
+    known to work").
+
+    Fixture: two miniature axis chains ("A" and "B", standing in for any two of X/Y/Z)
+    that are individually well-formed EXCEPT that both of their RMS-converter coupling
+    caps (CCA, CCB) were wired to chain B's own high-pass net (T_HP_B) instead of one
+    each -- literally "RMS_X and RMS_Y both fed from HP_Y", the exact failure this fix's
+    own brief names, with chain A/B standing in for X/Y and T_-prefixed names standing in
+    for the real contract nets so this fixture can never be confused with real board data.
+    Walking chain A must fail on the OMISSION side (T_HP_A: 0 coupling caps read it);
+    walking chain B must fail on the DUPLICATION side (T_HP_B: 2 do). Both were observed
+    to fail with exactly these reasons while this test was being written (see
+    task-8-report.md) -- this is that observation, preserved as a real, running assertion
+    rather than a claim about one.
+    """
+    fake_netlist = """
+(export
+  (nets
+    (net (code "1") (name "T_ACC_A")
+      (node (ref "U_SENS") (pin "1") (pinfunction "XOUT_1") (pintype "output"))
+      (node (ref "C1A") (pin "1") (pintype "passive"))
+    )
+    (net (code "2") (name "T_FA_A")
+      (node (ref "C1A") (pin "2") (pintype "passive"))
+      (node (ref "R1A") (pin "1") (pintype "passive"))
+    )
+    (net (code "3") (name "T_HP_A")
+      (node (ref "R1A") (pin "2") (pintype "passive"))
+    )
+    (net (code "4") (name "T_ACC_B")
+      (node (ref "U_SENS") (pin "2") (pinfunction "YOUT_2") (pintype "output"))
+      (node (ref "C1B") (pin "1") (pintype "passive"))
+    )
+    (net (code "5") (name "T_FA_B")
+      (node (ref "C1B") (pin "2") (pintype "passive"))
+      (node (ref "R1B") (pin "1") (pintype "passive"))
+    )
+    (net (code "6") (name "T_HP_B")
+      (node (ref "R1B") (pin "2") (pintype "passive"))
+      (node (ref "CCA") (pin "1") (pintype "passive"))
+      (node (ref "CCB") (pin "1") (pintype "passive"))
+    )
+    (net (code "7") (name "T_RMSIN_A")
+      (node (ref "CCA") (pin "2") (pintype "passive"))
+      (node (ref "U_LTC_A") (pin "2") (pintype "input"))
+    )
+    (net (code "8") (name "T_RMS_A")
+      (node (ref "U_LTC_A") (pin "5") (pintype "output"))
+    )
+    (net (code "9") (name "T_RMSIN_B")
+      (node (ref "CCB") (pin "2") (pintype "passive"))
+      (node (ref "U_LTC_B") (pin "2") (pintype "input"))
+    )
+    (net (code "10") (name "T_RMS_B")
+      (node (ref "U_LTC_B") (pin "5") (pintype "output"))
+    )
+  )
+)
+"""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        fixture_path = Path(tmpdir) / "fixture_axis_share.net"
+        fixture_path.write_text(fake_netlist)
+        pads = parse_netlist(fixture_path)
+
+        with pytest.raises(AssertionError, match="0 means no RMS channel reads"):
+            _walk_axis_chain(pads, "U_SENS", "1")  # chain A: T_HP_A, nothing reads it
+
+        with pytest.raises(AssertionError, match=r"found \['CCA', 'CCB'\]"):
+            _walk_axis_chain(pads, "U_SENS", "2")  # chain B: T_HP_B, two caps read it
