@@ -1,0 +1,3215 @@
+(kicad_sch
+	(version 20231120)
+	(generator "wl-sync-gen")
+	(generator_version "8.0")
+	(uuid "a737052c-8e1a-401a-80a6-064a13b64dec")
+	(paper "A1")
+	(lib_symbols
+(symbol "wl-shook:ADXL354"
+		(pin_names
+			(offset 1.016)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "U"
+			(at -25.4 12.7 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "ADXL354"
+			(at -25.4 -12.7 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "wl-shook:ADXL354_LCC14"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.analog.com/media/en/technical-documentation/data-sheets/adxl354_adxl355.pdf"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "3-axis MEMS accelerometer, analog output, E-14-1 (14-terminal ceramic LCC, castellated). ADXL354B: +-2g/+-4g; ADXL354C: +-2g/+-8g, range selected by the RANGE pin (ground=lower range, VDDIO=upper range). Sensitivity 400mV/g typ at +-2g (Table 1). VSUPPLY 2.25-3.6V enables internal LDOs generating V1P8DIG/V1P8ANA; tie VSUPPLY to VSS instead to supply 1.8V externally (part-selection.md Sec.2.6/2.8)."
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "accelerometer MEMS analog ADXL354 3-axis LCC castellated"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "ADXL354_0_1"
+			(rectangle
+				(start -25.4 10.16)
+				(end 25.4 -10.16)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+		)
+		(symbol "ADXL354_1_1"
+			(pin power_in line
+				(at -29.209999999999997 8.89 0)
+				(length 3.81)
+				(name "VSUPPLY"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "11"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin power_in line
+				(at -29.209999999999997 6.3500000000000005 0)
+				(length 3.81)
+				(name "VDDIO"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "5"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin power_out line
+				(at -29.209999999999997 3.8100000000000005 0)
+				(length 3.81)
+				(name "V1P8ANA"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "10"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin power_out line
+				(at -29.209999999999997 1.2700000000000005 0)
+				(length 3.81)
+				(name "V1P8DIG"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "8"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin power_in line
+				(at -29.209999999999997 -1.2699999999999996 0)
+				(length 3.81)
+				(name "VSS"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "9"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin power_in line
+				(at -29.209999999999997 -3.8099999999999987 0)
+				(length 3.81)
+				(name "VSSIO"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "6"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin input line
+				(at 29.209999999999997 8.89 180)
+				(length 3.81)
+				(name "RANGE"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "1"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin input line
+				(at 29.209999999999997 6.3500000000000005 180)
+				(length 3.81)
+				(name "STBY"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "7"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin input line
+				(at 29.209999999999997 3.8100000000000005 180)
+				(length 3.81)
+				(name "ST1"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "2"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin input line
+				(at 29.209999999999997 1.2700000000000005 180)
+				(length 3.81)
+				(name "ST2"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "3"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin output line
+				(at 29.209999999999997 -1.2699999999999996 180)
+				(length 3.81)
+				(name "TEMP"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "4"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin output line
+				(at 29.209999999999997 -3.8099999999999987 180)
+				(length 3.81)
+				(name "XOUT"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "12"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin output line
+				(at 29.209999999999997 -6.35 180)
+				(length 3.81)
+				(name "YOUT"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "13"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+			(pin output line
+				(at 29.209999999999997 -8.89 180)
+				(length 3.81)
+				(name "ZOUT"
+					(effects (font (size 1.27 1.27)))
+				)
+				(number "14"
+					(effects (font (size 1.27 1.27)))
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "Device:C"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0.254)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "C"
+			(at 0.635 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "C"
+			(at 0.635 -2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 0.9652 -3.81 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "cap capacitor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "C_*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "C_0_1"
+			(polyline
+				(pts
+					(xy -2.032 0.762) (xy 2.032 0.762)
+				)
+				(stroke
+					(width 0.508)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -2.032 -0.762) (xy 2.032 -0.762)
+				)
+				(stroke
+					(width 0.508)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "C_1_1"
+			(pin passive line
+				(at 0 3.81 270)
+				(length 2.794)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 2.794)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "Jumper:Jumper_3_Bridged12"
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "JP"
+			(at -2.54 -2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "Jumper_3_Bridged12"
+			(at 0 2.794 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Jumper, 3-pole, pins 1+2 closed/bridged"
+			(at 0 -11.43 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "Jumper SPDT"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "Jumper* TestPoint*3Pads* TestPoint*Bridge*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "Jumper_3_Bridged12_0_0"
+			(circle
+				(center -2.032 0)
+				(radius 0.508)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(circle
+				(center 0 0)
+				(radius 0.508)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(circle
+				(center 2.032 0)
+				(radius 0.508)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "Jumper_3_Bridged12_0_1"
+			(arc
+				(start -2.032 0.508)
+				(mid -1.143 0.8155)
+				(end -0.254 0.508)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0 -1.27) (xy 0 -0.508)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "Jumper_3_Bridged12_1_1"
+			(pin passive line
+				(at -5.08 0 0)
+				(length 2.54)
+				(name "A"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 2.54)
+				(name "C"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 5.08 0 180)
+				(length 2.54)
+				(name "B"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "Connector:TestPoint"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0.762)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "TP"
+			(at 0 6.858 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "TestPoint"
+			(at 0 5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 5.08 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 5.08 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "test point"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "test point tp"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "Pin* Test*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "TestPoint_0_1"
+			(circle
+				(center 0 3.302)
+				(radius 0.762)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "TestPoint_1_1"
+			(pin passive line
+				(at 0 0 90)
+				(length 2.54)
+				(name "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "Device:R"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "R"
+			(at 2.032 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "R"
+			(at 0 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at -1.778 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "R res resistor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "R_*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "R_0_1"
+			(rectangle
+				(start -1.016 -2.54)
+				(end 1.016 2.54)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "R_1_1"
+			(pin passive line
+				(at 0 3.81 270)
+				(length 1.27)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 1.27)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+(symbol "Amplifier_Operational:MCP6004"
+		(pin_names
+			(offset 0.127)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "U"
+			(at 0 5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "MCP6004"
+			(at 0 -5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at -1.27 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "http://ww1.microchip.com/downloads/en/DeviceDoc/21733j.pdf"
+			(at 1.27 5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "1MHz, Low-Power Op Amp, DIP-14/SOIC-14/TSSOP-14"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_locked" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "quad opamp"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "SOIC*3.9x8.7mm*P1.27mm* DIP*W7.62mm* TSSOP*4.4x5mm*P0.65mm* SSOP*5.3x6.2mm*P0.65mm* MSOP*3x3mm*P0.5mm*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "MCP6004_1_1"
+			(polyline
+				(pts
+					(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin output line
+				(at 7.62 0 180)
+				(length 2.54)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin input line
+				(at -7.62 -2.54 0)
+				(length 2.54)
+				(name "-"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin input line
+				(at -7.62 2.54 0)
+				(length 2.54)
+				(name "+"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(symbol "MCP6004_2_1"
+			(polyline
+				(pts
+					(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin input line
+				(at -7.62 2.54 0)
+				(length 2.54)
+				(name "+"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "5"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin input line
+				(at -7.62 -2.54 0)
+				(length 2.54)
+				(name "-"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "6"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin output line
+				(at 7.62 0 180)
+				(length 2.54)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "7"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(symbol "MCP6004_3_1"
+			(polyline
+				(pts
+					(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin output line
+				(at 7.62 0 180)
+				(length 2.54)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "8"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin input line
+				(at -7.62 -2.54 0)
+				(length 2.54)
+				(name "-"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "9"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin input line
+				(at -7.62 2.54 0)
+				(length 2.54)
+				(name "+"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "10"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(symbol "MCP6004_4_1"
+			(polyline
+				(pts
+					(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin input line
+				(at -7.62 2.54 0)
+				(length 2.54)
+				(name "+"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "12"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin input line
+				(at -7.62 -2.54 0)
+				(length 2.54)
+				(name "-"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "13"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin output line
+				(at 7.62 0 180)
+				(length 2.54)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "14"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(symbol "MCP6004_5_1"
+			(pin power_in line
+				(at -2.54 7.62 270)
+				(length 3.81)
+				(name "V+"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin power_in line
+				(at -2.54 -7.62 90)
+				(length 3.81)
+				(name "V-"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "11"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+	)
+	(symbol
+		(lib_id "wl-shook:ADXL354")
+		(at 39.37 35.56 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "1083ff70-b73b-44c3-b2ce-67b98092f2e2")
+		(property "Reference" "U5"
+			(at 41.402 35.56 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "ADXL354C"
+			(at 41.402 38.1 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "wl-shook:ADXL354_LCC14"
+			(at 39.37 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 39.37 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "11" (uuid "b8c3fef5-2432-4882-9c09-7b123d031933"))
+		(pin "5" (uuid "7ecb62f7-2d81-418d-a8ce-7a87e5925984"))
+		(pin "10" (uuid "ef820de9-5ce5-4c03-9b87-7258bcce93c6"))
+		(pin "8" (uuid "e0535d63-6be5-4929-95dc-8476a062a0da"))
+		(pin "9" (uuid "278e528b-f9d7-4580-964d-5fb039266b1a"))
+		(pin "6" (uuid "18b96693-2aea-45b4-bfa7-328ed42e82a4"))
+		(pin "1" (uuid "bd89efd0-88c8-4a54-8d55-1df655d18fca"))
+		(pin "7" (uuid "d1ce25c9-a031-4174-b616-d1414ce1c9a1"))
+		(pin "2" (uuid "e3a45ffd-55f5-4b41-92c3-d2dbbca5c989"))
+		(pin "3" (uuid "ac60052a-804c-4851-8b86-082b54d660a9"))
+		(pin "4" (uuid "544e48a2-27c7-4714-978c-1c2d95049084"))
+		(pin "12" (uuid "e9186d09-84f7-4be1-8278-0b2902b8bc07"))
+		(pin "13" (uuid "3270c35e-a231-4aed-b0e4-f1ccf69eb0f8"))
+		(pin "14" (uuid "4174f27c-754b-40bc-9bae-d7d69272802b"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "U5") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ACC_RANGE"
+		(shape bidirectional)
+		(at 68.58 26.67 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "9bc5532d-e079-483c-8171-24c7a921001a")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 68.58 26.67 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 68.58 31.75 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "37953e1e-14ae-4b39-9494-9f9aef485766")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 68.58 31.75 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 68.58 34.29 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "b57ec000-1e6c-42c9-9b28-9b9e27dd26b1")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 68.58 34.29 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ACC_TEMP"
+		(shape bidirectional)
+		(at 68.58 36.83 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "b51423fe-a3c1-4f72-803f-9a96853c70cc")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 68.58 36.83 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "+3V0REF"
+		(shape bidirectional)
+		(at 10.16 29.21 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "33d14fc3-2324-45bb-b7ee-1e96c0250543")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 10.16 29.21 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 10.16 39.370000000000005 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "d2ad3d74-b8b1-4ed7-a5f2-3989ed4406b6")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 10.16 39.370000000000005 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "+3V0REF"
+		(shape bidirectional)
+		(at 68.58 29.21 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "36c75120-47bf-4417-b7b6-987bda8c47ec")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 68.58 29.21 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ACC_1V8D"
+		(shape bidirectional)
+		(at 10.16 34.29 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "4d6da55a-2cdb-43d8-810c-dd6531145608")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 10.16 34.29 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 10.16 36.83 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "e494b62a-5e1d-48d8-9383-28b37179589c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 10.16 36.83 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ACC_1V8A"
+		(shape bidirectional)
+		(at 10.16 31.75 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "195ecca9-bcee-44df-8e78-a18f2eaa5e9b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 10.16 31.75 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "+3V0REF"
+		(shape bidirectional)
+		(at 10.16 26.67 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "8061fb25-476e-4bc8-a299-e1de248d26c4")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 10.16 26.67 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ACC_X"
+		(shape bidirectional)
+		(at 68.58 39.370000000000005 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "67a371aa-1b8e-4567-ab09-8d22be4684e3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 68.58 39.370000000000005 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ACC_Y"
+		(shape bidirectional)
+		(at 68.58 41.910000000000004 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "f195b38c-1183-4c92-8d7d-c129fac3192e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 68.58 41.910000000000004 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ACC_Z"
+		(shape bidirectional)
+		(at 68.58 44.45 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "53982809-b389-4c0e-900c-6c3786c476b4")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 68.58 44.45 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 39.37 69.85 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "800719ea-c54e-4c2f-9839-c9870ccc35bd")
+		(property "Reference" "C10"
+			(at 41.402 69.85 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "0.1uF"
+			(at 41.402 72.39 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 39.37 69.85 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 39.37 69.85 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "e7b6f61c-b5dc-447f-8935-0676bf29c7e8"))
+		(pin "2" (uuid "f1419a91-ba43-42e0-a9a7-0f83bc95953a"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "C10") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V0REF"
+		(shape bidirectional)
+		(at 39.37 66.03999999999999 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "3002d7cc-8856-4363-a527-5534abbc2b5e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 39.37 66.03999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 39.37 73.66 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "dbdb8be7-2955-432e-afe2-7ebcffe649aa")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 39.37 73.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 77.47 69.85 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "0d955de2-c3fb-468d-86f7-26572c2b4d52")
+		(property "Reference" "C11"
+			(at 79.502 69.85 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "0.1uF"
+			(at 79.502 72.39 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 77.47 69.85 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 77.47 69.85 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "f7b5d160-a106-438f-b526-6bc187cb93e4"))
+		(pin "2" (uuid "5e09ee0a-4604-48ca-887f-0bb5b2d4a2d6"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "C11") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ACC_1V8D"
+		(shape bidirectional)
+		(at 77.47 66.03999999999999 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "fc6378ac-f9ff-4e59-b37b-4c97f9ccabb9")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 77.47 66.03999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 77.47 73.66 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "f287f550-e12f-4e2e-a54b-4510a4dd1f4c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 77.47 73.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 115.57 69.85 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "6770261f-2abe-4a3c-8a13-0c30df837de8")
+		(property "Reference" "C12"
+			(at 117.60199999999999 69.85 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "0.1uF"
+			(at 117.60199999999999 72.39 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 115.57 69.85 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 115.57 69.85 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "149300e1-8f9e-4e0e-b3bc-43b2d9ceedfb"))
+		(pin "2" (uuid "b28ca3e6-2a4f-4ee6-950f-3554bdf0d7d9"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "C12") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ACC_1V8A"
+		(shape bidirectional)
+		(at 115.57 66.03999999999999 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "d026bcfa-bcb4-489d-9cfa-08e2107c961d")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 115.57 66.03999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 115.57 73.66 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "64af2157-7cdb-4eb1-a82f-e8342fa1eb8e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 115.57 73.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Jumper:Jumper_3_Bridged12")
+		(at 39.37 129.54 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "04d20843-5229-4d48-a6c8-4308e55294b2")
+		(property "Reference" "JP1"
+			(at 41.402 129.54 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "RANGE select (+-2g default, +-8g alt)"
+			(at 41.402 132.07999999999998 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
+			(at 39.37 129.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 39.37 129.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "6c8cf174-b89e-4e43-a4ba-52a536128507"))
+		(pin "2" (uuid "c7d4bfc5-079e-4c45-b4eb-9e14e68e928c"))
+		(pin "3" (uuid "40d223d2-f42c-4d94-a8b3-9a37958bf135"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "JP1") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 34.29 129.54 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "71855300-dc7d-4acc-bbc0-d27906ca67e7")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 34.29 129.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "ACC_RANGE"
+		(shape bidirectional)
+		(at 39.37 133.35 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "f0776a0c-74d0-4c5d-8625-94cc6094aa6b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 39.37 133.35 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "+3V0REF"
+		(shape bidirectional)
+		(at 44.449999999999996 129.54 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "0dcad27d-6bb2-45c8-88a0-3362fdb8825b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 44.449999999999996 129.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Connector:TestPoint")
+		(at 39.37 165.1 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "3b949782-7bf0-444d-9433-c001ddfc77ea")
+		(property "Reference" "TP1"
+			(at 41.402 165.1 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "ACC_TEMP (bring-up only)"
+			(at 41.402 167.64 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "TestPoint:TestPoint_THTPad_1.5x1.5mm_Drill0.7mm"
+			(at 39.37 165.1 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 39.37 165.1 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "d8230998-fa34-4e77-8ec0-a1c67a3be720"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "TP1") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ACC_TEMP"
+		(shape bidirectional)
+		(at 39.37 165.1 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "324c268e-f245-4731-85c4-e9bb40a1b2c2")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 39.37 165.1 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 139.7 35.56 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "1ad9cfa6-54a5-4047-a1a5-92202921bb36")
+		(property "Reference" "R12"
+			(at 141.732 35.56 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "10.0k"
+			(at 141.732 38.1 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 139.7 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 139.7 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "49c04154-15d6-4678-b1c1-0ab820b65621"))
+		(pin "2" (uuid "c78bcffa-0586-4cf9-a937-00b944645fe6"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "R12") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V0REF"
+		(shape bidirectional)
+		(at 139.7 31.750000000000004 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "d668903b-acc3-4710-8815-3c627dd9831f")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 31.750000000000004 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "VBIAS_RAW"
+		(shape bidirectional)
+		(at 139.7 39.370000000000005 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "cdf77ebf-7ebd-48ba-a375-49a4ddf3782c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 39.370000000000005 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 139.7 55.88 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "3500b084-f1a3-49db-9412-1455ebf185b3")
+		(property "Reference" "R13"
+			(at 141.732 55.88 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "10.0k"
+			(at 141.732 58.42 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 139.7 55.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 139.7 55.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "36176126-9bf0-4eb3-a044-203a42678856"))
+		(pin "2" (uuid "6f3237d6-b6d0-4925-9e64-730d8dc6d17f"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "R13") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "VBIAS_RAW"
+		(shape bidirectional)
+		(at 139.7 52.07 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "3b5ad20a-def5-4ff6-a66e-fb85071044d9")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 52.07 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 139.7 59.690000000000005 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "80951e31-5a06-41b5-9fd9-1cb51e0faf4a")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 59.690000000000005 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 139.7 76.2 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "43664aa8-b45f-45f5-8a9b-a51dabe308b4")
+		(property "Reference" "C13"
+			(at 141.732 76.2 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "1uF"
+			(at 141.732 78.74000000000001 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 139.7 76.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 139.7 76.2 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "15f491d3-ead5-4c99-86ab-63310e30796f"))
+		(pin "2" (uuid "86413dfb-4b8c-4d88-a962-af78f4458741"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "C13") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "VBIAS_RAW"
+		(shape bidirectional)
+		(at 139.7 72.39 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "9c2660c5-7ca6-4b6f-942c-67459261fa5c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 72.39 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 139.7 80.01 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "24dfb2ba-b776-44ef-aa1a-5920aa60c247")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 80.01 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Amplifier_Operational:MCP6004")
+		(at 177.79999999999998 35.56 0)
+		(unit 4)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "93cb04f0-3cdf-4b3b-95b8-41b06d1e1322")
+		(property "Reference" "U6"
+			(at 179.832 35.56 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "MCP6004"
+			(at 179.832 38.1 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 177.79999999999998 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 177.79999999999998 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "12" (uuid "5388db62-bdab-46fc-ae0d-506746594519"))
+		(pin "13" (uuid "4e978be8-10be-46bd-889f-2bee7b59c502"))
+		(pin "14" (uuid "189315df-7f31-47f8-b4db-f69685bec81d"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "U6") (unit 4)
+				)
+			)
+		)
+	)
+	(global_label "VBIAS_RAW"
+		(shape bidirectional)
+		(at 170.17999999999998 33.02 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "dbb1e150-dd0c-4852-9bf0-2e711ec71a25")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 170.17999999999998 33.02 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "VBIAS"
+		(shape bidirectional)
+		(at 170.17999999999998 38.1 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "6e77ad06-374e-4fcc-89ac-7c788f4b81a7")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 170.17999999999998 38.1 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "VBIAS"
+		(shape bidirectional)
+		(at 185.42 35.56 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "73859fad-713c-4989-95bc-fd3ac8096d12")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 185.42 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Amplifier_Operational:MCP6004")
+		(at 139.7 129.54 0)
+		(unit 5)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "75714cdd-0317-4a1c-ab07-85fd78017b43")
+		(property "Reference" "U6"
+			(at 141.732 129.54 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "MCP6004"
+			(at 141.732 132.07999999999998 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 139.7 129.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 139.7 129.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "4" (uuid "6985eac8-a371-49fc-b1f5-3b92026f00e1"))
+		(pin "11" (uuid "18d7c5f4-6817-4025-9169-51db12b44aca"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "U6") (unit 5)
+				)
+			)
+		)
+	)
+	(global_label "+3V0REF"
+		(shape bidirectional)
+		(at 137.16 121.91999999999999 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "6b90f11a-c1dd-4273-bbc6-20450d91c6a5")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 137.16 121.91999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 137.16 137.16 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "7954729a-c7ff-45db-b9bd-39ee3c226561")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 137.16 137.16 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 139.7 149.85999999999999 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "13cf1ebc-7a00-44e0-a6b1-93f67d09fa12")
+		(property "Reference" "C14"
+			(at 141.732 149.85999999999999 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "0.1uF"
+			(at 141.732 152.39999999999998 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
+			(at 139.7 149.85999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 139.7 149.85999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "dd01946d-ffb0-40ad-b462-c93cd443c420"))
+		(pin "2" (uuid "992f89e9-b87e-4b4d-ae69-729aabdb6eb0"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "C14") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "+3V0REF"
+		(shape bidirectional)
+		(at 139.7 146.04999999999998 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "0d0d4c5f-eb6f-4f15-a2a2-03a9705fb4eb")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 146.04999999999998 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "AGND"
+		(shape bidirectional)
+		(at 139.7 153.67 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "c111eb69-7fbd-42ab-b98f-6566ee4b7bef")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 139.7 153.67 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 281.94 15.240000000000002 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "ab3c5634-1b8c-4bc5-a446-9e1c9c7a951d")
+		(property "Reference" "C15"
+			(at 283.972 15.240000000000002 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "0.47uF"
+			(at 283.972 17.78 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
+			(at 281.94 15.240000000000002 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 281.94 15.240000000000002 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Dielectric" "Film (WIMA MKS2-class polyester/PP or equivalent, 5% per brief Step 3) -- NOT ceramic, see sheet note HIGH-PASS STAGE"
+			(at 281.94 15.240000000000002 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "278ca9f5-f965-48f1-b6ca-1d2b3022579a"))
+		(pin "2" (uuid "e8765cec-49f3-4021-8570-c0d481a19926"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "C15") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ACC_X"
+		(shape bidirectional)
+		(at 281.94 11.430000000000001 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "f8b37b39-bae8-4fe0-a0e6-0cd9234f3f66")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 11.430000000000001 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "FA_X"
+		(shape bidirectional)
+		(at 281.94 19.05 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "414c3ca7-b32a-45d4-9cd8-15254735c785")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 19.05 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 281.94 35.56 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "6047e0be-8007-48a6-b199-0c0f111e0932")
+		(property "Reference" "C16"
+			(at 283.972 35.56 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "0.47uF"
+			(at 283.972 38.1 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
+			(at 281.94 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 281.94 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Dielectric" "Film (WIMA MKS2-class polyester/PP or equivalent, 5% per brief Step 3) -- NOT ceramic, see sheet note HIGH-PASS STAGE"
+			(at 281.94 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "82a86666-68a9-4b5e-a9f2-7e8b78b43920"))
+		(pin "2" (uuid "e188b273-95d2-4444-9e59-5e2aebdf5a25"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "C16") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "FA_X"
+		(shape bidirectional)
+		(at 281.94 31.750000000000004 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "e8f58937-9da3-41a8-a483-8424286f7d4a")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 31.750000000000004 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "FB_X"
+		(shape bidirectional)
+		(at 281.94 39.370000000000005 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "7af11c3a-da77-4f59-b494-2ce33bc2a8d8")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 39.370000000000005 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 281.94 55.88 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "d5030045-4cc1-443a-9fed-1afafc3b4bdb")
+		(property "Reference" "R14"
+			(at 283.972 55.88 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "169k"
+			(at 283.972 58.42 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 281.94 55.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 281.94 55.88 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "29143fa7-b5b0-4210-b272-a096ad1408b3"))
+		(pin "2" (uuid "14b03859-8746-4d5b-91b7-5c77f5bef213"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "R14") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "FA_X"
+		(shape bidirectional)
+		(at 281.94 52.07 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "c7418faf-2442-4d11-8867-98ad75d470b3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 52.07 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "HP_X"
+		(shape bidirectional)
+		(at 281.94 59.690000000000005 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "194b047d-7a9c-4a0b-a378-850fef6b4294")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 59.690000000000005 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 358.14000000000004 15.240000000000002 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "ecdf269b-116a-4a54-b0de-d5260d52c2ba")
+		(property "Reference" "R15"
+			(at 360.172 15.240000000000002 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "169k"
+			(at 360.172 17.78 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 358.14000000000004 15.240000000000002 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 358.14000000000004 15.240000000000002 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "8bef7724-d75c-422e-8a06-86cbc9cc3f36"))
+		(pin "2" (uuid "108eba4f-69e4-4421-989c-98181aba45b9"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "R15") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "FB_X"
+		(shape bidirectional)
+		(at 358.14000000000004 11.430000000000001 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "af4101fe-59a1-4330-b907-a6bd4f023bfc")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 358.14000000000004 11.430000000000001 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "VBIAS"
+		(shape bidirectional)
+		(at 358.14000000000004 19.05 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "70948c21-0c39-4ad7-bc2e-44dd30e597fe")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 358.14000000000004 19.05 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Amplifier_Operational:MCP6004")
+		(at 320.04 35.56 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "34eeac55-5760-482d-a80c-62fec7e50475")
+		(property "Reference" "U6"
+			(at 322.072 35.56 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "MCP6004"
+			(at 322.072 38.1 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 320.04 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 320.04 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "4ff54cb3-9521-4e87-a1e1-4175a3beffe1"))
+		(pin "2" (uuid "83fbcdbb-f959-4b41-a390-d69731d717ba"))
+		(pin "3" (uuid "a20075e4-5dc4-4aa4-8ec3-f4dc105c9ece"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "U6") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "FB_X"
+		(shape bidirectional)
+		(at 312.42 33.02 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "5cc22bb8-7eb0-4b35-b816-574c8009f11a")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 312.42 33.02 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "HP_X"
+		(shape bidirectional)
+		(at 312.42 38.1 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "d3dfccfe-53e8-4ddb-a366-95f0c252b677")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 312.42 38.1 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "HP_X"
+		(shape bidirectional)
+		(at 327.66 35.56 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "e6d15bc9-2c48-47fa-a816-db7f89bc2529")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 327.66 35.56 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 281.94 109.22 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "9e53479d-6cd1-44e8-8cda-a227350ca5b5")
+		(property "Reference" "C17"
+			(at 283.972 109.22 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "0.47uF"
+			(at 283.972 111.76 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
+			(at 281.94 109.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 281.94 109.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Dielectric" "Film (WIMA MKS2-class polyester/PP or equivalent, 5% per brief Step 3) -- NOT ceramic, see sheet note HIGH-PASS STAGE"
+			(at 281.94 109.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "6cadc4ae-7ac4-435e-86e6-48df81c1f1dd"))
+		(pin "2" (uuid "f3e5b3fc-2189-44c0-b63b-7c8bc7b092b5"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "C17") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ACC_Y"
+		(shape bidirectional)
+		(at 281.94 105.41 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "336d9bbd-6349-4c07-b20a-e6bbe3efa378")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 105.41 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "FA_Y"
+		(shape bidirectional)
+		(at 281.94 113.03 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "82cacadd-a49d-4c2d-830b-92bfa5b227e3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 113.03 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 281.94 129.54 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "538e4867-5dee-4447-a13d-f76390541cd0")
+		(property "Reference" "C18"
+			(at 283.972 129.54 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "0.47uF"
+			(at 283.972 132.07999999999998 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
+			(at 281.94 129.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 281.94 129.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Dielectric" "Film (WIMA MKS2-class polyester/PP or equivalent, 5% per brief Step 3) -- NOT ceramic, see sheet note HIGH-PASS STAGE"
+			(at 281.94 129.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "9d4be71a-9469-4820-97f6-56002b4cb85a"))
+		(pin "2" (uuid "4a752053-60d9-40fb-ba9a-85bdf15e8bc2"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "C18") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "FA_Y"
+		(shape bidirectional)
+		(at 281.94 125.72999999999999 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "2db8278c-fee4-40d1-8b80-3561a084870b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 125.72999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "FB_Y"
+		(shape bidirectional)
+		(at 281.94 133.35 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "267e146e-bb16-487d-9f0b-81498dbf408e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 133.35 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 281.94 149.85999999999999 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "a6d8bb08-4505-4924-b01f-a9106e95a4da")
+		(property "Reference" "R16"
+			(at 283.972 149.85999999999999 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "169k"
+			(at 283.972 152.39999999999998 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 281.94 149.85999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 281.94 149.85999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "55b5df54-c805-444b-8bd8-cecb7b4fafc0"))
+		(pin "2" (uuid "99f43e5e-dceb-474a-bcd4-4416b58ed86f"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "R16") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "FA_Y"
+		(shape bidirectional)
+		(at 281.94 146.04999999999998 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "4a2ced5f-3131-486c-82b8-c10dbb504bd5")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 146.04999999999998 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "HP_Y"
+		(shape bidirectional)
+		(at 281.94 153.67 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "0fe40fe9-369f-4aeb-9183-243672cf16e3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 153.67 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 358.14000000000004 109.22 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "e127040b-1e21-4d44-ab71-9b3531988e2a")
+		(property "Reference" "R17"
+			(at 360.172 109.22 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "169k"
+			(at 360.172 111.76 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 358.14000000000004 109.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 358.14000000000004 109.22 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "7e90a79f-7a3d-433f-8ddd-61024afd78cf"))
+		(pin "2" (uuid "27cab1ff-36a2-4fe1-9754-47d02ca5c189"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "R17") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "FB_Y"
+		(shape bidirectional)
+		(at 358.14000000000004 105.41 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "0747f803-a89f-4cdd-9329-4843350b6b4c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 358.14000000000004 105.41 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "VBIAS"
+		(shape bidirectional)
+		(at 358.14000000000004 113.03 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "b8719305-6c7d-4322-a8de-d849fab91213")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 358.14000000000004 113.03 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Amplifier_Operational:MCP6004")
+		(at 320.04 129.54 0)
+		(unit 2)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "dfb7e654-4374-4334-9f9b-abe0299b2db0")
+		(property "Reference" "U6"
+			(at 322.072 129.54 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "MCP6004"
+			(at 322.072 132.07999999999998 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 320.04 129.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 320.04 129.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "5" (uuid "0485a357-673d-41ef-b50d-5b452e5afdd2"))
+		(pin "6" (uuid "85dc0516-2358-4a3f-a6b8-b4ab0b3ed6c4"))
+		(pin "7" (uuid "f3cf77a5-beab-499c-8b54-dcc6d66eb1c3"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "U6") (unit 2)
+				)
+			)
+		)
+	)
+	(global_label "FB_Y"
+		(shape bidirectional)
+		(at 312.42 126.99999999999999 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "48d81e02-460e-41ee-ac83-d33aa45ed0bf")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 312.42 126.99999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "HP_Y"
+		(shape bidirectional)
+		(at 312.42 132.07999999999998 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "cefed5d0-94cc-4c36-b66d-8f4aff685f17")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 312.42 132.07999999999998 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "HP_Y"
+		(shape bidirectional)
+		(at 327.66 129.54 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "e6c4cb87-c1c1-4e6d-9e54-3c2565cc86cf")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 327.66 129.54 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 281.94 204.47 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "bb9f5468-c00c-48c5-af10-4660e0d455e2")
+		(property "Reference" "C19"
+			(at 283.972 204.47 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "0.47uF"
+			(at 283.972 207.01 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
+			(at 281.94 204.47 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 281.94 204.47 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Dielectric" "Film (WIMA MKS2-class polyester/PP or equivalent, 5% per brief Step 3) -- NOT ceramic, see sheet note HIGH-PASS STAGE"
+			(at 281.94 204.47 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "fa5c8771-df4f-44eb-abbf-33b792ccb718"))
+		(pin "2" (uuid "e77ea94c-5da9-4778-940e-a0a84c7ac82f"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "C19") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "ACC_Z"
+		(shape bidirectional)
+		(at 281.94 200.66 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "ed8195e6-5efc-4149-a6ca-f2eae8545a20")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "FA_Z"
+		(shape bidirectional)
+		(at 281.94 208.28 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "5102a470-62ea-4e2e-876e-4b5b478e4fd3")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 208.28 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 281.94 224.79 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "247feac6-e76c-4bad-acc4-3da7eebe3935")
+		(property "Reference" "C20"
+			(at 283.972 224.79 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "0.47uF"
+			(at 283.972 227.32999999999998 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
+			(at 281.94 224.79 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 281.94 224.79 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Dielectric" "Film (WIMA MKS2-class polyester/PP or equivalent, 5% per brief Step 3) -- NOT ceramic, see sheet note HIGH-PASS STAGE"
+			(at 281.94 224.79 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "7a2af33c-ade4-41e7-96ef-a302c3aaac1e"))
+		(pin "2" (uuid "23c14814-629a-48e8-8733-87c6cb3c20cd"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "C20") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "FA_Z"
+		(shape bidirectional)
+		(at 281.94 220.98 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "f42de908-b8db-49d0-bcf1-b9761c8c1ea6")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 220.98 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "FB_Z"
+		(shape bidirectional)
+		(at 281.94 228.6 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "bee0ccef-a230-4bfe-ba59-95ab99968f7c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 228.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 281.94 245.10999999999999 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "17faad65-49b3-4f4c-b36e-4594e5109f8b")
+		(property "Reference" "R18"
+			(at 283.972 245.10999999999999 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "169k"
+			(at 283.972 247.64999999999998 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 281.94 245.10999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 281.94 245.10999999999999 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "2186b52b-323a-40cf-a15f-13e273861a25"))
+		(pin "2" (uuid "cf6390c1-1724-4ed8-b76a-68243fc7a2a4"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "R18") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "FA_Z"
+		(shape bidirectional)
+		(at 281.94 241.29999999999998 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "fc22f981-b540-4f5d-b1c4-98f822256ce0")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 241.29999999999998 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "HP_Z"
+		(shape bidirectional)
+		(at 281.94 248.92 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "cf3394ac-cb9b-4468-a831-335c5d172b6f")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 281.94 248.92 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 358.14000000000004 204.47 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "0f18d73e-6546-40e1-954e-71701afb58ee")
+		(property "Reference" "R19"
+			(at 360.172 204.47 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "169k"
+			(at 360.172 207.01 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 358.14000000000004 204.47 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 358.14000000000004 204.47 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "e824ecb3-3840-48aa-8010-105388cacaa0"))
+		(pin "2" (uuid "5ef3d022-2d71-4149-a4ef-076d6446d305"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "R19") (unit 1)
+				)
+			)
+		)
+	)
+	(global_label "FB_Z"
+		(shape bidirectional)
+		(at 358.14000000000004 200.66 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "6c570fc9-2f9a-4a30-9fd5-d9d0830f016c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 358.14000000000004 200.66 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "VBIAS"
+		(shape bidirectional)
+		(at 358.14000000000004 208.28 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "8fd8580f-6630-4821-87a5-36d3db6ac4bd")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 358.14000000000004 208.28 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(symbol
+		(lib_id "Amplifier_Operational:MCP6004")
+		(at 320.04 224.79 0)
+		(unit 3)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "bd0e5a5d-7d4a-4d36-a1df-df7f1ea1ba00")
+		(property "Reference" "U6"
+			(at 322.072 224.79 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "MCP6004"
+			(at 322.072 227.32999999999998 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
+			(at 320.04 224.79 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 320.04 224.79 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "8" (uuid "7b70a7c2-64f0-452b-a582-3988b63318cc"))
+		(pin "9" (uuid "745cb862-9f4a-468a-bb00-bf92ae32ca12"))
+		(pin "10" (uuid "6a37885c-5fd6-4a4e-b124-ef7353c153f9"))
+		(instances
+			(project "shook"
+				(path "/abe0964a-7e09-4a87-b6d8-5dfe6ddac287/e5697417-ef0c-4f11-add1-06bb4d3169c1"
+					(reference "U6") (unit 3)
+				)
+			)
+		)
+	)
+	(global_label "FB_Z"
+		(shape bidirectional)
+		(at 312.42 222.25 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "bf8dd613-5a0a-49dc-9f37-47299cda6fd5")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 312.42 222.25 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "HP_Z"
+		(shape bidirectional)
+		(at 312.42 227.32999999999998 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "12144337-9e88-4bfa-8d0c-752e0ff3a91e")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 312.42 227.32999999999998 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(global_label "HP_Z"
+		(shape bidirectional)
+		(at 327.66 224.79 0)
+		(effects (font (size 1.27 1.27)) (justify left))
+		(uuid "5357ce2b-4da4-4177-9ff4-473e869c8769")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 327.66 224.79 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+	)
+	(text "WHY THIS STAGE EXISTS AT ALL (brief Step 2, verbatim):"
+		(at 420.37 20.32 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "369b4f82-95af-47b0-b5f5-5bf5072233b0")
+	)
+	(text "\"A series capacitor rejects DC exactly, so the 1 g gravity component is"
+		(at 420.37 24.13 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "ddbe1ab3-e5ee-4a1d-a7d4-a59dc6de60fd")
+	)
+	(text "removed rather than subtracted -- which is what makes mounting orientation"
+		(at 420.37 27.939999999999998 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "4b792a38-a85a-4870-bc30-a4a96f4291be")
+	)
+	(text "irrelevant. 2nd order puts ~30 dB on postural drift where 1st order manages"
+		(at 420.37 31.749999999999996 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "60f90bd8-ff1b-4b3e-a4de-92dec08aa5fa")
+	)
+	(text "~16 dB.\""
+		(at 420.37 35.559999999999995 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "fcb7c3b9-4543-42df-b47f-30af147941a8")
+	)
+	(text "SUPPLY: ADXL354C runs from +3V0REF, never a rail. Sensitivity is ratiometric"
+		(at 420.37 43.18 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "0a30d886-a2fb-4665-98a3-e5107872077c")
+	)
+	(text "to its own supply (spec Sec.4.1) -- powering it from a battery-derived rail"
+		(at 420.37 46.99 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "195bc3e0-c050-43a9-977d-49dc29a2d1ee")
+	)
+	(text "would make gain track state of charge, a slow, invisible drift across a"
+		(at 420.37 50.800000000000004 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "c28d8806-6fc8-4888-90b5-8432d1ff3854")
+	)
+	(text "session. The op-amp stage on this sheet is powered from +3V0REF too, for the"
+		(at 420.37 54.61000000000001 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "c5ca060b-4882-43e1-a798-eadbe08e722a")
+	)
+	(text "identical reason: a sagging supply would move each filter's own VBIAS bias"
+		(at 420.37 58.42000000000001 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "74cb3120-c7cb-44d9-b0b4-6a3900df7ca5")
+	)
+	(text "point along with it, adding a second drift term on top of the one spec"
+		(at 420.37 62.23000000000001 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "02e8c0bd-dcd7-4a91-b12d-64592bea2bca")
+	)
+	(text "decision 2 already accepts."
+		(at 420.37 66.04 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "ae868d8e-644b-4a6b-b851-20649a557604")
+	)
+	(text "ACC_TEMP (TP1) exists solely so a bench measurement (spec Sec.8.3, Task 14"
+		(at 420.37 73.66000000000001 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "45af2c83-ccb8-4aca-9348-ef270780ab4e")
+	)
+	(text "Step 4) can characterise baseline drift against temperature. The project"
+		(at 420.37 77.47000000000001 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "611b09e4-1b75-4dcc-9c22-9b4fd256766c")
+	)
+	(text "accepted a known baseline-drift risk (spec decision 2) on the explicit"
+		(at 420.37 81.28000000000002 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "946a191f-a63b-45bc-8cac-aa1a8803b430")
+	)
+	(text "condition that this measurement is possible later -- this test point is"
+		(at 420.37 85.09000000000002 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "aab89bb5-044d-43f5-89c0-273e2fadb963")
+	)
+	(text "what keeps that promise."
+		(at 420.37 88.90000000000002 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "4b25db35-6b86-41b3-8647-d4e1ab3da1e9")
+	)
+	(text "RANGE (JP1): 3-pin header + a removable 2-pin shunt. Default (pins 1-2"
+		(at 420.37 96.52000000000002 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "da2e3b03-0e58-4983-9803-89b9b41a4028")
+	)
+	(text "bridged, as drawn) ties RANGE to AGND = +-2g. Move the shunt to pins 2-3 to"
+		(at 420.37 100.33000000000003 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "89fdeb32-1741-4bd5-bfe8-41166517db1a")
+	)
+	(text "tie RANGE to +3V0REF (=VDDIO) = +-8g -- the escape hatch spec Sec.12 item 3"
+		(at 420.37 104.14000000000003 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "fae58bd5-a854-426f-bdd9-551a885ede11")
+	)
+	(text "flags as the thing most likely to need changing after the first real"
+		(at 420.37 107.95000000000003 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "ebf164a3-f1db-4cb0-b6d3-5d066434e0c4")
+	)
+	(text "session."
+		(at 420.37 111.76000000000003 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "b9edf6ca-c00b-4c9f-bb60-77bfec79cfe7")
+	)
+	(text "HIGH-PASS STAGE, per axis (X/Y/Z identical): unity-gain Sallen-Key,"
+		(at 420.37 119.38000000000004 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "704d3f16-089c-4c26-946a-be66d12f1aec")
+	)
+	(text "R1=R2=169k (1%), C1=C2=0.47uF (film, 5%). Equal components give Q=0.5"
+		(at 420.37 123.19000000000004 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "432fe07c-ee9d-4c54-8606-029ebe202478")
+	)
+	(text "exactly (a repeated real pole -- critically damped, no peaking), a"
+		(at 420.37 127.00000000000004 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "5ebbd090-e48c-439b-8bb1-a0cc01e07578")
+	)
+	(text "deliberate choice over the textbook Butterworth Q=0.707: it needs only ONE"
+		(at 420.37 130.81000000000003 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "5184fd34-00cd-4e6d-838d-cc6c62ffe496")
+	)
+	(text "R value and ONE C value to match across all three axes (brief Step 3), and"
+		(at 420.37 134.62000000000003 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "e39fd188-d46b-4a0d-8545-31ee5c6f90a7")
+	)
+	(text "cannot ring on a shake-onset transient. fc = 1/(2*pi*R*C) ="
+		(at 420.37 138.43000000000004 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "4b93c379-4fe7-46f5-9343-be25aa12284f")
+	)
+	(text "1/(2*pi*169k*0.47uF) = 2.004 Hz."
+		(at 420.37 142.24000000000004 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "638e30c9-db23-4b5a-9e14-1830adf08b56")
+	)
+	(text "SOLDER-SELECT: R1/R2 are a single, deliberately-chosen 1% resistor per"
+		(at 420.37 149.86000000000004 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "4f387254-c94b-42ec-ab94-b55a2995d533")
+	)
+	(text "position, not a pre-stuffed multi-footprint bank -- a true parallel bank"
+		(at 420.37 153.67000000000004 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "00e3b5be-dc1b-4f14-86fd-a2061ed395d9")
+	)
+	(text "was considered and rejected because this generator has no way to mark a"
+		(at 420.37 157.48000000000005 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "3eace7d8-4515-4d09-ae40-4fabf168e618")
+	)
+	(text "placed part DNP that kicad-cli's own netlist export actually honours"
+		(at 420.37 161.29000000000005 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "97c1df7a-6067-43ca-93b2-74f78b2269ea")
+	)
+	(text "(kicad_sch.py is vendored and not edited here), and faking DNP via text"
+		(at 420.37 165.10000000000005 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "6703962a-2188-4fb0-95ac-2b997c2a4ed2")
+	)
+	(text "would leave three real resistors in true parallel in the exported netlist,"
+		(at 420.37 168.91000000000005 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "61c0f1ee-4ed4-4821-9e6f-f803ac6a1727")
+	)
+	(text "silently wrong. To change the corner, replace BOTH R1 and R2 (same axis)"
+		(at 420.37 172.72000000000006 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "5e8c486c-c7ca-4115-919c-7a9a67e72aef")
+	)
+	(text "with a matched pair: 340k for ~1.0 Hz, 84.5k for ~4.0 Hz (C fixed at"
+		(at 420.37 176.53000000000006 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "a540c28a-8d8f-4534-b746-617569f62e80")
+	)
+	(text "0.47uF, Q=0.5 preserved either way). Moving only one resistor shifts Q as"
+		(at 420.37 180.34000000000006 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "890d48c9-b3ff-45df-a7b8-fca8de511024")
+	)
+	(text "well as fc -- always change the pair together."
+		(at 420.37 184.15000000000006 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "0c3ccaa3-aa8a-46ab-b5ee-e291c9bfa7c4")
+	)
+	(text "CHANNEL MATCHING: R1/R2/C1/C2 use the identical nominal value on all three"
+		(at 420.37 191.77000000000007 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "1986f85d-62c1-48d3-834a-10a735a01c5a")
+	)
+	(text "axes -- order all six 169k resistors and all six 0.47uF film caps as one"
+		(at 420.37 195.58000000000007 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "538f95d0-2edc-4085-82f4-d1dcbc97afbf")
+	)
+	(text "batch from one reel/lot (brief Step 3). Task 14's spin test compares the"
+		(at 420.37 199.39000000000007 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "7f8880b5-ddee-4214-91d7-1e8c1c00ed8c")
+	)
+	(text "three axes against each other; channel mismatch here is the error that"
+		(at 420.37 203.20000000000007 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "2abe7573-1932-425b-a49d-61d3da068f65")
+	)
+	(text "actually shows up, and it shows up as three disagreeing readings, not as"
+		(at 420.37 207.01000000000008 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "eaa558ef-dd29-4043-b31c-33e966325fdb")
+	)
+	(text "anything ERC can see."
+		(at 420.37 210.82000000000008 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "e07077e6-b9b8-47cd-90d0-7e6de0e9d5e6")
+	)
+	(text "VBIAS: this sheet has no split rail, so each stage's own R2 returns to a"
+		(at 420.37 218.44000000000008 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "6b16386b-5747-43d2-989b-0d4e1dc155e4")
+	)
+	(text "buffered 1.500V mid-supply node (opamp unit 4), not to AGND -- a"
+		(at 420.37 222.25000000000009 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "818ba055-55d4-4df7-8822-0d18495fab01")
+	)
+	(text "single-supply op-amp output cannot swing negative. The buffer (not a bare"
+		(at 420.37 226.0600000000001 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "b5acb4a0-659a-49e9-8f60-108bc1ebe117")
+	)
+	(text "divider tap) keeps the three channels' own signal currents from coupling"
+		(at 420.37 229.8700000000001 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "cedf002d-fd6f-4ded-af79-1c4effed9b6b")
+	)
+	(text "into each other through a shared high-impedance reference, which would"
+		(at 420.37 233.6800000000001 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "aafabcf1-2c22-4e5d-98d9-2e766831a571")
+	)
+	(text "itself be a channel-matching error Task 14's spin test would catch as"
+		(at 420.37 237.4900000000001 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "8db65eaa-d3da-4810-a759-0c88cf068063")
+	)
+	(text "three disagreeing axes."
+		(at 420.37 241.3000000000001 0)
+		(effects (font (size 1.27 1.27)))
+		(uuid "b7269262-35f5-46b0-b086-075164111352")
+	)
+	(embedded_fonts no)
+)
