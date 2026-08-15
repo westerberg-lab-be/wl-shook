@@ -36,6 +36,7 @@ Regenerate the netlist this file reads via:
 it automatically whenever kicad-cli is installed. It stays a manual step only on a machine
 with no kicad-cli at all, where every test in this file skips instead of running.
 """
+import math
 import re
 import shutil
 import subprocess
@@ -518,3 +519,184 @@ def test_axis_chain_duplication_is_caught():
 
         with pytest.raises(AssertionError, match=r"found \['CCA', 'CCB'\]"):
             _walk_axis_chain(pads, "U_SENS", "2")  # chain B: T_HP_B, two caps read it
+
+
+# ---------------------------------------------------------------------------
+# Absolute electrical values
+#
+# Everything above this line asserts TOPOLOGY -- which pin reaches which net. That is
+# genuinely the harder half, and it caught real defects. But it is only half, and the
+# missing half was load-bearing: until these tests existed you could edit any resistor in
+# any generator, regenerate, and every test in this repository would still pass. On a
+# project whose own stated failure mode is wrong numbers, nothing asserted a number.
+#
+# The 4.663 V -> 4.670 V trim-target drift is the concrete case. `gen_shook_detector.py`
+# had already computed that the realized Ra/Rb move the two-axis corner 0.17%, and states
+# the rule that the corner and the target voltage "are one derived pair, not two
+# independent numbers" -- then kept the old target anyway. The arithmetic that would have
+# caught it lived in a shell heredoc inside the plan, run once by hand. It is below now.
+#
+# Components are located BY NET, never by reference designator, for the reason
+# `parse_component_values()`'s own docstring gives: the specific "R32"/"R33" a part
+# receives depends on ref_start seeding from whichever sibling sheet generated first, so a
+# hardcoded ref is not a stable identity across regenerations. The nets are.
+# ---------------------------------------------------------------------------
+
+_SI = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "K": 1e3, "M": 1e6}
+
+
+def _si_value(text: str) -> float:
+    """Parse a KiCad Value string ("100k", "0.47uF", "1.0M", "100") to a float.
+
+    Deliberately strict: an unrecognised format raises rather than returning a default,
+    because a silently-zero component value would make every assertion below pass
+    vacuously -- the exact failure mode docs/CHECKPOINT.md's closing section is about.
+    """
+    s = text.strip().removesuffix("F").removesuffix("R").removesuffix("Ohm").strip()
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([pnumkKM]?)", s)
+    assert m, f"unparseable component value {text!r}"
+    return float(m.group(1)) * _SI.get(m.group(2), 1.0)
+
+
+def _part_between(pads: dict, values: dict, net_a: str, net_b: str, prefix: str) -> tuple[str, float]:
+    """The single `prefix`-type 2-pin part bridging net_a and net_b, as (ref, value).
+
+    Asserts there is exactly one. Two would mean a part was duplicated; zero would mean the
+    topology moved out from under this test, and in either case the right response is to
+    stop rather than to pick one and carry on.
+    """
+    hits = [
+        ref for ref, by_pad in pads.items()
+        if ref.startswith(prefix) and {net_a, net_b} <= set(by_pad.values())
+    ]
+    assert len(hits) == 1, (
+        f"expected exactly one {prefix}-part between {net_a!r} and {net_b!r}, found {sorted(hits)}"
+    )
+    return hits[0], _si_value(values[hits[0]])
+
+
+def test_si_value_parser_rejects_what_it_cannot_read():
+    """Negative control for `_si_value()`. Every assertion in this section is only as
+    good as this parser: if it quietly returned 0.0 for an unrecognised string, each
+    ratio below would still 'pass' on garbage."""
+    assert _si_value("100k") == 100_000.0
+    assert _si_value("0.47uF") == pytest.approx(0.47e-6)
+    assert _si_value("1.0M") == 1_000_000.0
+    assert _si_value("100") == 100.0
+    for bad in ("", "DNP", "100kk", "abc", "1e3", "4u7"):
+        with pytest.raises(AssertionError):
+            _si_value(bad)
+
+
+def test_combiner_ratio_resistors_and_the_trim_target_they_imply():
+    """`Ra`/`Rb` set the combiner coefficients AND, through them, the single voltage
+    Task 14 Step 2 trims the finished device against. This test asserts both ends and the
+    derivation between them, so the pair cannot drift apart again -- which is exactly what
+    happened once already (4.663 V was left behind when the realized ratio moved the
+    two-axis corner off the ideal 0.929).
+    """
+    _ensure_netlist()
+    pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)
+
+    ra_ref, ra = _part_between(pads, values, "MAXV", "COMB_AVG", "R")
+    rb_ref, rb = _part_between(pads, values, "SUMV", "COMB_AVG", "R")
+    assert ra == 100_000.0, f"Ra ({ra_ref}) is {ra}, not 100k"
+    assert rb == 140_000.0, f"Rb ({rb_ref}) is {rb}, not 140k"
+
+    # Any resistor average normalises to weights summing to 1, so the pair sets only the
+    # RATIO; the trimmed op-amp gain supplies the scale, holding a+b at 0.929.
+    a_plus_b = 0.929
+    a = rb / (ra + rb) * a_plus_b      # coefficient on max()
+    b = ra / (ra + rb) * a_plus_b      # coefficient on sum()
+    assert a == pytest.approx(0.541917, abs=5e-7)
+    assert b == pytest.approx(0.387083, abs=5e-7)
+    # ...both within 1% of the ideal 0.544 / 0.385 (design-review row 5).
+    assert abs(a - 0.544) / 0.544 < 0.01
+    assert abs(b - 0.385) / 0.385 < 0.01
+
+    # Corners of the combiner's response, for a unit-magnitude vector spread over n axes.
+    def corner(n: int) -> float:
+        return a / math.sqrt(n) + b * n / math.sqrt(n)
+
+    assert corner(1) == pytest.approx(a_plus_b, abs=1e-9), (
+        "the single-axis corner must be exactly a+b -- if it is not, the scaling "
+        "assumption above is wrong and every number in this test is suspect"
+    )
+    two_axis = corner(2)
+    assert two_axis == pytest.approx(0.930611, abs=5e-7)
+    # The distinction that caused the drift: these differ, and only the SECOND one is the
+    # spin-test geometry. For the ideal pair they agree to 0.015% and the difference is
+    # invisible; the realized pair separates them by 0.17%.
+    assert two_axis > corner(1)
+    assert 0.0015 < (two_axis - corner(1)) / corner(1) < 0.0020
+
+    pedestal_v, span_v = 0.250, 4.750
+    target_v = pedestal_v + span_v * two_axis
+    assert target_v == pytest.approx(4.670, abs=5e-4), (
+        f"Task 14 Step 2's trim target recomputes to {target_v:.4f} V, not 4.670 V -- "
+        f"Ra/Rb and the target voltage have drifted apart again. They are one derived "
+        f"pair; move both or neither."
+    )
+    # And the old value must NOT be recoverable from the shipped resistors, or this test
+    # would pass equally well before and after the correction it exists to lock in.
+    assert abs(target_v - 4.663) > 5e-3
+
+
+def test_pedestal_divider_really_is_one_twelfth_of_the_reference():
+    _ensure_netlist()
+    pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)
+    hi_ref, hi = _part_between(pads, values, "+3V0REF", "PEDREF", "R")
+    lo_ref, lo = _part_between(pads, values, "PEDREF", "AGND", "R")
+    assert hi == 11_000.0, f"{hi_ref} is {hi}, not 11.0k"
+    assert lo == 1_000.0, f"{lo_ref} is {lo}, not 1.0k"
+    assert lo / (hi + lo) == pytest.approx(1 / 12, rel=1e-12)
+    assert 3.000 * lo / (hi + lo) == pytest.approx(0.250, abs=1e-9), (
+        "the unloaded pedestal is no longer 0.250 V from a 3.000 V reference"
+    )
+
+
+def test_output_low_pass_really_lands_at_ten_hertz():
+    _ensure_netlist()
+    pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)
+    r1_ref, r1 = _part_between(pads, values, "OUT_SUM", "LPF_A", "R")
+    r2_ref, r2 = _part_between(pads, values, "LPF_A", "LPF_B", "R")
+    c1_ref, c1 = _part_between(pads, values, "LPF_A", "OUT_FILT", "C")
+    c2_ref, c2 = _part_between(pads, values, "LPF_B", "AGND", "C")
+    assert r1 == r2 == 158_000.0, f"{r1_ref}/{r2_ref} are {r1}/{r2}, not 158k each"
+    assert c1 == c2 == pytest.approx(0.1e-6), f"{c1_ref}/{c2_ref} are {c1}/{c2}, not 0.1uF each"
+    fc = 1 / (2 * math.pi * r1 * c1)
+    assert fc == pytest.approx(10.07, abs=0.01), f"output filter corner is {fc:.3f} Hz"
+    # Its whole job: two decades above the 200 ms (~5 Hz-equivalent) envelope it must pass,
+    # and far below the doubler's ~80 kHz carrier it must reject.
+    assert fc > 2 * 5.0
+    assert fc < 80_000 / 1000
+
+
+def test_high_pass_is_two_hertz_and_identical_on_all_three_axes():
+    """Spec's 2 Hz corner, and the axis-matching requirement that makes the three channels
+    comparable. Asserted from the netlist rather than from the generator's constants: the
+    generator is what this is meant to catch a mistake in."""
+    _ensure_netlist()
+    pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)
+    per_axis = {}
+    for axis in ("X", "Y", "Z"):
+        r_ref, r = _part_between(pads, values, f"FA_{axis}", f"HP_{axis}", "R")
+        c_ref, c = _part_between(pads, values, f"ACC_{axis}", f"FA_{axis}", "C")
+        per_axis[axis] = (r, c)
+        assert r == 169_000.0, f"{r_ref} ({axis}) is {r}, not 169k"
+        assert c == pytest.approx(0.47e-6), f"{c_ref} ({axis}) is {c}, not 0.47uF"
+    assert len(set(per_axis.values())) == 1, (
+        f"the three axes' high-pass values are not identical: {per_axis} -- a per-axis "
+        f"mismatch here is a channel-GAIN error, which the spin test surfaces as three "
+        f"disagreeing readings rather than as anything ERC can see"
+    )
+    r, c = per_axis["X"]
+    fc = 1 / (2 * math.pi * r * c)
+    assert fc == pytest.approx(2.004, abs=0.005), f"high-pass corner is {fc:.4f} Hz"
+
+
+def test_output_series_resistor_is_the_specified_hundred_ohms():
+    _ensure_netlist()
+    pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)
+    ref, r = _part_between(pads, values, "BUF_OUT", "SHOOK_OUT", "R")
+    assert r == 100.0, f"{ref} is {r} ohms, not the specified 100R"
