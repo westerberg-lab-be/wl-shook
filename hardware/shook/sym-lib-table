@@ -13,5 +13,6 @@
 	(lib (name "Battery_Management") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Battery_Management.kicad_sym") (options "") (descr "Battery charger and fuel gauge ICs"))
 	(lib (name "Transistor_FET") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Transistor_FET.kicad_sym") (options "") (descr "Field effect transistors"))
 	(lib (name "Jumper") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Jumper.kicad_sym") (options "") (descr "Jumper and solder-jumper symbols"))
+	(lib (name "Analog") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Analog.kicad_sym") (options "") (descr "Analog ICs -- Task 6: LTC1966 true-RMS-to-DC converter"))
 	(lib (name "wl-shook") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-shook.kicad_sym") (options "") (descr "wl-shook custom symbols for parts not in stock KiCad libraries"))
 )
