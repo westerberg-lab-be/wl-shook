@@ -261,3 +261,38 @@ def test_fat_stage_clears_the_real_neighbours_c15_and_c16():
             f"({dist:.4f}mm clear, needs > {fat_r}mm) -- PILLAR_FAT_D_MM has grown too "
             f"large, or the pillar's own position has drifted, for this neighbour"
         )
+
+
+# ---------------------------------------------------------------------------------------
+# Task 12c fix round 1: BOSS_D_MM (this module) and hardware/gen/gen_shook_pcb.py's own
+# SENSOR_SHELF_Y0_MM are two independent constants, in two different subsystems, that
+# happen to describe the same physical boundary -- how far the captive-bolt boss under the
+# sensor reaches toward the sensor-sheet parts that generator starts packing at
+# SENSOR_SHELF_Y0_MM. Their margin narrowed from 2.0mm (Task 12b, BOSS_D_MM=10.0) to 1.25mm
+# this round (BOSS_D_MM=11.5) with nothing but a prose comment in each file keeping them
+# apart -- and one of those comments had already gone stale once before (see
+# enclosure/README.md's "Also fixed: the stale footnote"). BOSS_D_MM stays here rather than
+# moving to wl_shook.geometry (see its own comment, and wl_shook/geometry.py's, for why) --
+# this is a coupling CHECK between two already-existing constants, not a relocation of
+# either one.
+# ---------------------------------------------------------------------------------------
+
+
+def test_sensor_shelf_start_still_clears_the_grown_boss():
+    """hardware/gen/gen_shook_pcb.py's SENSOR_SHELF_Y0_MM and this module's BOSS_D_MM are
+    set independently but describe the same physical boundary in board Y: how far the
+    captive-bolt boss (centred at ACC_XY_MM, this generator's own feature) reaches toward
+    the sensor-sheet parts the other generator starts packing at SENSOR_SHELF_Y0_MM. Fails
+    the moment BOSS_D_MM grows enough -- alone, or together with some future change to
+    SENSOR_SHELF_Y0_MM -- to erase that margin, rather than relying on a human noticing a
+    comment has gone stale (this project's own recurring failure mode: the "2.8mm" footnote
+    this same margin already had, fixed once, see enclosure/README.md).
+    """
+    from hardware.gen.gen_shook_pcb import SENSOR_SHELF_Y0_MM
+
+    boss_reach_y = ACC_XY_MM[1] + BOSS_D_MM / 2
+    assert SENSOR_SHELF_Y0_MM > boss_reach_y, (
+        f"the sensor shelf starts packing components at y={SENSOR_SHELF_Y0_MM}mm, which no "
+        f"longer clears the boss's own reach to y={boss_reach_y}mm -- BOSS_D_MM and "
+        f"SENSOR_SHELF_Y0_MM have drifted into each other"
+    )

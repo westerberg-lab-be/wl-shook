@@ -160,6 +160,26 @@ REGION_POWER = (59.0, 43.0, 93.0, 66.0)     # bottom band, right: cell/charger/L
 # + the doubler, placed separately at this region's own far corner -- see main().
 assert WALL_MM == 3.0, "region margins below are hand-tuned to WALL_MM=3.0; re-check them"
 
+#: Y at which the sensor region's own shelf_fill() call (main(), below) starts packing
+#: U5's sibling components -- named rather than left as the inline literal it used to be
+#: (Task 12c fix round 1), because this Y answers the same physical question as a
+#: constant that lives in a DIFFERENT file: how far the enclosure's captive-bolt boss
+#: under the sensor (enclosure/gen_enclosure.py's BOSS_D_MM, centred at ACC_XY_MM) reaches
+#: toward these parts. 25.0 clears U5's own 8.4mm courtyard (reaches to y=22.2, see
+#: shelf_fill()'s own call below) with 2.8mm to spare -- the requirement this figure was
+#: originally picked against -- and separately clears the boss's own y=23.75 reach
+#: (ACC_XY_MM[1] + BOSS_D_MM/2 = 18.0 + 5.75) by 1.25mm, tighter than the 2.8mm/2.0mm
+#: margins either individual clearance suggests, because BOSS_D_MM grew (10.0mm to
+#: 11.5mm) at Task 12c while this literal did not move. That second margin used to be
+#: enforced only by a comment in each file, in a project that has already had one of those
+#: comments go stale (see enclosure/README.md's "Also fixed: the stale footnote") --
+#: tests/test_enclosure.py::test_sensor_shelf_start_still_clears_the_grown_boss now checks
+#: it directly, importing this constant and BOSS_D_MM independently, without either one
+#: moving from where it already lives (BOSS_D_MM staying in enclosure/gen_enclosure.py
+#: rather than joining wl_shook.geometry was reviewed and reaffirmed at Task 12c/fix round
+#: 1 -- see that constant's own comment).
+SENSOR_SHELF_Y0_MM = 25.0
+
 
 def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=()):
     """Pack `items` (ref strings) left-to-right starting at (x0, y0), wrapping to a new
@@ -405,8 +425,9 @@ def main() -> int:
     ]  # everything on this sheet except U5 itself: decoupling, RANGE jumper, ACC_TEMP
     # test point, the quad op-amp realising the three HP stages plus its own bias/bypass
     # network, and the three axis filter stages' own 2R+2C each -- one sorted shelf,
-    # started clear below U5's own 8.4mm courtyard (which reaches to y=22.2).
-    y_sensor_end = shelf_fill(lay, footprints, sensor_rest, sx0, 25.0, sx1 - sx0)
+    # started clear below U5's own 8.4mm courtyard (which reaches to y=22.2) -- see
+    # SENSOR_SHELF_Y0_MM's own comment, above, for what else this figure has to clear.
+    y_sensor_end = shelf_fill(lay, footprints, sensor_rest, sx0, SENSOR_SHELF_Y0_MM, sx1 - sx0)
     assert y_sensor_end <= sy1, f"sensor region ran to y={y_sensor_end:.1f}, region ends {sy1}"
 
     # === Detector + Output edge (all 54 of detector.kicad_sch's references) ===

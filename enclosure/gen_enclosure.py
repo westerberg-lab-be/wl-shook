@@ -107,8 +107,26 @@ diameter increase), and PILLAR_FAT_D_MM grew from 3.0mm to 6.0mm alongside it
 -- both re-verified radially against the real board, not assumed. See each
 constant's own comment, and enclosure/README.md's "Task 12c" section, for the
 full re-derivation (finite-element eigenvalue, cross-checked against an
-independent closed-form solution) and the new PILLAR_INTERFERENCE_MM this
-capacity now supports.
+independent closed-form solution) and the PILLAR_INTERFERENCE_MM this
+capacity supports.
+
+TASK 12C FIX ROUND 1 found two things wrong in that first pass, both in the
+numbers, not the geometry. An arbitrating review derived the same buckling
+problem from scratch (the same FE method plus an independent exact
+closed-form solution) and confirmed the geometry and the verdict, but caught
+that every fat-stage figure above had been computed at fat_len=19.9mm -- the
+bare-nominal pillar length before PILLAR_INTERFERENCE_MM is added -- while
+build_lid() itself has always built fat_len=20.05mm (pillar_len minus
+PILLAR_NECK_H_MM, with the interference folded into pillar_len first). The
+produced SOLID was never wrong; only the hand-derived numbers describing it
+were. Second, the same review confirmed PILLAR_FAT_D_MM=8.0mm -- not the
+6.0mm this task first chose -- is what this task's own motivating
+"~3.2x/~2.4x" margin figures actually describe, and that 8.0mm still clears
+C15/C16 with comfortable room: free margin on a first-run SLA part whose
+first-article measurement is still pending, worth taking. PILLAR_FAT_D_MM
+grew again, 6.0mm to 8.0mm, this round; PILLAR_INTERFERENCE_MM did not move.
+See each constant's own comment, and enclosure/README.md's "Task 12c" section
+("Fix round 1" specifically), for the corrected derivation.
 """
 
 from pathlib import Path
@@ -153,12 +171,21 @@ from wl_shook.geometry import (
 #: real, committed board, not carried over from a prior round's note: the boss's
 #: new 5.75mm reach still clears every real neighbour (nearest is C15, 7.00mm from
 #: ACC_XY_MM along +Y -- 1.25mm to spare) and hardware/gen/gen_shook_pcb.py's own
-#: shelf_fill() still starts packing the sensor-sheet parts at y=25.0, now 1.25mm
-#: clear of the boss's own y=23.75 reach (25.0 - 23.75) -- tightened from the old
-#: 2.0mm margin, but still clear, not a collision. See enclosure/README.md, "Task
-#: 12c," for the full neighbour survey and the buckling re-derivation (a real
-#: finite-element eigenvalue solve, cross-checked against an independent
-#: closed-form solution) this size was chosen against.
+#: SENSOR_SHELF_Y0_MM still starts packing the sensor-sheet parts at y=25.0, now
+#: 1.25mm clear of the boss's own y=23.75 reach (25.0 - 23.75) -- tightened from the
+#: old 2.0mm margin, but still clear, not a collision. TASK 12C FIX ROUND 1: this
+#: margin had been enforced only by a comment in each file (BOSS_D_MM here,
+#: SENSOR_SHELF_Y0_MM there) -- both had already gone stale once (see
+#: enclosure/README.md's "Also fixed: the stale footnote"). It is now also a real,
+#: automated check: tests/test_enclosure.py::
+#: test_sensor_shelf_start_still_clears_the_grown_boss imports BOTH constants and
+#: fails the moment they drift into each other, without either one moving from
+#: where it already lives (see "Should BOSS_D_MM move to wl_shook.geometry?"
+#: below -- this is a coupling check between two existing constants, not a
+#: relocation of either). See enclosure/README.md, "Task 12c," for the full
+#: neighbour survey and the buckling re-derivation (a real finite-element
+#: eigenvalue solve, cross-checked against an independent closed-form solution)
+#: this size was chosen against.
 #:
 #: NOT moved to wl_shook.geometry despite sizing a feature that now reaches close
 #: to real board neighbours -- reviewed, not skipped. Unlike BOARD_THICKNESS_MM (a
@@ -233,20 +260,28 @@ PILLAR_NECK_H_MM = 2.5
 #: committed board, not carried over from a prior round's figure -- it moved from 11.0mm
 #: because PILLAR_CENTRE_R_MM itself grew along with BOSS_D_MM, below).
 #:
-#: TASK 12C: grown from 3.0mm to 6.0mm, alongside the boss/neck growth above. Worth doing
-#: regardless of the neck fix, not just piggy-backed on it: widening this segment raises
-#: its bending stiffness fast (I_fat ~ D^4) while only mildly raising the axial stiffness
-#: that converts a given interference into seating force (k_fat ~ D^2) -- a real net win,
-#: confirmed against a real finite-element eigenvalue solve, not assumed by analogy (at
-#: the OLD, tighter 1.5mm neck this same trade saturated near breakeven -- see
-#: enclosure/README.md's "Task 12c" section for why the neck, not the fat stage, was
-#: always the binding constraint there). 6.0mm (3.0mm radius) leaves 8.375mm clear of C15
-#: at this pillar's own south position -- comfortable room, verified the same way the
-#: radial position itself was (hardware/gen/kicad_pcb.py's footprint_courtyard() +
-#: place_point() against the real board), and bounded going forward by
+#: TASK 12C grew this from 3.0mm to 6.0mm alongside the boss/neck growth above: widening
+#: this segment raises its bending stiffness fast (I_fat ~ D^4) while only mildly raising
+#: the axial stiffness that converts a given interference into seating force (k_fat ~
+#: D^2) -- a real net win (at the OLD, tighter 1.5mm neck this same trade saturated near
+#: breakeven -- see enclosure/README.md's "Task 12c" section for why the neck, not the fat
+#: stage, was always the binding constraint there).
+#:
+#: TASK 12C FIX ROUND 1 grew it again, 6.0mm to 8.0mm. An arbitrating review, re-deriving
+#: the buckling problem from scratch, confirmed fat=8.0mm -- not 6.0mm -- is what this
+#: task's own motivating "~3.2x/~2.4x" margin figures actually describe (Task 12c's own
+#: 6.0mm derivation gave 2.44x/1.83x and flagged the gap rather than force a match, which
+#: was the right call: forcing it would have hidden the fat_len basis error
+#: PILLAR_INTERFERENCE_MM's own comment describes). 8.0mm (4.0mm radius) leaves 7.375mm
+#: clear of C15 and 7.442mm clear of C16 at this pillar's own south position -- down from
+#: 8.375mm/8.442mm at 6.0mm, but nowhere near either courtyard, and free margin on a
+#: first-run SLA part is worth taking. Re-verified the same way the radial position
+#: itself was (hardware/gen/kicad_pcb.py's footprint_courtyard() + place_point() against
+#: the real board), and bounded going forward by
 #: tests/test_enclosure.py::test_fat_stage_clears_the_real_neighbours_c15_and_c16, which
-#: the neck-vs-U5/boss test above did NOT cover (it only ever checked the neck).
-PILLAR_FAT_D_MM = 6.0
+#: the neck-vs-U5/boss test above does NOT cover (it only ever checked the neck) and which
+#: needed no code change to cover the new diameter (it reads PILLAR_FAT_D_MM directly).
+PILLAR_FAT_D_MM = 8.0
 
 #: Nominal axial interference the pillar is printed long by, millimetres -- PROVISIONAL,
 #: pending first-article measurement (Task 12b fix round 1, controller ruling). At zero
@@ -262,53 +297,69 @@ PILLAR_FAT_D_MM = 6.0
 #:
 #: TASK 12C: raised from 0.05mm to 0.15mm -- now squarely inside the controller ruling's
 #: own original band (0.1-0.2mm), which the OLD (1.5mm neck, 3.0mm fat) geometry could not
-#: safely reach (round 1 had to retreat below it). The grown neck/fat (above) changes the
-#: arithmetic enough to reopen that band with real margin, re-derived from scratch here,
-#: not scaled from the old figures:
+#: safely reach (round 1 had to retreat below it). The grown neck (above) changes the
+#: arithmetic enough to reopen that band with real margin. This value itself did NOT move
+#: again at fix round 1 below -- only PILLAR_FAT_D_MM did -- so the reasoning for 0.15mm
+#: specifically (why not 0.10 or 0.20) is unchanged; only the capacity it is checked
+#: against was corrected, then improved further.
 #:
-#:   I_neck=1.2581mm^4, I_fat=63.6173mm^4 (both ~D^4, so the neck's 1.5x diameter growth
-#:   alone is a 5.06x stiffness gain). Buckling capacity of the stepped column: a real
-#:   finite-element eigenvalue solve (Euler-Bernoulli beam-column elements, consistent
-#:   geometric stiffness matrix, solving K.phi = lambda.Kg.phi) gives P_cr = 1044.18N,
+#: TASK 12C FIX ROUND 1 found the numbers below (not the geometry) had a basis error: every
+#: fat-stage figure Task 12c published was computed at fat_len=19.9mm -- the BARE-NOMINAL
+#: pillar length before this constant is added -- while build_lid() has always actually
+#: built fat_len=20.05mm (pillar_len - PILLAR_NECK_H_MM, with PILLAR_INTERFERENCE_MM folded
+#: into pillar_len first: 30.0-6.0-1.6+0.15-2.5=20.05). An arbitrating review derived the
+#: buckling problem from scratch (the same two independent methods below) and caught the
+#: mismatch: at the correct fat_len=20.05mm, the published numbers do not reproduce. The
+#: produced SOLID was never wrong (it was always built at 20.05mm, confirmed by the Z-slice
+#: table in README.md); only the hand-derived numbers describing it were. The same review
+#: also confirmed PILLAR_FAT_D_MM=8.0mm -- not the 6.0mm Task 12c first chose -- is what
+#: this task's own motivating "~3.2x/~2.4x" figures actually describe (see
+#: PILLAR_FAT_D_MM's own comment). Both fixed below; this constant is untouched.
+#:
+#:   I_neck=1.2581mm^4 (unchanged), I_fat=201.0619mm^4 (at the new 8.0mm; was 63.6173mm^4 at
+#:   6.0mm). Buckling capacity of the stepped column, fat_len=20.05mm (the CORRECT basis): a
+#:   real finite-element eigenvalue solve (Euler-Bernoulli beam-column elements, consistent
+#:   geometric stiffness matrix, solving K.phi = lambda.Kg.phi) gives P_cr = 1728.58N,
 #:   cross-checked against an independently-derived EXACT closed-form solution (direct
-#:   solution of EI w'''' + P w'' = 0 in each segment, matched at the step) to 6 sig figs
-#:   (1044.1775N vs 1044.1774N), and the same FE method reproduces the OLD geometry's
-#:   independently-reviewed ~75.2N figure to 4 sig figs (75.1909N) before being trusted on
-#:   this one -- see README.md, "Task 12c," for the full verification chain. A Rayleigh
-#:   quotient was deliberately NOT used as the reported figure: Task 12b fix round 1's own
-#:   Rayleigh estimate for the OLD geometry read 78.04N against a true (reviewer-confirmed
-#:   FE) capacity of ~75.2N, 3.7% optimistic -- exactly the kind of gap this task exists to
-#:   close, so leaning on the same shortcut again would have been self-defeating.
+#:   solution of EI w'''' + P w'' = 0 in each segment, matched at the step) to 5+ sig figs
+#:   (1728.5839N FE vs 1728.5844N exact). Both methods, re-run at fat=6.0mm with ONLY the
+#:   fat_len basis corrected (20.05mm, not 19.9mm), give P_cr=1034.70N -- not the
+#:   previously-published 1044.18N, which both methods reproduce exactly when deliberately
+#:   run at the wrong 19.9mm basis, confirming that basis, not a methodology error, was the
+#:   whole discrepancy. A Rayleigh quotient was deliberately NOT used as the reported
+#:   figure, same reasoning as Task 12c: Task 12b fix round 1's own Rayleigh estimate for
+#:   the OLD geometry read 78.04N against a true (FE) capacity of ~75.2N, 3.7% optimistic --
+#:   exactly the kind of gap this task exists to close.
 #:
-#:   Axial stiffnesses (E=4000MPa, same figure this project uses throughout): neck
-#:   k=6361.7N/mm, fat k=5683.3N/mm, series k_pillar=3001.7N/mm; boss (11.5mm OD, 4.2mm
-#:   bore, 6.0mm tall) k_boss=60,009.7N/mm; series k_total (pillar+boss, the SEATING-force
-#:   question -- a fixed relative displacement across two stacked springs, not the parallel
-#:   combination the DYNAMIC-stiffness question below uses) = 2858.7N/mm.
+#:   Axial stiffnesses (E=4000MPa, fat_len=20.05mm throughout): neck k=6361.7N/mm
+#:   (unchanged), fat k=10,028.0N/mm (at 8.0mm; correct-basis 6.0mm value is 5640.8N/mm --
+#:   previously published as 5683.3N/mm, the 19.9mm-basis answer), series
+#:   k_pillar=3892.4N/mm; boss (11.5mm OD, 4.2mm bore, 6.0mm tall, unchanged by this fix)
+#:   k_boss=60,009.7N/mm; series k_total (pillar+boss, the SEATING-force question -- a
+#:   fixed relative displacement across two stacked springs, not the parallel combination
+#:   the DYNAMIC-stiffness question below uses) = 3655.3N/mm.
 #:
-#:   F = k_total x delta:  0.05mm->142.9N (7.31x)  0.10mm->285.9N (3.65x)
-#:                         0.15mm->428.8N (2.44x)  0.20mm->571.7N (1.83x)
-#:                         0.25mm->714.7N (1.46x, this value + Form 4B's own +-0.1mm print
-#:                         tolerance, worst case)
+#:   F = k_total x delta:  0.05mm->182.8N (9.46x)  0.10mm->365.5N (4.73x)
+#:                         0.15mm->548.3N (3.15x)  0.20mm->731.1N (2.36x)
+#:                         0.25mm->913.8N (1.89x, this value + Form 4B's own +-0.1mm print
+#:                         tolerance, worst case -- up from 1.45x at 6.0mm/correct-basis)
 #:
-#:   0.15mm keeps real margin (2.44x nominal) at BOTH ends of that +-0.1mm tolerance band:
-#:   worst-case-high (0.25mm) still clears capacity at 1.46x, and worst-case-low (0.05mm)
-#:   still leaves genuine, non-zero preload (7.31x) rather than drifting back to the
-#:   zero-interference defect the way a 0.10mm nominal would (0.10-0.10=0.00mm exactly).
-#:   That two-sided safety, not just hitting the ruling's midpoint, is why 0.15mm and not
-#:   0.10 or 0.20.
+#:   0.15mm still keeps real margin (3.15x nominal) at BOTH ends of that +-0.1mm tolerance
+#:   band: worst-case-high (0.25mm) now clears capacity at 1.89x, and worst-case-low
+#:   (0.05mm) leaves 9.46x margin rather than drifting back to the zero-interference defect
+#:   the way a 0.10mm nominal would (0.10-0.10=0.00mm exactly). That two-sided safety, not
+#:   just hitting the ruling's midpoint, remains why 0.15mm and not 0.10 or 0.20.
 #:
-#: NOT RECONCILED, flagged rather than hidden: the brief motivating this task quoted
-#: "~3.2x margin at 0.15mm, ~2.4x at 0.20mm" for the grown-boss geometry. The derivation
-#: above -- independently triple-checked (FE eigenvalue, exact closed-form, and agreement
-#: with the brief's own separately-cited ~75.2N OLD-geometry figure) -- gives 2.44x and
-#: 1.83x instead. Several reinterpretations were tried (Rayleigh vs FE capacity, parallel
-#: vs series stiffness, different fat diameters, a boundary-condition mismatch) and none
-#: reproduced the quoted figures; whatever produced them is not recovered here. The
-#: numbers actually used to size PILLAR_INTERFERENCE_MM and PILLAR_FAT_D_MM are the
-#: derivation above, not the brief's motivating estimate -- still a real, verified
-#: improvement over Task 12b (which could not reach the ruling's band at all), just a
-#: smaller one than that estimate suggested.
+#: RECONCILED at fix round 1: this task's own brief quoted "~3.2x margin at 0.15mm, ~2.4x
+#: at 0.20mm." Task 12c's first pass (fat=6.0mm) could not reproduce this and flagged the
+#: gap rather than force a match -- the right call, since forcing it would have hidden the
+#: fat_len basis error above. Task 12c's own discrepancy note speculated the brief's
+#: figures assumed "boss growth alone" (fat left at 3.0mm) -- TESTED and found FALSE: at
+#: fat=3.0mm with the NEW 2.25mm neck, P_cr~=76.8N (barely above the OLD geometry, because
+#: the unwidened fat stage becomes the new bottleneck), giving 0.45x/0.34x margin at
+#: 0.15mm/0.20mm -- a clear failure, not "~3.2x/~2.4x." fat=8.0mm is what actually
+#: reproduces the brief's figures (3.15x/2.36x, within ~2.4%) -- one step past the
+#: 3.0-6.0mm range Task 12c searched.
 #:
 #: Justified against two figures, one sourced in this repository, one not. Rigid 4000's
 #: own E~4000 MPa (this project's own consistently-used figure, per PILLAR_NECK_H_MM's own
