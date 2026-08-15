@@ -51,7 +51,11 @@ hole, and every footprint's courtyard must enclose its own pads — the last of 
 cause and would have caught this the day the footprint was picked. Full account in
 `design-review.md` row 13.
 
-**This propagates to `wl-sync`.** `FOOTPRINT_BNC` was inherited from there, and it is still that
+**This propagates to `wl-sync`, and the hand-over note is written**:
+[`wl-sync-bnc-warning.md`](wl-sync-bnc-warning.md), self-contained, nothing in that repo changed.
+Exposure is larger than first reported — **five** generators, not three, and
+`check_taskpc_digital_netlist.py:806` *asserts the old footprint by name*, so a fix fails that
+test rather than being protected by it. `FOOTPRINT_BNC` was inherited from there, and it is still that
 footprint in `gen_breakout_mux_intan.py`, `gen_breakout_opto_intan.py` and
 `gen_breakout_taskpc_digital.py`. Its breakout netlist has **62 instances**. That board has no
 `.kicad_pcb` yet, so it has not been bitten — but it will be, 62 times, and its collision check is
@@ -151,7 +155,7 @@ As asked. Read-only.
 
 ## Routing — 62 of 82 nets, and the copper that exists is correct
 
-3957 segments, 4004 mm of track, 286 vias, one filled pour (4303 mm² on `B.Cu`).
+3673 segments, 3808 mm of track, 250 vias, one filled pour (4344 mm² on `B.Cu`). **58% of track is on `B.Cu`** — see the ground-plane caveat below.
 `hardware/shook/routing.md` is generated from the board and a real DRC report; read it rather
 than this summary.
 
@@ -164,6 +168,12 @@ courtyard overlap.
 **The 20 unfinished nets are real work, not a tidy-up**: an hour or two in the PCB editor,
 concentrated in the detector region. KiCad's interactive router or a GUI DSN export to
 freerouting will finish them far faster than this script would. They are named in `routing.md`.
+
+**20 is this router's ceiling, and it is algorithmic, not a tuning problem.** Three distinct
+strategies — shared ground vias, baseline, and raising `VIA_COST` from 4 to 10 — all converge on
+exactly 20. A greedy router that reorders whole nets between attempts but never un-routes one
+connection to make room for another cannot do better here; that needs rip-up-and-reroute, which is
+a different program. Don't spend more passes on it.
 
 **This trade was made deliberately.** An early version routed *all 82 nets* — by violating
 clearance 499 times and shorting 51 net pairs. Six router bugs were found, every one by running
@@ -188,9 +198,21 @@ highest-value hand revision available. And a full route takes 30–45 minutes.
 - **Row 12, `+5V5` loop stability** — passes on analysis, no measurement exists. Task 14 check 10.
 - **Row 1, the CK JS202011CQN switch throw-pairing** — unverified against any document. Task 14
   check 8.
-- **Procurement** — `hardware/procurement-check.md` still does not exist; 56 of 56 BOM lines have no
-  stock, price or lead time. The single largest open item.
-- **Gauge thresholds** are provisional until a real cell is chosen.
+- **Procurement — half closed.** `hardware/procurement-check.md` now exists with a real orderable
+  MPN for every line. Writing it found **three BOM defects**: `D1`/`D2`–`D4` name *through-hole*
+  diodes (`1N5817` DO-41, `1N4148` DO-35) on SOD-123 SMD footprints, so ordering the values
+  verbatim buys parts that do not fit; `JP1`/`JP2` are selection headers with **no shunts on the
+  BOM at all**; and `C4`/`C5`'s 47 µF/1206 must be chosen on their DC-bias curve, since a 16 V X5R
+  at the doubler's ~8.4 V typically loses 50–70% of its capacitance. **Stock, price, lead time and
+  current lifecycle are still open on all 56 lines**, and no cell has been chosen.
+- **Gauge thresholds** are still provisional — `hardware/gauge-thresholds.md` deliberately does
+  not close it, because no citable low-rate curve exists for any candidate cell and guessing one
+  is the mistake this project keeps undoing. It does establish that **the thresholds are being
+  read off the wrong kind of curve**: this device draws C/200 (~1 mV IR sag) while every published
+  curve is 0.2C (~48 mV), and the error runs the unfavourable way — it overstates the charge left
+  at the trip point, so the only warning this design has (decision 9 declined a cutoff) fires later
+  than intended. The free fix: **Task 14 check 7's runtime test *is* the experiment that produces
+  the real curve** — log `VBAT` during it.
 - **The enclosure has no panel cutouts**, and now also owes spec §5.4's recessed/plugged USB-C
   opening. The BNC change matters here: the replacement is a *PCB*-mount connector standing on the
   board, not a panel-mount one the board slots past, so the lid cutout must clear a body rising from
