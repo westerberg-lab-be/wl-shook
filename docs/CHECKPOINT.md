@@ -1,210 +1,245 @@
-# wl-shook — checkpoint, 2026-08-15
+# wl-shook — checkpoint, 2026-08-15 (session 2)
 
-Handoff for a fresh session. Branch `feat/wl-shook-v1`, 46 commits, working tree clean.
+Handoff for a fresh session. Branch `feat/wl-shook-v1`.
 
 ## Where this is
 
-Tasks 1–10 (Steps 1–3), 12, 12b, 12c and 15 of
-[`superpowers/plans/2026-08-13-wl-shook.md`](superpowers/plans/2026-08-13-wl-shook.md) are complete
-and reviewed. Schematic is done and ERC-clean across four sheets; 38 tests assert the netlist
-contract; the BOM is locked with real tolerances; the board is **placed but not routed**; the
-enclosure is modelled and dimensionally verified.
+Tasks 1–10, 11 (Steps 3, 3b, 4), 12, 12b, 12c and 15 of
+[`superpowers/plans/2026-08-13-wl-shook.md`](superpowers/plans/2026-08-13-wl-shook.md) are complete.
+Schematic done and ERC-clean across four sheets; BOM locked; enclosure modelled and dimensionally
+verified; **the board is routed to 62 of 82 nets**, with a filled `AGND` pour on `B.Cu`. 73 tests.
 
 **Nothing has been fabricated, assembled or measured.** Every figure in this repository is derived
 or sourced from a datasheet. Not one is a measurement.
 
-Design record (all renders, decisions, rulings, open gates):
+Design record (renders, decisions, rulings, open gates):
 <https://claude.ai/code/artifact/9840f907-2eab-4fac-a8b8-d08067168b6a>
 
-## Start here next session
+---
 
-### 1. Resolve pin-1 handedness from ADI's own documents — this unblocks everything
+## The one thing to read if you read nothing else
 
-**This was previously gated on buying a sample. That gate was wrong and has been removed** (see
-plan Task 11 Step 3, and the correction note there). ADI's Figure 6 and Figure 80 disagree about
-which corner of the ADXL354C carries pin 1; the footprint currently follows Figure 6.
+**A 9.65 mm hole was being drilled through both detector op-amps, and every check in this project
+said the board was fine.**
 
-Settle it from artifacts that are more authoritative than either figure, because they are ADI's own
-resolution of its own ambiguity:
+`J3` used `Connector_Coaxial:BNC_PanelMountable_Vertical`. It has two pads, as expected — but pad 2
+is a **15.24 mm annular ring around a 9.65 mm drill** (the clearance hole a panel-mounted BNC's body
+passes through) at local **(−12.7, 0)**, half an inch from the signal pin and **entirely outside the
+footprint's own courtyard**. Placed at `(73.95, 7.5)`, that hole landed at `(61.25, 7.5)`: on top of
+`U10` and `U11`, the two MCP6004 quad op-amps that are the whole detector output stage. **Seven pins
+inside the drill diameter, 30 pads overlapping the ring.**
 
-- **`EVAL-ADXL354` / `EVAL-ADXL355` design files** — schematic, layout, Gerbers, assembly drawing.
-  User guide **UG-1030**. This is ADI laying out their own part.
-- **ADI's symbol/footprint download** from the product page; also Ultra Librarian / SnapEDA
-  vendor-verified libraries built from it.
-- **The `E-14-1` STEP model**, which carries terminal geometry explicitly and can be diffed against
-  `hardware/lib/wl-shook.pretty/ADXL354_LCC14.kicad_mod`.
+Why nothing saw it:
 
-Require **two to agree**. If they favour Figure 80, mirror the footprint by negating `x` on **all
-14** entries in `PIN_POSITIONS` (`hardware/gen/gen_wl_shook_footprints.py`) — not just the eight
-tagged `"col"`, which strands the six `"row"` pads and breaks corner adjacency to 4.167 mm.
+- `gen_shook_pcb.py`'s placement `self_check()` compares **courtyards** — and this footprint's
+  courtyard is not its extent, so the check compared the wrong rectangle and passed.
+- ERC never reads placement. DRC had never been run, because the board was unrouted.
+- No test read pad geometry.
+- `floorplan.md` records `J3` in the Output edge at (73.95, 7.5), which is true and looks entirely
+  reasonable. The damage is 12.7 mm away, in the Detector region.
+- The renders were already known to be wrong for an unrelated reason (`U5` had no 3D body), so a
+  hole through two ICs did not stand out.
 
-Why it matters: if the resolution is wrong the footprint is mirrored, every terminal lands on the
-wrong pad, and **ERC, DRC and all 38 tests are structurally blind to it** — the board is internally
-consistent either way.
+It surfaced only because routing was attempted and the router could not connect `U11` pin 8 to pin
+9 — two adjacent pins on one package.
 
-### 2. Fix the board renders
+**Fixed**: `J3` is now `Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`, a vertical PCB-mount
+BNC whose pads all lie within ±3.17 mm of its origin. Same `Conn_Coaxial` symbol and pin numbering,
+so schematic, netlist and the §3 output contract are unchanged. **`tests/test_placement.py` now
+asserts the general form**: no pad-to-pad overlap between components, nothing inside another part's
+hole, and every footprint's courtyard must enclose its own pads — the last of which is the root
+cause and would have caught this the day the footprint was picked. Full account in
+`design-review.md` row 13.
 
-Three separate causes, only one of which is routing:
+**This propagates to `wl-sync`.** `FOOTPRINT_BNC` was inherited from there, and it is still that
+footprint in `gen_breakout_mux_intan.py`, `gen_breakout_opto_intan.py` and
+`gen_breakout_taskpc_digital.py`. Its breakout netlist has **62 instances**. That board has no
+`.kicad_pcb` yet, so it has not been bitten — but it will be, 62 times, and its collision check is
+the same courtyard-based one. **Tell whoever lays out that board before they lay it out.**
 
-| Cause | Fix |
-|---|---|
-| **`U5` has no 3D model** — the accelerometer is invisible in the render | Download ADI's `E-14-1` STEP and attach it via the footprint generator so it survives regeneration. Doubles as an independent pin-1 check. |
-| **No traces** — 0 segments, 0 vias | Route (below) |
-| **No ground pour** — 0 zones | Comes with routing; single `AGND` pour, no second domain |
+---
 
-Six of 133 footprints lack 3D models. Four are mounting holes and one is a test point, which
-legitimately have no body. `U5` is the real gap.
+## Closed this session
 
-### 3. Sign the design review, then route
+### Pin-1 handedness — resolved, no mirror
 
-`hardware/shook/design-review.md` — ten rows are answered and evidenced; row 11 is the pin-1 check
-above, now clearable on documents. The sign-off block is deliberately blank.
+The blocking design-review row. Settled from **ADI's own artifacts**, not from a purchased sample
+and not by re-weighing the two conflicting figures:
 
-Two layers is sufficient at this part count. Keep the charge-pump doubler's switching node small
-and away from the sensor corner — it is the only switcher and the printed shell provides no Faraday
-cage.
+1. **`EVAL-ADXL354Z`** (ADI drawing `301-735` Rev.2) — `301-735.ipc`, the IPC-D-356A netlist inside
+   ADI's published Gerber package, exported from their own Allegro board database. Machine-readable
+   pin coordinates: pin 1 at (−116.1, +75.0) mils, **top of the LEFT 4-pad column**.
+2. **`EVAL-ADXL355Z`** (`301-736` Rev.2) — a separate board design, same package, identical on all
+   14 pins to the last digit.
+3. **Datasheet Figure 5** (Rev.A/0 numbering = Rev.D's "Figure 6"), labelled **"TOP VIEW" in the
+   figure itself**, pin-1 dot upper left.
+4. **Figure 80's dissent is explained, not outvoted**: its pin-1 triangle is the package outline
+   drawing's marker, which is drawn on the **BOTTOM VIEW** and was pasted into a top-view land
+   pattern without being mirrored back. Its *dimensions* are unaffected and still in force.
 
-### 4. Then fab outputs, build, bring up
+The footprint regenerates **byte-identical** — Task 3 was right. The result is now enforced by
+`check_against_adi_eval_boards()` on every regeneration and by `tests/test_footprint.py` with five
+committed negative controls, including the specific *wrong* `"col"`-only partial mirror the docs
+used to describe. Before this, a mirrored footprint would have passed ERC and all 38 tests, and DRC too — DRC had never been run at all, because the board was unrouted.
 
-Task 11 (gerbers, drill, pick-and-place), Task 13 (order and assemble), Task 14 (bring-up).
+*When a vendor publishes fab outputs, read the IPC netlist first — it is the one artifact in a
+design-file set that states pin-to-coordinate mapping unambiguously and in text.*
 
-## What genuinely still needs hardware
+### Numbers corrected, and why each was wrong
 
-The correction above removed most of the "buy it first" gates. What remains is **measuring the
-built device**, not characterising its parts:
+| Was | Now | The actual mistake |
+|---|---|---|
+| Trim target **4.663 V** | **4.670 V** | 0.929 is `a + b`, the **single-axis** corner. The spin test lands on the **two-axis** corner, which equals it only for the *ideal* coefficients. Realized `Ra`=100k/`Rb`=140k put it at **0.930611**. Delta +7.65 mV (+0.164%) — negligible, but it was the sheet's own stated rule ("one derived pair, not two independent numbers") not applied to itself. |
+| Carrier **~85 kHz** | **80 kHz** | LM2660 with `FC` tied high is 80 kHz typ. The generators had reconciled this when the part was chosen; it was never propagated to spec, plan or `enclosure/README.md`, and `README.md` names the spec authoritative for every electrical fact. |
+| Averaging **200 ms** | **187 ms** typ | τ = Z<sub>OUT</sub>×C<sub>AVE</sub> = 85k × 2.2 µF. 200 ms is the bank position's *name*. **And the bigger point**: Z<sub>OUT</sub> is 75/85/95 kΩ min/typ/max, so it is really **165–209 ms part to part** — matching capacitors across axes cannot match Z<sub>OUT</sub>, and that spread is 3× the label error. |
+| `+5V5` ESR bypass **0.1 µF** | **0.33 µF**, corner **482 kHz** | The deferred note scoped it to REF3030's single cap and inferred "multi-MHz". Six capacitors on two sheets bypass `R_esr`, and **70% of them are the detector sheet's** — added by a task with no way to know `R_esr` existed. A cross-sheet seam, not a mistake inside one sheet. Now design-review **row 12** with **Task 14 bring-up check 10**. Still passes on analysis only; nothing has measured the loop. |
+| floorplan **50/4** split | **51/3** | The Output edge is `R45`, `D5`, `J3` — three parts. |
 
-- **Spin calibration** — mount near the rotation axis, spin about a *horizontal* axis at ~5 rev/s.
-  Gravity then presents exactly 1.000 g vector RMS, traceable and independent of motor speed.
-  **Trim to 4.663 V, not 5.000 V** — that geometry lands on the combiner's two-axis corner at 0.929,
-  the bottom of the ±7.4% band. Trimming to full scale there folds the approximation error into the
-  gain constant and biases every other direction 7% high.
-- **Tap test** — first mechanical resonance above ~500 Hz.
-- **Temperature sweep** against the `ACC_TEMP` test point — this is the measurement that decides
-  whether the baseline drift deliberately accepted at the start was worth accepting.
-- **First-article print check** — measure the clamp pillar. Check for **neck bow as well as
-  contact**; both failure modes, not just the obvious one.
+Also: spec §5.4's **recessed, plug-sealed USB-C opening** was tracked in no task, no generator, and
+not even in `enclosure/README.md`'s own list of things it has not built — now in both. And two
+**fabricated quotations** attributed to `wl-sync` (`"custom device, single analog out"` and a
+sentence for §12 open item 5) are replaced with what that document actually says; neither string
+occurs in it.
 
-## From the final whole-branch review
+### Tests: 38 → 73
 
-Two of its blocking findings are **already fixed** (commit `8061ddb`): the pin-1 gate had been
-corrected in the plan only, leaving four other documents — including the sign-off instrument itself
-— still demanding a purchased sample; and `floorplan.md` claimed the LM2660 "makes the negative
-supply rail", when there is no negative rail and it is wired as a positive doubler. That second one
-was sticky because the LM2660's *default* datasheet circuit **is** an inverter, and it sat in the
-one file written for whoever routes the board.
+- **`tests/test_footprint.py`** — pin-1 handedness against ADI's board data, five negative controls,
+  and the U5 3D body.
+- **`tests/test_placement.py`** — the BNC defect class, above.
+- **Absolute electrical values** in `test_netlist.py` — `Ra`/`Rb` and the trim target *recomputed
+  from them*, the 1/12 pedestal divider, the 10.07 Hz output filter, the 2.004 Hz high-pass
+  identical on all three axes, the 100 Ω output resistor, plus a negative control for the value
+  parser itself. Before this you could edit any resistor in any generator and every test still
+  passed.
+- **`volts_to_g(0.235) == 0.0`** — the asymmetric clamp band, previously untested through the public
+  function.
 
-What it found that is still open:
+### `U5` has a 3D body
 
-### The `+5V5` stability question is ~3× larger than logged — and it is a seam, not an oversight
+`hardware/gen/gen_wl_shook_3dmodels.py` builds the E-14-1 solid from Figure 77's dimensioned
+outline, every constant marked VERBATIM / DERIVED / APPROXIMATED. **Generated rather than
+downloaded** because analog.com blocks unauthenticated fetches and the vendor STEP mirrors are
+login- or paywall-gated — a downloaded blob would have been the only object here nobody could check.
+Board footprints without a 3D body: 6 → 5, the remainder being four mounting holes and `TP1`.
 
-The deferred note scoped it to REF3030's single 0.1 µF. From the netlist the near-zero-ESR ceramic
-sitting on `+5V5`→`AGND` and bypassing `R_esr` entirely is **0.33 µF across six capacitors on two
-sheets**: `C8` (REF3030), `C33`/`C36` (MCP6004 ×2), and `C24`/`C28`/`C32` (LTC1966 ×3). Only `C7`
-sits behind `R_esr`.
+It models the pin-1 index on the **bottom** face, where ADI's outline drawing puts it — the very
+mechanism behind the Figure 6/80 disagreement. It is **not** the independent pin-1 check Step 3b
+advertised: it derives terminal positions from `PIN_POSITIONS`, so it can corroborate but never
+confirm. That claim is retracted in the plan.
 
-**70% of it is the detector sheet's**, and no file outside `gen_shook_power.py` mentions ESR at all
-— Task 6 added that capacitance with no way to know `R_esr` existed. The corner where the bank
-shorts out the 1 Ω is **≈482 kHz**, not the "multi-MHz" the deferred note inferred from 0.1 µF.
-Still above an LP2951 light-load loop bandwidth, so the conclusion probably survives — but with far
-less margin, via a number nobody had computed. Add a row to `design-review.md` (it has eleven and
-none about LDO stability), record the real total in `gen_shook_power.py`, and name a bring-up check.
+### `wl-sync` findings — verified, not fixed
 
-### The trim target should be 4.670 V, not 4.663 V
+As asked. Read-only.
 
-`gen_shook_detector.py:958-962` states the rule itself — *"if the resistor ratios ever move, 0.929
-moves with them and 4.663 V must be recomputed and re-targeted together; they are one derived pair,
-not two independent numbers"* — and at `:952` correctly computes that the realized `Ra`=100k /
-`Rb`=140k put the two-axis corner 0.17% above the ideal. Then it keeps 4.663 V.
+1. **The netlist regex — already fixed upstream.** `tests/hardware/test_netlist.py` has one regex
+   and it is unrelated to nets; it reads a JSON contract. The two net-parsing regexes that do exist
+   (`check_mule_netlist._NET_RE`, `gen_breakout_netlist_contract._NET_BLOCK_RE`) use `\s*`/`\s+` and
+   parse **119** and **703** nets respectively against the real files. The literal-space variant
+   would parse 0, so the defect was real when reported — the code has moved on.
+2. **The legacy `fp_text` — still live, and latent in a specific way.** `gen_wl_sync_footprints.py`
+   still emits `(fp_text reference "REF**")` (built in memory to confirm, not inferred from source),
+   and `kicad_pcb.py`'s `_DROP_TAGS` still has no `fp_text` entry. But the **committed** `.kicad_mod`
+   files carry the modern `(property ...)` form. So the footprints and their generator have diverged:
+   nothing is broken today, and re-running the generator would regress them.
+3. **Vendoring constraint held.** `kicad_pcb.py` differs from wl-sync's copy on 6 lines, all
+   comments. `kicad_sch.py` differs on 41 substantive lines, but they are **upstream additions**
+   (`dnp` support, `merge_max_refs()`), not local edits. The checkpoint's "byte-identical apart from
+   headers" was imprecise for `kicad_sch.py`; the claim that matters — nobody edited the vendored
+   copies here — is true.
 
-Realized coefficients 0.541917 / 0.387083 give a two-axis corner of **0.930611**, so the target is
-0.250 + 4.750 × 0.930611 = **4.670 V**. Delta +7.4 mV (+0.16%), negligible against ±7.4% — but it
-is the project's own stated rule not applied to itself, in the number bring-up trims against, and
-4.663 V now appears in **six places** (spec ×2, plan ×5, the sheet annotation, `test_convert.py:31`,
-and above in this file).
+---
 
-### Smaller, all recorded with locations in the review
+## Routing — 62 of 82 nets, and the copper that exists is correct
 
-- **~85 kHz vs 80 kHz.** Spec §5.1/§7.4, plan, and `enclosure/README.md` all say ~85 kHz; the built
-  LM2660 with FC tied high is 80 kHz typ. Reconciled inside the generators, never propagated —
-  and `README.md` calls the spec authoritative for every electrical fact.
-- **200 ms is realized as 187 ms.** `gen_shook_detector.py:113` derives τ = 85k × 2.2 µF and says so
-  plainly; the spec, plan, `hardware/README.md` and the **on-sheet annotation** all say 200 ms. The
-  sheet gives exact values for the other two bank positions and rounds only the default — which is
-  the worst-deviating of the three. (LTC1966 `Z_OUT` is 75/85/95 kΩ, so τ is 165–209 ms part-to-part
-  regardless; capacitor matching cannot match `Z_OUT`.)
-- **Spec §5.4's "recessed connector with a sealing plug" is tracked nowhere** — not in any plan task,
-  no generator, and not even in `enclosure/README.md`'s otherwise scrupulous "Not yet in this
-  generator" list, which *does* name the missing USB-C cutout. Whoever cuts panel openings will not
-  be told it needs to be recessed and take a plug.
-- **`design-review.md` §7 is unsigned though Task 10 already ran**, and its row 10 still says "must
-  be re-checked against the real placed board once Task 10 exists." Both now exist, and the review
-  confirmed the floorplan *does* satisfy it — nobody upgraded the row.
-- **A paraphrase presented as a quotation** — `"custom device, single analog out"` does not occur in
-  `wl-sync`'s spec; the nearest source is one table row. It is in this project's spec as well as its
-  README.
-- **`floorplan.md:21`** says the detector places 54 refs with a 50/4 split; the real split is 51/3.
-- **Upstream `wl-sync` has moved on.** Its `kicad_sch.py` gained `dnp` support in `Sch.place()` and a
-  `merge_max_refs()` helper. The first partially undercuts Ruling 16's stated justification for
-  rejecting a DNP bank; the second was independently reimplemented here, twice. The vendored files
-  themselves are confirmed **byte-identical apart from their headers** — the constraint held.
+3957 segments, 4004 mm of track, 286 vias, one filled pour (4303 mm² on `B.Cu`).
+`hardware/shook/routing.md` is generated from the board and a real DRC report; read it rather
+than this summary.
 
-### Where the test suite does not reach
+**DRC, with the pour filled and against the rules in `shook.kicad_pro`:** clearance **0**,
+shorts **0**, dangling vias **0**, hole clearance **0**, edge clearance **0**, hole-to-hole
+**0**. What remains is 28 dangling stubs and 83 unconnected items — all of them the 20 nets the
+router could not finish — plus 38 cosmetic silkscreen findings and the deliberate `H1`-under-`U5`
+courtyard overlap.
 
-Worth knowing because the suite's strengths invite over-trust. It has genuinely excellent parts —
-the axis-chain walk with a committed negative control, the auto-export that refuses to skip when
-`kicad-cli` is present, the bolt-under-sensor assertion. But:
+**The 20 unfinished nets are real work, not a tidy-up**: an hour or two in the PCB editor,
+concentrated in the detector region. KiCad's interactive router or a GUI DSN export to
+freerouting will finish them far faster than this script would. They are named in `routing.md`.
 
-**No test asserts any absolute electrical value.** Nothing checks that `Ra`/`Rb` realize
-0.544/0.385, that the pedestal divider is 1/12, that fc = 10.07 Hz, or that the trim target is
-right. Edit a resistor in any generator and all 38 tests still pass. The netlist tests assert
-**topology**; nothing asserts **values** — on a project whose own stated failure mode is wrong
-numbers. `parse_component_values()` already exists and is already imported by `test_netlist.py`, so
-a handful of assertions (`R32`, `R33`, `R37`/`R38`, `R43`/`R44`, `R45`) would be the highest-value
-tests to add. Promoting the combiner arithmetic out of the plan's shell heredoc into `tests/` is
-exactly what would have caught the 4.663/4.670 drift.
+**This trade was made deliberately.** An early version routed *all 82 nets* — by violating
+clearance 499 times and shorting 51 net pairs. Six router bugs were found, every one by running
+DRC and reading it rather than by inspecting code: a router reporting 78/82 nets routed while
+emitting zero segments; per-net clearance halos two nets could each route into; vias dangling
+into an unfilled pour; a stub workaround that outlived its problem and became 65 dangling
+tracks; paths starting on cells a pad only *touches*, so tracks sat beside their pads; and — the
+big one — layer changes checked against the 0.2 mm *track* mask, so 0.6 mm vias were dropped
+into gaps only wide enough for a trace. Every fix made the board harder to route and more
+correct.
 
-## Two things to fix before merge
+**Two caveats `routing.md` records that DRC cannot see.** Routing on both layers slots the
+ground plane — keeping `B.Cu` solid under `U5` and its bias network is the single
+highest-value hand revision available. And a full route takes 30–45 minutes.
 
-Triaged from the deferred-minor list across all task reviews:
+## Still open
 
-1. **`wl_shook/convert.py` — the asymmetric clamp is untested through the public function.** No test
-   calls `volts_to_g()` in `[pedestal − margin, pedestal)`. The one test in that band calls
-   `device_live()`, a separate comparison. One assertion fixes it: `volts_to_g(0.235) == 0.0`.
-2. **`gen_shook_power.py` — REF3030's 0.1 µF bypass sits on `+5V5` unshielded by `R_esr`**, a second
-   near-zero-ESR ceramic in parallel with the branch that resistor exists to stabilise. Capacitance
-   ratio puts it ESR-dominant only in the multi-MHz range, well above the loop bandwidth, so it very
-   likely does not bite — but it is **the one place in this project where a real stability question
-   was raised and never answered.**
+- **`design-review.md` §7 is still unsigned, deliberately.** Every row is now evaluated, including
+  row 11 (pin-1, cleared on documents) and rows 12/13 (new). The signature is a person's; an agent
+  ticking its own boxes would defeat the instrument. **Routing proceeded past this gate on the
+  owner's explicit instruction**, with the gate unsigned — recorded here rather than smoothed over.
+- **Row 12, `+5V5` loop stability** — passes on analysis, no measurement exists. Task 14 check 10.
+- **Row 1, the CK JS202011CQN switch throw-pairing** — unverified against any document. Task 14
+  check 8.
+- **Procurement** — `hardware/procurement-check.md` still does not exist; 56 of 56 BOM lines have no
+  stock, price or lead time. The single largest open item.
+- **Gauge thresholds** are provisional until a real cell is chosen.
+- **The enclosure has no panel cutouts**, and now also owes spec §5.4's recessed/plugged USB-C
+  opening. The BNC change matters here: the replacement is a *PCB*-mount connector standing on the
+  board, not a panel-mount one the board slots past, so the lid cutout must clear a body rising from
+  the board.
+- **What genuinely needs hardware** is unchanged and is all *measuring the built device*: spin
+  calibration (**trim to 4.670 V**, not 5.000 V and no longer 4.663 V), tap test, temperature sweep
+  against `ACC_TEMP`, and the first-article print check (measure the clamp pillar — check **neck bow
+  as well as contact**).
 
-## Cross-repo findings, in `wl-sync`, not fixed here
+---
 
-Both found incidentally while verifying work in this repo.
+## Gotchas added this session
 
-1. `wl-sync/tests/hardware/test_netlist.py` carries a netlist regex with literal spaces. KiCad 10.x
-   pretty-prints net blocks across multiple lines, so **it parses zero nets** — a suite reporting
-   success while checking nothing. Fix: `\s+` between tokens, plus an assertion that parsing zero
-   nets is itself a failure.
-2. `wl-sync/hardware/gen/gen_wl_sync_footprints.py` still emits legacy `(fp_text reference …)`
-   rather than a modern `(property …)` record. `kicad_pcb.py`'s `_DROP_TAGS` does not filter it, so
-   `kicad-cli pcb upgrade` **silently overwrites references with `REF**`** — on that board, the
-   MDR68, the mini-XLRs and the mini-DIN, whose panel is machined to match them.
-
-## Where the reasoning lives
-
-- **Spec** — [`superpowers/specs/2026-08-13-wl-shook-design.md`](superpowers/specs/2026-08-13-wl-shook-design.md). Decisions register, output contract, open items.
-- **Plan** — [`superpowers/plans/2026-08-13-wl-shook.md`](superpowers/plans/2026-08-13-wl-shook.md). Every correction is dated and explains what was wrong, not just what changed.
-- **Ledger** — `.superpowers/sdd/2026-08-13-wl-shook/progress.md` (gitignored). Every ruling with its cost-if-wrong.
-- **Task reports** — same directory, `task-*-report.md`. Derivations, verification transcripts, disagreements.
-- **Interface note** — [`interface-note.md`](interface-note.md). What `wl-sync` needs; closes its §12 open item 5.
+- **Regenerating the root sheet silently orphans every child sheet.** `gen_shook.py` mints a new
+  UUID each run, and children embed it in every symbol instance path. ERC, netlist export, PCB
+  generation and the whole test suite all passed with two of four sheets pointing at a root UUID
+  that no longer existed. Found by reading a `git diff` and asking why `power.kicad_sch` had changed
+  when only comments in its generator had. Regenerate all four children after the root; verified
+  that doing so leaves the netlist's reference→value and reference/pad→net maps **identical**.
+  Recorded in `hardware/README.md`.
+- **KiCad design rules do not live in the `.kicad_pcb`.** A `(rules ...)` block in `(setup)` makes
+  KiCad refuse to load the board outright. They belong in `shook.kicad_pro`. And `min_clearance`
+  there is a *floor*, not the clearance DRC applies — that comes from the **net class**. Setting
+  only the former left DRC checking 0.2 mm while the router had designed to 0.15 mm.
 
 ## The habit worth carrying forward
 
-Seven times in this project a check reported success while checking nothing: a regex matching 0 nets
-in a file of 89; a test suite skipping everything and exiting 0; a BOM field name that is not real,
-exporting a blank column; a footprint silkscreening `REF**`; a memoized failure letting eight tests
-pass on stale data; an interference dimension that does nothing in half the units built; and a
-Boolean intersection that cannot see a zero-thickness gap.
+Now **fifteen** times in this project a check has reported success while checking nothing: a regex
+matching 0 nets in a file of 89; a suite skipping everything and exiting 0; a BOM field name that is
+not real; a footprint silkscreening `REF**`; a memoized failure letting eight tests pass on stale
+data; an interference dimension that does nothing in half the units built; a Boolean intersection
+that cannot see a zero-thickness gap; **a placement collision check comparing courtyards for a
+footprint whose courtyard is not its extent**; **a router reporting 78 of 82 nets routed while
+emitting zero segments**; **a clearance halo owned by one net that its neighbour was free to route
+into**; **a DRC run checking KiCad's default rules while the report claimed otherwise**; **a router
+dropping 0.6 mm vias into gaps cleared for 0.2 mm tracks, because layer changes were tested
+against the wrong mask**; **a via-clearance unit test whose docstring claimed it would have
+caught the halo bug, which it would not — both models pass it**; **a board-edge margin that
+blocked cell centres and ignored track half-width**; and **a segment regex that parsed zero
+tracks from a fully routed board after pcbnew rewrote `(net 5)` as `(net "ACC_X")` — the exact
+wl-sync defect this file already catalogued, reproduced here from scratch**.
 
 Every one looked correct and exited cleanly. **Open the output and read it — never infer success
-from the command.** Two were caught only by deliberately breaking the code to confirm the test could
-fail at all.
+from the command.** The zero-segment router was caught by one number in a summary line; the BNC
+hole was caught only because something else failed for an unrelated reason; and the via-clearance
+bug was caught only by noticing that almost every DRC violation had a via on one side of it.
+
+The newest entry is the sharpest, because it is this project repeating a defect it had already
+written down: a regex that stopped matching when the file format changed underneath it, reported
+zero, and would have been read as "no copper". `_segments()` now asserts that parsing nothing out
+of a file containing `(segment` is a **parser** failure. Consider doing that everywhere a regex
+reads a generated file — the pattern is always the same, and it is always silent.
