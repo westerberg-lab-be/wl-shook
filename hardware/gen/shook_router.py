@@ -81,12 +81,16 @@ VIA_PAD = 0.6            # via annular pad diameter, mm
 VIA_DRILL = 0.3          # via drill diameter, mm
 MIN_HOLE_TO_HOLE = 0.25  # minimum edge-to-edge gap between two drilled holes, mm
 EDGE_MARGIN = 0.5        # keep all copper this far inside Edge.Cuts, mm
-VIA_COST = 4             # A* penalty for a layer change, in grid steps (1mm of detour).
-                         # Started at 12 to keep the bottom layer clear for the ground pour;
-                         # that starved the router of its second layer and left 40 of 82 nets
-                         # unroutable. The pour is worth having, but not at the cost of the
-                         # board not connecting -- and an unfilled pour costs nothing anyway,
-                         # since every net is tracked. 4 still biases toward staying on a layer.
+VIA_COST = 10            # A* penalty for a layer change, in grid steps (2.5mm of detour).
+                         # This has been tuned twice in opposite directions, and both times the
+                         # right value followed from what was actually scarce. It started at 12
+                         # to keep the bottom layer clear for the pour; that starved the router
+                         # of its second layer (40 of 82 nets unroutable) back when a via was
+                         # modelled as costing no more room than a track, so it was dropped to
+                         # 4. Once vias were checked against their REAL clearance -- a 0.6mm pad
+                         # needs a 0.45mm clear radius on both layers -- they became the scarce
+                         # resource rather than the free one, and a cost that encourages them is
+                         # exactly backwards. Back to 10: prefer a 2.5mm detour over a via.
 
 #: Nets carrying supply current, routed wide. VBAT/VBUS feed the charger; +5V5 and +3V0REF
 #: are the analog rails everything else references.
@@ -1047,6 +1051,42 @@ if __name__ == "__main__":
 
 
 # ---------------------------------------------------------------------------
+# Reading copper back off a board -- ONE parser, used by both the report and the tests
+# ---------------------------------------------------------------------------
+#: Matches both serialisations. This router writes `(net 5)`; once the board is re-saved
+#: through pcbnew (as fill_zones.py does) KiCad rewrites every reference as `(net "ACC_X")`
+#: -- a NAME, not a code -- and deletes the numeric net table at the top of the file.
+_READ_SEG_RE = re.compile(
+    r"\(segment\s*\n\s*\(start ([-\d.]+) ([-\d.]+)\)\s*\n\s*\(end ([-\d.]+) ([-\d.]+)\)"
+    r"\s*\n\s*\(width ([-\d.]+)\)\s*\n\s*\(layer \"([^\"]+)\"\)"
+    r"\s*\n\s*\(net (?:(\d+)|\"([^\"]*)\")\)")
+
+
+def parse_segments(board_text: str) -> list[tuple[float, float, float, float, float, str, str]]:
+    """(x1, y1, x2, y2, width, layer, net) for every track segment on a board.
+
+    THIS FUNCTION EXISTS TO BE THE ONLY COPY. It was written twice -- once here for the
+    routing report and once in tests/test_routing.py -- and only one copy was fixed when
+    pcbnew's re-save changed `(net 5)` to `(net "ACC_X")`. The tests went green and
+    `routing.md` reported **0 track segments on a fully routed board**, which is precisely
+    the state that report exists to make impossible to ship. Two parsers of the same format
+    is one parser and one liability.
+
+    The assertion below is the same guard, made local: parsing nothing out of a file that
+    plainly contains `(segment` is a PARSER failure and must never be reported as an empty
+    board. That is the wl-sync defect this project already catalogued, and it has now been
+    reproduced here twice.
+    """
+    out = [(float(a), float(b), float(c), float(d), float(w), layer, code or name)
+           for a, b, c, d, w, layer, code, name in _READ_SEG_RE.findall(board_text)]
+    assert out or "(segment" not in board_text, (
+        "parsed zero track segments from a board file that contains `(segment` -- the "
+        "serialisation has changed again. Fix _READ_SEG_RE; do not weaken what depends on it."
+    )
+    return out
+
+
+# ---------------------------------------------------------------------------
 # The routing report
 # ---------------------------------------------------------------------------
 REPORT_PATH = Path(__file__).resolve().parent.parent / "shook" / "routing.md"
@@ -1065,22 +1105,18 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
     import json
 
     text = board_path.read_text()
-    seg_re = re.compile(
-        r"\(segment\s*\n\s*\(start ([-\d.]+) ([-\d.]+)\)\s*\n\s*\(end ([-\d.]+) ([-\d.]+)\)"
-        r"\s*\n\s*\(width ([-\d.]+)\)\s*\n\s*\(layer \"([^\"]+)\"\)\s*\n\s*\(net (\d+)\)")
-    segs = seg_re.findall(text)
+    segs = parse_segments(text)
     vias = len(re.findall(r"^\t\(via\b", text, re.M))
     zones = len(re.findall(r"^\t\(zone\b", text, re.M))
-    net_names = {int(c): n for c, n in re.findall(r'^\t\(net (\d+) "([^"]*)"\)', text, re.M)}
 
     by_layer = collections.Counter()
     by_width = collections.Counter()
     length = 0.0
     for x1, y1, x2, y2, w, layer, _net in segs:
-        d = math.dist((float(x1), float(y1)), (float(x2), float(y2)))
+        d = math.dist((x1, y1), (x2, y2))
         length += d
         by_layer[layer] += d
-        by_width[float(w)] += d
+        by_width[w] += d
 
     # DRC types this board accepts, with the reason. Kept as data rather than prose so the
     # report cannot claim something is accepted without saying why, and so a reader can

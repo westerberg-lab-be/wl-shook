@@ -32,35 +32,16 @@ if str(REPO_ROOT) not in sys.path:
 from hardware.gen.shook_router import (  # noqa: E402
     SWITCHING_NETS,
     SWITCHING_SLACK_MM,
+    parse_segments as _segments,
     read_pads,
 )
 
+# `parse_segments` is imported, not reimplemented. This file used to carry its own copy of
+# that regex, and when pcbnew's re-save changed `(net 5)` to `(net "ACC_X")` only this copy
+# was fixed -- so the tests went green while `routing.md`, using the other copy, reported
+# zero track segments on a fully routed board.
+
 BOARD = REPO_ROOT / "hardware/shook/shook.kicad_pcb"
-
-# Matches BOTH serialisations, and this is not defensive programming -- it is the same bug
-# this project already catalogued in wl-sync: a net regex that parsed zero nets from a file
-# containing 89 of them. `shook_router.py` writes `(net 5)`; once `fill_zones.py` re-saves the
-# board through pcbnew, KiCad rewrites it as `(net "ACC_RANGE")` -- a NAME, not a code -- and
-# a regex expecting only digits silently matches nothing. The board was fully routed and this
-# file reported zero segments.
-_SEG_RE = re.compile(
-    r"\(segment\s*\n\s*\(start ([-\d.]+) ([-\d.]+)\)\s*\n\s*\(end ([-\d.]+) ([-\d.]+)\)"
-    r"\s*\n\s*\(width ([-\d.]+)\)\s*\n\s*\(layer \"([^\"]+)\"\)"
-    r"\s*\n\s*\(net (?:(\d+)|\"([^\"]*)\")\)")
-
-
-def _segments(board: str):
-    """(x1, y1, x2, y2, width, layer, net) with `net` as a string, whichever form it took."""
-    out = [(float(a), float(b), float(c), float(d), float(w), layer, code or name)
-           for a, b, c, d, w, layer, code, name in _SEG_RE.findall(board)]
-    # The wl-sync lesson, made local: parsing nothing out of a file that plainly contains
-    # segments is a PARSER failure, and must never be reported as an empty board.
-    assert out or "(segment" not in board, (
-        "parsed zero track segments from a board file that contains `(segment` -- the "
-        "serialisation changed again. Fix this regex; do not weaken the assertions that use it."
-    )
-    return out
-
 
 @pytest.fixture(scope="module")
 def board():

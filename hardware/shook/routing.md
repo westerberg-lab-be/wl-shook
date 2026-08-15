@@ -38,10 +38,14 @@ charge pump. Buying fab tolerance the design cannot use cost it ten nets.
 
 | | |
 |---|---|
-| Track segments | 0 |
-| Total track length | 0 mm |
-| Vias | 286 |
+| Track segments | 3673 |
+| Total track length | 3808 mm |
+| Vias | 250 |
 | Zones | 1 |
+| &nbsp;&nbsp;on `B.Cu` | 2224 mm (58%) |
+| &nbsp;&nbsp;on `F.Cu` | 1585 mm (42%) |
+| &nbsp;&nbsp;at 0.2 mm | 3198 mm |
+| &nbsp;&nbsp;at 0.4 mm | 610 mm |
 
 ## Ground
 
@@ -88,28 +92,26 @@ file's own `board.design_settings.rules` and default net class, written by
 `write_design_rules()`. **The pour must be filled first** -- see below; an unfilled
 zone makes DRC report every ground connection as missing.
 
-**Blocking: 83.** Nothing here should go to fab.
+**Blocking: 80.** Nothing here should go to fab.
 
 | Type | Count | Status |
 |---|---|---|
-| `track_dangling` | 28 | accepted, see below |
+| `track_dangling` | 26 | accepted, see below |
 | `silk_over_copper` | 22 | accepted, see below |
 | `silk_overlap` | 16 | accepted, see below |
 | `courtyards_overlap` | 1 | accepted, see below |
 | `npth_inside_courtyard` | 1 | accepted, see below |
-| `starved_thermal` | 1 | accepted, see below |
-| `unconnected_items` | 83 | **must fix** |
+| `unconnected_items` | 80 | **must fix** |
 
 **Accepted, with reasons:**
 
 - **`courtyards_overlap` (1)** — H1 and U5 overlap ON PURPOSE -- the mounting bolt sits directly under the accelerometer to close the mechanical load path (spec 7.2). tests/test_geometry.py asserts this coincidence; it is a design decision, not a collision.
 - **`npth_inside_courtyard` (1)** — Same H1/U5 pair, stated the other way round by DRC.
-- **`starved_thermal` (1)** — One pad (J2's USB-C shield) reaches the pour through a single thermal spoke instead of two. It IS connected; the concern is solderability -- one spoke sinks less heat away, which if anything makes hand-soldering easier. A human placing the final pour may want to give it a solid connection instead.
-- **`track_dangling` (28)** — Every one of these is a stub of a net the router could not finish -- see the unconnected list. They are not spurious copper; they are the routed part of an incomplete net, and they disappear as those nets are completed. Listed as accepted here only so the count is not read twice.
+- **`track_dangling` (26)** — Every one of these is a stub of a net the router could not finish -- see the unconnected list. They are not spurious copper; they are the routed part of an incomplete net, and they disappear as those nets are completed. Listed as accepted here only so the count is not read twice.
 - **`silk_overlap` (16)** — Cosmetic, same reasoning.
 - **`silk_over_copper` (22)** — Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not affect copper, and on a board this dense some reference designators have nowhere clear to sit. Worth a pass by a human before fab if legibility matters.
 
-**Nets with missing connections (37):** `+3V0REF`, `+5V5`, `ACC_RANGE`, `ACC_X`, `ACC_Y`, `ACC_Z`, `AGND`, `BIAS_X`, `BIAS_Y`, `BIAS_Z`, `CC2`, `FA_X`, `FA_Y`, `FA_Z`, `FB_X`, `FB_Y`, `FB_Z`, `GTRIM_FB`, `GTRIM_FS_COM`, `GTRIM_MID`, `HP_X`, `HP_Y`, `HP_Z`, `MAXV`, `RMSIN_X`, `RMSIN_Y`, `RMSIN_Z`, `RMS_Y`, `RMS_Z`, `SHOOK_OUT`, `SW_CHG_INH`, `TEST_BTN`, `TS_BIAS`, `USB_LED_A`, `VBAT`, `VBUS_DET`, `VCELL`
+**Nets with missing connections (36):** `+3V0REF`, `+5V5`, `ACC_RANGE`, `ACC_X`, `ACC_Y`, `ACC_Z`, `AGND`, `BIAS_X`, `BIAS_Y`, `BIAS_Z`, `CC2`, `CHG_STAT`, `FA_X`, `FA_Y`, `FA_Z`, `FB_X`, `FB_Y`, `FB_Z`, `GTRIM_FB`, `GTRIM_FS_COM`, `GTRIM_MID`, `HP_Y`, `HP_Z`, `MAXV`, `RMSIN_X`, `RMSIN_Y`, `RMSIN_Z`, `RMS_Y`, `RMS_Z`, `SHOOK_OUT`, `SW_CHG_INH`, `TEST_BTN`, `USB_LED_A`, `VBAT`, `VCELL`, `VDBL_RAW`
 
 These are the router's failures, not the board's: each is a connection that
 exists in the netlist and has no copper, and the placement is not at fault --
