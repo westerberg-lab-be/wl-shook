@@ -18,8 +18,19 @@ than incidental.
 | Region | Contents | Rationale |
 |---|---|---|
 | Sensor corner | ADXL354C (`U5`) directly over the bolt at `ACC_XY_MM`; its bias network (`R12`, `R13`, `C13`), decoupling (`C10`-`C12`), RANGE jumper (`JP1`), ACC_TEMP test point (`TP1`); the quad op-amp (`U6`) and its own bypass (`C14`) implementing the three 2 Hz high-pass stages, with each axis's own R/C pair (`R14`-`R19`, `C15`-`C20`) adjacent to it | Short, stiff mechanical load path (spec Sec.7.2) -- see "Why the bolt sits where the sensor is," below; short, high-impedance runs from the sensor's own analog outputs to the first thing that buffers them |
-| Detector | Three RMS converters (`U7`-`U9`), the max network (`U10`, `D2`-`D4`, `R26`, `C33`), the summing/combiner amp (`U11`) with its gain trim (`RV1`) and FS-select jumper (`JP2`), and the output low-pass filter (`R43`, `R44`, `C34`, `C35`) | Sits between the sensor corner and the output edge, on the signal's own path -- no detour. The bulk of this board's component count (detector.kicad_sch places 54 references; 50 of them physically live here, the other 4 belong to the Output edge below) |
+| Detector | Three RMS converters (`U7`-`U9`), the max network (`U10`, `D2`-`D4`, `R26`, `C33`), the summing/combiner amp (`U11`) with its gain trim (`RV1`) and FS-select jumper (`JP2`), and the output low-pass filter (`R43`, `R44`, `C34`, `C35`) | Sits between the sensor corner and the output edge, on the signal's own path -- no detour. The bulk of this board's component count (detector.kicad_sch places 54 references; **51** of them physically live here, the other **3** belong to the Output edge below — that edge is `R45`, `D5` and `J3`, three parts, not four; corrected 2026-08-15 after counting the sheet's real placements rather than the region table's prose) |
 | Output edge | The output buffer's 100R series resistor (`R45`), the BAT54S clamp pair (`D5`), and the BNC itself (`J3`) | Exposed connector, protection right at the connector -- the series resistor and clamp diodes are only useful if nothing uninsulated sits between them and the jack they protect |
+
+> **`J3`'s footprint changed on 2026-08-15, and this table's own habit is why it mattered.**
+> Regions here are described by where a part's *reference* sits. `J3` sits at `(73.95, 7.5)`,
+> squarely in the Output edge, and that was true and looked fine — but its footprint was
+> `Connector_Coaxial:BNC_PanelMountable_Vertical`, whose second pad is a **15.24 mm ring around a
+> 9.65 mm drill 12.7 mm away**, landing at `(61.25, 7.5)`: in the *Detector* region, on top of
+> `U10` and `U11`. A part can occupy a region this floorplan never assigns it to, and neither this
+> document nor `gen_shook_pcb.py`'s courtyard-based collision check could express that. Now
+> `Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`, a vertical PCB-mount BNC whose pads all
+> lie within ±3.17 mm of its origin. Full account in `design-review.md` row 13;
+> `tests/test_placement.py` asserts the general case.
 | Power corner | Cell connector (`J1`), charge-inhibit interlock (`Q1`, `R3`), charger (`U1` and its passives), the LM2660 doubler (`U2`, `C4`, `C5`, `D1`), the LP2951 LDO (`U3` and its passives) and the REF3030 precision reference (`U4` and its passives) | **The doubler sits as far from the sensor corner as the outline allows** -- see "Why the doubler is in the far corner," below |
 | Experimenter face | Main power switch (`SW1`), USB-C receptacle (`J2`) with its CC pull-downs (`R1`, `R2`) and entry bypass (`C1`), TEST button (`SW2`), the comparator (`U12`) that drives the momentary gauge, and all five indicator LEDs (`D6`-`D8` gauge, `D9` charge-status, `D10` USB-CONNECTED) with their series/reference resistors | **Global constraint: nothing faces the animal** -- see "Why every indicator faces the experimenter," below |
 

@@ -15,7 +15,7 @@
 "D10","WP7113ID","","LED_THT:LED_D5.0mm","","","1"
 "J1","Battery cell (JST-PH)","","Connector_JST:JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal","","","1"
 "J2","USB-C (power only)","","Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal","","","1"
-"J3","SHOOK_OUT (BNC)","","Connector_Coaxial:BNC_PanelMountable_Vertical","","","1"
+"J3","SHOOK_OUT (BNC)","","Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical","","","1"
 "JP1","RANGE select (+-2g default, +-8g alt)","","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical","","","1"
 "JP2","FS select (1.0g default, 0.25g alt)","","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical","","","1"
 "Q1","AO3401A","","Package_TO_SOT_SMD:SOT-23","","","1"

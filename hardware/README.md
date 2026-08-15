@@ -107,7 +107,13 @@ in `gen_wl_shook_footprints.py`'s own module docstring; `PIN_POSITIONS` in that 
 resulting pin-number-to-physical-position table, checked by that generator's own `self_check()`
 against every placed pad's parsed position before the file is written.
 
-### Pin 1 orientation: a discrepancy between Figure 6 and Figure 80, and how it was resolved
+### Pin 1 orientation: RESOLVED 2026-08-15 — Figure 6 is correct, no mirror required
+
+**Status: closed.** This footprint's handedness is confirmed against ADI's own published
+artifacts and is now asserted on every regeneration and in the test suite. Design review row 11
+is clearable on this evidence. What follows is the record; nothing here is outstanding.
+
+#### The disagreement
 
 Figure 6 ("ADXL354 Pin Configuration") marks pin 1 (`RANGE`) at the corner adjacent to the 4-pin
 **left** side, confirmed two independent ways within that one figure: a standard pin-1 index
@@ -116,70 +122,121 @@ continuous counterclockwise loop starting there. Figure 80 ("PCB Footprint Patte
 triangular "Detail A" pin-1 marker instead sits in the quadrant nearest the package's **top-right**
 corner — the opposite (4-pin right) side.
 
-Figure 80 also draws one pad with a distinctive notched/flag outline at that same top-right
-position, which first looked like it might BE the pin-1 marker's target pad — but Figure 6 draws
-an identical notched lead symbol at its OWN top-right corner pin (pin 11, `VSUPPLY`, nowhere near
-pin 1), which shows that shape is a generic corner-lead drafting artifact in ADI's own package
-template, not a pin-1 indicator, in at least one of the two figures.
+Because the 4/3/4/3 land pattern is symmetric under `x`-negation, a wrong answer here is a
+**topology error that no check in this repository could see**: `self_check()` compares the
+footprint only against its own `PIN_POSITIONS`, and neither `kicad-cli sch erc` nor `pcb drc`
+ever compares a footprint against a datasheet. A mirrored board is internally consistent — every
+terminal simply lands on the wrong pad, and it is found once, on an assembled board.
 
-**Resolution: this footprint follows Figure 6's handedness** (pin 1 = `RANGE`, on the side with
-`ST1`/`ST2`/`TEMP`) — Figure 6 is the purpose-built, doubly-self-confirming pin-definition
-figure, while Figure 80's pin-1 evidence is comparatively weaker (a marker placed "near" pin 1 on
-the die's top surface per its own caption, not literally on a specific pad) and coincides with a
-shape that Figure 6 shows is unrelated to pin 1 elsewhere in the same drawing style.
+#### How it was settled
 
-This is a reasoned choice, not a certainty — and the space of explanations is wider than "one of
-the two figures is simply wrong." The ordinary **top-view-vs-bottom-view mirroring convention**
-common to leadless-package datasheets could equally explain the disagreement: Figure 80 may
-simply be drawn from the opposite side of the part, in which case both figures are individually
-correct and only the viewing convention differs, not the physical part. Nothing found while
-researching this ruled that possibility out, and the resolution taken here doesn't depend on
-ruling it out — either explanation is settled by physical inspection, not by further reading of
-the PDF, so Figure 6 is what's implemented now (the more authoritative source available without
-a physical sample), with the check deferred to the priority list below. Flagged here, in
-`gen_wl_shook_footprints.py`'s module docstring, and in the physical-sample check priority below
-specifically because a wrong choice here is a topology error (every pin silently rotated to the
-wrong physical position) of exactly the kind this project's tooling (`kicad_sch.py`'s own module
-docstring) is built to avoid — and a footprint error here is not caught until boards are
-assembled.
+Not by weighing which figure looked more authoritative, and **not by buying a sample** — an
+earlier revision of this document made a physical part the only thing that could clear it, which
+put routing, fab and assembly behind a purchase order unnecessarily. A mainstream part from a
+major manufacturer is exhaustively documented, and ADI publishes its own resolution of its own
+ambiguity. Four artifacts, three agreeing with Figure 6:
 
-### Physical-sample check priority (Task 11 Step 3 / part-selection.md §2.7)
+| # | Artifact | What it says | Independent of |
+|---|---|---|---|
+| 1 | **EVAL-ADXL354Z**, ADI drawing `301-735` Rev.2 (2015-09-21) — `301-735.ipc`, the IPC-D-356A netlist inside ADI's published Gerber package | Pin 1 at the **top of the LEFT 4-pad column**, (−116.1, +75.0) mils from package centre; full table in `ADI_EVAL_PIN_XY_MILS` | — |
+| 2 | **EVAL-ADXL355Z**, ADI drawing `301-736` Rev.2 — a **separate board design**, same E-14-1 package | Identical to (1) on all 14 pins, to the last digit | (1) |
+| 3 | **Datasheet Figure 5** (Rev.A/Rev.0 numbering = "Figure 6" in the Rev.D copy this project originally read) | Labelled **"TOP VIEW (Not to Scale)" in the figure itself**; pin-1 index dot at the upper **left** | (1), (2) |
+| 4 | **Figure 76** (Rev.A/0 = "Figure 80" in Rev.D), "PCB Footprint Pattern" | The lone dissenter — see below | — |
 
-part-selection.md §2.7 already lists terminal count/pitch/castellation-visibility as the
-cheapest, most decisive physical-sample check. Task 3 adds one item **ahead of** that list,
-because it's a topological risk rather than a dimensional one:
+(1) and (2) are not drawings anyone has to interpret. They are machine-readable pad coordinates
+exported from ADI's own Allegro board database — ADI laying out ADI's part in copper.
 
-1. **Pin 1 corner (new, highest priority).** Confirm the real ADXL354C's chamfered/notched
-   pin-1 terminal (part-selection.md §2.5's "0.30 SQ (PIN 1 INDEX)") sits on the side carrying
-   `RANGE`/`ST1`/`ST2`/`TEMP` (this footprint's pins 1-4), not the side carrying
-   `V1P8DIG`/`VSS`/`V1P8ANA`/`VSUPPLY`. If it's the other side, `PIN_POSITIONS` in
-   `gen_wl_shook_footprints.py` needs a genuine left-right mirror: **negate `x` on all 14
-   entries** — `"col"` pins (1-4, 8-11) *and* `"row"` pins (5-7, 12-14) alike.
+#### Why Figure 80 disagrees — the mechanism, not just the verdict
 
-   **Flipping only the `"col"` entries is wrong, and it's important to say why so this
-   mistake isn't re-derived later**: `"col"`/`"row"` in that table is a pad-*orientation* tag
-   (which axis a pad's long side lies along, purely for sizing its `(w, h)`) — it has nothing
-   to do with which pins move under a mirror. *Every* pin's `x` must flip together, because a
-   left-right mirror acts on the whole package, not on a subset selected by an unrelated
-   internal label. Flipping `"col"` only leaves the six `"row"` pads (5, 6, 7, 12, 13, 14)
-   sitting where they were, which breaks physical adjacency between consecutive pin numbers at
-   all four corners: measured directly from `PIN_POSITIONS`, every real corner transition (as
-   drawn, and under a genuine full mirror) is 1.7725mm, but a `"col"`-only flip opens pin 4 to
-   pin 5 (and 7→8, 11→12, 14→1) out to 4.1672mm — not a valid layout for any
-   perimeter-numbered LCC, since pin numbers on a real part always run sequentially around the
-   physical edge.
+Figure 80's pin-1 triangle was **copied from the package outline drawing (Figure 77 Rev.A /
+Figure 79 Rev.D), where that same 0.30 mm SQ "PIN 1 INDEX" triangle is drawn on the BOTTOM
+VIEW** — and a bottom view is mirrored by construction. Pasting it into a top-view land pattern
+without mirroring it back is what produced the contradiction.
 
-   **Nothing in this repo's automated checks would catch a botched mirror**: `self_check()`
-   only verifies the footprint against its own (possibly wrong) `PIN_POSITIONS` table, and
-   neither `kicad-cli sch erc` nor `pcb drc` ever compares a footprint against the datasheet.
-   After regenerating following any mirror, re-verify by eye against Figure 6/Figure 80 (a 1:1
-   print or an on-screen side-by-side) before trusting it — don't rely on the generator's own
-   internal consistency check to catch a geometrically wrong mirror, because it can't. See "Pin
-   1 orientation" above for exactly which discrepancy this resolves.
-2. Terminal count, pitch, castellation visibility (part-selection.md §2.7, unchanged, still
-   open).
+This vindicates the hypothesis the previous revision of this section raised and could not then
+confirm: *"the ordinary top-view-vs-bottom-view mirroring convention common to leadless-package
+datasheets could equally explain the disagreement."* That was right. It was also right that
+Figure 80's notched corner-lead glyph is a generic drafting artifact — Figure 6 draws the same
+glyph at pin 11, nowhere near pin 1 — and that glyph is unrelated to the triangle.
+
+**Figure 80's dimensions are unaffected and remain in force.** The error is one decorative
+glyph, not the metrology: the pad size (1.8 × 0.68 mm), the 0.70 mm overhang past the body edge,
+and the 3.22/3.80/4.5 mm envelopes this footprint is built from all still come from Figure 80,
+and (1) independently confirms its 1.27 mm pitch exactly.
+
+#### One genuine difference from ADI's eval boards, deliberately not adopted
+
+ADI's own eval boards use a **2.235 mm** pad where Figure 80 specifies **1.8 mm** (pad centres at
+±2.949 mm rather than our ±2.800 mm; inner edge 1.831 mm vs our 1.900 mm). Both are legitimate
+land patterns for the same package — ADI's is simply more generous, giving more outboard fillet
+room. This footprint keeps Figure 80's published 1.8 mm because that is the vendor's *specified* land
+pattern. Recorded because it is a real option if hand-soldering the castellations at bring-up
+proves fiddly — but **it is not free here, and the margin is zero**: `PAD_LONG` feeds
+`_OUTER = INNER + PAD_LONG` and hence the courtyard, so 1.8 → 2.235 mm grows U5's courtyard
+half-extent 4.20 → 4.635 mm, 0.435 mm on every side. Measured on the committed board, U5's
+courtyard is **already exactly tangent to H1's (0.000 mm gap)** — H1 is the mounting bolt
+deliberately placed directly under the sensor (`test_a_bolt_lands_directly_under_the_accelerometer`),
+so they touch by design. Growing the pads would turn that tangency into a 0.435 mm courtyard
+**overlap** and a DRC violation. The next-nearest neighbours, C15 and C16, sit 2.800 mm clear and
+would absorb it comfortably. So this change is possible but not a one-constant edit: it requires
+moving H1 or accepting a courtyard waiver at the one place the mechanical design is least willing
+to move, and it must be re-run through `kicad-cli pcb drc` and `tests/test_enclosure.py`.
+
+#### It is now enforced, not just documented
+
+`check_against_adi_eval_boards()` in `gen_wl_shook_footprints.py` asserts `PIN_POSITIONS` against
+(1)'s coordinates on every regeneration, and `tests/test_footprint.py` asserts it in the suite
+with five committed negative controls — including the full mirror and the specific *wrong*
+partial mirror described below. Before this, nothing in the project could have caught either.
+
+**If this ever needs redoing**, a genuine left-right mirror means **negating `x` on all 14
+`PIN_POSITIONS` entries** — `"col"` pins (1–4, 8–11) *and* `"row"` pins (5–7, 12–14) alike.
+Flipping only the `"col"` entries is wrong: `"col"`/`"row"` is a pad-*orientation* tag (which
+axis a pad's long side lies along, purely for sizing its `(w, h)`) and has nothing to do with
+which pins move under a mirror. A `"col"`-only flip leaves the six `"row"` pads where they were
+and breaks physical adjacency between consecutive pin numbers at all four corners — every real
+corner transition is 1.7725 mm, but that flip opens 4→5 (and 7→8, 11→12, 14→1) out to
+4.1672 mm, which is not a valid layout for any perimeter-numbered LCC. `test_footprint.py`
+carries that exact mistake as a committed negative control.
+
+### Physical-sample check priority (part-selection.md §2.7)
+
+With pin 1 closed above, the physical-sample list reverts to part-selection.md §2.7's own
+original content — terminal count, pitch, and castellation visibility, all dimensional
+confirmations rather than topological risks, and none of them blocking layout or fab.
 
 ## Gotchas found the hard way
+
+### Regenerating the root sheet silently orphans every child sheet (found 2026-08-15)
+
+**`gen_shook.py` mints a fresh UUID for `shook.kicad_sch` on every run**, and each child sheet
+embeds that UUID in the `(path "/<root-uuid>/<sheet-uuid>" ...)` of every symbol instance it
+places. So running `gen_shook.py` on its own invalidates the instance data in all four
+children at once — and the children are not regenerated by it.
+
+**What that looks like when it happens: nothing.** `kicad-cli sch erc` reported 0 violations,
+`sch export netlist` exported all 129 components with correct references, `gen_shook_pcb.py`
+placed all 133 footprints, and every test passed — with two of the four sheets pointing at a
+root UUID that no longer existed. It was found only by reading a `git diff` and asking why
+`power.kicad_sch` had changed when only comments in its generator had.
+
+**So: regenerate all four child sheets whenever the root is regenerated**, in the plan's own
+order (power → frontend → detector → indicators), then re-export the netlist:
+
+```bash
+python3 hardware/gen/gen_shook.py            # root -- NEW uuid every run
+for s in power frontend detector indicators; do python3 hardware/gen/gen_shook_$s.py; done
+kicad-cli sch export netlist --format kicadsexpr \
+  -o hardware/shook/shook.net hardware/shook/shook.kicad_sch
+```
+
+Verified safe: doing this produces a netlist whose `reference → value` map and whose every
+`reference/pad → net` mapping are **identical** to before, so the ref-seeding between sibling
+sheets is stable and nothing is renumbered. Only UUIDs move.
+
+Regenerating a *child* alone is fine — it reads the current root UUID.
+
+### The rest
 
 These cost real debugging time to find (here, or in `wl-sync`, where a fix is one `cd` away from
 mattering here too). Recorded so later tasks don't rediscover them.
@@ -218,7 +275,7 @@ mathematics, and the calibration procedure are in spec §3, §4 and §8 — not 
 | Full-scale output | 5.000 V |
 | Resting output (pedestal) | 0.250 V |
 | Full-scale acceleration `FS` | 1.0 g vector RMS default; 0.25 g by internal jumper |
-| Averaging time constant | 200 ms default; 50 ms / 1 s by internal solder-selectable bank |
+| Averaging time constant | 187 ms typical (165-209 ms part-to-part); 47.6 ms / 1.02 s by internal solder-selectable bank. The bank positions are *named* 50 ms / 200 ms / 1 s -- see spec §3 |
 | High-pass corner | 2 Hz, 2nd order, solder-selectable |
 | Output bandwidth | ~10 Hz, 2-pole |
 | Output impedance | 100 Ω series, protected |
@@ -284,7 +341,9 @@ lock files, the footprint-info cache — not fab outputs.
 `hardware/shook/shook-bom.csv` and `hardware/shook/design-review.md` are the pre-layout gate —
 **do not proceed to Task 10 (layout) without design-review.md's own Sign-off section
 completed by a person**, per the plan. The review carries forward every still-open item from
-Tasks 0a/3–8 that bears on ordering or layout (ADXL354 pin-1 handedness, the MSOP-8-vs-
-"SOIC/TSSOP" reading, the unverified switch throw-pairing, the still-provisional gauge
-thresholds) rather than treating a clean ERC/test run as the whole story — see that file
-directly rather than a summary here.
+Tasks 0a/3–8 that bears on ordering or layout (the MSOP-8-vs-"SOIC/TSSOP" reading, the
+unverified switch throw-pairing, the still-provisional gauge thresholds) rather than treating a
+clean ERC/test run as the whole story — see that file directly rather than a summary here.
+**ADXL354 pin-1 handedness was on that list and is now closed** (row 11, resolved 2026-08-15
+against ADI's own eval-board design files; see "Pin 1 orientation" above) — it was the only
+item on it that blocked layout outright.

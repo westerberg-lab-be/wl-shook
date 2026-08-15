@@ -703,6 +703,40 @@ def _place_doubler(sch, refs):
     # cost, and no Kelvin-sense compensation needed at the feedback divider (R1 still taps
     # +5V5 directly, unchanged from AP1117-ADJ's own equivalent connection above).
     #
+    # >>> WHAT BYPASSES THIS RESISTOR, measured 2026-08-15 -- read this before adding any
+    # >>> capacitor to +5V5, on ANY sheet.
+    # >>>
+    # >>> R_esr only supplies the ESR the loop needs for capacitance that sits BEHIND it. Every
+    # >>> other capacitor hung directly +5V5 -> AGND is a near-zero-ESR ceramic in PARALLEL with
+    # >>> the branch this resistor exists to stabilise, and shorts it out above the frequency
+    # >>> where that capacitor's own impedance falls below 1.0 ohm.
+    # >>>
+    # >>> Behind R_esr:  C_ldo_out, 10uF (the one this resistor is for).
+    # >>> Bypassing it:  SIX capacitors totalling 0.33uF, on TWO sheets --
+    # >>>     this sheet:  C8   0.1uF   (REF3030 input bypass, placed a few lines below)
+    # >>>     detector:    C33  0.1uF   C36  0.1uF   (MCP6004 x2)
+    # >>>                  C24  0.01uF  C28  0.01uF  C32  0.01uF  (LTC1966 x3)
+    # >>>
+    # >>> Corner where the bank's impedance equals R_esr: f = 1/(2*pi*1.0*0.33uF) = 482kHz.
+    # >>>
+    # >>> An earlier deferred note scoped this to REF3030's single 0.1uF and inferred a
+    # >>> "multi-MHz" corner (1/(2*pi*1.0*0.1uF) = 1.59MHz). That was wrong by 3.3x, and wrong in
+    # >>> the direction that matters: 70% of the bypassing capacitance belongs to the DETECTOR
+    # >>> sheet, which was written later, by a task with no way to know R_esr existed -- no file
+    # >>> outside this one mentions ESR at all. This is a SEAM between sheets, not an oversight
+    # >>> inside one, which is exactly the kind of thing a per-sheet review cannot see.
+    # >>>
+    # >>> Does it bite? Probably not: 482kHz is still well above any plausible LP2951 light-load
+    # >>> loop crossover, so the ESR zero is intact where the loop actually needs it, and the
+    # >>> conclusion the deferred note reached survives. But it survives on a number nobody had
+    # >>> computed, with 3.3x less margin than claimed, and NOTHING IN THIS PROJECT HAS EVER
+    # >>> MEASURED THE LOOP. This is the one place in this design where a real stability question
+    # >>> was raised and answered only by inference. It is now design-review row 12, with a named
+    # >>> bring-up measurement (Task 14) rather than an argument.
+    # >>>
+    # >>> If more +5V5 bypassing is ever added, recompute the corner. At 3.3uF the corner falls to
+    # >>> 48kHz, which is squarely inside where an LDO loop lives, and the ESR fix stops working.
+    #
     # Column is X_U_LDO+SAT_DX, rows Y_U_LDO+SAT_DY / +2*SAT_DY -- NOT X_U_LDO itself (that
     # sits directly under GND/pin4's own stub, (0,-12.7) local i.e. straight down from the
     # placement anchor, and would land a satellite on top of that pin's own "AGND" label) and

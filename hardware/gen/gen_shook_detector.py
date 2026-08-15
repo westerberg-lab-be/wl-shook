@@ -211,7 +211,7 @@ leaves the pedestal's contribution untouched -- the coupling is intrinsic to usi
 shared feedback path, not a wiring mistake to route around.
 
 This coupling is a REAL functional problem, not a pedantic one: spec Sec.8.2's acceptance
-test lists "Pedestal at rest: 0.250V, within tolerance" and "Spin test: 4.663V" as TWO
+test lists "Pedestal at rest: 0.250V, within tolerance" and "Spin test: 4.670V" as TWO
 INDEPENDENT criteria, both checked after Task 14's own calibration is complete. If G's
 trim also perturbed the pedestal (which any single-shared-feedback-resistor realization
 does), there would be no separate knob left to null the pedestal back to 0.250V once G is
@@ -250,8 +250,10 @@ ratio, which is exactly the behaviour "G is trimmed" needs.
     Ra=100k, Rb=140k (nearest clean E96 pair to the exact 0.544:0.385 ratio; the EXACT
     ratio needs Rb/Ra=1.41299, an irrational number no resistor pair hits exactly).
     Realized: alpha=Rb/(Ra+Rb)=0.58333, beta=Ra/(Ra+Rb)=0.41667.
-    a_actual = alpha * 0.929 = 0.542  (target 0.544, -0.37%)
-    b_actual = beta  * 0.929 = 0.387  (target 0.385, +0.52%)
+    a_actual = alpha * 0.929 = 0.541917  (target 0.544, -0.38%)
+    b_actual = beta  * 0.929 = 0.387083  (target 0.385, +0.54%)
+    (0.929 here is a+b, the scale the gain trim holds fixed -- NOT the two-axis
+    corner. They are numerically equal only for the ideal pair; see below.)
     Both deviations are an order of magnitude smaller than the combiner's own inherent
     +-7.4% approximation budget (Sec.4.4) -- stated exactly, not silently rounded away,
     matching this project's "state the real number" discipline (e.g. frontend's own
@@ -264,7 +266,7 @@ non-inverting gain G' = 1+Rf_a/Rg_a range of 13.41x down to 8.66x. Center point 
 against a worked NOMINAL estimate (not a spec'd target -- G is explicitly empirical,
 Task 14 Step 2): at the two-axis spin-test point (spec Sec.8.1), MAXV=RMS_z/sqrt2-style
 values give COMB_AVG ~= 0.4007V for a 400mV/g, +-2g-range ADXL354 at 1.0g FS, and the
-target COMB there is 4.750V*0.929=4.41275V (spec Sec.8.1's own 4.663V minus the 0.250V
+target COMB there is 4.750V*0.9306=4.42040V (spec Sec.8.1's own 4.670V minus the 0.250V
 pedestal) -- G' ~= 11.0, landing at ~39% of the pot's travel, comfortably clear of both
 ends. This nominal is expected to move once real sensor/session data exists (spec Sec.12
 item 3) -- the pot's whole job is to absorb exactly that.
@@ -289,7 +291,7 @@ Stage 3a) and touch ONLY the Rg_a branch (GTRIM_FB to AGND) that RV1 already liv
 Ra, Rb (the combiner ratio, above) and Rf_a (the fixed feedback resistor, above) are
 untouched, and every part of Stage 3b (_place_pedestal_adder(), a SEPARATE function,
 below -- the 0.250V pedestal) is not edited by this change at all. Selecting JP2 cannot
-perturb the pedestal or the 0.929 two-axis-corner coefficient the calibration annotation
+perturb the pedestal or the 0.9306 two-axis-corner coefficient the calibration annotation
 depends on.
 
 TOPOLOGY: R_fs (3.01k, E96) runs from GTRIM_FB to JP2's own common/wiper pin ("C",
@@ -338,7 +340,7 @@ R_gtrim_fixed itself, two paragraphs up.
 
 INTERACTION WITH THE TASK 14 STEP 2 TRIM, stated exactly because getting this wrong would
 be silently dangerous at bring-up, not merely inelegant: selecting JP2 does NOT change the
-calibration TARGET VOLTAGE -- still 0.250V + 4.750V*0.929 = 4.663V, because that number
+calibration TARGET VOLTAGE -- still 0.250V + 4.750V*0.9306 = 4.670V, because that number
 depends only on the +5V5/AGND rail headroom and the Ra/Rb ratio, and JP2 touches neither.
 It DOES mean RV1 must be RE-TRIMMED from scratch: the alt-position range (41.88x-46.63x)
 does not overlap the default range (8.66x-13.41x) at all, so no single RV1 setting is
@@ -346,7 +348,7 @@ correct for both jumper positions. And it DOES mean the two-axis spin-test STIMU
 must be roughly 4x weaker (~0.25g of real two-axis acceleration, not ~1.0g) when trimming
 in the alt position -- reusing the SAME ~1.0g stimulus that calibrates the default position
 would, at the alt position's ~4x higher gain, try to drive OUT_SUM toward something like
-4x4.663V, which a +5V5-supplied op-amp simply cannot produce: Stage 3a would saturate at
+4x4.670V, which a +5V5-supplied op-amp simply cannot produce: Stage 3a would saturate at
 the rail well before RV1 reached the correct setting, and the spin test would read a
 meaningless, rail-clamped value instead of a usable calibration point.
 
@@ -387,7 +389,7 @@ Step 1's averaging bank), so no channel-matching concern applies to a single ins
     than rounded away.
 "Transparent to a 200ms envelope, and it is what makes the Task 4 charge pump benign"
 (brief) -- both already established: spec Sec.5.1 computes ~80dB of attenuation at the
-doubler's ~85kHz carrier from this same 2-pole ~10Hz corner, and 10Hz is two decades
+doubler's 80kHz carrier from this same 2-pole ~10Hz corner, and 10Hz is two decades
 above a 200ms (5Hz-equivalent) envelope's own bandwidth, negligibly perturbing it.
 
 STAGE 4b -- rail-to-rail buffer (unity-gain follower) from +5V5, producing BUF_OUT, then
@@ -411,10 +413,11 @@ ESD event drives back into the op-amp's own output stage while BAT54S diverts th
 the transient -- "without them one static discharge takes out the buffer" (spec Sec.4.5)
 is a stated, not hypothetical, failure mode this pairing is built to prevent.
 
-BNC CONNECTOR -- Connector:Conn_Coaxial + Connector_Coaxial:BNC_PanelMountable_Vertical,
-the identical symbol+footprint pair wl-sync's own panel BNCs use (gen_breakout_analog_
-frontend.py's own FOOTPRINT_BNC constant, already registered in this project's own
-hardware/shook/fp-lib-table). Pin map confirmed directly (this project's own parser):
+BNC CONNECTOR -- Connector:Conn_Coaxial + Connector_Coaxial:BNC_TEConnectivity_1478204_
+Vertical (a vertical PCB-mount BNC). This was wl-sync's own BNC_PanelMountable_Vertical
+until 2026-08-15; see FOOTPRINT_BNC's own comment below for why that footprint drilled a
+9.65mm hole through U10/U11 and how it stayed invisible. The symbol and pin numbering are
+unchanged by the swap. Pin map confirmed directly (this project's own parser):
 pin1=In (center signal, passive), pin2=Ext (shield, passive). pin1->SHOOK_OUT,
 pin2->AGND -- a DIRECT bond, not through a series resistor the way wl-sync's own
 multi-channel BNC bank does its shield returns: that resistor there exists to manage
@@ -515,10 +518,46 @@ FOOTPRINT_JUMPER3 = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
 # and this footprint library ("Connector_PinHeader_2.54mm") were already registered in
 # hardware/shook/sym-lib-table and hardware/shook/fp-lib-table at Task 5; no library table
 # edit needed for this addition.
-FOOTPRINT_BNC = "Connector_Coaxial:BNC_PanelMountable_Vertical"  # same isolated (2-pad,
-# no separate chassis pad) BNC wl-sync's own gen_breakout_analog_frontend.py uses for
-# every one of its own panel BNCs (FOOTPRINT_BNC there) -- already registered in this
-# project's own hardware/shook/fp-lib-table (Connector_Coaxial, Task 3).
+FOOTPRINT_BNC = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
+# CHANGED 2026-08-15, and this was a board-killing defect, not a preference.
+#
+# This was `Connector_Coaxial:BNC_PanelMountable_Vertical`, inherited from wl-sync's own
+# gen_breakout_analog_frontend.py on the reasonable-sounding grounds that it is "the same
+# isolated 2-pad BNC wl-sync uses for every one of its panel BNCs". Nobody looked at its
+# geometry. It has TWO pads, as advertised -- but pad 2 is a **15.24mm annular ring around a
+# 9.65mm DRILL**, the clearance hole a panel-mounted BNC's body passes through, and it sits at
+# local **(-12.7, 0)**: half an inch away from the signal pin, entirely outside the
+# footprint's own courtyard of (-4.75,-4.5)..(4.5,4.5).
+#
+# Placed at (73.95, 7.5), that hole landed at (61.25, 7.5) -- on top of U10 and U11, the two
+# MCP6004 quad op-amps that ARE the detector output stage. Seven of their pins fell inside the
+# drill diameter; 30 pads overlapped the ring. A fabricated board would have had a 9.65mm hole
+# where its output stage should be.
+#
+# It was invisible to everything. gen_shook_pcb.py's placement self_check() compares
+# COURTYARDS, and this footprint's courtyard does not contain its own pad -- so the check
+# compared a rectangle that was not the part and reported "0 unexpected collisions". ERC does
+# not read placement. DRC had never run, because the board was unrouted. No test read pad
+# geometry. floorplan.md records J3 in the Output edge at (73.95, 7.5), which is true and looks
+# fine; the damage is 12.7mm away in the Detector region. It surfaced only when the router
+# could not connect U11 pin 8 to pin 9 -- two adjacent pins on one package.
+#
+# The replacement is a real vertical PCB-mount BNC (TE 1-1478204-0): pin 1 the centre signal,
+# pin 2 four ground posts, courtyard (-5.5,-5.5)..(5.5,5.5) enclosing every pad (furthest pad
+# centre 3.17mm out). Same `Connector:Conn_Coaxial` symbol and the same pin numbering, so the
+# schematic, the netlist and the output contract are all unchanged -- pin1->SHOOK_OUT,
+# pin2->AGND exactly as below. Still `Connector_Coaxial`, already registered in
+# hardware/shook/fp-lib-table (Task 3), so no library-table edit.
+#
+# tests/test_placement.py now asserts the general form of this defect on every run: no pad of
+# one component may overlap another's, nothing may sit inside another part's hole, and every
+# footprint's courtyard must enclose its own pads. That last one is the root cause, and it is
+# the check that would have caught this on the day the footprint was chosen.
+#
+# NOTE FOR wl-sync: this footprint is still `FOOTPRINT_BNC` in gen_breakout_mux_intan.py,
+# gen_breakout_opto_intan.py and gen_breakout_taskpc_digital.py, and its breakout netlist
+# carries **62 instances**. That board has no .kicad_pcb yet, so it has not been bitten -- but
+# it will be, 62 times, by the same courtyard-based collision check.
 
 # ---------------------------------------------------------------------------
 # Layout grid -- every coordinate an exact multiple of 1.27mm (KiCad's schematic
@@ -577,6 +616,41 @@ X_NOTE_C = GRID(950)  # THIRD note column, added 2026-08-15 for the new FS-gain-
 # sheet stays at Y<=~530mm (per the original collision check), well clear of Y_NOTE0=620.
 Y_NOTE0 = GRID(620)
 NOTE_DY = GRID(3.81)
+
+# A0 page, and the margin this sheet's note columns have to live inside. Both figures are
+# the page's real dimensions (the sheet renders with paper="A0"), not a convention.
+PAGE_H_MM, PAGE_W_MM = 841.0, 1189.0
+NOTE_BOTTOM_MARGIN_MM = 5.0  # keep the last line of text off the page edge itself
+
+
+def _assert_notes_fit_the_page(*columns) -> None:
+    """Fail the build if any note column runs off the bottom of the A0 page.
+
+    X_NOTE_C's own comment records that this was previously "confirmed by hand before this
+    was ever rendered" -- which was true, and which is exactly the kind of check that stops
+    being true the next time someone adds three lines to a note block. Column A is the one
+    that has grown twice already. Computing it costs nothing and removes the need to
+    remember.
+
+    Note that OVERFLOW HERE IS SILENT IN EVERY OTHER CHECK: `kicad-cli sch erc` does not
+    care where text sits, the netlist does not contain annotation text at all, and the
+    contract tests read nets rather than graphics. An off-page note is only ever found by
+    a human opening the sheet -- and the whole point of these notes is to be read by
+    whoever routes or reworks the board, so losing one silently is a real cost.
+    """
+    limit = PAGE_H_MM - NOTE_BOTTOM_MARGIN_MM
+    for name, x_col, blocks in columns:
+        n_lines = sum(len(b) for b in blocks)
+        # last line sits at Y_NOTE0 + (lines + gaps - 1)*NOTE_DY; one gap per block, and
+        # the final block's trailing gap holds no text.
+        bottom = Y_NOTE0 + (n_lines + len(blocks) - 2) * NOTE_DY
+        assert bottom <= limit, (
+            f"note column {name} (x={x_col}) runs to y={bottom:.2f}mm on an "
+            f"{PAGE_H_MM:.0f}mm A0 page -- {bottom - limit:.2f}mm past the "
+            f"{NOTE_BOTTOM_MARGIN_MM}mm bottom margin. Move a block to another column "
+            f"(that is what column C exists for) or shorten it; do not just let it run "
+            f"off the page, because nothing else in this project would tell you."
+        )
 
 
 def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint="", extra_props=None):
@@ -946,20 +1020,28 @@ def _place_annotations(sch):
         "op-amp and three more diodes -- not worth it.",
     ]
     lines_calib = [
-        "CALIBRATION CROSS-REFERENCE (spec Sec.8.1): the two-axis spin test lands",
-        "the combiner at its own two-axis corner, 0.929 of a true L2 norm --",
-        "VERY NEAR the bottom of the +-7.4% error band, not exactly at it: for",
-        "the realized Ra=100k/Rb=140k, the octant minimum is at the SINGLE-axis",
-        "corner and the two-axis corner sits ~0.17% above it (for the ideal",
-        "0.544/0.385 the two are ~0.01% apart -- a resistor-realization",
-        "distinction, not a design error: two orders below this +-7.4% budget",
+        "CALIBRATION CROSS-REFERENCE (spec Sec.8.1): the two-axis spin test",
+        "lands the combiner at its own TWO-AXIS corner, which for the realized",
+        "Ra=100k/Rb=140k is 0.9306 of a true L2 norm.",
+        "CORRECTED 2026-08-15: this sheet used to say 0.929 here, and 0.929 is",
+        "a DIFFERENT corner. 0.929 is a+b, which the gain trim holds fixed by",
+        "construction, so it is exactly the SINGLE-axis corner and exactly the",
+        "octant minimum. The two-axis corner coincides with it only for the",
+        "IDEAL 0.544/0.385 (0.9291 -- 0.015% apart, invisible). The realized",
+        "E96 pair separates them by 0.17%, which is small but lands squarely",
+        "in the one number bring-up trims against, so it is corrected rather",
+        "than rounded away. 0.17% is still two orders below the +-7.4% budget",
         "and smaller than the MCP6004 offset (1.8%) or LTC1966 matching spread",
-        "(3.5%) already accepted on this sheet -- no resistor change here).",
-        "Target at 1.0g FS: 0.250V + 4.750V*0.929 = 4.663V. Task 14 Step 2",
-        "trims G to hit THIS value, not 5.000V. If the resistor ratios on this",
-        "sheet ever move (Ra/Rb in Stage 3a), 0.929 moves with them and 4.663V",
-        "must be recomputed and re-targeted together -- they are one derived",
-        "pair, not two independent numbers.",
+        "(3.5%) already accepted on this sheet -- no resistor change here.",
+        "Target at 1.0g FS: 0.250V + 4.750V*0.9306 = 4.670V. Task 14 Step 2",
+        "trims G to hit THIS value -- not 5.000V, and not the 4.663V this",
+        "sheet used to print, which was 7.65mV low (2% of the error budget:",
+        "negligible in effect, but it was this sheet's own stated rule not",
+        "applied to itself). If the resistor ratios on this sheet ever move",
+        "(Ra/Rb in Stage 3a), 0.9306 moves with them and 4.670V must be",
+        "recomputed and re-targeted TOGETHER -- they are one derived pair, not",
+        "two independent numbers. tests/test_netlist.py now asserts Ra/Rb and",
+        "recomputes this target, so the pair cannot silently drift again.",
     ]
     lines_solder = [
         "AVERAGING CAPACITOR BANK (per axis): ONE film capacitor stuffed per",
@@ -967,10 +1049,17 @@ def _place_annotations(sch):
         "mark a placed part DNP that the exported netlist honours (vendored, not",
         "edited here), and three real parts in true parallel would be silently",
         "wrong regardless of which one's Value string claims to be \"the\" part.",
-        "Default stuffed: 2.2uF (200ms, tau=ZOUT*CAVE, ZOUT=85k typ per the",
-        "LTC1966 datasheet). To change the time constant, replace CAVE on ALL",
-        "THREE axes together with the matched alternate:",
-        "  0.56uF -> ~50ms (47.6ms exactly)      12uF -> ~1s (1.02s exactly)",
+        "Default stuffed: 2.2uF -> tau = 187ms, NOT the 200ms the bank",
+        "position is named after (tau = ZOUT*CAVE, ZOUT = 85k typ per the",
+        "LTC1966 datasheet). Exact at ZOUT typ, all three positions:",
+        "  0.56uF -> 47.6ms     2.2uF -> 187ms     12uF -> 1.02s",
+        "The names 50ms/200ms/1s are nominal labels; the default is the",
+        "worst-deviating of the three (-6.5%). AND ZOUT ITSELF IS SPEC'D",
+        "75k/85k/95k min/typ/max, so the default position is really",
+        "165-209ms part to part. Matching CAVE across the three axes",
+        "cannot match ZOUT -- that spread is the LTC1966's, not the",
+        "capacitor's, and no capacitor tolerance addresses it.",
+        "To change the constant, replace CAVE on ALL THREE axes together.",
         "ALL THREE AXES MUST SWITCH TOGETHER. A per-axis mismatch here is a",
         "channel-GAIN error, not just a timing error -- Task 14's spin test",
         "surfaces it as three disagreeing readings, not as anything ERC can see.",
@@ -1010,7 +1099,7 @@ def _place_annotations(sch):
         "through it, pedestal included. Trimming that resistor for G (spec",
         "Sec.8.1's span calibration) would ALSO scale the 0.250V pedestal --",
         "but spec Sec.8.2 checks \"pedestal at rest = 0.250V\" and \"spin test =",
-        "4.663V\" as TWO INDEPENDENT criteria, both after calibration. One",
+        "4.670V\" as TWO INDEPENDENT criteria, both after calibration. One",
         "trim knob cannot satisfy two independently-specified targets if it",
         "moves both. Stage 3a (unit 1) combines MAXV/SUMV with the TRIMMED",
         "gain G, producing COMB -- no pedestal present, so the trim cannot",
@@ -1054,8 +1143,8 @@ def _place_annotations(sch):
         "cannot move from selecting JP2.",
         "RV1 MUST BE RE-TRIMMED after moving JP2 -- the alt range is a",
         "DIFFERENT set of pot positions, not a superset of the default one.",
-        "Task 14 Step 2 TARGET VOLTAGE is UNCHANGED (0.250V+4.750V*0.929=",
-        "4.663V -- depends only on rail headroom and Ra/Rb, neither touched",
+        "Task 14 Step 2 TARGET VOLTAGE is UNCHANGED (0.250V+4.750V*0.9306=",
+        "4.670V -- depends only on rail headroom and Ra/Rb, neither touched",
         "by JP2), but reaching it now needs a two-axis spin at ~0.25g, not",
         "~1.0g: the old ~1.0g stimulus would drive Stage 3a toward the rail",
         "at the new gain, not through it.",
@@ -1064,29 +1153,22 @@ def _place_annotations(sch):
         "parallel sum) -- comfortably brackets today's working estimate but",
         "flagged here for whoever retrims against real session data.",
     ]
-    y = Y_NOTE0
     col_a = (lines_device, lines_order, lines_combiner, lines_calib)
-    for block in col_a:
-        for line in block:
-            sch.text(line, X_NOTE_A, y)
-            y += NOTE_DY
-        y += NOTE_DY
-    y = Y_NOTE0
     col_b = (lines_input, lines_max, lines_sumv, lines_twostage, lines_rail, lines_clamp)
-    for block in col_b:
-        for line in block:
-            sch.text(line, X_NOTE_B, y)
-            y += NOTE_DY
-        y += NOTE_DY
-    y = Y_NOTE0
     col_c = (lines_solder, lines_fsjumper)  # column C, added fix round 1 -- see X_NOTE_C's
     # own comment for why lines_solder moved here (column A no longer has margin for it
     # once lines_calib grows and a new block is added).
-    for block in col_c:
-        for line in block:
-            sch.text(line, X_NOTE_C, y)
+
+    _assert_notes_fit_the_page(("A", X_NOTE_A, col_a), ("B", X_NOTE_B, col_b),
+                               ("C", X_NOTE_C, col_c))
+
+    for x_col, blocks in ((X_NOTE_A, col_a), (X_NOTE_B, col_b), (X_NOTE_C, col_c)):
+        y = Y_NOTE0
+        for block in blocks:
+            for line in block:
+                sch.text(line, x_col, y)
+                y += NOTE_DY
             y += NOTE_DY
-        y += NOTE_DY
 
 
 def build() -> tuple[Sch, dict]:
