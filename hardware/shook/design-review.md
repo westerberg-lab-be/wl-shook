@@ -159,19 +159,28 @@ discovered by an empty column:
   generic resistor and capacitor (96 of the 129 components — every `R` and `C` reference) no
   manufacturer part number was ever chosen at all — by design, per `hardware/part-selection.md`'s
   own explicit scope boundary.
-- **`hardware/procurement-check.md` does not exist.** The plan's own Task 0 Step 4 calls for
-  exactly this file (one row per part: MPN, distributor, stock, lead time, lifecycle status, date
-  checked) and it was never created.
+- ~~**`hardware/procurement-check.md` does not exist.**~~ **Created 2026-08-15.** It now names a
+  specific orderable MPN, with grade and package suffix, for every line — and **found three
+  things wrong with the BOM in the process**: `D1` (`1N5817`) and `D2`–`D4` (`1N4148`) are
+  *through-hole* part numbers sitting on SOD-123 SMD footprints, so ordering the value strings
+  verbatim delivers parts that do not fit; `JP1`/`JP2` are 3-pin selection headers with **no
+  shunts on the BOM at all**, so a build arrives with no way to select either option; and
+  `C4`/`C5`'s 47 µF/1206 parts need choosing on their DC-bias curve rather than their printed
+  value, since a 16 V X5R at the doubler's ~8.4 V typically loses 50–70% of its capacitance.
+  **Stock, price and lead time remain empty by design** — see below.
 - **`hardware/part-selection.md` covers exactly two parts** — the ADXL354C's package and the
   true-RMS converter family comparison — and states its own boundary explicitly: *"Ordering,
   stock, price and lead time were deliberately left unfilled — that stays with the human."*
   Lifecycle status alone was checked there (none of LTC1966/1967/1968/AD8436 nor the ADXL354C are
   NRND or discontinued, as of 2026-08-14) — that is not a stock or price claim.
 
-**56 of 56 BOM lines have no recorded stock level, price, or lead time.** This is not a gap this
-review can close — none of the values needed exist in any document, and inventing one would
-repeat the exact mistake this project has already had to undo twice. It is the single largest
-open item this sign-off carries forward.
+**56 of 56 BOM lines still have no recorded stock level, price, or lead time**, and no battery
+cell has been chosen at all. This is not a gap this review can close — none of the values needed
+exist in any document, and inventing one would repeat the exact mistake this project has already
+had to undo twice. It remains the single largest open item this sign-off carries forward, but it
+is now a *lookup* rather than a research task: `hardware/procurement-check.md` has the part
+numbers and an empty `Checked` column, and an empty cell there means nobody has looked, not that
+the line is fine.
 
 ---
 
@@ -242,9 +251,11 @@ anything above; they're the honest state of the design as of this sign-off.
    sources agree, and the part's pin *structure* — the thing that actually matters for wiring —
    was read directly from the installed KiCad library, not from any datasheet). Named because it
    is a lower confidence class than the ADXL354's or LTC1966's own primary-sourced numbers.
-7. **`hardware/procurement-check.md` does not exist** (§4) — the plan's own Task 0 Step 4
-   deliverable was never produced. Every stock/price/lead-time cell on this BOM is open because
-   of this, not because of anything Task 9 failed to do.
+7. **Procurement — half closed, 2026-08-15.** `hardware/procurement-check.md` now exists and
+   carries an orderable MPN for every line, so the part-identification half of the plan's Task 0
+   Step 4 is done. **Stock, price, lead time and current lifecycle are still open on all 56
+   lines**, and no cell has been selected — which also keeps the gauge thresholds (item 5 above)
+   provisional. It also surfaced three BOM defects; see §4.
 8. **Minor, non-blocking, found and deliberately not fixed**: two BOM lines represent the same
    real 1 µF ceramic capacitor split across two rows (`"1uF"` — frontend/power sheets — vs.
    `"1.0uF"` — detector sheet's input coupling cap) purely because of inconsistent value-string
