@@ -21,6 +21,38 @@ the full backport note (its citation, not its vendored content, was corrected at
 the wrong commit).
 
 --------------------------------------------------------------------------------------
+FIX ROUND 2 (2026-08-14) -- a controller ruling closed the +5V5 headroom budget by
+replacing the LDO, rather than re-arguing the arithmetic around the one fix round 1 kept.
+Full reasoning, both primary datasheets, and the complete derivation are in
+task-4-report.md's own "Fix round 2" section. Summary:
+
+AP1117-ADJ -> LP2951ACM/NOPB (TI). Fix round 1 honestly reported the worst-case margin as
+resting on AP1117-ADJ's own light-load dropout -- a number that had to be read off a
+DIFFERENT MANUFACTURER's graph (Anachip, not Diodes Inc, whose own PDF 403'd from every
+host across two rounds), because a 1A-class part run at ~1% of its rating has a
+BJT-Darlington-style dropout floor that does not shrink toward zero at light load and is
+not tabulated there -- that is *why* it had to be read off a curve. LP2951 is a 100mA-class,
+MOSFET-pass part whose datasheet TABULATES dropout at both a light-load (100uA) and a
+full-rated (100mA) condition -- no graph reading required. See _place_doubler() below for
+the wiring (LP2951's own Fig.40 "Adjustable Regulator" application circuit: SHUTDOWN tied to
+AGND, SENSE/VTAP left open per the datasheet's own instruction, FEEDBACK to an external
+R1/R2 divider exactly as AP1117-ADJ's ADJ pin was) and the output-capacitor ESR fix required
+alongside it (R_esr -- see below for why).
+
+TI's CURRENT datasheet for this part (SLVS582L Rev L, revised June 2026) also disclosed
+something no search of the classic literature would surface: the plain ordering code used
+here can ship with either of two different internal die revisions ("Legacy chip" or "New
+chip"), distinguishable only by a reel-label code, not by part number. This sheet's
+worst-case margin is computed across BOTH possible dice (Legacy chip's dropout is always the
+worse/binding case; each die's own reference-voltage tolerance is used on its own worse side)
+rather than assuming either one -- see task-4-report.md for why a newer "-ADJ" ordering
+suffix that pins down a single die was considered and not used (a real second-source/
+stocking concern for a brand-new ordering code, versus the decades-established plain part).
+
+Everything else on this sheet (Step 1's cell/switch, Step 2's charger interlock, Step 4's
+precision reference, the VBUS_DET divider) is UNCHANGED from fix round 1 and was
+independently reviewed and confirmed correct there -- not redone here.
+--------------------------------------------------------------------------------------
 FIX ROUND 1 (2026-08-14) -- a controller ruling changed this sheet's Step 2, not a defect
 found in review. Full reasoning, datasheet evidence and the headroom arithmetic are in
 task-4-report.md's own "Fix round 1" section, appended after the original implementer's
@@ -143,10 +175,12 @@ FOOTPRINT_DIODE = "Diode_SMD:D_SOD-123"                      # 1N5817 -- SMD equ
 FOOTPRINT_CONN2 = "Connector_JST:JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal"
 FOOTPRINT_USB_C = "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"
 FOOTPRINT_SW_DPDT = "Button_Switch_THT:SW_CK_JS202011CQN_DPDT_Straight"
-FOOTPRINT_SOIC8 = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"                    # LM2660 -- no EP
-FOOTPRINT_SOT223 = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"                  # AP1117-ADJ,
-# tab bonded to pin 2 (VO) -- matches AP1117-ADJ's own pin map (1=ADJ, 2=VO, 3=VI) exactly
-# the way wl-sync's own LD1117S33TR_SOT223 usage bonds its tab to its own VO pin 2.
+FOOTPRINT_SOIC8 = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"                    # LM2660, and as
+# of fix round 2, LP2951ACM/NOPB too -- both real 8-pin SOIC parts sharing one land pattern.
+# KiCad's own stock LP2951-5.0_SOIC symbol's Footprint property already names exactly this
+# lib id (confirmed by inspection of Regulator_Linear.kicad_sym), so no new footprint constant
+# was needed for the swap (AP1117-ADJ's own FOOTPRINT_SOT223 is retired below -- nothing else
+# on this sheet used it).
 FOOTPRINT_SOT23_3 = "Package_TO_SOT_SMD:SOT-23"                            # REF3030 and,
 # as of fix round 1, Q1 (AO3401A) -- two unrelated parts sharing one 3-pin SOT-23 land
 # pattern. KiCad's own stock AO3401A symbol's Footprint property already names exactly
@@ -192,7 +226,7 @@ X_U_CHG, Y_U_CHG = GRID(220), GRID(60)     # BQ21040DBV charger -- X=220, not 18
 
 X_U_DBL, Y_U_DBL = GRID(280), GRID(20)     # LM2660 doubler
 X_D1, Y_D1 = GRID(280), GRID(90)           # bootstrap Schottky
-X_U_LDO, Y_U_LDO = GRID(360), GRID(20)     # AP1117-ADJ
+X_U_LDO, Y_U_LDO = GRID(360), GRID(20)     # LP2951ACM/NOPB (fix round 2 -- was AP1117-ADJ)
 
 X_U_REF, Y_U_REF = GRID(440), GRID(20)     # REF3030
 
@@ -483,16 +517,17 @@ def _place_charger(sch, refs):
 
 
 def _place_doubler(sch, refs):
-    """Step 3: LM2660 charge-pump doubler (VBAT -> ~2xVBAT raw) into an AP1117-ADJ LDO
+    """Step 3: LM2660 charge-pump doubler (VBAT -> ~2xVBAT raw) into an LP2951ACM/NOPB LDO
     (-> +5V5). See gen_wl_shook_lib.py's own LM2660 comment block for the full doubler-mode
     pin repurposing (pins silkscreened GND/OUT/V+ do NOT mean what they say in this mode)
     and this file's own module docstring item 1 for the 80kHz-vs-~85kHz frequency accounting.
 
-    UNCHANGED at fix round 1 -- see the module docstring's "FIX ROUND 1" section. The
-    headroom-budget question this sheet's brief raises is answered on-sheet
-    (_place_annotations()) and in task-4-report.md, against this exact circuit; it did not
-    require a different doubler or LDO topology, only honest arithmetic against the parts
-    already here.
+    LDO CHANGED at fix round 2 -- see the module docstring's "FIX ROUND 2" section and
+    task-4-report.md for the full derivation. AP1117-ADJ (a 1A-class part run at ~1% of its
+    rating, whose light-load dropout had to be read off a different manufacturer's graph) is
+    replaced by LP2951ACM/NOPB (a 100mA-class part run at ~10% of its rating, whose light-load
+    dropout is genuinely TABULATED). The doubler stage itself (LM2660, D1, the pump/reservoir
+    caps) is UNCHANGED from fix round 1.
 
     D1 (1N5817, per the datasheet's own recommendation) bridges the input node (VBAT, same
     node FC is tied to) to the doubled output: it is "only needed for start-up" (datasheet
@@ -546,28 +581,121 @@ def _place_doubler(sch, refs):
 
     ldo_ref = sch.next_ref("U")
     ldo_pins = sch.place(
-        "Regulator_Linear", "AP1117-ADJ", ldo_ref, "AP1117-ADJ", X_U_LDO, Y_U_LDO, footprint=FOOTPRINT_SOT223,
+        # Stock symbol is named "LP2951-5.0_SOIC" (extends "LP2951-3.0_SOIC", auto-flattened
+        # by kicad_sch.py's own extract_symbol() -- the same mechanism already proven for
+        # AO3401A's (extends "TP0610T") chain, no special handling needed). The "-5.0" in the
+        # stock symbol's own name is cosmetic: SENSE/VTAP (the internal fixed-output divider)
+        # are left OPEN below, per the datasheet's own Fig.40 "Adjustable Regulator" circuit,
+        # so no factory-trimmed fixed voltage is ever in the loop regardless of which -XX
+        # symbol stands in for it. Value is overridden to the real ordered MPN, the same
+        # convention wl-sync's own README documents for an extends-chain symbol standing in
+        # for a specific ordered part ("Tasks 2 and 3 sidestepped this by naming the
+        # extends-free root symbol instead and overriding its Value property").
+        "Regulator_Linear", "LP2951-5.0_SOIC", ldo_ref, "LP2951ACM/NOPB",
+        X_U_LDO, Y_U_LDO, footprint=FOOTPRINT_SOIC8,
     )
-    ldo_map = {"3": "VDBL_RAW", "2": "+5V5", "1": "LDO_FB"}  # VI, VO, ADJ
+    ldo_map = {
+        "8": "VDBL_RAW",  # IN
+        "1": "+5V5",      # OUT
+        "7": "LDO_FB",    # FEEDBACK
+        "4": "AGND",      # GROUND
+        "3": "AGND",      # SHUTDOWN -- tied low = "regulator ON" always. Datasheet Fig.40's
+        # own footnote: "*Drive with TTL-high to shut down. Ground or leave open if shutdown
+        # feature is not to be used." Tied definitively to AGND rather than left floating,
+        # same discipline as every other unused active pin on this sheet (e.g. BQ21040's TS).
+    }
     for num, net in ldo_map.items():
         x, y = pin_pos(X_U_LDO, Y_U_LDO, ldo_pins[num])
         sch.label(net, x, y)
+    # SENSE(2) and VTAP(6): "Note: Pins 2 and 6 are left open" -- Fig.40's own instruction for
+    # adjustable-mode operation; both belong only to the internal fixed-output divider, which
+    # this circuit does not use. ERROR(5): open-drain status output, no contract net consumes
+    # it and the datasheet itself says "The resistor is not required if this output is
+    # unused" -- left genuinely unused, same treatment LM2660's own OSC pin already got above.
+    for num in ("2", "5", "6"):
+        x, y = pin_pos(X_U_LDO, Y_U_LDO, ldo_pins[num])
+        sch.no_connect(x, y)
     refs["u_ldo"] = ldo_ref
 
-    # Vout = Vref*(1 + R1/R2), Vref=1.25V typ (1.225/1.275 min/max -- fix round 1 confirmed
-    # this figure via a real primary datasheet, the Anachip AP1117 Rev.1.0: Electrical
-    # Characteristics, "Reference Voltage AP1117-ADJ": MIN 1.225 TYP 1.250 MAX 1.275 V,
-    # TJ=25C, IO=10mA -- exactly matching this plan's own pre-stated +-110mV figure, and the
-    # +-2% fix round 0 already used from search-indexed text. TI's own canonical datasheet,
-    # http://www.diodes.com/datasheets/AP1117.pdf per the KiCad stock symbol's own Datasheet
-    # property, returned HTTP 403 to every fetch attempted at both fix rounds; see
-    # task-4-report.md for the full sourcing chain and what this does and doesn't settle).
-    # R1=34.0k, R2=10.0k (both E96 1%): Vout = 1.25*(1+34.0/10.0) = 5.500V exactly.
-    r1 = two_pin(sch, "Device", "R", "R", "34.0k", X_U_LDO - 2 * SAT_DX, Y_U_LDO, "+5V5", "LDO_FB", footprint=FOOTPRINT_R)
-    r2 = two_pin(sch, "Device", "R", "R", "10.0k", X_U_LDO - 2 * SAT_DX, Y_U_LDO + SAT_DY, "LDO_FB", "AGND", footprint=FOOTPRINT_R)
-    cff = two_pin(sch, "Device", "C", "C", "10nF", X_U_LDO - SAT_DX, Y_U_LDO, "+5V5", "LDO_FB", footprint=FOOTPRINT_C_SMALL)
-    c_ldo_out = two_pin(sch, "Device", "C", "C", "10uF", X_U_LDO, Y_U_LDO + SAT_DY, "+5V5", "AGND", footprint=FOOTPRINT_C_BULK)
+    # KNOWN COSMETIC DEFECT, NOT FIXED: U3's own body renders with its pin-name text
+    # (SENSE/SHUTDOWN/FEEDBACK/VTAP -- considerably longer than AP1117-ADJ's own VI/VO/ADJ,
+    # or LM2660's FC/LV/OSC) crowded against this generator's own global labels and the
+    # symbol's Reference/Value text, to the point of real overlap, not just proximity --
+    # confirmed by rendering this sheet to SVG and inspecting it. Root cause, worked out
+    # rather than assumed: the stock symbol's own pin stubs are a fixed 2.54mm (checked
+    # directly in Regulator_Linear.kicad_sym), kicad_sch.py's label() always left-justifies
+    # text starting exactly at the pin's own tip regardless of which side of the body that
+    # pin is on (correct for a right-side pin, where the text then runs away from the body;
+    # backwards for a left-side one, where it runs back toward the body instead), and
+    # place()'s own Reference/Value offset is a fixed (+2.032, +0/+2.54) from the placement
+    # anchor -- landing inside this specific body regardless of where the whole symbol is
+    # placed on the page. None of those three are within this round's reach: the first two
+    # live in hardware/gen/kicad_sch.py, vendored and required to stay byte-identical to
+    # wl-sync's this round; the third would mean hand-patching a stock library symbol, which
+    # this project's own "extend, don't rewrite" library discipline reserves for genuinely
+    # custom parts, not stock ones. Wiring correctness does not depend on this rendering --
+    # confirmed independently via the exported netlist (task-4-report.md) -- so this is
+    # named as a real, present, and understood limitation rather than fixed by a workaround
+    # or hidden by not looking closely enough to find it. Same class of issue, more severe
+    # instance, as fix round 0's own accepted AP1117-ADJ VI/VO note.
+
+    # Vout = Vref*(1 + R1/R2). LP2951ACM/NOPB's own current TI datasheet (SLVS582L Rev L,
+    # revised June 2026) discloses that this ordering code can ship with either of two
+    # different internal die revisions -- "Legacy chip" or "New chip" -- distinguishable only
+    # by a reel-label CSO code, not by part number (Table 8-1, "Device Nomenclature"). Both
+    # dice's own Reference-voltage limits are used below, worst case taken across BOTH, not
+    # assumed to be one or the other -- see task-4-report.md for the full table and for why a
+    # newer "-ADJ" ordering suffix that pins down a single die was considered and rejected (a
+    # real second-source/stocking concern for a brand-new suffix versus this decades-
+    # established plain part number).
+    #   Legacy chip, 25C: MIN 1.218  TYP 1.235  MAX 1.252 V
+    #   New chip,    25C: MIN 1.192  TYP 1.200  MAX 1.208 V
+    #   (SLVS582L Rev L Sec 5.5, "Reference voltage" row, VIN=VOUT(nominal)+1V / IL=100uA
+    #   condition; independently corroborated by TI SNVS764Q Rev Q -- the Legacy-chip-only
+    #   "-N" version of this same part -- which gives 1.220/1.235/1.250 V for the identical
+    #   condition, within 2mV of SLVS582L's own Legacy-chip row.)
+    # Combined worst case: Vref = 1.192 .. 1.252 V. R1=34.8k, R2=10.0k (both E96 1%, chosen so
+    # 1+R1/R2=4.48 lands the typical output within ~0.6% of the 5.500V target -- LP2951's
+    # 1.235V typ reference does not divide as evenly into 5.500V as AP1117-ADJ's own 1.25V
+    # did): +5V5 = Vref*4.48 = 5.340V (worst-case low) .. 5.609V (worst-case high) across
+    # either die. FEEDBACK bias-current error (Legacy MAX 60nA over temp * R1=34.8k) is
+    # <=2.1mV -- negligible next to the ~270mV Vref-driven spread, the same conclusion fix
+    # round 1 reached for AP1117-ADJ's own equivalent term.
+    # Satellite layout: fix round 1's own X_U_LDO-2*SAT_DX column for r1/r2 reached all the
+    # way back to X=283.8, almost on top of the doubler's own C_out satellite at (280, 40.32)
+    # -- found by rendering this sheet to SVG and inspecting it (see task-4-report.md), the
+    # same discipline both prior rounds used. Fixed by keeping every LDO satellite within a
+    # single SAT_DX of X_U_LDO (matching every other stage's own satellite reach on this
+    # sheet) and stacking the third left-side part (cff) into its own third row instead of
+    # reaching out a second column.
+    r1 = two_pin(sch, "Device", "R", "R", "34.8k", X_U_LDO - SAT_DX, Y_U_LDO, "+5V5", "LDO_FB", footprint=FOOTPRINT_R)
+    r2 = two_pin(sch, "Device", "R", "R", "10.0k", X_U_LDO - SAT_DX, Y_U_LDO + SAT_DY, "LDO_FB", "AGND", footprint=FOOTPRINT_R)
+    cff = two_pin(sch, "Device", "C", "C", "10nF", X_U_LDO - SAT_DX, Y_U_LDO + 2 * SAT_DY, "+5V5", "LDO_FB", footprint=FOOTPRINT_C_SMALL)
     refs["ldo_r"] = [r1, r2]
+
+    # Output-capacitor ESR fix -- required for this specific part, not carried over from
+    # AP1117-ADJ. The Legacy chip's control loop needs a MINIMUM output-cap ESR (30mOhm to
+    # 5ohm, SLVS582L Sec 7.2.1.1.1.1, "ESR Range (Legacy Chip)") for stability; a bare ceramic
+    # capacitor's own ESR (5-10mOhm typ) sits BELOW that floor and can leave the loop
+    # unstable. The datasheet's own fix is "add a series resistor between 0.1Ohm to 2Ohm" in
+    # series with the output capacitor (SLVS582L Sec 7.2.1.1.1, "Recommended Capacitors for
+    # the Legacy Chip"). The New chip has no such floor (ESR range 0-2ohm, no minimum) so this
+    # resistor is harmless either way -- and since which die actually ships is not knowable
+    # from the part number (see above), it is included unconditionally rather than gambled on.
+    # R_esr sits between +5V5 and the capacitor's own node, NOT in the main power path, so it
+    # carries only the capacitor's own ripple current, not the DC load current: no DC headroom
+    # cost, and no Kelvin-sense compensation needed at the feedback divider (R1 still taps
+    # +5V5 directly, unchanged from AP1117-ADJ's own equivalent connection above).
+    #
+    # Column is X_U_LDO+SAT_DX, rows Y_U_LDO+SAT_DY / +2*SAT_DY -- NOT X_U_LDO itself (that
+    # sits directly under GND/pin4's own stub, (0,-12.7) local i.e. straight down from the
+    # placement anchor, and would land a satellite on top of that pin's own "AGND" label) and
+    # NOT row Y_U_LDO (that collides with REF3030's own C_in satellite at (X_U_REF-SAT_DX,
+    # Y_U_REF) = (401.9, 20), only 3.8mm from (X_U_LDO+SAT_DX, Y_U_LDO) = (398.1, 20)). Both
+    # found and fixed the same rendering-based way as the r1/r2 move above.
+    r_esr = two_pin(sch, "Device", "R", "R", "1.0", X_U_LDO + SAT_DX, Y_U_LDO + SAT_DY, "+5V5", "LDO_OUT_ESR", footprint=FOOTPRINT_R)
+    c_ldo_out = two_pin(sch, "Device", "C", "C", "10uF", X_U_LDO + SAT_DX, Y_U_LDO + 2 * SAT_DY, "LDO_OUT_ESR", "AGND", footprint=FOOTPRINT_C_BULK)
+    refs["ldo_esr_r"] = r_esr
     refs["ldo_c"] = [cff, c_ldo_out]
 
 
@@ -624,7 +752,12 @@ def _place_annotations(sch):
     Fix round 1 rewrote the interlock block for the P-FET, and added two new blocks: the
     +5V5 headroom budget (brief Change 2/3) and the switch-throw-pairing risk (brief Minor
     2, matching hardware/README.md's own ADXL354-pin-1 precedent for this class of flag).
-    The doubler and reference blocks are unchanged from fix round 0.
+    Fix round 2 rewrote the headroom-budget block again, in place, now that the LDO swap
+    (AP1117-ADJ -> LP2951ACM/NOPB) closes the budget against tabulated numbers instead of a
+    graph reading -- the two-framing hedge fix round 1 needed (does the LDO hold regulation
+    or not) is dropped, since this round confirms it does, with margin to spare. The
+    interlock, residual-risk, doubler, reference, and switch-risk blocks are unchanged from
+    fix round 1.
     """
     lines_interlock = [
         "INTERLOCK: Q1 (P-FET) sits in series with VBUS, upstream of the charger --",
@@ -660,20 +793,26 @@ def _place_annotations(sch):
         "switching node (PUMP_P/PUMP_N, VDBL_RAW) physically small at layout (Task 10).",
     ]
     lines_headroom = [
-        "+5V5 HEADROOM BUDGET, worst case at VBAT=3.0V (end of discharge), 10mA total",
-        "load (spec Sec 5.1's own high end). Doubler sag: V(VDBL_RAW) = 2*VBAT - I*R_OUT",
-        "= 6.00V - 10mA*10ohm (LM2660 SNVS135E Table 6.5 MAX @5V/100mA -- conservative;",
-        "Fig.3/4 show ~7-8ohm typ at 3V) = 5.90V. Vref tolerance (AP1117-ADJ, 1.225-",
-        "1.275V min/max, confirmed via a real primary datasheet -- see _place_doubler())",
-        "makes +5V5 = Vref*4.4 = 5.390-5.610V, nominal 5.500V exactly (+-110mV). If the",
-        "LDO holds full regulation: worst-case rail 5.390V, i.e. 390mV over the 5.000V",
-        "full-scale floor. It may not hold full regulation at this exact corner: AP1117's",
-        "own light-load dropout is not tabulated (only 1.3V/1.4V TYP/MAX @1A is), and its",
-        "own Dropout-vs-Iout graph plus the 2-stage PNP pass stage visible in its own",
-        "Block Diagram suggest ~0.7-0.9V at 10mA, not a few mV -- at that dropout this",
-        "corner leaves only ~100mV, not 390mV. Reported honestly, not massaged: see",
-        "task-4-report.md Fix round 1 for the full arithmetic. Bring-up (spec Sec 8)",
-        "should measure +5V5 at a 3.0V bench supply before trusting either number.",
+        "+5V5 HEADROOM BUDGET, worst case at VBAT=3.0V (end of discharge), 10mA total load",
+        "(spec Sec 5.1's own high end). Doubler sag: V(VDBL_RAW) = 2*VBAT - I*R_OUT =",
+        "6.00V - 10mA*10ohm (LM2660 Table 6.5 MAX @5V/100mA) = 5.90V -- unchanged from fix",
+        "round 1; this round only replaces the LDO (AP1117-ADJ -> LP2951ACM/NOPB, TI).",
+        "LP2951 wired adjustable per its own Fig.40 (SHUTDOWN->AGND, SENSE/VTAP open,",
+        "FEEDBACK->R1/R2). Its current datasheet (SLVS582L Rev L, 2026) shows this ordering",
+        "code can ship with a 'Legacy' or 'New' internal die, undetermined by part number --",
+        "worst case below is taken across BOTH, not assumed to be one or the other.",
+        "Dropout, TABULATED not graph-read (TI SNVS764Q Rev Q and SLVS582L Rev L agree",
+        "exactly): Legacy-die 50/80mV TYP/MAX @100uA, 380/450mV @100mA (25C); New-die is",
+        "always lower. R*I-interpolated (MOSFET pass device) worst case @10mA ~=117mV,",
+        "well inside the 291mV headroom (5.90V doubler sag - 5.609V worst-case-high",
+        "target) -- the LDO holds regulation. Vref 25C min/typ/max: Legacy 1.218/1.235/",
+        "1.252V, New-die 1.192/1.200/1.208V -- combined worst case 1.192-1.252V.",
+        "R1=34.8k/R2=10.0k (E96): +5V5 = Vref*4.48 = 5.340-5.609V across either die.",
+        "Worst-case margin over the 5.000V floor: 340mV -- earned from tabulated primary",
+        "data covering both possible dice, not assumed. Output cap moved behind a 1.0ohm",
+        "series R (LDO_OUT_ESR node): the Legacy die needs minimum output-cap ESR for loop",
+        "stability that a bare ceramic does not provide (SLVS582L Sec 7.2.1.1.1.1). Full",
+        "derivation in task-4-report.md, Fix round 2.",
     ]
     lines_ref = [
         "+3V0REF is not a rail: it supplies the ADXL354 directly and (via a divider on",
