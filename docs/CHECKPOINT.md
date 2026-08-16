@@ -8,7 +8,7 @@ Tasks 1–10, 11 (Steps 3, 3b, 4), 12, 12b, 12c and 15 of
 [`superpowers/plans/2026-08-13-wl-shook.md`](superpowers/plans/2026-08-13-wl-shook.md) are complete.
 Schematic done and ERC-clean across four sheets; BOM locked; enclosure modelled and dimensionally
 verified; **the board is placed and routed — 80 of 82 nets, zero electrical DRC violations** — with
-a filled `AGND` pour on `B.Cu`. **78 tests.**
+a filled `AGND` pour on `B.Cu`. **80 tests.**
 
 **Nothing has been fabricated, assembled or measured.** Every figure in this repository is derived
 or sourced from a datasheet. Not one is a measurement.
@@ -34,6 +34,14 @@ standing 3.5 mm proud, a 14 × 9 mm pocket 5.0 mm deep, narrowing to a 9.54 × 3
 from TE's own customer drawing (`C-1478204` Rev C) since KiCad ships no model for it. The open
 item asked about *clearance*; the answer was that nothing collides and the real problem is
 **reach**: every top-actuated part sat 17–21 mm below the lid.
+
+**All nine lid penetrations are cut** — BNC, power switch, TEST button, gain trim and five
+indicators — each positioned by reading the committed board, which mattered: the `J2` re-pack
+had moved seven of the nine, `SW1` by 32 mm. Each is a *reach* problem solved with a **dish**
+(a pocket thinning the lid's outer face) rather than a boss, which adds depth instead of
+removing it. **Three are marginal and say so**: the BNC leaves ~4 mm of coupling nut proud,
+the switch and button are finger-reachable but 9–11 mm recessed, and the four 1206 indicators
+need light pipes that are unsourced.
 
 **The cell is chosen and the shell is resized** — a protected 18650 in its own floor-level bay
 with a separate cover plate, closing spec §12 item 9. `INNER_H_MM` 30.0 → 21.5, shell

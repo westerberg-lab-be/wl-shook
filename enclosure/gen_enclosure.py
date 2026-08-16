@@ -318,6 +318,59 @@ BAY_D_MM = CELL_D_MM + 2 * CELL_CLEARANCE_MM         # into -Y, away from the bo
 HATCH_LAP_MM = 2.0
 HATCH_LIP_MM = 2.0
 
+# ---------------------------------------------------------------------------
+# Lid panel penetrations
+# ---------------------------------------------------------------------------
+# Every one of these is a REACH problem, not a clearance problem: nothing collides with the
+# lid, but with the cavity 21.5mm deep and the board's top face 7.6mm up, each part's
+# working surface sits well below the lid's own underside. Measured heights (README.md,
+# "Component heights"), as distance below the lid's UNDERSIDE at INNER_H_MM = 21.5:
+#
+#   J3  BNC barrel tip   0.20      RV1 trim screw      2.85      D10 LED tip     2.30
+#   SW1 slide actuator   8.40      SW2 button cap      9.60      D6-D9 (1206)  ~12.80
+#
+# Two devices handle that, and only two -- a boss does NOT help and was the first thing
+# tried: extending material downward adds depth you have to reach THROUGH, it does not
+# bring the surface closer.
+#
+#   DISH   a pocket in the lid's OUTER face, thinning it locally from WALL_MM to
+#          LID_DISH_FLOOR_MM. Buys back (WALL_MM - LID_DISH_FLOOR_MM) of reach for free
+#          and costs only local stiffness.
+#   BORE   the opening itself, through whatever material the dish leaves.
+#
+# Diameters are bounded by REAL neighbours, surveyed against the live board rather than
+# assumed (see README.md, "Sizing the lid openings"). The binding ones: RV1 (11.1mm tall)
+# sits 9.6mm from J3's centre, and D10 (11.6mm) sits 8.3mm from SW1's.
+
+#: Material left under a dish, millimetres. 1.0mm of Rigid 4000 over a ~20mm span is thin
+#: but not structural -- the lid's stiffness job is carrying the clamp pillar, which is
+#: nowhere near any of these.
+LID_DISH_FLOOR_MM = 1.0
+
+#: `(reference, bore diameter, dish diameter, what it is for)`, millimetres. Positions come
+#: from board_xy() at build time; nothing here is a coordinate.
+LID_OPENINGS = (
+    # J3: sized for a BNC coupling nut (~14.5mm OD) to pass, NOT for fingers -- fingers
+    # would need ~Ø26 and RV1 is 9.6mm away. See README.md: mating is MARGINAL and is a
+    # first-article check, not a solved problem.
+    ("J3",  16.0, 24.0, "BNC -- coupling-nut clearance"),
+    # SW1: Ø12 clears D10 at 8.3mm by 2.3mm. A finger reaches a slide switch through this;
+    # it does not need a full grip.
+    ("SW1", 12.0, 16.0, "power switch -- finger access to the slide actuator"),
+    ("SW2", 10.0, 14.0, "TEST button -- finger access"),
+    # RV1 is the gain trim Task 14's spin calibration turns. It falls INSIDE J3's own dish,
+    # so its bore starts from that dish floor rather than the full lid face.
+    ("RV1",  4.0,  0.0, "gain trim -- screwdriver access at bring-up"),
+    ("D10",  5.4,  9.0, "USB-CONNECTED indicator (a Sec.5.4 mitigation) -- 5mm THT LED"),
+    # D6-D9 are 1206 SMD parts ~12.8mm below the lid: a bare hole that deep is a bad
+    # indicator. Ø3.0 is a press fit for a standard 3mm light pipe -- UNSOURCED, like the
+    # cell contacts and the boss counterbores. The hole is defined; the pipe is not.
+    ("D6",   3.0,  0.0, "battery gauge -- light pipe"),
+    ("D7",   3.0,  0.0, "battery gauge -- light pipe"),
+    ("D8",   3.0,  0.0, "battery gauge -- light pipe"),
+    ("D9",   3.0,  0.0, "charge status -- light pipe"),
+)
+
 #: Which side the bay is on is NOT free. +Y is the Experimenter face, and J2's recessed
 #: USB-C port exits that wall -- growing the shell there would bury the port inside it.
 #: The cell is 70.5mm long against the board's 66mm Y, so it cannot lie along Y either.
@@ -696,6 +749,26 @@ def sensor_clamp_centre() -> tuple[float, float]:
     return (x, y - PILLAR_CENTRE_R_MM)
 
 
+def board_xy(ref: str) -> tuple[float, float]:
+    """Any placed footprint's `(x, y)` in board millimetres, from the committed `.kicad_pcb`.
+
+    Every panel feature in this generator is positioned through this function, never from a
+    coordinate typed here. That is not caution for its own sake -- this project has been bitten
+    twice. `J3`'s coordinate sat in `enclosure/README.md` at its pre-swap position long enough to
+    be quoted as an input to the panel work, and the 2026-08-15 re-pack that pulled `J2` to the
+    board edge moved SEVEN of the parts this lid cuts openings for: `SW1` (5.25, 54.61) ->
+    (37.53, 44.25), `SW2` -> (13.10, 44.80), and all four of `D6`-`D9`. A lid drawn from the
+    old numbers would have cut its switch opening 32mm away from the switch.
+    """
+    text = BOARD_PATH.read_text()
+    i = text.find(f'"{ref}"')
+    assert i != -1, f"no {ref} in {BOARD_PATH} -- cannot place a panel feature for it"
+    block = text[text.rfind("(footprint", 0, i):]
+    m = re.search(r"\(at ([-\d.]+) ([-\d.]+)", block)
+    assert m, f"{ref} in {BOARD_PATH} has no (at ...) -- PARSER failure, not an unplaced part"
+    return float(m.group(1)), float(m.group(2))
+
+
 def usb_port_board_x() -> float:
     """`J2`'s placed X in board millimetres, read out of the committed `.kicad_pcb`.
 
@@ -963,6 +1036,33 @@ def build_lid():
                 neck_len,
                 align=(Align.CENTER, Align.CENTER, Align.MAX),
             )
+
+        # --- Panel penetrations ------------------------------------------------------
+        # Dish first, then bore, so a bore inside another feature's dish (RV1 sits inside
+        # J3's) is cut through whatever material is actually left rather than through a
+        # nominal WALL_MM this function assumed. Positions come from board_xy() -- the
+        # committed board -- never from a coordinate typed here; the 2026-08-15 re-pack
+        # moved SW1 by 32mm and a lid drawn from the old numbers would have missed it.
+        for ref, bore_d, dish_d, _purpose in LID_OPENINGS:
+            bx, by = board_xy(ref)
+            px, py = bx - w / 2, by - h / 2
+            if dish_d > 0.0:
+                # A pocket in the OUTER face (this part's local +Z), thinning the lid
+                # locally so the part below is that much less far down.
+                with Locations((px, py, WALL_MM)):
+                    Cylinder(
+                        dish_d / 2,
+                        WALL_MM - LID_DISH_FLOOR_MM,
+                        align=(Align.CENTER, Align.CENTER, Align.MAX),
+                        mode=Mode.SUBTRACT,
+                    )
+            with Locations((px, py, -1.0)):
+                Cylinder(
+                    bore_d / 2,
+                    WALL_MM + 2.0,
+                    align=(Align.CENTER, Align.CENTER, Align.MIN),
+                    mode=Mode.SUBTRACT,
+                )
     return lid.part
 
 

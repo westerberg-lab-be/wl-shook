@@ -31,6 +31,8 @@ from enclosure.gen_enclosure import (  # noqa: E402
     USB_RECESS_DEPTH_MM,
     USB_RECESS_H_MM,
     USB_RECESS_W_MM,
+    LID_OPENINGS,
+    board_xy,
     build_base,
     build_battery_hatch,
     build_lid,
@@ -194,13 +196,26 @@ def test_lid_gains_a_clamp_pillar_over_the_sensor_boss():
         "the clamp pillar is missing, or the wrong length"
     )
 
-    flat_plate_vol = ow * oh * WALL_MM
+    # Measure the PILLAR itself rather than the whole lid. This assertion used to compare
+    # total volume against flat-plate + fat + neck, which worked while the lid was a bare
+    # plate and correctly failed the moment panel openings were cut into it (2026-08-15).
+    # Loosening it to absorb the openings would have blunted the one thing it exists to
+    # watch. Isolating the pillar instead makes it STRICTER: everything below the lid's own
+    # underside is pillar and nothing else, so this now checks the feature exactly, and the
+    # openings are asserted separately by test_every_lid_opening_is_cut_through_at_its_own_part.
+    with build123d.BuildPart() as below:
+        with build123d.Locations((0.0, 0.0, 0.0)):
+            build123d.Box(
+                ow, oh, pillar_len + 1.0,
+                align=(build123d.Align.CENTER, build123d.Align.CENTER, build123d.Align.MAX),
+            )
     fat_vol = math.pi * (PILLAR_FAT_D_MM / 2) ** 2 * fat_len
     neck_vol = math.pi * (PILLAR_NECK_D_MM / 2) ** 2 * neck_len
-    expected_vol = flat_plate_vol + fat_vol + neck_vol
-    assert lid.volume == pytest.approx(expected_vol, rel=1e-3), (
-        "lid volume no longer matches flat plate + fat stage + neck stage -- the clamp "
-        "pillar feature has drifted from what build_lid() is documented to build"
+    assert shape_volume(lid.intersect(below.part)) == pytest.approx(
+        fat_vol + neck_vol, rel=1e-3
+    ), (
+        "the material below the lid's underside is no longer exactly the fat stage plus the "
+        "neck stage -- the clamp pillar has drifted from what build_lid() documents"
     )
 
 
@@ -746,3 +761,52 @@ def test_the_battery_hatch_closes_the_bay_and_seats_on_the_shell():
         f"{uncovered:.3f}mm^3 of the bay mouth is not covered by the hatch -- a cell is "
         f"exposed through the gap"
     )
+
+
+def test_every_lid_opening_is_cut_through_at_its_own_part():
+    """Each panel penetration must be OPEN, and open above the part it serves.
+
+    Reads the produced lid and the live board independently: the probe is positioned from
+    `board_xy()`'s own source (the committed `.kicad_pcb`), so a lid drawn from stale
+    coordinates fails here rather than being discovered against a printed part. That is not
+    a hypothetical -- the 2026-08-15 re-pack moved `SW1` 32mm and scattered `D6`-`D9`.
+    """
+    lid = build_lid()
+    w, h = BOARD_OUTLINE_MM
+
+    blocked = []
+    for ref, bore_d, _dish_d, purpose in LID_OPENINGS:
+        bx, by = board_xy(ref)
+        px, py = bx - w / 2, by - h / 2
+        # A rod of the bore's own diameter, spanning the lid's full thickness.
+        with build123d.BuildPart() as rod:
+            with build123d.Locations((px, py, -1.0)):
+                build123d.Cylinder(
+                    bore_d / 2, WALL_MM + 2.0,
+                    align=(build123d.Align.CENTER, build123d.Align.CENTER,
+                           build123d.Align.MIN),
+                )
+        left = shape_volume(lid.intersect(rod.part))
+        if left > 1e-6:
+            blocked.append(f"{ref} ({purpose}): {left:.3f}mm^3 of lid still in the way")
+    assert not blocked, "lid openings not cut through:\n  " + "\n  ".join(blocked)
+
+
+def test_lid_openings_clear_the_tall_parts_next_to_them():
+    """A dish is cut in the lid's OUTER face, so it cannot foul anything -- but a bore can
+    expose a neighbour, and an oversized one would sit over a part that is not its own.
+
+    The binding pairs, surveyed against the live board: `RV1` (11.1mm tall) is 9.6mm from
+    `J3`'s centre, and `D10` (11.6mm) is 8.3mm from `SW1`'s. Both bores must stay inside
+    those distances, or the opening stops being an opening for one part and becomes a hole
+    over two.
+    """
+    bores = {ref: bore_d for ref, bore_d, _d, _p in LID_OPENINGS}
+    for ref, neighbour in (("J3", "RV1"), ("SW1", "D10")):
+        ax, ay = board_xy(ref)
+        bx, by = board_xy(neighbour)
+        d = math.hypot(bx - ax, by - ay)
+        assert bores[ref] / 2 < d, (
+            f"{ref}'s bore (Ø{bores[ref]}) reaches {bores[ref] / 2:.2f}mm, past {neighbour} "
+            f"at {d:.2f}mm -- the opening covers a part it is not for"
+        )

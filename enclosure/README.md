@@ -1185,6 +1185,74 @@ real part, the same way `BUSHING_D_MM` and the boss counterbores do.
 
 Shell: **102 × 98 × 24.5 mm** (was 102 × 72 × 33). Wider in one direction, 8.5 mm shorter.
 
+### Sizing the lid openings
+
+Cut 2026-08-15. Nine penetrations, all of them **reach** problems rather than clearance
+problems: nothing collides with the lid, but with the cavity 21.5 mm deep and the board's
+top face 7.6 mm up, every working surface sits below the lid's underside.
+
+**A downward boss does not help, and it was the first thing tried.** Extending material
+downward adds depth you have to reach *through*; it does not bring the surface closer. What
+works is the opposite — a **dish**, a pocket in the lid's *outer* face thinning it locally
+from `WALL_MM` to `LID_DISH_FLOOR_MM` (1.0 mm), which buys back 2.0 mm of reach for free and
+costs only local stiffness the lid does not need there (its structural job is the clamp
+pillar, nowhere near any of these).
+
+| Part | Top above floor | Below lid underside | Dish | Bore | Below the reachable surface |
+|---|---|---|---|---|---|
+| `J3` BNC | 21.30 | 0.20 | Ø24 | Ø16 | **1.20** |
+| `RV1` gain trim | 18.65 | 2.85 | *(inside `J3`'s)* | Ø4 | **1.85** |
+| `D10` USB-CONNECTED | 19.20 | 2.30 | Ø9 | Ø5.4 | **3.30** |
+| `SW1` power | 13.10 | 8.40 | Ø16 | Ø12 | **9.40** |
+| `SW2` TEST | 11.90 | 9.60 | Ø14 | Ø10 | **10.60** |
+| `D6`–`D9` gauge/charge | 8.70 | 12.80 | — | Ø3.0 | **15.80** |
+
+**Diameters are bounded by real neighbours, surveyed against the live board.** The two
+binding pairs: `RV1` (11.1 mm tall) sits **9.58 mm** from `J3`'s centre, and `D10` (11.6 mm)
+sits **8.3 mm** from `SW1`'s. `test_lid_openings_clear_the_tall_parts_next_to_them` asserts
+both, so an oversized bore that turned one part's opening into a hole over two fails.
+
+`RV1` falls inside `J3`'s dish, so its bore is cut through 1.0 mm rather than the full wall,
+and the two openings **merge by about 0.4 mm** at the edge. Cosmetic, not functional — the
+BNC bore is still ≥Ø16 everywhere a coupling nut passes — but worth knowing before someone
+reads it as a modelling error.
+
+**Every position comes from `board_xy()`, reading the committed board.** That is load-bearing
+here rather than merely tidy: the 2026-08-15 re-pack that pulled `J2` to the board edge moved
+**seven** of these nine parts — `SW1` went from (5.25, 54.61) to (37.53, 44.25), 32 mm away,
+and all four of `D6`–`D9` scattered. A lid drawn from the coordinates that were in this
+document a day earlier would have cut its switch opening into bare plate.
+
+**Verified against the produced solid.** A point-sampled section through `J3` shows material
+only outside Ø16 for the first 1.0 mm above the underside, then only outside Ø24 for the
+remaining 2.0 mm — the dish floor and the dish, exactly as specified.
+
+### Three of these are marginal, and saying so is the point
+
+- **`J3` BNC — marginal.** With the barrel tip 1.20 mm below the dish floor, a coupling nut
+  engaging its lugs leaves roughly **4 mm of knurl proud** of the lid. That is grippable, not
+  comfortable, and it is the best a flat lid can do at this cavity depth. **First-article
+  check with a real plug**, and if it fails the fallbacks are a right-angle BNC (a board
+  change) or a panel-mount BNC on a short pigtail (a BOM change). Not a solved problem.
+- **`SW1` / `SW2` — reachable by finger, recessed by 9–11 mm.** Workable for a slide switch
+  that needs a nudge and a tactile button that needs a push; awkward if done often. A printed
+  slider cap and a captive plunger are the obvious improvements and both need a fastener or
+  clip nobody has specified. For a power switch on a device bolted to an animal chair, being
+  hard to knock is arguably the right side to err on.
+- **`D6`–`D9` — 15.8 mm down a Ø3.0 hole is not an indicator.** The bore is a press fit for a
+  standard 3 mm light pipe; **the pipe is UNSOURCED**, like the cell contacts and the boss
+  counterbores. Without one these four are barely visible, and `D9` is charge status while
+  `D6`–`D8` are the battery gauge — the only warning this design has, since spec decision 9
+  declined a cutoff.
+
+**A floorplan consequence worth flagging back at the board.** The re-pack scattered the gauge
+LEDs: `D6` is now at x=53.32 while `D7`/`D8`/`D9` sit at x=5.28/11.04/16.80. `D6`–`D8` are a
+three-segment battery gauge and should read as a group; one of them is now 37 mm from the
+other two, with the charge-status LED in between. Nothing is electrically wrong and this
+generator does not fix board placement — but a gauge whose segments are not adjacent is a
+usability defect, and `floorplan.md`'s own "one panel cutout, one purpose" reasoning argues
+against it.
+
 ### What the BNC still needs
 
 Not solved, and not solvable by cavity height. `J3`'s barrel is 11 mm of a 13.7 mm
@@ -1193,12 +1261,17 @@ roughly 5 mm of barrel has to stand proud of whatever surface the nut descends a
 `INNER_H_MM = 21.5` the barrel tip sits 0.20 mm *below* the lid's underside — flush at best,
 and a nut cannot grip a barrel it cannot reach.
 
-The fix is a **local well in the lid**: a downward boss around `(57.5, 8.5)` whose floor sits
-at ≈16.3 mm (5.2 mm below the lid underside), bored Ø12.5 for the barrel and opened to ≈Ø20
-above so a nut and fingers fit. Ø20 is not arbitrary — the nearest tall neighbour is `C23`
-(box film, 9.0 mm) at 11.6 mm from the BNC centre, so a Ø24 well would foul it and Ø20
-clears. **This is lid work and is the next thing the lid needs**, along with the switch,
-button and indicator openings.
+**Cut 2026-08-15, and the shape is not what this section first predicted.** It called for a
+downward boss reaching to ≈16.3 mm. That was wrong for the reason set out under "Sizing the
+lid openings" above: a boss adds depth to reach through rather than bringing the surface
+closer. What was built is a **dish** — a Ø24 pocket thinning the lid's outer face to 1.0 mm,
+with a Ø16 bore through it, sized for a coupling nut to pass rather than for fingers (fingers
+would need ≈Ø26, and `RV1` is 9.58 mm away). The nearest tall neighbour check still governed
+the diameter, just against `RV1` rather than `C23`.
+
+**It remains marginal**, and that is unchanged: roughly 4 mm of knurl proud of the lid.
+First-article check with a real plug; fallbacks are a right-angle BNC or a panel-mount BNC on
+a pigtail, both of which change more than the enclosure.
 
 ## Fasteners: no heat-set inserts
 
