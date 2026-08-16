@@ -1185,15 +1185,65 @@ Stated plainly rather than left to be discovered by a missing feature:
 - ~~The lid-side PCB retention feature near the sensor boss~~ — **done, Task 12b**: see "The
   sensor-boss clamp pillar," above.
 - **Counterbore geometry for the captive panel screws** at all four bosses.
-- **Component height clearance under the lid has not been checked against `INNER_H_MM = 30.0mm`.**
-  The tallest parts on the board are THT box-film capacitors
-  (`Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2`, WIMA MKS2-class or
-  equivalent — `C15`–`C20`, the same parts the clamp pillar's own placement was checked against
-  above) and the vertical BNC; neither has a sourced standing height in this repository. 30mm is
-  expected to be generous but this is not asserted as checked — say so rather than guess. (The
-  clamp pillar's own reach, 22.4mm, was checked, precisely because it is a new feature landing
-  inside this same cavity — see above — but that does not extend to the *other* components this
-  bullet is about.)
+- ~~Component height clearance under the lid has not been checked~~ — **heights are now sourced
+  (2026-08-15), and they say the cavity is ~8.7mm TALLER than anything in it.** See "Component
+  heights, and what they say about `INNER_H_MM`" immediately below; this stopped being a
+  clearance question and became a *reach* question.
+- **The enclosure has no battery accommodation of any kind** — no compartment, no retention, no
+  strain relief for the JST lead, and until this line, no entry in this list either. Spec §5 calls
+  for "one protected lithium cell, ~2000 mAh" and the board carries `J1` (`S2B-PH-K-S`) to connect
+  it, but the cell is not on the BOM as a part and **no cell has been chosen**. Nothing in
+  `gen_enclosure.py` or this document mentioned a battery before this line — the same shape as
+  spec §5.4's recessed USB-C opening, which was also tracked nowhere until someone looked.
+  **This is what `INNER_H_MM` is really waiting on** (spec §12 item 9: *"Exact enclosure
+  dimensions, pending cell and board outline"*), and a cell's form factor changes the answer by
+  more than a centimetre: a ~2000mAh pouch is roughly 6–10mm thick, an 18650 is 18.4mm in
+  diameter and 65mm long.
+
+## Component heights, and what they say about `INNER_H_MM`
+
+Sourced 2026-08-15, having been an open item since Task 12. Five of the six panel-relevant parts
+ship a STEP model with their stock KiCad footprint; those were **measured** (`import_step()`,
+bounding box in the footprint's own frame, Z+ up from the board plane) rather than looked up, so
+the figure is checkable against a file on disk. The BNC is the exception, twice over: KiCad's
+footprint references
+`Connector_Coaxial.3dshapes/BNC_TEConnectivity_1478204_Vertical.step` and **that file is not
+present in this KiCad 10.0.5 install**, so it has no 3D body in any render either. Its numbers come
+from TE's own customer drawing (`C-1478204` Rev C, "BNC STRAIGHT PCB SOCKET 50 OHM", dimensions
+mm, nominal for reference).
+
+The board's top face sits `BOSS_H_MM + BOARD_THICKNESS_MM` = 7.6mm above the floor, so the cavity
+above the board is `INNER_H_MM − 7.6` = **22.4mm**, and the lid's outer surface is 25.4mm above
+the board.
+
+| Part | Height above board | Source | Below lid underside (22.4) | Below lid outer face (25.4) |
+|---|---|---|---|---|
+| `J3` vertical BNC | **13.70mm** | TE `C-1478204` Rev C: 18.2 overall − 4.5 pin protrusion, sharing one extension line | 8.70mm | 11.70mm |
+| `D10` LED 5mm THT | **11.60mm** | measured, `LED_D5.0mm.step` | 10.80mm | 13.80mm |
+| `C15`–`C20` box film | **9.00mm** | measured, `C_Rect_L7.2mm_W4.5mm_P5.00mm_...step` | 13.40mm | — |
+| `SW1` slide switch | **5.50mm** | measured, `SW_CK_JS202011CQN_DPDT_Straight.step` | 16.90mm | 19.90mm |
+| `SW2` tactile 6mm | **4.30mm** | measured, `SW_PUSH_6mm.step` | 18.10mm | 21.10mm |
+| `J2` USB-C horizontal | **3.26mm** | measured, `USB_C_Receptacle_GCT_...step` | n/a — exits a side wall | — |
+
+**The clearance question is answered and was never the real one.** Nothing collides: the tallest
+object in the cavity is the BNC at 13.70mm against 22.4mm of room. `INNER_H_MM = 30.0` is
+comfortable by 8.7mm.
+
+**The reach question is the real one, and it is not answered.** Every part above except `J2`
+mates or actuates *upward*, through the lid — and every one of them is stranded well below it. A
+BNC bayonet coupling nut 11.70mm inside a close-fitting bore cannot be gripped and twisted; a
+slide switch 19.90mm below the outer face cannot be thumbed; a tactile button 21.10mm down cannot
+be pressed. Only the four indicator LEDs are indifferent, because they need line of sight rather
+than contact (`D10` included — it is 13.80mm down, which a hole or light pipe still serves).
+
+This is the same shape as the `J2` defect (design-review row 14): a part whose mating axis nobody
+checked against the geometry it has to mate *through*. It is recorded here rather than fixed
+because the fix is a real decision and it is **gated on the cell**, above — lowering `INNER_H_MM`
+to `13.70 + 7.6 = 21.3mm` would put the lid on the BNC and let every control through, but a cell
+nobody has chosen may need more height than that, and `INNER_H_MM` is also the basis of the clamp
+pillar's whole buckling chain (shortening it is the *safe* direction — `P_cr ∝ 1/L²`, so
+22.55 → ~13.9mm is roughly 2.6× more capacity — but every published figure in "Task 12c" above
+would need re-deriving). **Do not cut lid penetrations until the cavity height is settled.**
 
 ## Regenerating and testing
 
