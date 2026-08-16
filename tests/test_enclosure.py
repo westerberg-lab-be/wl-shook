@@ -19,6 +19,10 @@ from enclosure.gen_enclosure import (  # noqa: E402
     PILLAR_NECK_H_MM,
     U5_BODY_HALFWIDTH_MM,
     U5_BODY_MAX_HEIGHT_MM,
+    BAY_D_MM,
+    BAY_W_MM,
+    CELL_D_MM,
+    CELL_L_MM,
     USB_APERTURE_WALL_MM,
     USB_BOSS_PROJ_MM,
     USB_C_PLUG_H_MM,
@@ -28,6 +32,7 @@ from enclosure.gen_enclosure import (  # noqa: E402
     USB_RECESS_H_MM,
     USB_RECESS_W_MM,
     build_base,
+    build_battery_hatch,
     build_lid,
     boss_centres,
     sensor_clamp_centre,
@@ -73,24 +78,37 @@ def test_bosses_do_not_overlap_each_other():
 
 
 def test_base_encloses_the_board_with_wall_clearance():
-    """Board plus one wall on every side -- and nothing else except the USB-C surround.
+    """Board plus one wall on every side -- and nothing else except two named features.
 
-    Widened 2026-08-15, deliberately and narrowly. Spec Sec.5.4's recess does not fit in
-    WALL_MM, so the port surround stands `USB_BOSS_PROJ_MM` proud of the +Y wall and this
-    assertion, which read `h + 2 * WALL_MM` exactly, correctly caught it. The fix is not to
-    loosen the tolerance: that would stop the test noticing any OTHER unintended growth.
-    Instead the one feature allowed to exceed the envelope is named, sized, and confined to
-    the face it belongs on -- so a surround on the wrong wall, or a second one anywhere,
-    still fails.
+    Widened twice on 2026-08-15, deliberately and narrowly both times, because this
+    assertion earns its keep by being exact. It read `h + 2 * WALL_MM` and correctly caught
+    the USB-C surround; it then caught the battery bay. Neither time was the fix to loosen
+    the tolerance, which would stop it noticing any OTHER unintended growth. Instead each
+    feature allowed to exceed the envelope is named, sized from its own constants, and
+    pinned to the face it belongs on:
+
+      +Y   `USB_BOSS_PROJ_MM`   the Sec.5.4 port surround (a recess does not fit in WALL_MM)
+      -Y   `BAY_D_MM + WALL_MM` the battery bay and its outer wall
+
+    So a surround on the wrong wall, a bay on the wrong side, a second one anywhere, or any
+    growth in X at all still fails. X is asserted unchanged on purpose: the cell lies along
+    X inside the bay precisely so the shell does not have to grow in that direction.
     """
     bb = build_base().bounding_box()
     w, h = BOARD_OUTLINE_MM
-    assert bb.size.X == pytest.approx(w + 2 * WALL_MM, abs=0.01)
-    assert bb.size.Y == pytest.approx(h + 2 * WALL_MM + USB_BOSS_PROJ_MM, abs=0.01)
-    # ...and the growth is entirely on +Y, the Experimenter face J2 exits. The -Y wall must
-    # still sit exactly one wall thickness outside the board.
-    assert bb.min.Y == pytest.approx(-(h / 2 + WALL_MM), abs=0.01), (
-        "the -Y wall has moved: the USB-C surround should only ever grow the +Y face"
+    assert bb.size.X == pytest.approx(w + 2 * WALL_MM, abs=0.01), (
+        "the shell grew in X -- the battery bay is meant to extend it in -Y only"
+    )
+    assert bb.size.Y == pytest.approx(
+        h + 2 * WALL_MM + USB_BOSS_PROJ_MM + BAY_D_MM + WALL_MM, abs=0.01
+    )
+    # Each departure on the face it belongs on, checked separately -- the total above would
+    # be satisfied by the two swapping sides, which would put the USB-C port inside the bay.
+    assert bb.max.Y == pytest.approx(h / 2 + WALL_MM + USB_BOSS_PROJ_MM, abs=0.01), (
+        "the +Y face is not the wall plus the USB-C surround"
+    )
+    assert bb.min.Y == pytest.approx(-(h / 2 + WALL_MM + BAY_D_MM + WALL_MM), abs=0.01), (
+        "the -Y face is not the wall plus the battery bay and its own outer wall"
     )
 
 
@@ -625,4 +643,106 @@ def test_the_usb_c_opening_is_recessed_not_a_flush_hole():
         "the opening is the full recess section all the way through the wall: that is a "
         "flush hole with a chamfer, not a recessed connector. Sec.5.4's sealing plug has "
         "nothing to seat against."
+    )
+
+
+def test_the_battery_bay_accepts_a_worst_case_protected_18650():
+    """A protected 18650 at its LARGEST published size must drop into the bay.
+
+    Sized to the maximum across vendors on purpose: a protected cell carries a PCB under
+    its wrap and runs 68.9-70.0mm against a bare cell's 65.0, and vendors differ by more
+    than a millimetre. Choosing a standard form factor is worth nothing if the bay only
+    fits one supplier's version of it, so this asserts the worst case rather than a
+    nominal.
+
+    Checked against the produced solid, not the constants: a cylinder standing in for the
+    real cell must find no material anywhere along its length.
+    """
+    base = build_base()
+    w, h = BOARD_OUTLINE_MM
+
+    # Bay interior in the part frame (origin at the board's centre, as build_base() uses):
+    # -Y of the board cavity, one wall down.
+    bay_y1 = -(h / 2 + WALL_MM)
+    cell_axis_z = WALL_MM + CELL_D_MM / 2
+
+    # The bay has to EXIST before "does the cell fit?" means anything: a cell suspended in
+    # the air beyond an unchanged shell intersects nothing and passes. That is exactly what
+    # the first version of this test did, and it is the second time in two features here --
+    # see test_the_usb_c_opening_is_recessed_not_a_flush_hole.
+    assert base.bounding_box().min.Y == pytest.approx(bay_y1 - BAY_D_MM - WALL_MM, abs=0.01), (
+        f"the shell stops at y={base.bounding_box().min.Y:.2f}; a bay for the cell needs it "
+        f"to reach y={bay_y1 - BAY_D_MM - WALL_MM:.2f}. With no bay the cell below is "
+        f"floating outside the solid and every check here passes having touched nothing."
+    )
+
+    with build123d.BuildPart() as cell:
+        with build123d.Locations(
+            build123d.Location(
+                (0.0, bay_y1 - BAY_D_MM / 2, cell_axis_z),
+                (0.0, 90.0, 0.0),  # lying along X
+            )
+        ):
+            build123d.Cylinder(CELL_D_MM / 2, CELL_L_MM)
+
+    fouled = shape_volume(base.intersect(cell.part))
+    assert fouled == pytest.approx(0.0, abs=1e-6), (
+        f"{fouled:.3f}mm^3 of shell stands where a worst-case protected 18650 "
+        f"({CELL_L_MM} x {CELL_D_MM}mm) has to sit -- the bay does not accept the cell "
+        f"this enclosure was sized around"
+    )
+
+    # The bay must not have been cut straight through into the board cavity: the divider
+    # wall is what keeps a loose cell off the electronics.
+    with build123d.BuildPart() as divider:
+        with build123d.Locations((0.0, bay_y1 + WALL_MM / 2, WALL_MM + 1.0)):
+            build123d.Box(BAY_W_MM, WALL_MM * 0.8, 2.0)
+    assert shape_volume(base.intersect(divider.part)) > 0.0, (
+        "no material between the battery bay and the board cavity -- the bay has been cut "
+        "through the divider wall, leaving a loose cell free to reach the electronics"
+    )
+
+
+def _seated_hatch(lap=None, lip=None):
+    """`build_battery_hatch()` moved to where it sits on the shell, for Boolean checks."""
+    h = BOARD_OUTLINE_MM[1]
+    bay_y1 = -(h / 2 + WALL_MM)
+    bay_centre_y = bay_y1 - BAY_D_MM / 2
+    top_z = WALL_MM + INNER_H_MM
+    return build_battery_hatch().moved(
+        build123d.Location((0.0, bay_centre_y, top_z))
+    )
+
+
+def test_the_battery_hatch_closes_the_bay_and_seats_on_the_shell():
+    """The bay is covered by its OWN plate, not by the main lid.
+
+    That is a deliberate split: the main lid carries the sensor clamp pillar, a preloaded
+    member whose seating force runs to hundreds of newtons (see README.md, "Task 12d").
+    Sharing one lid would mean paying that force for a routine cell change, and re-seating
+    a structural preload every time someone swaps a battery.
+
+    Checked against the produced solids: the plate must actually span the opening, and it
+    must not foul the shell it lands on.
+    """
+    base, hatch = build_base(), _seated_hatch()
+    h = BOARD_OUTLINE_MM[1]
+    bay_y1 = -(h / 2 + WALL_MM)
+    top_z = WALL_MM + INNER_H_MM
+
+    # It seats rather than jams: the lip drops into the opening, the plate lands on the rim.
+    fouled = shape_volume(base.intersect(hatch))
+    assert fouled == pytest.approx(0.0, abs=1e-6), (
+        f"{fouled:.3f}mm^3 of interference between the battery hatch and the shell -- the "
+        f"plate does not seat"
+    )
+
+    # It closes the opening: a slab spanning the bay mouth must be fully covered.
+    with build123d.BuildPart() as mouth:
+        with build123d.Locations((0.0, bay_y1 - BAY_D_MM / 2, top_z + WALL_MM / 2)):
+            build123d.Box(BAY_W_MM, BAY_D_MM, 0.4)
+    uncovered = shape_volume(mouth.part) - shape_volume(hatch.intersect(mouth.part))
+    assert uncovered == pytest.approx(0.0, abs=1e-3), (
+        f"{uncovered:.3f}mm^3 of the bay mouth is not covered by the hatch -- a cell is "
+        f"exposed through the gap"
     )

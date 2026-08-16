@@ -297,18 +297,22 @@ routing.
   at the trip point, so the only warning this design has (decision 9 declined a cutoff) fires later
   than intended. The free fix: **Task 14 check 7's runtime test *is* the experiment that produces
   the real curve** — log `VBAT` during it.
-- **The enclosure still has no panel cutouts** — this is the next piece of work, and session 4
-  cleared its blockers rather than starting it. What is now settled: **which wall each penetration
+- **The lid still has no panel cutouts** — the base's are done. Session 4 cut spec §5.4's
+  recessed, plug-sealed USB-C port (the one mitigation of three never built) and sized the shell
+  around a chosen cell; the lid is what remains. What is now settled: **which wall each penetration
   exits** (all through the lid except `J2`, which exits the `y = 66` wall — see session 4 above),
   and **every coordinate they need**, re-extracted from the committed board and corrected in
   `enclosure/README.md` (`J3` was recorded 16 mm off). It still owes spec §5.4's
   **recessed/plugged USB-C opening**, which is a real geometric requirement on `WALL_MM` and on
   `J2`'s surround, not a finish detail — one of only three mitigations for the mains-galvanic-path
   residual, and the only one of the three not yet built. Two inputs remain genuinely missing and
-  should be closed *before* cutting rather than guessed: **no sourced standing height for the
-  vertical BNC or the THT box-film caps `C15`–`C20`** (the tallest parts, against `INNER_H_MM` =
-  30.0 mm — expected generous, never checked), and no counterbore geometry for the four captive
-  panel screws.
+  are closed: every component height is now sourced, and the cell is chosen. **What the lid needs
+  next is a local well over the BNC** — its barrel is 11 mm of a 13.7 mm connector and a coupling
+  nut needs ~5 mm of it proud of whatever it descends against, which no flat lid at any cavity
+  height provides. `enclosure/README.md`, "What the BNC still needs," has the geometry (a Ø12.5
+  bore in a Ø20 well whose floor sits ≈5.2 mm below the lid underside; Ø24 would foul `C23`).
+  The boss counterbores stay uncut deliberately — a counterbore is sized to a specific screw head
+  and neither the fastener nor the bushing is selected.
 - **What genuinely needs hardware** is unchanged and is all *measuring the built device*: spin
   calibration (**trim to 4.670 V**, not 5.000 V and no longer 4.663 V), tap test, temperature sweep
   against `ACC_TEMP`, and the first-article print check (measure the clamp pillar — check **neck bow

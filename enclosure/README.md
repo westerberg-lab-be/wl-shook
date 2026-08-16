@@ -1070,6 +1070,136 @@ produced solid are what actually verify the fix, not the constants.
 
 ---
 
+## Task 12d: the cell is chosen, the box shrinks, and the pillar margin gets *worse*
+
+`INNER_H_MM` went **30.0 → 21.5** on 2026-08-15, because the cell was finally chosen and it
+stopped having to live on top of the board. Everything in "Task 12c" above is derived from
+that constant, so all of it was re-derived. Not scaled — re-derived.
+
+### Why the height moved
+
+30.0 was never written down as a decision, but the arithmetic is exact: `7.6` (board top) +
+`11.6` (`D10`, the tallest part) + `~10` (a pouch cell) = `29.2`. It was sized for a cell
+lying **on the board**, which was forced by the cavity being exactly the board's own
+96 × 66 footprint — there was nowhere else to put one. That arrangement is also what left
+every top-actuated control 17–21 mm below the lid.
+
+Giving the cell its own floor-level bay (`BAY_*`) removes the constraint. The height is now
+set by what actually lives in the cavity:
+
+| | Reaches | Clearance at 21.5 |
+|---|---|---|
+| Protected 18650 lying on the floor | 18.50 | 3.00 |
+| `D10`, tallest board component | 19.20 | 2.30 |
+| `J3` BNC, tip of the barrel | **21.30** | **0.20** |
+
+The BNC binds, and only just. It must **not** be given more room: a plug cannot reach a
+barrel that ends flush with a lid at *any* cavity height, so raising the constant buys
+nothing and costs battery and board clearance. See "What the BNC still needs," below.
+
+### The re-derivation, and a prediction of mine that was wrong
+
+Two independent methods, the same pair Task 12c used: a finite-element Euler–Bernoulli
+beam-column eigensolve (mesh aligned to the fat/neck step) and the exact closed-form
+transcendental `cos(k₁L₁)cos(k₂L₂) = (k₁/k₂)sin(k₁L₁)sin(k₂L₂)`. **Both were validated
+against this document's own committed figures before being trusted on new geometry** —
+they reproduce `1728.5844 N` (pre-round-2) and `1561.1831 N` (round-2) to four decimal
+places, and agree with each other to **0.0000%**.
+
+```
+fat_len 11.40mm (constant -- the interference still cancels out of it), neck_len 2.65mm
+P_cr:  closed-form 1667.8781N   FE 1667.8781N      UP 6.8% from 1561.1831N
+k_neck 6001.6  k_fat 17637.0  k_pillar 4477.9  k_boss 60009.7  k_total 4166.9 N/mm
+```
+
+| Interference | Seating force | Margin now | Margin before |
+|---|---|---|---|
+| 0.05 mm | 208.3 N | 8.01× | 8.81× |
+| 0.10 mm | 416.7 N | 4.00× | 4.41× |
+| **0.15 mm (chosen, unchanged)** | **625.0 N** | **2.67×** | 2.94× |
+| 0.20 mm | 833.4 N | 2.00× | 2.20× |
+| 0.25 mm (Form 4B worst case) | 1041.7 N | **1.60×** | 1.76× |
+
+**The margin got worse, and I predicted the opposite.** Before running this I said
+shortening `INNER_H_MM` was "the safe direction — `P_cr ∝ 1/L²`, so roughly 2.6× more
+capacity." That reasoning is wrong twice over. `P_cr ∝ 1/L²` is a *uniform*-column result,
+and this column is not uniform: only the **fat** segment shortened (19.90 → 11.40); the
+neck, which is the weak segment and the one that governs, did not change at all. So
+capacity rose just **6.8%**, not 160%. Meanwhile axial stiffness rose **17.6%**
+(`k_fat = EA/L`), and a stiffer pillar makes the *same* printed interference generate *more*
+force. Force outran capacity, so the margin fell 9%.
+
+Worst case is **1.60×**, still above the ~1.5× floor this chain has treated as the point to
+stop and report, and nowhere near the failing designs already rejected (0.54×; 0.45×/0.34×).
+`PILLAR_INTERFERENCE_MM` stays at 0.15: dropping to 0.10 would buy margin but, against Form
+4B's ±0.1 mm, put the low end at *zero* interference — reopening the exact defect Task 12b
+fix round 1 existed to close.
+
+**One thing that got worse and is worth watching.** The seating force at the worst case is
+now **1041.7 N** (≈106 kgf), up from 885.7. That is the force required to close the lid, and
+it is carried by whatever fastens it. This is a pre-existing property of the interference
+approach rather than something this round introduced, and it is not re-litigated here — but
+it is a large number, it grew, and the fastener that has to react it is still unselected.
+**Flag for first-article assembly:** if the lid cannot be seated by hand and reasonable
+screws, the interference — not the fastener — is the thing to revisit.
+
+Lateral stiffness, same Castigliano formula as every prior round: pillar **421.1 N/mm**,
+boss 46,848 N/mm, ratio **111×** (was 280×). Narrowing, and still not governing, for the
+reason it never did — in-plane registration comes from the bolt shank in `H1`, not from
+either spring.
+
+### The battery bay
+
+A protected 18650, removable, charged off the device in any commodity multi-bay charger.
+**Ruling 13's argument, applied again**: that ruling rejected the DIO5508 because a
+single-source part from a small manufacturer is the wrong bet for a design aiming at
+decade-scale reproducibility. `103450` is a size code, not a part number, and pouch vendors
+churn. 18650 is an industry-standard form factor with many manufacturers and a replacement
+path well past 2036, and the cell becomes shareable with other lab instruments.
+
+At 6–10 mA this device runs 200+ hours per cell (~6 weeks of sessions at the checkpoint's
+~320 mAh/week), so swapping is **not** an ergonomic win here and is not claimed as one. The
+wins are a shared cell across projects and a standard that outlives any one vendor.
+
+**Which side the bay is on is forced, not chosen.** `+Y` is the Experimenter face and `J2`'s
+recessed port exits that wall — growing the shell there would bury the port inside it. The
+cell is 70.5 mm against the board's 66 mm in Y, so it cannot lie along Y. That leaves the
+cell lying along **X** in a bay on **−Y**, which is also the side furthest from the sensor
+corner at (24, 18). The shell therefore grows in `−Y` only and **X is unchanged** —
+`test_base_encloses_the_board_with_wall_clearance` asserts exactly that, so a bay on the
+wrong side still fails.
+
+Sized to the **maximum** protected-cell envelope (70.5 × 18.5 mm), not a nominal: a
+protected cell carries a PCB under its wrap and measures 68.9–70.0 mm against a bare cell's
+65.0, and vendors differ by more than a millimetre. Choosing a standard form factor is worth
+nothing if the bay only fits one supplier's version of it.
+
+**The bay has its own cover** (`build_battery_hatch()`, a third printed part) rather than
+sharing the main lid. That is deliberate: the lid carries the clamp pillar, whose seating
+force is the hundreds of newtons tabulated above. Sharing one lid would mean paying that
+force — and re-seating a structural preload — for a routine cell change.
+
+**Still unsourced, and flagged rather than invented:** the sprung cell contacts
+(`CELL_SPRING_ALLOWANCE_MM` reserves 3.0 mm for one), and the hatch's retention. Both need a
+real part, the same way `BUSHING_D_MM` and the boss counterbores do.
+
+Shell: **102 × 98 × 24.5 mm** (was 102 × 72 × 33). Wider in one direction, 8.5 mm shorter.
+
+### What the BNC still needs
+
+Not solved, and not solvable by cavity height. `J3`'s barrel is 11 mm of a 13.7 mm
+connector; a BNC coupling nut is ~10 mm long and must slide over that barrel and twist, so
+roughly 5 mm of barrel has to stand proud of whatever surface the nut descends against. At
+`INNER_H_MM = 21.5` the barrel tip sits 0.20 mm *below* the lid's underside — flush at best,
+and a nut cannot grip a barrel it cannot reach.
+
+The fix is a **local well in the lid**: a downward boss around `(57.5, 8.5)` whose floor sits
+at ≈16.3 mm (5.2 mm below the lid underside), bored Ø12.5 for the barrel and opened to ≈Ø20
+above so a nut and fingers fit. Ø20 is not arbitrary — the nearest tall neighbour is `C23`
+(box film, 9.0 mm) at 11.6 mm from the BNC centre, so a Ø24 well would foul it and Ø20
+clears. **This is lid work and is the next thing the lid needs**, along with the switch,
+button and indicator openings.
+
 ## Fasteners: no heat-set inserts
 
 **Heat-set inserts are an FDM technique and must not be used here.** They work by melting a
@@ -1185,16 +1315,11 @@ Stated plainly rather than left to be discovered by a missing feature:
   (2026-08-15), and they say the cavity is ~8.7mm TALLER than anything in it.** See "Component
   heights, and what they say about `INNER_H_MM`" immediately below; this stopped being a
   clearance question and became a *reach* question.
-- **The enclosure has no battery accommodation of any kind** — no compartment, no retention, no
-  strain relief for the JST lead, and until this line, no entry in this list either. Spec §5 calls
-  for "one protected lithium cell, ~2000 mAh" and the board carries `J1` (`S2B-PH-K-S`) to connect
-  it, but the cell is not on the BOM as a part and **no cell has been chosen**. Nothing in
-  `gen_enclosure.py` or this document mentioned a battery before this line — the same shape as
-  spec §5.4's recessed USB-C opening, which was also tracked nowhere until someone looked.
-  **This is what `INNER_H_MM` is really waiting on** (spec §12 item 9: *"Exact enclosure
-  dimensions, pending cell and board outline"*), and a cell's form factor changes the answer by
-  more than a centimetre: a ~2000mAh pouch is roughly 6–10mm thick, an 18650 is 18.4mm in
-  diameter and 65mm long.
+- ~~The enclosure has no battery accommodation of any kind~~ — **done, 2026-08-15**: a protected
+  18650 in its own floor-level bay with a separate cover plate. See "Task 12d," below, which also
+  closes spec §12 item 9 (*"exact enclosure dimensions, pending cell and board outline"*). Still
+  open inside it: the **sprung cell contacts** and the **hatch retention**, both unsourced
+  hardware, and **strain relief for the JST lead** from the bay to `J1`.
 
 ## The recessed USB-C charge port (spec §5.4)
 

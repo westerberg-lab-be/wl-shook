@@ -244,18 +244,85 @@ BUSHING_D_MM = 4.2
 
 #: Interior cavity height, millimetres, measured up from the floor's top face.
 #:
-#: NOT a free choice, and NOT yet closed -- spec Sec.12 item 9 ("exact enclosure
-#: dimensions, pending cell and board outline") is still open, because no cell has
-#: been chosen. Sourced component heights (2026-08-15, README.md's own "Component
-#: heights" table) show why this matters: the tallest part on the board is D10 at
-#: 11.60mm and 9.00mm box-film capacitors are scattered across the whole outline, so
-#: any cell lying above the board sits on ~11.6mm of components. 7.6mm (board top) +
-#: 11.6 + ~10 (a 2000mAh pouch) = 29.2mm, which is what this 30.0 looks sized for --
-#: it is NOT the round placeholder it appears to be, and lowering it to put the lid
-#: on the BNC (21.3mm) would leave 2.1mm above D10, i.e. nowhere for a cell at all.
-#: Read README.md before changing it; the clamp pillar's whole buckling chain is
-#: derived from it as well.
-INNER_H_MM = 30.0
+#: 30.0 until 2026-08-15, when the cell was chosen and this stopped being a placeholder.
+#: 30.0 was sized -- never explicitly, but the arithmetic is exact -- for a cell lying ON
+#: TOP of the board: 7.6 (board top) + 11.6 (D10, the tallest part) + ~10 (a pouch) = 29.2.
+#: That arrangement is what stranded every top-actuated control 17-21mm below the lid, and
+#: it was forced by the cavity being exactly the board's own 96 x 66 footprint, leaving a
+#: cell nowhere else to go.
+#:
+#: Moving the cell into its own floor-level bay (BAY_* below) removes that constraint, and
+#: the height is now set by the three things that actually live in the cavity:
+#:
+#:   protected 18650 lying on the floor   18.50  + 3.00 clearance
+#:   D10, the tallest board component      19.20  (7.6 board top + 11.60) + 2.30
+#:   J3's BNC, tip of the barrel           21.30  (7.6 + 13.70) -- 0.20 BELOW the lid
+#:
+#: 21.5 clears all three. The BNC is the binding one and it only just fits: at 21.5 its tip
+#: sits 0.20mm under the lid's own underside. That is deliberate -- it must NOT be lifted
+#: to clear the BNC, because a plug still cannot reach a barrel that ends flush with a lid
+#: (see README.md, "What the BNC still needs"). Raising this constant does not fix that and
+#: does cost battery and board clearance.
+#:
+#: The clamp pillar's whole buckling chain derives from this constant. Shortening it is the
+#: SAFE direction (P_cr ~ 1/L^2) but every published figure changes -- all of them were
+#: re-derived, not scaled; see README.md, "Task 12d."
+INNER_H_MM = 21.5
+
+# ---------------------------------------------------------------------------
+# The battery bay (spec Sec.5, spec Sec.12 item 9)
+# ---------------------------------------------------------------------------
+# Spec Sec.5 asks for "one protected lithium cell, ~2000 mAh" and the board carries J1 to
+# connect it, but no cell was ever chosen and spec Sec.12 item 9 ("exact enclosure
+# dimensions, pending cell and board outline") stayed open because of it. Chosen
+# 2026-08-15: a PROTECTED 18650, removable, charged off the device in any commodity
+# multi-bay charger.
+#
+# Why this form factor and not a pouch, which is thinner and would have fitted more
+# easily: it is Ruling 13's argument again. That ruling rejected the DIO5508 because a
+# single-source part from a small manufacturer is the wrong bet for a design aiming at
+# decade-scale reproducibility. "103450" is a size code, not a part number, and pouch
+# vendors churn; 18650 is an industry-standard form factor with many manufacturers, a
+# replacement path well past 2036, and chargers sold everywhere. The cell also becomes
+# swappable between this and other lab instruments, which was the reason for choosing it.
+#
+# At 6-10mA this device runs 200+ hours on one cell (~6 weeks of sessions at the
+# checkpoint's own ~320mAh/week), so swapping is NOT an ergonomic win here and was not
+# claimed as one. The wins are a shared cell across projects and a standard that outlives
+# any one vendor.
+
+#: Protected-18650 envelope, millimetres. Deliberately the MAXIMUM across vendors, not a
+#: nominal: a protected cell carries a PCB under its wrap and measures 68.9-70.0mm long
+#: against a bare cell's 65.0, and vendors differ by more than a millimetre. Sized to the
+#: worst case so the bay accepts any of them rather than one specific part -- which is the
+#: entire point of choosing a standard form factor.
+CELL_D_MM = 18.5
+CELL_L_MM = 70.5
+
+#: Clearance around the cell inside the bay, millimetres (per side).
+CELL_CLEARANCE_MM = 0.5
+
+#: Extra length in the bay beyond CELL_L_MM, millimetres, for a sprung contact to take up
+#: the vendor-to-vendor length spread above. The contacts themselves are hardware
+#: selection, not geometry this generator can source -- like BUSHING_D_MM, the space they
+#: need is defined here and the part is not. UNSOURCED: confirm against a real contact
+#: before printing a bay nobody can fit a spring into.
+CELL_SPRING_ALLOWANCE_MM = 3.0
+
+#: Bay interior, millimetres -- derived, never typed, so a different cell moves the shell.
+BAY_W_MM = CELL_L_MM + CELL_SPRING_ALLOWANCE_MM      # along the board's X
+BAY_D_MM = CELL_D_MM + 2 * CELL_CLEARANCE_MM         # into -Y, away from the board
+
+#: Battery-hatch geometry, millimetres: how far the cover plate laps onto the shell's top
+#: face all round, and how deep its locating lip drops into the bay opening.
+HATCH_LAP_MM = 2.0
+HATCH_LIP_MM = 2.0
+
+#: Which side the bay is on is NOT free. +Y is the Experimenter face, and J2's recessed
+#: USB-C port exits that wall -- growing the shell there would bury the port inside it.
+#: The cell is 70.5mm long against the board's 66mm Y, so it cannot lie along Y either.
+#: That leaves the cell lying along X in a bay on -Y, which is also the side furthest from
+#: the sensor corner at (24, 18).
 
 # ---------------------------------------------------------------------------
 # The USB-C charge port (spec Sec.5.4)
@@ -676,14 +743,44 @@ def build_base():
     # box is the same WALL_MM, so it had better cancel exactly, not approximately.
     offsets = [(x + WALL_MM - ow / 2, y + WALL_MM - oh / 2) for x, y in boss_centres()]
 
+    # The shell is no longer symmetric about the board: the battery bay hangs off -Y, so
+    # the outer block is built from explicit extents rather than a centred Box. Everything
+    # else in this function keeps the board-centred origin it already used.
+    #
+    # The bay is on -Y, and that is forced rather than chosen. +Y is the Experimenter face
+    # and J2's recessed port exits that wall -- extending the shell there would bury the
+    # port inside it. The cell is 70.5mm against the board's 66mm Y, so it cannot lie along
+    # Y at all. -Y with the cell along X is the only arrangement that leaves the USB-C wall
+    # exterior, and it puts the cell's mass furthest from the sensor corner at (24, 18).
+    bay_y1 = -oh / 2                       # bay's top: the board cavity's own outer wall
+    bay_y0 = bay_y1 - BAY_D_MM             # bay's floor-plan far side
+    shell_y0 = bay_y0 - WALL_MM
+    shell_y1 = oh / 2
+
     with BuildPart() as base:
-        Box(ow, oh, INNER_H_MM + WALL_MM, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        with Locations((0.0, (shell_y0 + shell_y1) / 2, 0.0)):
+            Box(
+                ow,
+                shell_y1 - shell_y0,
+                INNER_H_MM + WALL_MM,
+                align=(Align.CENTER, Align.CENTER, Align.MIN),
+            )
         # Cavity starts at z=WALL_MM, not z=0 -- otherwise it cuts straight through
         # and the box has no floor for the bosses to stand on.
         with Locations((0.0, 0.0, WALL_MM)):
             Box(
                 w,
                 h,
+                INNER_H_MM,
+                align=(Align.CENTER, Align.CENTER, Align.MIN),
+                mode=Mode.SUBTRACT,
+            )
+        # The battery bay, separated from the board cavity by a full WALL_MM divider so a
+        # loose cell cannot reach the electronics.
+        with Locations((0.0, (bay_y0 + bay_y1) / 2, WALL_MM)):
+            Box(
+                BAY_W_MM,
+                BAY_D_MM,
                 INNER_H_MM,
                 align=(Align.CENTER, Align.CENTER, Align.MIN),
                 mode=Mode.SUBTRACT,
@@ -745,6 +842,39 @@ def build_base():
                 mode=Mode.SUBTRACT,
             )
     return base.part
+
+
+def build_battery_hatch():
+    """Cover plate for the battery bay -- a THIRD printed part, on purpose.
+
+    The bay is covered separately from the main lid so swapping a cell does not expose the
+    electronics, and so a cell can be changed without disturbing the sensor clamp pillar,
+    which is a preloaded structural member that has to be re-seated every time the lid comes
+    off (see PILLAR_INTERFERENCE_MM). Making the battery share the lid would mean paying
+    that seating force -- hundreds of newtons -- for a routine cell change.
+
+    A locating lip drops into the bay opening and locates the plate; the plate itself laps
+    onto the shell's own top face all round. **Retention is NOT modelled**: screws, a printed
+    latch or a captive-screw pocket are all reasonable and all need a fastener nobody has
+    selected, the same reason the boss counterbores are still uncut. The geometry a retention
+    feature has to attach to is here; the feature is not.
+    """
+    lip_clear = 0.2  # per side, so the lip locates rather than jams at print tolerance
+    with BuildPart() as hatch:
+        Box(
+            BAY_W_MM + 2 * HATCH_LAP_MM,
+            BAY_D_MM + 2 * HATCH_LAP_MM,
+            WALL_MM,
+            align=(Align.CENTER, Align.CENTER, Align.MIN),
+        )
+        with Locations((0.0, 0.0, 0.0)):
+            Box(
+                BAY_W_MM - 2 * lip_clear,
+                BAY_D_MM - 2 * lip_clear,
+                HATCH_LIP_MM,
+                align=(Align.CENTER, Align.CENTER, Align.MAX),
+            )
+    return hatch.part
 
 
 def build_lid():
@@ -838,7 +968,8 @@ def build_lid():
 
 def main() -> None:
     OUT.mkdir(exist_ok=True)
-    for name, part in (("shook-base", build_base()), ("shook-lid", build_lid())):
+    for name, part in (("shook-base", build_base()), ("shook-lid", build_lid()),
+                       ("shook-battery-hatch", build_battery_hatch())):
         export_step(part, str(OUT / f"{name}.step"))
         export_stl(part, str(OUT / f"{name}.stl"))
         # Read the produced solid back rather than trusting the export call
