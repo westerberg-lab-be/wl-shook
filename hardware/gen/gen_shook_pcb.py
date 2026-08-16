@@ -110,7 +110,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_shook_netlist import DEFAULT_NET_PATH, parse_netlist  # noqa: E402
-from kicad_pcb import Board, footprint_courtyard, read_placed_pads  # noqa: E402
+from kicad_pcb import (  # noqa: E402
+    _COORD_RE,
+    _child_tag,
+    _split_children,
+    Board,
+    extract_footprint,
+    footprint_courtyard,
+    read_placed_pads,
+)
 import gen_shook_power as _power  # noqa: E402
 import gen_shook_frontend as _frontend  # noqa: E402
 import gen_shook_detector as _detector  # noqa: E402
@@ -133,11 +141,22 @@ MOUNTING_HOLE_FP = ("MountingHole", "MountingHole_2.2mm_M2")  # no pad/net -- se
 # ---------------------------------------------------------------------------
 # Floorplan regions -- hardware/shook/floorplan.md is the rationale; these are its
 # coordinates. Each is (x0, y0, x1, y1) in board mm, interior margin WALL_MM from the
-# 96 x 66 outline on every side that isn't a deliberate external-connector edge (there are
-# none among these five regions' own bulk contents -- J2/J3, the two parts of this design
-# that mate with an external cable, both sit inside their region with normal margin too;
-# Task 12's enclosure is what aligns a panel cutout to them, not this generator hanging
-# them off the bare board edge).
+# 96 x 66 outline on every side that isn't a deliberate external-connector edge.
+#
+# CORRECTED 2026-08-15. This comment used to read: "there are none among these five
+# regions' own bulk contents -- J2/J3, the two parts of this design that mate with an
+# external cable, both sit inside their region with normal margin too; Task 12's enclosure
+# is what aligns a panel cutout to them, not this generator hanging them off the bare board
+# edge." That is TRUE FOR J3 and WAS FALSE FOR J2, and the difference is the mating axis,
+# not the fact of having a cable. J3 is a VERTICAL BNC: it mates upward, so a lid hole
+# reaches it at any setback and an interior placement is genuinely free. J2 is a HORIZONTAL
+# USB-C: the plug arrives parallel to the board, so its mouth must be ON the outline or
+# nothing can reach it. Packed as an ordinary part it sat 14.95mm inside the edge -- roughly
+# 18mm behind the outside of the shell once WALL_MM is added, against ~6.5mm of plug
+# engagement. One sentence covering two parts, checked against the one it held for.
+# J2 is now reserved at the edge before this region is packed (see the Experimenter face
+# section in main()); board_edge_local_y() is how its position is derived, and
+# tests/test_placement.py asserts the general form. design-review.md row 14.
 # ---------------------------------------------------------------------------
 REGION_SENSOR = (3.0, 3.0, 49.0, 45.0)      # left column, upper: ADXL354C + 3 HP stages
 REGION_EXPFACE = (3.0, 43.3, 58.0, 66.0)    # bottom band, left: switch/USB-C/TEST/5 LEDs --
@@ -286,6 +305,55 @@ def boxes_overlap(a: tuple[float, float, float, float], c: tuple[float, float, f
     return ax0 < cx1 and cx0 < ax1 and ay0 < cy1 and cy0 < ay1
 
 
+def board_edge_local_y(lib: str, mod: str) -> float | None:
+    """The footprint-local Y at which a footprint declares the BOARD ITSELF must end.
+
+    KiCad marks this with a line on `Dwgs.User` in an edge-mounted connector's footprint --
+    the footprint stating that its mating face is not a free placement choice. Returns None
+    for the footprints (almost all of them) that draw no such line.
+
+    It matters only where the mating axis is PARALLEL to the board. A vertical connector
+    mates upward and a lid hole reaches it at any setback, which is why this module's own
+    region comment -- "J2/J3, the two parts of this design that mate with an external cable,
+    both sit inside their region with normal margin too; Task 12's enclosure is what aligns
+    a panel cutout to them" -- is true for `J3` and was false for `J2`. A horizontal
+    receptacle recessed behind the outline cannot be reached by a plug at all: engagement is
+    a few millimetres, and `J2` was 14.95mm inside it. No cutout geometry recovers that, and
+    nothing else here could see it -- ERC and DRC do not model an enclosure, and the
+    enclosure generator had not yet cut the panel openings, so the two halves that together
+    describe the failure never met. tests/test_placement.py asserts the general form.
+
+    ASSERTS rather than guesses when a footprint draws something there is no rule for (a
+    marker at an angle, or two markers that disagree): the whole value of this function is
+    that the footprint's own statement is honoured exactly, not approximated.
+
+    A candidate for back-porting beside kicad_pcb.py's own footprint_courtyard(), which is
+    where it would belong if wl-sync ever needs it. It lives here so the vendored copy stays
+    byte-diffable -- see that file's own header.
+    """
+    ys = set()
+    for child in _split_children(extract_footprint(lib, mod)):
+        if _child_tag(child) != "fp_line":
+            continue
+        if '"Dwgs.User"' not in child and '"User.Drawings"' not in child:
+            continue
+        pts = _COORD_RE.findall(child)
+        assert len(pts) == 2, f"{lib}:{mod}: board-edge marker is not a 2-point line: {pts}"
+        (_, y0), (_, y1) = pts
+        assert abs(float(y0) - float(y1)) < 1e-6, (
+            f"{lib}:{mod}: board-edge marker runs from y={y0} to y={y1}. This generator "
+            f"only knows how to honour a marker parallel to the footprint's own X axis."
+        )
+        ys.add(round(float(y0), 6))
+    if not ys:
+        return None
+    assert len(ys) == 1, (
+        f"{lib}:{mod}: draws {len(ys)} board-edge markers at different Y ({sorted(ys)}) -- "
+        f"there is no single edge to place this footprint against."
+    )
+    return ys.pop()
+
+
 def self_check(b: Board, footprints: dict, sensor_ref: str, hole_refs: list[str]) -> None:
     """SVG/render-plus-collision-check, PCB-side (task-10 brief's own "Practices that
     have found real defects on every sheet"): every pairwise courtyard overlap, and every
@@ -314,12 +382,36 @@ def self_check(b: Board, footprints: dict, sensor_ref: str, hole_refs: list[str]
                 collisions.append((r1, r2))
 
     unexpected = [c for c in collisions if frozenset(c) != expected]
-    off_board = [
-        (r, boxes[r]) for r in refs
-        if boxes[r] is not None and (
-            boxes[r][0] < 0 or boxes[r][1] < 0 or boxes[r][2] > W or boxes[r][3] > H
+
+    # An edge-mounted connector's courtyard is SUPPOSED to hang past the outline: its body
+    # sits over the edge, which is the whole point of the board-edge marker it draws (see
+    # board_edge_local_y()). Judge such a part on the material that is meant to be on the
+    # board -- its courtyard clipped at its own declared edge -- so this check still catches
+    # a real off-board placement while not firing on the one overhang the design intends.
+    # Narrow on purpose: only past the marker, only for footprints that declare one.
+    def on_board_bbox(ref: str) -> tuple[float, float, float, float] | None:
+        box = boxes[ref]
+        if box is None:
+            return None
+        lib, mod = footprints[ref].split(":", 1)
+        edge_y = board_edge_local_y(lib, mod)
+        if edge_y is None:
+            return box
+        _, _, rot = b.ref_positions[ref]
+        assert rot % 360 == 0, (
+            f"{ref}: rotated {rot} deg with a board-edge marker -- clipping below assumes "
+            f"the marker's local +Y is still the board's +Y."
         )
-    ]
+        _, fy, _ = b.ref_positions[ref]
+        return (box[0], box[1], box[2], min(box[3], fy + edge_y))
+
+    off_board = []
+    for r in refs:
+        clipped = on_board_bbox(r)
+        if clipped is not None and (
+            clipped[0] < 0 or clipped[1] < 0 or clipped[2] > W or clipped[3] > H
+        ):
+            off_board.append((r, clipped))
 
     print(f"self_check: {len(refs)} placed refs, {len(collisions)} raw pairwise collisions "
           f"({len(unexpected)} unexpected), {len(off_board)} off-board")
@@ -502,15 +594,43 @@ def main() -> int:
     # === Experimenter face (nothing here faces the animal) ==================
     ind = role_refs["indicators"]
     ex0, ey0, ex1, ey1 = REGION_EXPFACE
+
+    # J2 is RESERVED at the board edge before anything else here is packed, the same
+    # pattern as the doubler cluster above and for a stronger reason: its position is not a
+    # packing preference, it is a constraint the footprint itself states. J2 is a HORIZONTAL
+    # receptacle -- the plug arrives parallel to the board -- so its mouth has to be on the
+    # outline or no plug can reach it. shelf_fill() packed it as an ordinary part until
+    # 2026-08-15 and left it 14.95mm inside the edge, which no ERC, DRC or test could see
+    # (see board_edge_local_y(), and tests/test_placement.py for the general assertion).
+    #
+    # The Y is DERIVED from the footprint's own marker, never typed as a literal: if the
+    # footprint is ever swapped the number follows it instead of silently becoming wrong,
+    # which is exactly how the J3 BNC change went wrong once already.
+    j2_ref = pw["j2"]
+    j2_lib, j2_mod = footprints[j2_ref].split(":", 1)
+    j2_edge_y = board_edge_local_y(j2_lib, j2_mod)
+    assert j2_edge_y is not None, (
+        f"{j2_ref} ({j2_lib}:{j2_mod}) draws no board-edge marker, so this reservation "
+        f"cannot know where its mating face is. If it is now a VERTICAL receptacle it no "
+        f"longer needs one -- pack it with exp_items again and delete this block."
+    )
+    j2_x0, j2_y0, j2_x1, j2_y1 = footprint_courtyard(j2_lib, j2_mod)
+    j2_at_y = H - j2_edge_y            # mating face flush with the board's own outline
+    j2_at_x = ex0 - j2_x0 + 24.0       # inboard of SW1's corner, clear of the H2 obstacle
+    lay(j2_ref, round(j2_at_x, 3), round(j2_at_y, 3))
+    j2_reserved = (j2_at_x + j2_x0 - 1.2, j2_at_y + j2_y0 - 1.2,
+                   j2_at_x + j2_x1 + 1.2, j2_at_y + j2_y1 + 1.2)
+
     exp_items = [
-        pw["switch"][0], pw["j2"], *pw["cc_r"], pw["vbus_in_c"],       # SW1, J2 + CC/bypass
+        pw["switch"][0], *pw["cc_r"], pw["vbus_in_c"],                 # SW1 + J2's CC/bypass
         ind["test_btn"], ind["u_gauge"], *ind["vbat_sense_r"], ind["gauge_byp_c"],  # SW2 + gauge comparator
         *ind["gauge_led"], *ind["gauge_ref_r"], *ind["gauge_led_r"],   # 3x gauge LED + R
         ind["chg_r"], *ind["chg_led"],                                  # charge-status LED
         ind["usb_base_r"], ind["q_usb"], ind["usb_led_r"], *ind["usb_led"],  # USB-CONNECTED LED
-    ]
+    ]  # J2 itself is placed above, at the edge -- it is no longer packed here.
     y_exp_end = shelf_fill(
-        lay, footprints, exp_items, ex0, ey0, ex1 - ex0, obstacles=[hole_bbox(1)],
+        lay, footprints, exp_items, ex0, ey0, ex1 - ex0,
+        obstacles=[hole_bbox(1), j2_reserved],
     )  # BOLT_XY_MM[1] == (24, 52) falls inside this region -- H2.
     assert y_exp_end <= ey1, f"experimenter-face region ran to y={y_exp_end:.1f}, region ends {ey1}"
 

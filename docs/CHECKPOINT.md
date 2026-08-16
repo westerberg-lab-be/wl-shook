@@ -1,4 +1,4 @@
-# wl-shook — checkpoint, 2026-08-15 (session 2)
+# wl-shook — checkpoint, 2026-08-15 (session 4)
 
 Handoff for a fresh session. Branch `feat/wl-shook-v1`.
 
@@ -7,14 +7,78 @@ Handoff for a fresh session. Branch `feat/wl-shook-v1`.
 Tasks 1–10, 11 (Steps 3, 3b, 4), 12, 12b, 12c and 15 of
 [`superpowers/plans/2026-08-13-wl-shook.md`](superpowers/plans/2026-08-13-wl-shook.md) are complete.
 Schematic done and ERC-clean across four sheets; BOM locked; enclosure modelled and dimensionally
-verified; **the board is routed — 81 of 82 nets, zero electrical DRC violations** — with a
-filled `AGND` pour on `B.Cu`. 73 tests.
+verified; **the board is placed and routed — 80 of 82 nets, zero electrical DRC violations** — with
+a filled `AGND` pour on `B.Cu`. 74 tests.
 
 **Nothing has been fabricated, assembled or measured.** Every figure in this repository is derived
 or sourced from a datasheet. Not one is a measurement.
 
 Design record (renders, decisions, rulings, open gates):
 <https://claude.ai/code/artifact/9840f907-2eab-4fac-a8b8-d08067168b6a>
+
+---
+
+## Session 4: the USB-C could not be plugged in
+
+Found while preparing the enclosure's panel penetrations — the largest remaining
+agent-executable item, and the thing this session set out to do.
+
+**`J2` is a HORIZONTAL USB-C receptacle** (`USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal`,
+GCT `USB4125-GF-A`): the plug arrives parallel to the board, so its mouth has to be *on* the
+outline. KiCad's own footprint says so — a line on `Dwgs.User` at local Y **+3.4**, flush with the
+`F.Fab` body's front face, which is the convention for marking where the PCB must stop.
+
+It was placed at `(33.02, 47.65)`, putting that marker at board **y = 51.05** against an outline
+running to **y = 66**: **14.95 mm of PCB standing in front of the mating face**, plus `WALL_MM`
+3.0 mm of shell → **~17.95 mm** behind the outside of the box, against ~6.5 mm of USB-C plug
+engagement. A shortfall of ~11.5 mm that **no cutout geometry recovers.** The connector faced the
+right way; only the distance was wrong.
+
+**Why every check passed.** `gen_shook_pcb.py`'s own region comment stated the assumption outright:
+*"J2/J3, the two parts of this design that mate with an external cable, both sit inside their
+region with normal margin too; Task 12's enclosure is what aligns a panel cutout to them, not this
+generator hanging them off the bare board edge."* **True for `J3`** — a vertical BNC mates upward,
+so a lid hole reaches it at any setback — and **false for `J2`**. One sentence covering two parts,
+checked against the one it holds for. ERC and DRC do not model an enclosure; the enclosure
+generator had not yet cut the panel openings; so the two halves that together describe the failure
+never met. `procurement-check.md`'s *"top-mount horizontal — matches the footprint exactly"* passed
+correctly — it confirmed the MPN against the footprint, which was never in doubt, and nothing asked
+whether the footprint suited where it was *placed*.
+
+**Fixed.** `J2` is reserved at the board edge before the Experimenter face is packed — the same
+pattern the doubler cluster already used, for a stronger reason: its position is a constraint the
+footprint states, not a packing preference. Its Y is **derived from the marker**
+(`board_edge_local_y()`), never typed as a literal, so a future footprint swap moves it instead of
+silently invalidating it — which is exactly how the `J3` change went wrong once already. Now at
+`(32.37, 62.6)`, mating face on y=66 exactly. `self_check()`'s off-board test judges an
+edge-declaring footprint on its courtyard **clipped at its own marker**, so the intended overhang
+passes while a real off-board placement still fails.
+
+**Tested, and the test was watched failing first.**
+`tests/test_placement.py::test_a_connector_that_declares_a_board_edge_is_placed_on_one` asserts the
+general form; re-run against the pre-fix placement it reports the 14.95 mm and fails. It carries a
+parser guard (zero markers found is a *parser* failure, not a clean board) because this board is
+known to contain one.
+
+**What moved, and what did not.** 27 footprints re-packed, all inside the Experimenter face
+(`C1`, `C37`, `D6`–`D10`, `J2`, `Q2`, `R1`, `R2`, `R46`–`R59`, `SW1`, `SW2`); nothing outside it
+moved. **All 371 pad→net assignments are byte-identical to the pre-fix board** — verified by
+content, so the change is purely geometric.
+
+**Also settled, and it closes the enclosure's own open question.** Every other panel part mates or
+actuates *perpendicular* to the PCB, so all of them are reached through the **lid** at any setback:
+the vertical BNC, the 6 mm tactile TEST button, all five indicators, and `SW1` — whose footprint is
+`SW_CK_JS202011CQN_DPDT_Straight`, the **C-suffix straight** variant, `F.Fab` body 4.0 mm deep with
+no protrusion past its pads, against the A-suffix `Angled` part's 6.0 mm. (KiCad's `descr` says
+"right angle" on *both* variants — a copy-paste error in the stock library; the body depths and the
+`AQN`/`CQN` part numbers are what actually distinguish them.) `J2` alone needs a side wall, and the
+board fixes which: it faces +Y, so it exits the `y = 66` wall. `enclosure/README.md` no longer
+records this as an open decision.
+
+**Stale coordinate found alongside:** `enclosure/README.md` recorded `J3` at `(73.95, 7.5)` — the
+*pre-swap* position. It moved to `(57.5, 8.5)` when the footprint changed and the doc did not
+follow, so the one coordinate the panel work would have consumed was 16 mm wrong. Corrected from
+the committed board.
 
 ---
 
@@ -154,16 +218,27 @@ As asked. Read-only.
 
 ---
 
-## Routing — 81 of 82 nets, zero electrical violations
+## Routing — 80 of 82 nets, zero electrical violations
 
-1310 segments, 3944 mm of track, 484 vias, one filled pour (4697 mm² on `B.Cu`).
+**Re-routed from scratch at session 4**, after the `J2` placement fix above moved 27 parts. The
+figures below are that run; the pre-fix run is kept in the table further down only as the record of
+what moved the number.
+
+1320 segments, 3797 mm of track, 461 vias, one filled pour (4713 mm² on `B.Cu`).
 `hardware/shook/routing.md` is generated from the board and a real DRC report; read that rather
 than this summary.
 
 **DRC, pour filled, against the rules in `shook.kicad_pro`:** clearance **0**, shorts **0**,
 dangling vias **0**, hole clearance **0**, edge clearance **0**, hole-to-hole **0**. Remaining:
-**39 unconnected items**, 30 dangling stubs, 38 cosmetic silkscreen findings, and the deliberate
-`H1`-under-`U5` courtyard overlap.
+**40 unconnected items**, 30 dangling stubs, 47 cosmetic silkscreen findings, 2 starved thermals
+(`C31`, `JP2` — solderability advisories, both pads *are* connected), and the deliberate
+`H1`-under-`U5` overlap, which DRC states twice (`courtyards_overlap` and `npth_inside_courtyard`
+are the same intended pair seen from either side).
+
+**Two nets incomplete, not one:** `RMSIN_Y` as before, and now `CHG_STAT`. The re-route cost one
+net and one unconnected item (39 → 40) and saved 23 vias and 147 mm of track. That is noise from a
+re-pack, not a regression in method — the strategy settings are unchanged and still the measured
+ones. Both remaining nets are minutes of interactive routing.
 
 **How it got here, and the number to distrust.** An earlier handoff said "20 unrouted, and that is
 this router's ceiling" — three parameter variations landing on exactly 20. That was a statement
@@ -188,8 +263,9 @@ is the whole game (83 → 39, ten lines, *faster* than baseline). Fanout as impl
 worse and is **off**. Best-of-N orderings are worthless. PathFinder was never made to converge.
 
 **Two caveats `routing.md` records that DRC cannot see.** Routing on both layers slots the ground
-plane — keeping `B.Cu` solid under `U5` is the highest-value hand revision available. And the one
-remaining net (`RMSIN_Y`) plus the 39 unconnected items are minutes of interactive routing.
+plane — keeping `B.Cu` solid under `U5` is the highest-value hand revision available. And the two
+remaining nets (`RMSIN_Y`, `CHG_STAT`) plus the 40 unconnected items are minutes of interactive
+routing.
 
 ## Still open
 
@@ -198,8 +274,14 @@ remaining net (`RMSIN_Y`) plus the 39 unconnected items are minutes of interacti
   ticking its own boxes would defeat the instrument. **Routing proceeded past this gate on the
   owner's explicit instruction**, with the gate unsigned — recorded here rather than smoothed over.
 - **Row 12, `+5V5` loop stability** — passes on analysis, no measurement exists. Task 14 check 10.
-- **Row 1, the CK JS202011CQN switch throw-pairing** — unverified against any document. Task 14
-  check 8.
+- **Row 1, the CK JS202011CQN switch throw-pairing** — still unverified against any document.
+  Task 14 check 8. *Session 4 settled a neighbouring question but not this one:* the footprint is
+  the **C-suffix straight** variant (`F.Fab` body 4.0 mm deep, no protrusion past its pads, against
+  the A-suffix `Angled` part's 6.0 mm), so the actuator is on top and the switch is reached through
+  the **lid**. That is the mechanical axis, established from the two footprints' own geometry
+  because KiCad's `descr` says "right angle" on *both* variants and cannot be trusted here. **Which
+  pole pairs with which throw remains open and still needs the C&K datasheet** — it is an
+  electrical question, and nothing above touches it.
 - **Procurement — half closed.** `hardware/procurement-check.md` now exists with a real orderable
   MPN for every line. Writing it found **three BOM defects**: `D1`/`D2`–`D4` name *through-hole*
   diodes (`1N5817` DO-41, `1N4148` DO-35) on SOD-123 SMD footprints, so ordering the values
@@ -215,10 +297,18 @@ remaining net (`RMSIN_Y`) plus the 39 unconnected items are minutes of interacti
   at the trip point, so the only warning this design has (decision 9 declined a cutoff) fires later
   than intended. The free fix: **Task 14 check 7's runtime test *is* the experiment that produces
   the real curve** — log `VBAT` during it.
-- **The enclosure has no panel cutouts**, and now also owes spec §5.4's recessed/plugged USB-C
-  opening. The BNC change matters here: the replacement is a *PCB*-mount connector standing on the
-  board, not a panel-mount one the board slots past, so the lid cutout must clear a body rising from
-  the board.
+- **The enclosure still has no panel cutouts** — this is the next piece of work, and session 4
+  cleared its blockers rather than starting it. What is now settled: **which wall each penetration
+  exits** (all through the lid except `J2`, which exits the `y = 66` wall — see session 4 above),
+  and **every coordinate they need**, re-extracted from the committed board and corrected in
+  `enclosure/README.md` (`J3` was recorded 16 mm off). It still owes spec §5.4's
+  **recessed/plugged USB-C opening**, which is a real geometric requirement on `WALL_MM` and on
+  `J2`'s surround, not a finish detail — one of only three mitigations for the mains-galvanic-path
+  residual, and the only one of the three not yet built. Two inputs remain genuinely missing and
+  should be closed *before* cutting rather than guessed: **no sourced standing height for the
+  vertical BNC or the THT box-film caps `C15`–`C20`** (the tallest parts, against `INNER_H_MM` =
+  30.0 mm — expected generous, never checked), and no counterbore geometry for the four captive
+  panel screws.
 - **What genuinely needs hardware** is unchanged and is all *measuring the built device*: spin
   calibration (**trim to 4.670 V**, not 5.000 V and no longer 4.663 V), tap test, temperature sweep
   against `ACC_TEMP`, and the first-article print check (measure the clamp pillar — check **neck bow
@@ -242,7 +332,7 @@ remaining net (`RMSIN_Y`) plus the 39 unconnected items are minutes of interacti
 
 ## The habit worth carrying forward
 
-Now **fifteen** times in this project a check has reported success while checking nothing: a regex
+Now **sixteen** times in this project a check has reported success while checking nothing: a regex
 matching 0 nets in a file of 89; a suite skipping everything and exiting 0; a BOM field name that is
 not real; a footprint silkscreening `REF**`; a memoized failure letting eight tests pass on stale
 data; an interference dimension that does nothing in half the units built; a Boolean intersection
@@ -255,7 +345,26 @@ against the wrong mask**; **a via-clearance unit test whose docstring claimed it
 caught the halo bug, which it would not — both models pass it**; **a board-edge margin that
 blocked cell centres and ignored track half-width**; and **a segment regex that parsed zero
 tracks from a fully routed board after pcbnew rewrote `(net 5)` as `(net "ACC_X")` — the exact
-wl-sync defect this file already catalogued, reproduced here from scratch**.
+wl-sync defect this file already catalogued, reproduced here from scratch**; and **a procurement
+check reading "top-mount horizontal — matches the footprint exactly" that was true, passed, and
+confirmed the MPN against the footprint while nothing anywhere asked whether the footprint suited
+where the part was placed**.
+
+The newest is the mildest-looking and worth dwelling on for that reason: **nothing was wrong with
+it.** The MPN did match. The check did what it said. It is on the list because a reader who saw
+"matches the footprint exactly" in a procurement audit would reasonably conclude the connector had
+been checked, and the one question that mattered — *is 14.95 mm of board in front of its mouth* —
+was not in that column's scope and was in nobody else's either. A correct check with a narrow scope
+reads exactly like a broad one unless it says what it did not look at.
+
+**And the `(net 5)` → `(net "ACC_X")` defect caught a third victim this session: me.** A scratch
+script written to prove the `J2` move changed nothing electrical reported **367 of 371 pads had
+changed net** — because its regex required a numeric net code and the committed, pcbnew-rewritten
+board no longer carries one, so every pad in the *old* file parsed as `None`. It was caught in one
+step only because the script asserted its own parse was non-empty before comparing. Written without
+that assert it would have produced a terrifying and completely false diff. The real answer, once
+the regex accepted both forms, is **0 of 371 changed**. Third occurrence, same file format, same
+silence — put the guard in the throwaway scripts too, not just the committed ones.
 
 Every one looked correct and exited cleanly. **Open the output and read it — never infer success
 from the command.** The zero-segment router was caught by one number in a summary line; the BNC

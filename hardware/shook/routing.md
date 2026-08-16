@@ -38,14 +38,14 @@ charge pump. Buying fab tolerance the design cannot use cost it ten nets.
 
 | | |
 |---|---|
-| Track segments | 1310 |
-| Total track length | 3944 mm |
-| Vias | 484 |
+| Track segments | 1320 |
+| Total track length | 3797 mm |
+| Vias | 461 |
 | Zones | 1 |
-| &nbsp;&nbsp;on `B.Cu` | 1766 mm (45%) |
-| &nbsp;&nbsp;on `F.Cu` | 2178 mm (55%) |
-| &nbsp;&nbsp;at 0.2 mm | 3371 mm |
-| &nbsp;&nbsp;at 0.4 mm | 573 mm |
+| &nbsp;&nbsp;on `B.Cu` | 1762 mm (46%) |
+| &nbsp;&nbsp;on `F.Cu` | 2035 mm (54%) |
+| &nbsp;&nbsp;at 0.2 mm | 3239 mm |
+| &nbsp;&nbsp;at 0.4 mm | 558 mm |
 
 ## Ground
 
@@ -92,28 +92,28 @@ file's own `board.design_settings.rules` and default net class, written by
 `write_design_rules()`. **The pour must be filled first** -- see below; an unfilled
 zone makes DRC report every ground connection as missing.
 
-**Blocking: 39.** Nothing here should go to fab.
+**Blocking: 40.** Nothing here should go to fab.
 
 | Type | Count | Status |
 |---|---|---|
 | `track_dangling` | 30 | accepted, see below |
-| `silk_over_copper` | 22 | accepted, see below |
-| `silk_overlap` | 16 | accepted, see below |
-| `starved_thermal` | 3 | accepted, see below |
+| `silk_over_copper` | 25 | accepted, see below |
+| `silk_overlap` | 22 | accepted, see below |
+| `starved_thermal` | 2 | accepted, see below |
 | `courtyards_overlap` | 1 | accepted, see below |
 | `npth_inside_courtyard` | 1 | accepted, see below |
-| `unconnected_items` | 39 | **must fix** |
+| `unconnected_items` | 40 | **must fix** |
 
 **Accepted, with reasons:**
 
 - **`courtyards_overlap` (1)** — H1 and U5 overlap ON PURPOSE -- the mounting bolt sits directly under the accelerometer to close the mechanical load path (spec 7.2). tests/test_geometry.py asserts this coincidence; it is a design decision, not a collision.
 - **`npth_inside_courtyard` (1)** — Same H1/U5 pair, stated the other way round by DRC.
-- **`starved_thermal` (3)** — One pad (J2's USB-C shield) reaches the pour through a single thermal spoke instead of two. It IS connected; the concern is solderability -- one spoke sinks less heat away, which if anything makes hand-soldering easier. A human placing the final pour may want to give it a solid connection instead.
+- **`starved_thermal` (2)** — One pad (J2's USB-C shield) reaches the pour through a single thermal spoke instead of two. It IS connected; the concern is solderability -- one spoke sinks less heat away, which if anything makes hand-soldering easier. A human placing the final pour may want to give it a solid connection instead.
 - **`track_dangling` (30)** — Every one of these is a stub of a net the router could not finish -- see the unconnected list. They are not spurious copper; they are the routed part of an incomplete net, and they disappear as those nets are completed. Listed as accepted here only so the count is not read twice.
-- **`silk_overlap` (16)** — Cosmetic, same reasoning.
-- **`silk_over_copper` (22)** — Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not affect copper, and on a board this dense some reference designators have nowhere clear to sit. Worth a pass by a human before fab if legibility matters.
+- **`silk_overlap` (22)** — Cosmetic, same reasoning.
+- **`silk_over_copper` (25)** — Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not affect copper, and on a board this dense some reference designators have nowhere clear to sit. Worth a pass by a human before fab if legibility matters.
 
-**Nets with missing connections (22):** `+3V0REF`, `ACC_RANGE`, `ACC_X`, `ACC_Y`, `ACC_Z`, `AGND`, `FA_X`, `FA_Y`, `FA_Z`, `FB_X`, `FB_Y`, `FB_Z`, `GTRIM_FS_COM`, `GTRIM_MID`, `RMSIN_Y`, `RMS_Y`, `SHOOK_OUT`, `SW_CHG_INH`, `TEST_BTN`, `USB_LED_A`, `VBAT`, `VCELL`
+**Nets with missing connections (23):** `+3V0REF`, `ACC_RANGE`, `ACC_X`, `ACC_Y`, `ACC_Z`, `AGND`, `CHG_STAT`, `FA_X`, `FA_Y`, `FA_Z`, `FB_X`, `FB_Y`, `FB_Z`, `GTRIM_FS_COM`, `GTRIM_MID`, `RMSIN_Y`, `RMS_Y`, `SHOOK_OUT`, `SW_CHG_INH`, `TEST_BTN`, `USB_LED_A`, `VBAT`, `VCELL`
 
 These are the router's failures, not the board's: each is a connection that
 exists in the netlist and has no copper, and the placement is not at fault --

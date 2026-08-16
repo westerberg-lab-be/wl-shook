@@ -1141,26 +1141,33 @@ Stated plainly rather than left to be discovered by a missing feature:
   any panel cutouts). Their board-side coordinates exist only in the committed, unrouted
   `hardware/shook/shook.kicad_pcb` — not in `wl_shook/geometry.py` — so this generator has no
   shared, tested source for them and does not invent one:
-  - `J3` (BNC, `Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`) at board `(73.95, 7.5)`,
+  - `J3` (BNC, `Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`) at board **`(57.5, 8.5)`**,
     vertical mount. **Footprint changed 2026-08-15** from `BNC_PanelMountable_Vertical`, whose
     9.65 mm body hole sat 12.7 mm off-centre and landed on `U10`/`U11` — see design-review row 13.
     The replacement is a *PCB*-mount BNC standing on the board rather than a panel-mount one the
-    board slots past, which is the reading this list already assumed anyway ("its mating axis is
-    perpendicular to the PCB, which is why a straightforward reading puts its cutout in the lid").
-    Its standing height is still unsourced here, and the lid cutout must now clear a connector
-    body that rises from the board rather than a bulkhead nut — its mating axis is perpendicular to the PCB, which is why a straightforward reading
-    puts its cutout in the lid, directly above this point, rather than in a side wall.
-  - `J2` (USB-C, `..._TopMnt_Horizontal`) at board `(33.02, 47.65)`, horizontal mount — its mating
-    axis is parallel to the PCB, so its cutout belongs in whichever side wall the Experimenter
-    face (spec §6, floorplan.md) ends up facing once the PCB's orientation inside the shell is
-    fixed.
-  - `SW1` (power switch) at board `(5.25, 54.61)`; the TEST button and five indicator LEDs
-    (`indicators.kicad_sch`) share the same Experimenter-face region as `J2` and `SW1`, per
-    floorplan.md's "one panel cutout, one purpose" reasoning, but none of their individual
-    coordinates were re-extracted here.
-  Which wall each side-mount connector actually exits through depends on how the PCB is oriented
-  inside the shell (resting flat on the four bosses, which face up) — a decision this task was not
-  asked to make and has not made silently.
+    board slots past, which is the reading this list already assumed anyway. Its standing height is
+    still unsourced here, and the lid cutout must clear a connector body that rises from the board
+    rather than a bulkhead nut — its mating axis is perpendicular to the PCB, which is why a
+    straightforward reading puts its cutout in the lid, directly above this point, rather than in a
+    side wall. *(This entry read `(73.95, 7.5)` until 2026-08-15 — the pre-swap position. The part
+    moved when the footprint changed and this list did not follow, so the one coordinate the panel
+    work would have consumed was 16 mm wrong. Re-extracted from the committed board, not retyped.)*
+  - `J2` (USB-C, `..._TopMnt_Horizontal`) at board **`(32.37, 62.6)`**, horizontal mount, exiting
+    the **`y = 66` wall** — the Experimenter face. Its mating axis is parallel to the PCB, so its
+    mouth has to be *on* the outline: it is, now, and pinned there by the footprint's own
+    `Dwgs.User` board-edge marker rather than by a number in this file. *(It sat at
+    `(33.02, 47.65)` until 2026-08-15 — **14.95 mm inside the outline**, where no plug could have
+    reached it through any opening this generator cut. design-review row 14.)*
+  - `SW1` (power switch) at board `(5.25, 54.61)`, `SW2` (TEST) at `(41.09, 44.80)`, and the five
+    indicators — `D6` `(29.93, 54.79)`, `D7` `(35.69, 54.79)`, `D8` `(41.45, 54.79)`,
+    `D9` `(47.21, 54.79)`, `D10` `(52.23, 46.51)`, the last a THT 5 mm LED that stands proud of
+    the board while `D6`–`D9` are flat 1206s. All re-extracted from the committed board.
+  **Which wall each penetration exits is now settled, and it is not the open question this list
+  used to record.** Every part above except `J2` mates or actuates *perpendicular* to the PCB —
+  the BNC upward, the C-suffix straight slide switch upward, the 6 mm tactile button upward, all
+  five indicators upward — so all of them are reached through the **lid**, at any setback, and the
+  PCB's rotation inside the shell does not affect them. `J2` alone needs a side wall, and which
+  one is fixed by the board: it faces +Y, so it exits the `y = 66` wall.
 - **The USB-C opening must be RECESSED and must take a SEALING PLUG, and nothing in this
   repository said so before 2026-08-15.** Spec §5.4 requires it, and it is not decoration: §5.4 is
   the section conceding that the charge-inhibit interlock (§5.3) stops *charging* but not the

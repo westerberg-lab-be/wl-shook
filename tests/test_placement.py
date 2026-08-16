@@ -41,14 +41,110 @@ REPO_ROOT = Path(__file__).parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from hardware.gen.kicad_pcb import footprint_courtyard, footprint_pads  # noqa: E402
+from hardware.gen.kicad_pcb import (  # noqa: E402
+    _find_balanced,
+    footprint_courtyard,
+    footprint_pads,
+    place_point,
+)
+from hardware.gen.gen_shook_pcb import board_edge_local_y  # noqa: E402
 from hardware.gen.shook_router import read_pads  # noqa: E402
 
 BOARD = REPO_ROOT / "hardware/shook/shook.kicad_pcb"
 
+#: How far a declared board-edge marker may sit from the real outline before the connector
+#: it belongs to stops being an edge connector. A mating face is either on the edge or it is
+#: not; this is a tolerance for representation, not a design allowance.
+EDGE_TOL_MM = 0.5
+
 
 def _pads():
     return read_pads(BOARD.read_text())
+
+
+def _board_outline() -> tuple[float, float, float, float]:
+    """The `Edge.Cuts` rectangle as `(x0, y0, x1, y1)`."""
+    text = BOARD.read_text()
+    m = re.search(
+        r'\(gr_rect\s*\(start ([-\d.]+) ([-\d.]+)\)\s*\(end ([-\d.]+) ([-\d.]+)\)'
+        r'(?:(?!\(gr_rect).)*?\(layer "Edge\.Cuts"\)',
+        text, re.S,
+    )
+    assert m, (
+        "parsed no Edge.Cuts rectangle out of a board file containing "
+        f"{text.count('Edge.Cuts')} Edge.Cuts mentions -- this is a PARSER failure, not an "
+        "empty board. Every check below would otherwise pass by measuring against nothing."
+    )
+    x0, y0, x1, y1 = (float(m.group(i)) for i in (1, 2, 3, 4))
+    return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
+
+
+def _placed_footprints(text: str) -> list[tuple[str, str, float, float, float]]:
+    """`(reference, "lib:mod", x, y, rot)` for every footprint written into the board."""
+    out = []
+    i = 0
+    while (i := text.find("\t(footprint ", i)) != -1:
+        block = _find_balanced(text, i + 1)
+        i += 1
+        libmod = re.match(r'\(footprint "([^"]+)"', block)
+        ref = re.search(r'\(property "Reference" "([^"]*)"', block)
+        at = re.search(r"\(at ([-\d.]+) ([-\d.]+)(?: ([-\d.]+))?\)", block)
+        if not (libmod and ref and at):
+            continue
+        out.append((ref.group(1), libmod.group(1), float(at.group(1)),
+                    float(at.group(2)), float(at.group(3) or 0.0)))
+    return out
+
+
+def test_a_connector_that_declares_a_board_edge_is_placed_on_one():
+    """A horizontal connector's mouth must sit on the board outline, not inside it.
+
+    `J3`'s panel-mount BNC (the defect this file was written for) failed because a pad lay
+    outside its courtyard. This is the same class one layer out: a footprint carrying
+    information about where the BOARD must end, placed as though it did not.
+
+    It matters only for connectors whose mating axis is PARALLEL to the board -- a vertical
+    connector mates upward and a lid hole reaches it at any setback, which is exactly why
+    `gen_shook_pcb.py`'s own placement comment ("Task 12's enclosure is what aligns a panel
+    cutout to them, not this generator hanging them off the bare board edge") is true for
+    `J3` and false for `J2`. A horizontal receptacle recessed behind the outline cannot be
+    reached by a plug at all: engagement is a few mm, and the shortfall here is measured in
+    centimetres. No cutout geometry recovers it.
+
+    Nothing else in this project can see this. ERC and DRC do not model an enclosure, and the
+    enclosure generator had not yet cut the panel openings -- so the two halves that together
+    describe the failure never met.
+    """
+    text = BOARD.read_text()
+    bx0, by0, bx1, by1 = _board_outline()
+
+    checked = 0
+    offenders = []
+    for ref, libmod, x, y, rot in _placed_footprints(text):
+        lib, mod = libmod.split(":", 1)
+        edge_y = board_edge_local_y(lib, mod)
+        if edge_y is None:
+            continue
+        checked += 1
+        mx, my = place_point(x, y, rot, 0.0, edge_y)
+        gap = min(abs(mx - bx0), abs(bx1 - mx), abs(my - by0), abs(by1 - my))
+        if gap > EDGE_TOL_MM:
+            offenders.append(
+                f"{ref} ({libmod}) placed at ({x}, {y}) puts its own board-edge marker "
+                f"at ({mx:.2f}, {my:.2f}), {gap:.2f}mm inside the outline "
+                f"({bx0}, {by0})-({bx1}, {by1}). Its footprint declares the board must "
+                f"end at its mating face; here {gap:.2f}mm of PCB stands in front of it."
+            )
+
+    assert checked, (
+        "found no board-edge markers on any placed footprint. This board has a horizontal "
+        "USB-C receptacle, whose stock footprint draws one -- so zero is a PARSER failure, "
+        "not a clean board, and this assertion would otherwise pass having checked nothing."
+    )
+    assert not offenders, (
+        "connectors whose footprint declares a board edge, placed away from one:\n  "
+        + "\n  ".join(offenders)
+    )
 
 
 def test_no_two_components_have_overlapping_pads():

@@ -34,6 +34,19 @@ than incidental.
 | Power corner | Cell connector (`J1`), charge-inhibit interlock (`Q1`, `R3`), charger (`U1` and its passives), the LM2660 doubler (`U2`, `C4`, `C5`, `D1`), the LP2951 LDO (`U3` and its passives) and the REF3030 precision reference (`U4` and its passives) | **The doubler sits as far from the sensor corner as the outline allows** -- see "Why the doubler is in the far corner," below |
 | Experimenter face | Main power switch (`SW1`), USB-C receptacle (`J2`) with its CC pull-downs (`R1`, `R2`) and entry bypass (`C1`), TEST button (`SW2`), the comparator (`U12`) that drives the momentary gauge, and all five indicator LEDs (`D6`-`D8` gauge, `D9` charge-status, `D10` USB-CONNECTED) with their series/reference resistors | **Global constraint: nothing faces the animal** -- see "Why every indicator faces the experimenter," below |
 
+> **`J2` is pinned to the `y = 66` edge, and that is a constraint rather than a preference.**
+> Corrected 2026-08-15. Everything else on this face mates or actuates *upward* -- the slide
+> switch (`SW_CK_JS202011CQN_DPDT_Straight`, the C-suffix straight variant, whose `F.Fab` body is
+> 4.0 mm deep with no protrusion past its pads, unlike the A-suffix `Angled` part at 6.0 mm), the
+> 6 mm tactile TEST button, and all five indicators -- so each of those is reached by a hole in
+> the **lid** and its setback from the edge does not matter. `J2` is the exception: it is a
+> HORIZONTAL receptacle, the plug arrives parallel to the board, and its own footprint marks where
+> the PCB must stop (a `Dwgs.User` line at local Y +3.4). Packed as an ordinary part it landed
+> **14.95 mm inside the outline**, which no ERC, DRC or test could see and which no cutout
+> geometry could have recovered. It is now reserved at the edge before this region is packed, at
+> `(32.37, 62.6)`, with its Y derived from that marker rather than typed. `design-review.md`
+> row 14; `tests/test_placement.py` asserts the general case.
+
 ## As-built region extents
 
 The table above states intent; `gen_shook_pcb.py`'s own `REGION_*` constants are what actually
