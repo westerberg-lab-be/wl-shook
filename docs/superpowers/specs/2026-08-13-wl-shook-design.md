@@ -305,12 +305,20 @@ indicator, and a `wl-works` checklist line beside the ON/green one.
 
 > **Build status of these three, as of 2026-08-15.** The indicator is built (`D10`, USB-CONNECTED,
 > on the experimenter face). The checklist line is `wl-works`'s to carry. **The recessed connector
-> and its sealing plug were tracked nowhere in this repository** — no plan task, no generator, and
-> not in `enclosure/README.md`'s own list of things it has not built, which does name the
-> uncut USB-C opening itself. Now recorded in both, as a Task 12 follow-up. Flagged rather than
-> quietly fixed because it is a geometric requirement on wall thickness and on the `J2` cutout's
-> surround, not a finish detail, and because it is one third of the mitigation for the one hazard
-> this section exists to concede is otherwise uncaught.
+> is now built too** — `enclosure/gen_enclosure.py`'s `build_base()` cuts a 14.0 × 9.0 mm pocket
+> 5.0 mm deep into a surround standing 3.5 mm proud of the `y = 66` wall, narrowing to a
+> 9.54 × 3.76 mm aperture for the plug's shell; see `enclosure/README.md`, "The recessed USB-C
+> charge port." **The sealing plug that fills that pocket is still not specified** — its material
+> and retention are hardware selection, so the geometry it must fill is defined and the part is
+> not. Until a plug exists, this mitigation is two-thirds present.
+>
+> *Earlier status, kept because it is the reason this note exists: the recessed connector and its
+> sealing plug were tracked nowhere in this repository — no plan task, no generator, and not in
+> `enclosure/README.md`'s own list of things it had not built, which did name the uncut USB-C
+> opening itself. It was flagged rather than quietly fixed because it is a geometric requirement
+> on wall thickness and on the `J2` cutout's surround, not a finish detail, and because it is one
+> third of the mitigation for the one hazard this section exists to concede is otherwise
+> uncaught.*
 
 ---
 

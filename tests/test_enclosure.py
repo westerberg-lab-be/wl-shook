@@ -19,6 +19,14 @@ from enclosure.gen_enclosure import (  # noqa: E402
     PILLAR_NECK_H_MM,
     U5_BODY_HALFWIDTH_MM,
     U5_BODY_MAX_HEIGHT_MM,
+    USB_APERTURE_WALL_MM,
+    USB_BOSS_PROJ_MM,
+    USB_C_PLUG_H_MM,
+    USB_C_PLUG_W_MM,
+    USB_PORT_CENTRE_Z_MM,
+    USB_RECESS_DEPTH_MM,
+    USB_RECESS_H_MM,
+    USB_RECESS_W_MM,
     build_base,
     build_lid,
     boss_centres,
@@ -33,6 +41,18 @@ from wl_shook.geometry import (  # noqa: E402
 )
 
 REPO_ROOT = Path(__file__).parents[1]
+
+
+def shape_volume(shape) -> float:
+    """Volume of a Boolean result, in mm^3.
+
+    build123d's `Shape.intersect()` returns a ShapeList (possibly several solids) or None
+    for no overlap at all -- not a single Part with its own `.volume`. Module-level so the
+    produced-solid checks in this file share one definition of "how much material is
+    there"; `test_fat_neck_step_clears_u5s_real_package_height` keeps its own identical
+    nested copy from Task 12c, which shadows this harmlessly.
+    """
+    return 0.0 if shape is None else sum(s.volume for s in shape)
 
 
 def test_boss_centres_track_the_board_bolts():
@@ -53,10 +73,25 @@ def test_bosses_do_not_overlap_each_other():
 
 
 def test_base_encloses_the_board_with_wall_clearance():
+    """Board plus one wall on every side -- and nothing else except the USB-C surround.
+
+    Widened 2026-08-15, deliberately and narrowly. Spec Sec.5.4's recess does not fit in
+    WALL_MM, so the port surround stands `USB_BOSS_PROJ_MM` proud of the +Y wall and this
+    assertion, which read `h + 2 * WALL_MM` exactly, correctly caught it. The fix is not to
+    loosen the tolerance: that would stop the test noticing any OTHER unintended growth.
+    Instead the one feature allowed to exceed the envelope is named, sized, and confined to
+    the face it belongs on -- so a surround on the wrong wall, or a second one anywhere,
+    still fails.
+    """
     bb = build_base().bounding_box()
     w, h = BOARD_OUTLINE_MM
     assert bb.size.X == pytest.approx(w + 2 * WALL_MM, abs=0.01)
-    assert bb.size.Y == pytest.approx(h + 2 * WALL_MM, abs=0.01)
+    assert bb.size.Y == pytest.approx(h + 2 * WALL_MM + USB_BOSS_PROJ_MM, abs=0.01)
+    # ...and the growth is entirely on +Y, the Experimenter face J2 exits. The -Y wall must
+    # still sit exactly one wall thickness outside the board.
+    assert bb.min.Y == pytest.approx(-(h / 2 + WALL_MM), abs=0.01), (
+        "the -Y wall has moved: the USB-C surround should only ever grow the +Y face"
+    )
 
 
 # ---------------------------------------------------------------------------------------
@@ -446,4 +481,148 @@ def test_fat_neck_step_clears_u5s_real_package_height():
         "sanity check failed: a box reaching all the way up through the neck's own span "
         "shows zero overlap with the produced lid -- the Boolean check above is not "
         "actually exercising real geometry"
+    )
+
+
+def _j2_board_xy() -> tuple[float, float]:
+    """`J2`'s placed origin, read out of the committed board.
+
+    Read rather than typed for the same reason `boss_centres()` returns `BOLT_XY_MM`
+    verbatim: a second, locally-typed copy of a coordinate the board owns is exactly how
+    the two drift apart with nothing saying so. `J2` has already moved once (design-review
+    row 14), and `enclosure/README.md` carried `J3`'s pre-move coordinate for a while
+    without anything noticing.
+    """
+    text = (REPO_ROOT / "hardware/shook/shook.kicad_pcb").read_text()
+    i = text.find('"J2"')
+    assert i != -1, "no J2 in the board -- this test cannot locate the USB-C port"
+    block = text[text.rfind("(footprint", 0, i):]
+    m = re.search(r"\(at ([-\d.]+) ([-\d.]+)", block)
+    assert m, "J2 has no (at ...) -- PARSER failure, not an unplaced part"
+    return float(m.group(1)), float(m.group(2))
+
+
+def test_a_usb_c_plug_can_actually_reach_the_receptacle():
+    """The wall must have a clear path from outside to `J2`'s mating face.
+
+    This is design-review row 14's defect one step further out. Moving `J2` to the board
+    edge made the connector reachable IN PRINCIPLE; it is only actually reachable once the
+    shell has an opening in front of it, and an opening that clears the plug's SHELL rather
+    than merely existing. Nothing else here can see that -- DRC does not model an enclosure
+    and the board does not model a wall -- so it is asserted against the produced solid,
+    not against the code that cuts it, the same discipline every other geometry check in
+    this file uses.
+
+    The plug path is built from the REAL board (`J2`'s placed origin) and the real shell
+    frame, so it cannot coincidentally re-derive whatever the generator did.
+    """
+    w, h = BOARD_OUTLINE_MM
+    ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
+    j2_x, _j2_y = _j2_board_xy()
+
+    # Board -> part frame, the same conversion build_base() documents: (x - w/2, y - h/2).
+    port_x = j2_x - w / 2
+    board_top_z = WALL_MM + BOSS_H_MM + BOARD_THICKNESS_MM
+    port_z = board_top_z + USB_PORT_CENTRE_Z_MM
+    inner_face_y, outer_face_y = h / 2, oh / 2  # the +Y wall the Experimenter face exits
+
+    base = build_base()
+
+    def plug_path(width: float, height: float):
+        """The volume a plug shell sweeps crossing the wall, as a solid."""
+        with build123d.BuildPart() as part:
+            with build123d.Locations((port_x, (inner_face_y + outer_face_y) / 2, port_z)):
+                build123d.Box(width, outer_face_y - inner_face_y, height)
+        return part.part
+
+    obstructed = shape_volume(
+        base.intersect(plug_path(USB_C_PLUG_W_MM, USB_C_PLUG_H_MM))
+    )
+    assert obstructed == pytest.approx(0.0, abs=1e-9), (
+        f"{obstructed:.4f}mm^3 of shell stands in the path of a USB Type-C plug reaching "
+        f"J2. The receptacle is at the board edge but the wall in front of it is not open, "
+        f"so the port is no more usable than it was at 14.95mm inside the outline."
+    )
+
+    # The same check must be able to FAIL, or it proves nothing: a path displaced sideways
+    # into untouched wall material has to show solid.
+    with build123d.BuildPart() as control:
+        with build123d.Locations(
+            (port_x + USB_RECESS_W_MM + 10.0,
+             (inner_face_y + outer_face_y) / 2, port_z)
+        ):
+            build123d.Box(USB_C_PLUG_W_MM, outer_face_y - inner_face_y, USB_C_PLUG_H_MM)
+    assert shape_volume(base.intersect(control.part)) > 0.0, (
+        "sanity check failed: a plug path aimed at solid wall shows no material, so the "
+        "assertion above is not exercising real geometry"
+    )
+
+
+def test_the_usb_c_opening_is_recessed_not_a_flush_hole():
+    """Spec Sec.5.4 requires the connector RECESSED with a sealing plug, and says so as a
+    geometric requirement on wall thickness -- not a finish detail.
+
+    It is one of exactly three mitigations for the hazard Sec.5.4 concedes cannot be
+    interlocked (a cable left plugged in bonds ground through the VBUS return and defeats
+    the floating supply). The other two are built: `D10` is the indicator, and the
+    checklist line is `wl-works`'s. A flush hole would satisfy the *cutout* and silently
+    drop the mitigation, which is precisely what happened for the years this was tracked
+    nowhere -- so the recess is asserted, not assumed.
+
+    Checked by probing the produced solid at the pocket's own depth rather than by
+    re-reading the constants, so a generator that defines a recess and forgets to cut it
+    still fails.
+    """
+    w, h = BOARD_OUTLINE_MM
+    oh = h + 2 * WALL_MM
+    j2_x, _ = _j2_board_xy()
+    port_x = j2_x - w / 2
+    port_z = WALL_MM + BOSS_H_MM + BOARD_THICKNESS_MM + USB_PORT_CENTRE_Z_MM
+    base = build_base()
+
+    # The pocket's mouth is the OUTER face of the raised surround, not the wall's own
+    # outer face -- a recess this deep does not fit in WALL_MM (see USB_BOSS_PROJ_MM).
+    # Getting this wrong is not hypothetical: probing relative to `oh / 2` alone put the
+    # first version of this test at y=40.7, outside the solid entirely, where it passed
+    # while checking nothing.
+    mouth_y = oh / 2 + USB_BOSS_PROJ_MM
+
+    # The surround has to EXIST before "is the pocket open?" means anything. Without this,
+    # every probe inside the pocket reads empty air and the test passes on a shell that has
+    # no port at all -- which is exactly what the first version of it did.
+    assert base.bounding_box().max.Y == pytest.approx(mouth_y, abs=0.01), (
+        f"the shell reaches only y={base.bounding_box().max.Y:.2f}, not the "
+        f"y={mouth_y:.2f} a {USB_RECESS_DEPTH_MM}mm recess needs. A pocket that deep does "
+        f"not fit in WALL_MM={WALL_MM}mm, so with no raised surround the connector is "
+        f"flush at best -- and Sec.5.4's mitigation is silently gone."
+    )
+
+    def probe(depth_from_outer: float, width: float, height: float, thickness=0.2):
+        """A thin slab across the port, `depth_from_outer` in from the pocket's mouth."""
+        y = mouth_y - depth_from_outer
+        assert oh / 2 - WALL_MM <= y <= mouth_y, (
+            f"probe at y={y:.2f} is outside the shell's own wall span "
+            f"({oh / 2 - WALL_MM:.2f}..{mouth_y:.2f}) -- it would measure empty air and "
+            f"pass having checked nothing"
+        )
+        with build123d.BuildPart() as part:
+            with build123d.Locations((port_x, y - thickness / 2, port_z)):
+                build123d.Box(width, thickness, height)
+        return shape_volume(base.intersect(part.part))
+
+    # Just inside the pocket mouth the full recess section must be open...
+    at_mouth = probe(0.3, USB_RECESS_W_MM - 1.0, USB_RECESS_H_MM - 1.0)
+    assert at_mouth == pytest.approx(0.0, abs=1e-9), (
+        f"{at_mouth:.4f}mm^3 of material sits inside the recess pocket's own mouth -- the "
+        f"opening is not the {USB_RECESS_W_MM} x {USB_RECESS_H_MM}mm pocket a plug's grip "
+        f"has to enter"
+    )
+    # ...and past the pocket, the aperture must have NARROWED to the plug shell, which is
+    # what makes it a recess rather than a plain hole of pocket size straight through.
+    deep = probe(USB_RECESS_DEPTH_MM + USB_APERTURE_WALL_MM / 2,
+                 USB_RECESS_W_MM - 1.0, USB_RECESS_H_MM - 1.0)
+    assert deep > 0.0, (
+        "the opening is the full recess section all the way through the wall: that is a "
+        "flush hole with a chamfer, not a recessed connector. Sec.5.4's sealing plug has "
+        "nothing to seat against."
     )

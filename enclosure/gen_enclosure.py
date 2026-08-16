@@ -159,6 +159,7 @@ comments, and enclosure/README.md's "Task 12c" section ("Fix round 2"
 specifically), for the full re-derivation and the Boolean verification.
 """
 
+import re
 from pathlib import Path
 
 from build123d import (
@@ -242,7 +243,88 @@ BOSS_H_MM = 6.0
 BUSHING_D_MM = 4.2
 
 #: Interior cavity height, millimetres, measured up from the floor's top face.
+#:
+#: NOT a free choice, and NOT yet closed -- spec Sec.12 item 9 ("exact enclosure
+#: dimensions, pending cell and board outline") is still open, because no cell has
+#: been chosen. Sourced component heights (2026-08-15, README.md's own "Component
+#: heights" table) show why this matters: the tallest part on the board is D10 at
+#: 11.60mm and 9.00mm box-film capacitors are scattered across the whole outline, so
+#: any cell lying above the board sits on ~11.6mm of components. 7.6mm (board top) +
+#: 11.6 + ~10 (a 2000mAh pouch) = 29.2mm, which is what this 30.0 looks sized for --
+#: it is NOT the round placeholder it appears to be, and lowering it to put the lid
+#: on the BNC (21.3mm) would leave 2.1mm above D10, i.e. nowhere for a cell at all.
+#: Read README.md before changing it; the clamp pillar's whole buckling chain is
+#: derived from it as well.
 INNER_H_MM = 30.0
+
+# ---------------------------------------------------------------------------
+# The USB-C charge port (spec Sec.5.4)
+# ---------------------------------------------------------------------------
+# Sec.5.4 concedes a hazard it cannot interlock: plugging the cable in bonds ground
+# through the VBUS return whether or not current flows, defeating the floating-supply
+# premise, and Sec.5.3's charge-inhibit switch stops CHARGING but not that galvanic
+# path. Its three stated mitigations are a recessed connector with a sealing plug, an
+# unmissable USB-CONNECTED indicator, and a wl-works checklist line. The indicator is
+# built (D10); the checklist is wl-works's; the recess and its plug are THIS, and were
+# tracked in no plan task and no generator until 2026-08-15.
+#
+# So the pocket below is not styling. It is one third of the mitigation for the one
+# hazard Sec.5.4 exists to concede is otherwise uncaught, which is also why the recess
+# is cut into ADDED wall material rather than into the 3.0mm wall itself: a pocket deep
+# enough to swallow a plug's grip does not fit in WALL_MM, and Sec.5.4's own build-status
+# note calls this "a geometric requirement on wall thickness," not a finish detail.
+
+#: Height of the USB-C receptacle's port centre above the board's top face, millimetres.
+#: MEASURED off the stock footprint's own 3D model
+#: (Connector_USB.3dshapes/USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal.step)
+#: by sampling its front-face cross-section: the port cavity spans z=0.50..2.90 above the
+#: board, so its centre is 1.70mm up. Only the port's POSITION is taken from that model --
+#: its aperture WIDTH is not, because the model is a simplified representation and reads
+#: 6.5mm across where a real USB-C receptacle is 8.34mm (see USB_C_PLUG_W_MM below).
+USB_PORT_CENTRE_Z_MM = 1.70
+
+#: USB Type-C plug shell, millimetres -- the cross-section that must pass through the
+#: wall. STANDARD FIGURES, not sourced from any document in this repository: the Type-C
+#: plug shell is 8.34 x 2.56mm. Flagged as unsourced deliberately, the same way the
+#: ~6.5mm plug engagement depth is flagged in design-review row 14, because an opening
+#: sized from a number nobody can check here is exactly how J2 got 14.95mm from the edge.
+#: Confirm against a real plug at first article (Task 14).
+USB_C_PLUG_W_MM = 8.34
+USB_C_PLUG_H_MM = 2.56
+
+#: Clearance added around the plug shell to get the through-aperture, millimetres --
+#: covers Form 4B's own +-0.1mm plus real plug-to-plug variation and a little insertion
+#: slop. Applied per side.
+USB_APERTURE_CLEARANCE_MM = 0.6
+
+#: The pocket that makes the connector RECESSED, millimetres. Sized to swallow the front
+#: of a USB-C plug's overmoulded grip rather than merely clear it: a typical grip is
+#: ~12.5 x 6.5mm in section, so the pocket is that plus clearance, and deep enough that
+#: the grip sits inside the wall instead of proud of it. The sealing plug Sec.5.4 requires
+#: is the part that fills THIS pocket; its material and retention are hardware selection,
+#: not geometry this generator can source, so it is not modelled -- but the pocket it has
+#: to fill is defined here rather than left to whoever cuts it later.
+USB_RECESS_W_MM = 14.0
+USB_RECESS_H_MM = 9.0
+USB_RECESS_DEPTH_MM = 5.0
+
+#: Wall left between the bottom of the recess pocket and the cavity, millimetres -- the
+#: material the through-aperture is actually cut in. The plug's shell crosses it easily
+#: (engagement is several millimetres), so this is a structural minimum, not a fit
+#: dimension.
+USB_APERTURE_WALL_MM = 1.5
+
+#: How far the port's surround stands proud of the outer wall face, millimetres. DERIVED,
+#: not chosen: the recess plus the aperture wall is how much material the pocket needs,
+#: and WALL_MM is how much there already is. A pocket deep enough to swallow a plug's grip
+#: simply does not fit in a 3.0mm wall -- so either the wall grows here or "recessed"
+#: quietly becomes "flush", which is the failure Sec.5.4's own build-status note was
+#: written to prevent. Kept as an expression rather than a literal so the three dimensions
+#: it depends on cannot drift out from under it.
+USB_BOSS_PROJ_MM = USB_RECESS_DEPTH_MM + USB_APERTURE_WALL_MM - WALL_MM
+
+#: Material left around the pocket on the raised surround, millimetres (per side).
+USB_BOSS_SURROUND_MM = 2.5
 
 #: U5's own body half-width, millimetres -- the PACKAGE, not the 4.2mm-half-width
 #: courtyard BOSS_D_MM's own comment cites above. Confirmed directly against the library
@@ -502,6 +584,9 @@ PILLAR_INTERFERENCE_MM = 0.15
 
 OUT = Path(__file__).parent / "out"
 
+#: The committed board, read by usb_port_board_x() so J2's position is never retyped here.
+BOARD_PATH = Path(__file__).parents[1] / "hardware/shook/shook.kicad_pcb"
+
 
 def boss_centres() -> list[tuple[float, float]]:
     """Boss positions, straight from the board's bolt positions. Never a local copy.
@@ -544,8 +629,35 @@ def sensor_clamp_centre() -> tuple[float, float]:
     return (x, y - PILLAR_CENTRE_R_MM)
 
 
+def usb_port_board_x() -> float:
+    """`J2`'s placed X in board millimetres, read out of the committed `.kicad_pcb`.
+
+    Read, not typed, for the reason `boss_centres()` returns `BOLT_XY_MM` verbatim rather
+    than restating it: a second copy of a coordinate the board owns is exactly how the two
+    drift apart with nothing saying so. This is not hypothetical here. `J3`'s coordinate
+    sat in `enclosure/README.md` at its PRE-swap position for long enough to be quoted as
+    an input to this very task, and `J2` itself moved on 2026-08-15 when design-review row
+    14 pulled it out to the board edge. Either would have silently aimed the port pocket
+    at bare wall.
+
+    `J2`'s footprint origin is the port's own centreline in X (its pads and shell are
+    symmetric about it -- local X -4.47..+4.47), so no offset is applied.
+    """
+    text = (BOARD_PATH).read_text()
+    i = text.find('"J2"')
+    assert i != -1, (
+        f"no J2 in {BOARD_PATH} -- the USB-C port cannot be located. If the reference was "
+        f"renamed, fix it here rather than typing a coordinate."
+    )
+    block = text[text.rfind("(footprint", 0, i):]
+    m = re.search(r"\(at ([-\d.]+) ([-\d.]+)", block)
+    assert m, f"J2 in {BOARD_PATH} has no (at ...) -- PARSER failure, not an unplaced part"
+    return float(m.group(1))
+
+
 def build_base():
-    """Base shell: floor, walls, and one boss + bushing bore per BOLT_XY_MM.
+    """Base shell: floor, walls, one boss + bushing bore per BOLT_XY_MM, and the
+    recessed USB-C charge port of spec Sec.5.4.
 
     Open-topped -- the lid (build_lid()) closes over it rather than this
     function drawing a ceiling, so INNER_H_MM (the cavity) plus WALL_MM (the
@@ -587,6 +699,49 @@ def build_base():
                 BUSHING_D_MM / 2,
                 WALL_MM + BOSS_H_MM,
                 align=(Align.CENTER, Align.CENTER, Align.MIN),
+                mode=Mode.SUBTRACT,
+            )
+
+        # --- The USB-C charge port (spec Sec.5.4) -----------------------------------
+        # Three features in order: a raised surround (there is not enough wall to recess
+        # into), the recess pocket itself, and the through-aperture the plug's shell
+        # crosses. See the USB_* constants above for what each is sized against.
+        #
+        # J2's X is READ FROM THE BOARD, never typed here. This generator already carried
+        # a stale J3 coordinate for a while with nothing noticing, and J2's own position
+        # moved on 2026-08-15 (design-review row 14) -- a local copy would have silently
+        # aimed this pocket at where the connector used to be.
+        port_x = usb_port_board_x() - w / 2
+        port_z = WALL_MM + BOSS_H_MM + BOARD_THICKNESS_MM + USB_PORT_CENTRE_Z_MM
+        wall_outer_y = oh / 2
+
+        # Raised surround, standing USB_BOSS_PROJ_MM proud of the +Y wall.
+        with Locations((port_x, wall_outer_y, port_z)):
+            Box(
+                USB_RECESS_W_MM + 2 * USB_BOSS_SURROUND_MM,
+                USB_BOSS_PROJ_MM,
+                USB_RECESS_H_MM + 2 * USB_BOSS_SURROUND_MM,
+                align=(Align.CENTER, Align.MIN, Align.CENTER),
+            )
+        # The recess pocket, cut inward from the surround's own outer face. This is what
+        # makes the connector "recessed" and what Sec.5.4's sealing plug fills.
+        with Locations((port_x, wall_outer_y + USB_BOSS_PROJ_MM, port_z)):
+            Box(
+                USB_RECESS_W_MM,
+                USB_RECESS_DEPTH_MM,
+                USB_RECESS_H_MM,
+                align=(Align.CENTER, Align.MAX, Align.CENTER),
+                mode=Mode.SUBTRACT,
+            )
+        # The through-aperture: from the pocket floor into the cavity, sized to the plug's
+        # SHELL rather than the pocket, so the pocket has a floor for a plug to seat
+        # against instead of being a flush hole of pocket size straight through.
+        with Locations((port_x, wall_outer_y - WALL_MM, port_z)):
+            Box(
+                USB_C_PLUG_W_MM + 2 * USB_APERTURE_CLEARANCE_MM,
+                USB_APERTURE_WALL_MM + 0.2,  # +0.2 so the cut breaks cleanly into the cavity
+                USB_C_PLUG_H_MM + 2 * USB_APERTURE_CLEARANCE_MM,
+                align=(Align.CENTER, Align.MIN, Align.CENTER),
                 mode=Mode.SUBTRACT,
             )
     return base.part

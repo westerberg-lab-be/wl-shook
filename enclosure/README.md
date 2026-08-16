@@ -1168,23 +1168,19 @@ Stated plainly rather than left to be discovered by a missing feature:
   five indicators upward — so all of them are reached through the **lid**, at any setback, and the
   PCB's rotation inside the shell does not affect them. `J2` alone needs a side wall, and which
   one is fixed by the board: it faces +Y, so it exits the `y = 66` wall.
-- **The USB-C opening must be RECESSED and must take a SEALING PLUG, and nothing in this
-  repository said so before 2026-08-15.** Spec §5.4 requires it, and it is not decoration: §5.4 is
-  the section conceding that the charge-inhibit interlock (§5.3) stops *charging* but not the
-  *galvanic path* to mains — a USB cable left plugged in during a session defeats the whole
-  floating-supply premise `wl-sync` §5.3 depends on, and no interlock in this box catches it. The
-  spec's stated mitigations are three: this recessed-and-plugged connector, an unmissable
-  USB-CONNECTED indicator, and a `wl-works` checklist line. **Two of the three were built** (`D10`
-  is the indicator; the checklist is `wl-works`'s). The third was tracked in no plan task, no
-  generator, and — until this entry — not even in this list, which is otherwise scrupulous about
-  naming the USB-C cutout it has not cut. Whoever eventually cuts these panel openings would have
-  produced a plain flush hole and nothing would have flagged it.
-  A recess deep enough to swallow the plug's grip, plus the plug itself, is a real geometric
-  requirement on the wall thickness (`WALL_MM`) and on the `J2` cutout's surround — not a finish
-  detail — so it belongs in this generator rather than in an assembly note.
+- ~~The USB-C opening must be RECESSED and must take a SEALING PLUG~~ — **done, 2026-08-15**:
+  `build_base()` now cuts it. See "The recessed USB-C charge port," below. The lid penetrations
+  are still not cut, and are blocked — see the cavity-height entry below.
 - ~~The lid-side PCB retention feature near the sensor boss~~ — **done, Task 12b**: see "The
   sensor-boss clamp pillar," above.
-- **Counterbore geometry for the captive panel screws** at all four bosses.
+- **Counterbore geometry for the captive panel screws** at all four bosses — **deliberately still
+  not cut, and it is blocked on hardware nobody has selected.** A counterbore is sized to a
+  specific screw head and a specific captive-screw retention feature, and neither exists: the
+  fastener is not on the BOM, and `BUSHING_D_MM` itself is flagged in this document as *"a
+  plausible size … not sourced against a specific catalogue part — treat as unsourced until a real
+  bushing is selected."* Cutting a pocket to fit an imagined head would be inventing a dimension
+  for unselected hardware, which is the mistake this project keeps having to undo. It is a small
+  job once a screw and bushing are picked, and it needs both.
 - ~~Component height clearance under the lid has not been checked~~ — **heights are now sourced
   (2026-08-15), and they say the cavity is ~8.7mm TALLER than anything in it.** See "Component
   heights, and what they say about `INNER_H_MM`" immediately below; this stopped being a
@@ -1199,6 +1195,57 @@ Stated plainly rather than left to be discovered by a missing feature:
   dimensions, pending cell and board outline"*), and a cell's form factor changes the answer by
   more than a centimetre: a ~2000mAh pouch is roughly 6–10mm thick, an 18650 is 18.4mm in
   diameter and 65mm long.
+
+## The recessed USB-C charge port (spec §5.4)
+
+Built 2026-08-15, in `build_base()`. It is the **first panel penetration this generator cuts**,
+and the only one that could be cut yet: every other opening is in the lid, and the lid is blocked
+on cavity height (below). `J2` exits a side wall, so it is indifferent to that question.
+
+**Why it is a recess and not a hole.** §5.4 is the section that concedes a hazard it cannot
+interlock: plugging the cable in bonds ground through the VBUS return whether or not current
+flows, defeating the floating-supply premise `wl-sync` §5.3 depends on, and §5.3's charge-inhibit
+switch stops *charging* but not that galvanic path. Its three stated mitigations are a recessed
+connector with a sealing plug, an unmissable USB-CONNECTED indicator, and a `wl-works` checklist
+line. `D10` is the indicator; the checklist is `wl-works`'s; **this is the third**, and it was
+tracked in no plan task and no generator until this month. A flush hole would have satisfied "the
+USB-C cutout" and silently dropped a third of the mitigation.
+
+**Geometry.** Three features, cut in order, all on the `y = 66` (Experimenter face) wall:
+
+| Feature | Size | Why |
+|---|---|---|
+| Raised surround | `19.0 × 14.0mm`, standing **3.5mm** proud | `USB_BOSS_PROJ_MM` is **derived**, not chosen: `USB_RECESS_DEPTH_MM + USB_APERTURE_WALL_MM − WALL_MM`. A pocket deep enough to swallow a plug's grip does not fit in a 3.0mm wall, so either the wall grows here or "recessed" quietly becomes "flush" |
+| Recess pocket | `14.0 × 9.0mm`, **5.0mm** deep | Sized to swallow the front of a typical USB-C plug's overmoulded grip (~12.5 × 6.5mm) rather than merely clear it. **This is the volume §5.4's sealing plug fills** |
+| Through-aperture | `9.54 × 3.76mm`, through the remaining **1.5mm** | The plug's *shell* only (8.34 × 2.56mm + `USB_APERTURE_CLEARANCE_MM` per side). Narrowing here is what makes the pocket a recess with a floor to seat against, instead of a pocket-sized hole straight through |
+
+**`J2`'s X is read from the committed board, never typed here** (`usb_port_board_x()`). That is not
+defensive habit: `J3`'s coordinate sat in this very document at its *pre-swap* position long enough
+to be quoted as an input to this task, and `J2` itself moved on 2026-08-15 when design-review row
+14 pulled it to the board edge. A local copy would have aimed this pocket at bare wall. The port's
+height comes from `USB_PORT_CENTRE_Z_MM` = 1.70mm, measured off the stock footprint's own 3D model
+by sampling its front-face cross-section (cavity spans z = 0.50–2.90 above the board).
+
+**Only the port's position comes from that model — its width does not.** The shipped STEP reads
+6.5mm across the port where a real USB-C receptacle is 8.34mm, so it is a simplified
+representation. The aperture is sized from the Type-C standard instead, and **that standard figure
+is not sourced from any document in this repository** — flagged the same way row 14 flags the
+~6.5mm plug engagement depth, and for the same reason: an opening sized from a number nobody here
+can check is exactly how `J2` ended up 14.95mm from the edge. **Confirm against a real plug at
+first article.**
+
+**Verified against the produced solid, not the code that cuts it.** Volume reproduces an
+independent hand-derivation to **0.0000 mm³**, and a point-sampled section along the plug's own
+axis shows the aperture (y = 33.00–34.50) stepping out to the full pocket (y = 34.75–39.50)
+exactly at the pocket floor. Two tests in `tests/test_enclosure.py` assert it permanently, and
+both were **watched failing first**: `test_a_usb_c_plug_can_actually_reach_the_receptacle` (a
+Type-C shell swept from outside the wall to `J2`'s mating face must hit no material — it reported
+64.05 mm³, precisely the full wall section, before the cut) and
+`test_the_usb_c_opening_is_recessed_not_a_flush_hole`. The second is worth a note: its **first
+version passed vacuously**, probing at y = 40.7 — outside the solid entirely — because it measured
+depth from the plain wall face rather than the surround's. It now asserts the surround exists
+before asking whether the pocket is open. Sixteen instances into this project's tally of checks
+that check nothing, one was still written here today.
 
 ## Component heights, and what they say about `INNER_H_MM`
 
