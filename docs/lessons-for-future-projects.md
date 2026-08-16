@@ -15,7 +15,7 @@ section says where it stops applying.**
 
 **A check that cannot fail is not a check, and they are the default rather than the exception.**
 
-This project accumulated **sixteen** distinct instances of a check reporting success while
+This project accumulated **nineteen** distinct instances of a check reporting success while
 measuring nothing or measuring the wrong thing. Not sloppiness — every one looked correct, exited
 zero, and was written by someone trying to be careful:
 
@@ -37,9 +37,18 @@ zero, and was written by someone trying to be careful:
 | a segment regex | reading 0 tracks from a fully routed board after another tool re-saved it |
 | a router reporting **"0 of 82 unrouted"** | on a board with 54 missing connections |
 | a smoke test that passed | testing `import` while the product runs as a script |
+| a procurement audit reading "matches the footprint exactly" | true, and it never asked whether the footprint suited where the part was *placed* |
+| a connection rule fixed once for "endpoints outside the pad" | still using the pad's **bounding box**, so every round pad kept the bug |
+| a test asserting a shell's recess is open | probing 4.7 mm outside the solid, in open air |
 
 **Three of those are the same bug** — a regex over a generated file, broken silently when another
 tool rewrote the format. It recurred *after* being written up as a lesson, in the same session.
+
+**Two of the newest are worse than a broken check, because they are correct.** The procurement
+line really did verify the MPN against the footprint. The earlier connection fix really did solve
+the case it was written for. Both read, to a later reader, as *"this area has been checked"* —
+and neither says what it did not look at. **A correct check with a narrow scope is
+indistinguishable from a broad one unless it states its boundary.** Write the boundary down.
 
 Practices that actually caught things:
 
@@ -161,6 +170,39 @@ numbers** — on SOD-123 SMD footprints. Ordering the value strings verbatim del
 not fit. The footprints were right, the netlist was right, and nothing compares a value string to
 a package. Check the package implied by every part number against the footprint actually placed.
 
+### 3a. The same mistake one level down: `size` is a bounding box, not copper
+
+The courtyard lesson above is a special case of a wider one, and the wider one bit later in
+exactly the same way.
+
+A pad's `size` field is a **bounding box**. A circle fills **π/4 = 79%** of it; an oval less. The
+router picked connection points from cells "inside the pad **rectangle**" — correct for the 330
+rect and roundrect pads, wrong for all 49 round ones — so tracks terminated up to **0.4 mm outside
+the copper** on 26 pads, every through-hole part on the board. 40 unconnected items and 30 dangling
+tracks.
+
+**What makes it worth its own entry is why it survived.** That code already carried a long comment
+about fixing this exact failure once before — *"cells whose centre is just outside the pad …
+accounted for most of 104 unconnected items"* — and that earlier fix had tested the **rectangle**.
+Identical symptom, one shape-class too shallow. To anyone reading later, including the person who
+wrote it, the area looked solved. It then survived a complete DRC-checked routing run and a
+written routing report.
+
+**Rules:**
+
+- **A shape has at least three different extents — copper, courtyard, bounding box — and they are
+  not interchangeable.** Name which one each check uses, in the check.
+- **Conservative in one direction is not conservative in the other.** Stamping a round pad as its
+  bounding box is *correct* for clearance (it over-reserves) and *wrong* for choosing a connection
+  point (it over-permits). The fix kept the rectangle for the first and used the true shape for the
+  second. Ask which way a simplification errs, per use.
+- **When you fix a bug, ask whether the fix covers the whole class or just the instance you had.**
+  A fix that names its scope ("rectangle") would have made the gap visible; one that reads as
+  general ("inside the pad") hides it.
+
+*Generalises to any geometry code, and to any correction written up so confidently that the next
+reader stops looking.*
+
 *Generalises to every PCB project.* Weight scales with how many footprints come from stock
 libraries you did not draw — which is most of them, and stock libraries are exactly where this
 kind of surprise lives.
@@ -251,6 +293,37 @@ to a fine geometric grid with continuous clearance is a category error.
 **If you are writing a router: do preferred directions first, then measure before adding anything
 else.** The techniques that felt most sophisticated were the worst value.
 
+### 5a. Every number in that table was measured over a geometry bug
+
+Added after the fact, and it is the most important qualification in this document.
+
+At the time of that study, the router chose connection points from a pad's **bounding box**
+instead of its copper. `size` is a bounding box; a circle fills **π/4 = 79%** of it. On 44 circle
+and 5 oval pads a track could terminate up to **0.4 mm outside the metal** — 26 pads stranded,
+every through-hole part on the board, and 2445 grid cells accepted as valid connection points that
+were not on copper at all.
+
+**What that does to a benchmark.** The defect was a *constant* across all nine methods, so the
+ranking survives — an additive offset does not reorder a list. Everything else about the table is
+compromised:
+
+- Every `unconnected` figure is inflated by ~26 pads' worth of items.
+- **"38 is the best achievable" was never an algorithmic result.** After fixing the pad model the
+  same configuration reached **0 unrouted nets**.
+- "Best-of-N reordering is worthless" was measured where the failures reordering *cannot* fix
+  dominated. With the geometry fixed, promotion took the remaining failures 3 → 1 → 0 in two extra
+  passes. The conclusion inverted.
+
+**The transferable rule: a benchmark inherits every bug present when it ran.** Conclusions drawn
+from it are conditional on a model nobody re-validated. When you fix something upstream of a
+measurement, the measurement is stale — re-run it, or mark it. Ranking usually survives a constant
+offset; absolute values and any conclusion of the form *"X earns nothing"* usually do not.
+
+**And this was the second time on this project that a bug was mistaken for an algorithmic
+ceiling.** §6 records the first. The tell was identical both times — several different
+configurations landing on suspiciously similar numbers — which is exactly what §6 already said to
+watch for, written up, in this same document, before it happened again.
+
 ---
 
 ## 6. Diagnosis: separate "the geometry forbids this" from "my search lost"
@@ -281,9 +354,91 @@ mitigations you added for the symptom.*
 
 *Generalises to any constrained-search problem.*
 
+### 6a. "Is the placement wrong?" is answerable with numbers — answer it before redesigning
+
+When one connection would not route, the natural question was whether the board needed
+re-laying-out. It did not, and the evidence took minutes:
+
+| | |
+|---|---|
+| pad copper | 8.2% of the board |
+| top-layer track copper | 7.9% |
+| bottom-layer track copper | 6.1% |
+| nets routed | 82 of 82, zero electrical violations |
+
+**A board at 8% utilisation does not have a placement problem.** The decisive test, though, was
+sharper than a density figure: remove each of the eight nets fencing the blocked region, one at a
+time, and re-run the search. **Five of the eight opened a route.** That converts "maybe the layout
+is wrong" into "one track needs to move", in one script, with no judgement involved.
+
+*Ask what would have to be true for the placement to be the cause, then measure that.* Utilisation
+bounds it; a single-obstacle ablation identifies it.
+
 ---
 
-## 7. Tooling gotchas (KiCad-specific, but the shapes are general)
+## 7. The ground pour is not a plane, and the thing that fixes routing is what breaks it
+
+On a two-layer board the pour is **whatever copper survives between the bottom-layer tracks**.
+Here they cut it into **eight pieces**: one body of 4656 mm² and seven fragments of 0.6–24.6 mm².
+
+The mechanism is a direct consequence of §5's headline result. **Preferred layer directions makes
+every bottom-layer track prefer vertical. Parallel vertical tracks slice the pour into vertical
+stripes.** The single change that made the board routable is the same one that fragments its
+ground plane. Both effects are real; neither is a reason to drop the technique; you must expect
+the second when you adopt the first.
+
+**Why it is dangerous rather than merely untidy.** Ground vias are dropped *before* the signals —
+correctly, because a via needs its own spot on both layers, and dropping them last left five pads
+with no path to the plane. But dropping first means dropping onto an **empty** bottom layer. The
+signals routed afterwards slice the plane out from under vias that were perfectly placed when they
+were placed. A ground pad left connected to a 10 mm² island is an **open circuit**, and a pour
+hides it completely: the board looks connected in every rendering, and DRC reports it only as one
+unconnected item among many.
+
+**The pass that fixes it must read the fill, not predict it.** A grid approximation of "where
+copper can go" is not the polygon set the tool actually filled; a predicted version missed two of
+the real cases. The fill is the only authority on which copper is joined to which — so the
+workflow becomes `route → fill → repair → fill → check`, with the second fill mandatory because
+the repair adds copper.
+
+**Ordering that fixes one problem often creates another.** Do not treat "before" and "after" as
+alternatives to choose between: drop early to get the layer space, then verify afterwards that
+what you aimed at still exists.
+
+*Generalises to any two-layer or plane-starved board, and to any pipeline where an early stage
+commits to a resource a later stage consumes.*
+
+---
+
+## 8. Editing a file another tool has rewritten
+
+Three separate traps in one additive pass, all with the same shape: **code that was correct for a
+file the pipeline generates is wrong for the same file after another tool re-saves it.**
+
+- **Anchors multiply.** An insert anchored on `(embedded_fonts no)` was safe when the generator
+  wrote exactly one. After the layout tool re-saved the board there were **134** — one inside
+  every footprint — and the first match was inside a connector. The assert passed, the write
+  succeeded, and the file was unloadable.
+- **Identifier tables vanish.** Copper is written as `(net 66)` by the generator and
+  `(net "SUMV_AVG")` by the tool. A re-saved board has **zero** top-level net declarations — the
+  numeric table is gone — so an appended bare code resolves to whatever that number now means.
+  This silently split an unrelated net into two halves and produced two dangling vias.
+- **Same-net is not the same as safe.** A new via placed onto an existing one is legal *copper*
+  and an illegal *hole*. Clearance logic keyed on nets will not stop it, because a via of the same
+  net is not foreign copper. **A drill is not a net.**
+
+The second one is the instructive one, because of how it presented: the symptom was *"the change I
+just made produced two new errors on a net I never touched"*, which invites the conclusion that the
+change was wrong. It was not. **Verify the thing you just changed is innocent before redesigning
+around it** — a five-line diff of segment counts per net cleared it (16 → 0 on the intended net,
+nothing else altered) and pointed at the real cause.
+
+*Generalises to any format written by two programs — anchors, identifier tables and uniqueness
+assumptions are all things the other program is free to change.*
+
+---
+
+## 9. Tooling gotchas (KiCad-specific, but the shapes are general)
 
 - **Design rules do not live in the board file.** A `(rules ...)` block inside `.kicad_pcb` makes
   KiCad refuse to load it. They live in the `.kicad_pro`. And there, `min_clearance` is a *floor
@@ -309,7 +464,7 @@ a preparation step", "another tool rewrites your format", "the CLI is a subset" 
 
 ---
 
-## 8. Judgment
+## 10. Judgment
 
 - **Do not sign the human's sign-off.** This project's design review says it is signed by a human
   rather than generated as already-passed. An agent ticking its own boxes destroys the instrument.
@@ -329,7 +484,7 @@ a preparation step", "another tool rewrites your format", "the CLI is a subset" 
 
 ---
 
-## 9. Suggested order of operations for a new board
+## 11. Suggested order of operations for a new board
 
 Ordered so the expensive-to-reverse checks come before the work that depends on them.
 
@@ -345,8 +500,9 @@ Ordered so the expensive-to-reverse checks come before the work that depends on 
    routing attempt.
 6. **Routing: preferred layer directions from the first attempt.** Measure against DRC. Add
    nothing else until you have measured.
-7. **Fill the planes, then DRC.** Then generate the report *from the board*, never from the
-   router's own tallies.
+7. **Fill the planes, check the pour is ONE region, repair, fill again, then DRC.** A pour is not
+   a plane — bottom-layer tracks cut it into islands, and a ground via on an island is an open
+   circuit the pour hides. Generate the report *from the board*, never from the router's tallies.
 8. **Procurement check with real part numbers** — it will find BOM defects nothing else can, such
    as through-hole part numbers on SMD footprints, or a jumper with no shunt on the BOM.
 9. **Bring-up checks that name what has never been measured**, and be explicit that analysis is
@@ -354,7 +510,7 @@ Ordered so the expensive-to-reverse checks come before the work that depends on 
 
 ---
 
-## 10. What this project still does not know
+## 12. What this project still does not know
 
 Included because a lessons document that only lists wins is itself a check that cannot fail.
 
