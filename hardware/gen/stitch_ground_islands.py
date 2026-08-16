@@ -104,6 +104,28 @@ def existing_copper(text: str):
     return vias
 
 
+def _render_segments_by_name(segments) -> str:
+    """Segments carrying a net NAME, not a net code -- see `append_copper()`."""
+    from shook_router import LAYER_NAME, _f, uid
+    return "\n".join(
+        f"\t(segment\n\t\t(start {_f(x1)} {_f(y1)})\n\t\t(end {_f(x2)} {_f(y2)})\n"
+        f"\t\t(width {_f(w)})\n\t\t(layer \"{LAYER_NAME[layer]}\")\n"
+        f"\t\t(net \"{net}\")\n\t\t(uuid \"{uid()}\")\n\t)"
+        for x1, y1, x2, y2, layer, w, net in segments
+    )
+
+
+def _render_vias_by_name(vias) -> str:
+    """Vias carrying a net NAME, not a net code -- see `append_copper()`."""
+    from shook_router import VIA_DRILL, VIA_PAD as _VP, _f, uid
+    return "\n".join(
+        f"\t(via\n\t\t(at {_f(x)} {_f(y)})\n\t\t(size {_f(_VP)})\n"
+        f"\t\t(drill {_f(VIA_DRILL)})\n\t\t(layers \"F.Cu\" \"B.Cu\")\n"
+        f"\t\t(net \"{net}\")\n\t\t(uuid \"{uid()}\")\n\t)"
+        for x, y, net in vias
+    )
+
+
 def append_copper(text: str, router: Router, net_codes) -> str:
     """ADD this pass's copper, keeping everything already on the board.
 
@@ -123,13 +145,132 @@ def append_copper(text: str, router: Router, net_codes) -> str:
 
     Anchors on the file's own final closing paren instead, which is unambiguous at any point
     in the workflow.
+
+    THIRD, and the one that actually bit: the copper is emitted with the net's NAME, not its
+    code. `render_segments()` writes `(net 66)`; pcbnew writes `(net "SUMV_AVG")`. A board
+    pcbnew has re-saved has **zero** top-level `(net N "name")` declarations -- it drops the
+    numeric table entirely -- so a bare code refers to a mapping that no longer exists, and
+    KiCad resolves it to whatever that number now means. Appending code-keyed copper to a
+    filled board silently reassigns nets: it split `GAUGE3_LED_A` into two disconnected halves
+    and produced two dangling vias, on a net this pass never touched.
     """
-    body = "\n".join(x for x in (render_segments(router.segments, net_codes),
-                                 render_vias(router.vias, net_codes)) if x)
+    body = "\n".join(x for x in (_render_segments_by_name(router.segments),
+                                 _render_vias_by_name(router.vias)) if x)
     assert body.strip(), "nothing to append -- caller should not have got here"
     stripped = text.rstrip()
     assert stripped.endswith(")"), "board file does not end with a closing paren"
     return stripped[:-1] + body + "\n)\n"
+
+
+_SEG_RE = re.compile(
+    r'\t\(segment\s*\(start ([-\d.]+) ([-\d.]+)\)\s*\(end ([-\d.]+) ([-\d.]+)\)'
+    r'\s*\(width ([-\d.]+)\)\s*\(layer "([^"]+)"\)\s*\(net\s+(?:\d+\s+)?"?([^")]*)"?\)'
+    r'(?:(?!\n\t\().)*?\n\t\)\n', re.S)
+_VIA_RE = re.compile(
+    r'\t\(via\s*\(at ([-\d.]+) ([-\d.]+)\)(?:(?!\n\t\().)*?\(net\s+(?:\d+\s+)?"?([^")]*)"?\)'
+    r'(?:(?!\n\t\().)*?\n\t\)\n', re.S)
+
+
+def _strip_net(text: str, net: str) -> str:
+    """Remove one net's tracks and vias, leaving everything else untouched."""
+    out = _SEG_RE.sub(lambda m: "" if m.group(7).strip('"') == net else m.group(0), text)
+    out = _VIA_RE.sub(lambda m: "" if m.group(3).strip('"') == net else m.group(0), out)
+    assert out != text, f"stripping {net} removed nothing -- PARSER failure, not an empty net"
+    return out
+
+
+def _grid_from(text, pads, net_ids):
+    """A grid with every track and via currently in `text` stamped as an obstacle."""
+    g = build_grid(pads, net_ids, 96.0, 66.0)
+    for m in re.finditer(
+        r'\(segment\s*\(start ([-\d.]+) ([-\d.]+)\)\s*\(end ([-\d.]+) ([-\d.]+)\)'
+        r'\s*\(width ([-\d.]+)\)\s*\(layer "([^"]+)"\)\s*\(net\s+(?:\d+\s+)?"?([^")]*)"?\)',
+        text,
+    ):
+        x1, y1, x2, y2 = (float(m.group(k)) for k in (1, 2, 3, 4))
+        w = float(m.group(5))
+        lay = F_CU if m.group(6) == "F.Cu" else B_CU
+        nid = net_ids.get(m.group(7).strip('"'), 0)
+        n = max(int(math.hypot(x2 - x1, y2 - y1) / (GRID / 2)), 1)
+        for k in range(n + 1):
+            g.stamp_rect(lay, x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n, w, w, nid)
+    for (x, y, netname) in existing_copper(text):
+        g.stamp_rect(None, x, y, VIA_PAD, VIA_PAD, net_ids.get(netname, 0))
+        cx, cy = g.cell(x, y)
+        r = int(math.ceil(VIA_HOLE_KEEPOUT_MM / GRID))
+        g.via_keepout[max(cy - r, 0):cy + r + 1, max(cx - r, 0):cx + r + 1] = True
+    return g
+
+
+def rip_assisted_stitch(text, frag_poly, main_poly, pads, pads_by_net, net_ids, net_codes):
+    """Move ONE signal track so a sealed pour fragment can reach the plane.
+
+    The last resort, and on this board the only thing that works for fragment #1: a
+    3.7 x 13.6mm vertical strip fenced by eight different nets, with no escape from any of its
+    1125 cells on either layer.
+
+    **That is not a density problem.** This board is 8.2% pad copper, 7.9% `F.Cu` track and
+    6.1% `B.Cu` track, and all 82 nets route with zero electrical violations. It is an artifact
+    of preferred layer directions -- `B.Cu` prefers VERTICAL, so parallel vertical tracks slice
+    the bottom pour into vertical stripes. The strategy that made this board routable at all
+    (83 -> 39 unconnected) is the same one that fragments its ground plane.
+
+    Measured before being relied on: removing any ONE of `MAXD_X`, `HP_Y`, `MAXV`, `COMB` or
+    `RMS_X` opens a route; removing `BUF_OUT`, `MAXD_Y` or `SUMV_FB` does not. So the fix is
+    one track moved, and moving one costs nothing here -- every candidate is a sub-10 Hz analog
+    net with no length matching and no impedance control (`routing.md`).
+
+    Tries the SHORTEST candidate first: less copper to re-route is less to go wrong, and a net
+    that then fails to re-route is rejected outright rather than left worse than it started.
+    """
+    xs = [p[0] for p in frag_poly]
+    ys = [p[1] for p in frag_poly]
+    lengths: dict[str, float] = {}
+    for m in re.finditer(
+        r'\(segment\s*\(start ([-\d.]+) ([-\d.]+)\)\s*\(end ([-\d.]+) ([-\d.]+)\)'
+        r'\s*\(width [-\d.]+\)\s*\(layer "([^"]+)"\)\s*\(net\s+(?:\d+\s+)?"?([^")]*)"?\)',
+        text,
+    ):
+        x1, y1, x2, y2 = (float(m.group(k)) for k in (1, 2, 3, 4))
+        net = m.group(6).strip('"')
+        if net == POUR_NET or net not in pads_by_net:
+            continue
+        near = (min(x1, x2) < max(xs) + 2 and max(x1, x2) > min(xs) - 2
+                and min(y1, y2) < max(ys) + 2 and max(y1, y2) > min(ys) - 2)
+        if near:
+            lengths[net] = lengths.get(net, 0.0) + math.hypot(x2 - x1, y2 - y1)
+    candidates = sorted(lengths, key=lambda n: lengths[n])
+    print(f"   rip-up candidates near the fragment: "
+          f"{[(n, round(lengths[n], 1)) for n in candidates]}")
+
+    from shook_router import POWER_NETS, W_POWER
+
+    for net in candidates:
+        text2 = _strip_net(text, net)
+        g2 = _grid_from(text2, pads, net_ids)
+        r2 = Router(g2, net_ids)
+        nid = net_ids[POUR_NET]
+        fb, fv = g2.forbidden_for(nid, W_SIGNAL), g2.forbidden_for(nid, VIA_PAD)
+        goals = {(B_CU, ix, iy) for iy in range(g2.ny) for ix in range(g2.nx)
+                 if not fv[F_CU, iy, ix] and not fv[B_CU, iy, ix]
+                 and not g2.via_keepout[iy, ix] and _in_poly(g2.mm(ix, iy), main_poly)}
+        starts = [(B_CU, ix, iy) for iy in range(g2.ny) for ix in range(g2.nx)
+                  if not fb[B_CU, iy, ix] and _in_poly(g2.mm(ix, iy), frag_poly)]
+        path = r2._search(POUR_NET, starts, goals, fb, fv)
+        if path is None:
+            print(f"      ripping {net}: fragment still sealed")
+            continue
+        r2._commit(POUR_NET, path, W_SIGNAL)
+        # Put the ripped net back, now routing AROUND the new stitch.
+        before = len(r2.failed)
+        r2.route_net(net, pads_by_net[net], W_POWER if net in POWER_NETS else W_SIGNAL)
+        if len(r2.failed) != before:
+            print(f"      ripping {net}: stitch found, but {net} could not be re-routed "
+                  f"-- rejected rather than left disconnected")
+            continue
+        print(f"      ripping {net} ({lengths[net]:.1f}mm): stitched AND {net} re-routed")
+        return append_copper(text2, r2, net_codes), net
+    return None, None
 
 
 def main() -> int:
@@ -222,6 +363,12 @@ def main() -> int:
     # room for a track to leave it in any direction on either layer. The via is not the thing
     # that needs to escape -- the ISLAND is, and an island of 10-25mm^2 has far more perimeter
     # to try than one boxed-in via does. Let the search pick where to cross.
+    # Grow the CONNECTED SET as we go, rather than aiming everything at the original main
+    # polygon. A fragment stitched a moment ago is electrically part of the plane, even though
+    # the fill still draws it as a separate polygon (the tracks that split it are still there).
+    # Treating it as off-limits makes later fragments reach further than they have to -- and
+    # fragment #1 is walled in tightly enough that "further than it has to" means "not at all".
+    connected = [main_poly]
     stitched, failed = 0, []
     for k, (area, poly) in enumerate(islands[1:], start=1):
         occupants = [(x, y) for (x, y, n) in vias if n == POUR_NET and _in_poly((x, y), poly)]
@@ -240,19 +387,44 @@ def main() -> int:
         for (vx, vy) in occupants:
             cx, cy = g.cell(vx, vy)
             starts.extend([(F_CU, cx, cy), (B_CU, cx, cy)])
-        if not starts:
-            failed.append(f"#{k} ({area:.1f}mm^2): no routable cell on the fragment at all")
-            continue
         path = router._search(POUR_NET, starts, goals, forbidden, forb_via)
         if path is None:
             failed.append(f"#{k} ({area:.1f}mm^2, {len(occupants)} via(s)): no route to the "
-                          f"main body from any of its {len(starts)} cells")
+                          f"connected set from any of its {len(starts)} cells")
             continue
         router._commit(POUR_NET, path, W_SIGNAL)
         stitched += 1
+        connected.append(poly)
+        for iy in range(g.ny):
+            for ix in range(g.nx):
+                if (not forb_via[F_CU, iy, ix] and not forb_via[B_CU, iy, ix]
+                        and not g.via_keepout[iy, ix] and _in_poly(g.mm(ix, iy), poly)):
+                    goals.add((B_CU, ix, iy))
         print(f"   fragment #{k} ({area:.1f}mm^2, {len(occupants)} via(s)): stitched")
     for f in failed:
         print(f"   fragment {f}")
+
+    # Anything still sealed gets the last resort: move one signal track out of its way.
+    ripped = []
+    if failed:
+        out = append_copper(text, router, net_codes) if stitched else text
+        for k, (area, poly) in enumerate(islands[1:], start=1):
+            if not any(f.startswith(f"#{k} ") for f in failed):
+                continue
+            print(f"   fragment #{k}: no ordinary stitch exists -- trying rip-up assistance")
+            new_text, net = rip_assisted_stitch(out, poly, main_poly, pads, pads_by_net,
+                                                net_ids, net_codes)
+            if new_text is None:
+                print(f"   fragment #{k}: NO rip-up candidate works -- still unconnected")
+                continue
+            out, stitched = new_text, stitched + 1
+            ripped.append(net)
+        if ripped or stitched:
+            BOARD_PATH.write_text(out)
+            print(f"wrote {BOARD_PATH}: {stitched} stitch(es)"
+                  + (f", re-routed {', '.join(ripped)} to make room" if ripped else ""))
+            print("RE-FILL the pour now (fill_zones.py) -- these stitches change it.")
+            return 0
 
     if not stitched:
         print("no stitches emitted")

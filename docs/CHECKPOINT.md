@@ -7,8 +7,8 @@ Handoff for a fresh session. Branch `feat/wl-shook-v1`.
 Tasks 1–10, 11 (Steps 3, 3b, 4), 12, 12b, 12c and 15 of
 [`superpowers/plans/2026-08-13-wl-shook.md`](superpowers/plans/2026-08-13-wl-shook.md) are complete.
 Schematic done and ERC-clean across four sheets; BOM locked; enclosure modelled and dimensionally
-verified; **the board is placed and routed — 80 of 82 nets, zero electrical DRC violations** — with
-a filled `AGND` pour on `B.Cu`. **80 tests.**
+verified; **the board is placed and FULLY routed — 82 of 82 nets, ZERO unconnected items, zero electrical DRC violations** — with
+a filled `AGND` pour on `B.Cu`. **90 tests.**
 
 **Nothing has been fabricated, assembled or measured.** Every figure in this repository is derived
 or sourced from a datasheet. Not one is a measurement.
