@@ -8,7 +8,7 @@ Tasks 1–10, 11 (Steps 3, 3b, 4), 12, 12b, 12c and 15 of
 [`superpowers/plans/2026-08-13-wl-shook.md`](superpowers/plans/2026-08-13-wl-shook.md) are complete.
 Schematic done and ERC-clean across four sheets; BOM locked; enclosure modelled and dimensionally
 verified; **the board is placed and routed — 80 of 82 nets, zero electrical DRC violations** — with
-a filled `AGND` pour on `B.Cu`. 74 tests.
+a filled `AGND` pour on `B.Cu`. **78 tests.**
 
 **Nothing has been fabricated, assembled or measured.** Every figure in this repository is derived
 or sourced from a datasheet. Not one is a measurement.
@@ -18,7 +18,31 @@ Design record (renders, decisions, rulings, open gates):
 
 ---
 
-## Session 4: the USB-C could not be plugged in
+## Session 4, part 2: the enclosure
+
+Three things closed, in this order, each unblocking the next.
+
+**Spec §5.4's recessed USB-C port is built** — the first panel penetration this generator cuts,
+and the only one that could be: every other opening is in the lid. §5.4 concedes a hazard it
+cannot interlock (a plugged cable bonds ground through the VBUS return and defeats the floating
+supply) and answers it with three mitigations; `D10` is one, the `wl-works` checklist is another,
+and this was the third — tracked in no plan task and no generator until now. A 19 × 14 mm surround
+standing 3.5 mm proud, a 14 × 9 mm pocket 5.0 mm deep, narrowing to a 9.54 × 3.76 mm aperture.
+`J2`'s X is *read from the board*, never typed.
+
+**Component heights are sourced** — 126 parts measured from their shipped STEP models, the BNC
+from TE's own customer drawing (`C-1478204` Rev C) since KiCad ships no model for it. The open
+item asked about *clearance*; the answer was that nothing collides and the real problem is
+**reach**: every top-actuated part sat 17–21 mm below the lid.
+
+**The cell is chosen and the shell is resized** — a protected 18650 in its own floor-level bay
+with a separate cover plate, closing spec §12 item 9. `INNER_H_MM` 30.0 → 21.5, shell
+102 × 72 × 33 → 102 × 98 × 24.5. **The clamp-pillar margin got worse, not better, and the
+prediction that it would improve was mine and wrong** — see `enclosure/README.md`, "Task 12d."
+
+---
+
+## Session 4, part 1: the USB-C could not be plugged in
 
 Found while preparing the enclosure's panel penetrations — the largest remaining
 agent-executable item, and the thing this session set out to do.
