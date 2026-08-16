@@ -310,3 +310,89 @@ def test_the_router_refuses_a_via_where_only_a_track_fits():
     assert router._search("TESTNET", start, goal, track, track) is not None, (
         "the fixture cannot distinguish the two masks, so the test above proves nothing"
     )
+
+
+# ---------------------------------------------------------------------------------------
+# Pad SHAPE. `size` is a bounding box, not the copper -- see Pad.contains().
+# ---------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "shape, w, h, point, expected",
+    [
+        # A circle fills 79% of its bounding box. The box CORNER is the failure that cost
+        # 26 pads: inside `size`, outside the copper.
+        ("circle", 2.0, 2.0, (0.99, 0.0), True),     # on the axis, just inside the radius
+        ("circle", 2.0, 2.0, (0.70, 0.70), True),    # diagonal, r=0.990 -- inside
+        ("circle", 2.0, 2.0, (0.71, 0.71), False),   # diagonal, r=1.004 -- outside,
+        # and this pair is deliberate: 0.01mm apart across the boundary, because the
+        # first draft of this test asserted True for BOTH and was caught by the code.
+        ("circle", 2.0, 2.0, (0.9, 0.9), False),     # box corner region -- NOT copper
+        ("circle", 2.0, 2.0, (1.01, 0.0), False),    # past the radius
+        # KiCad's oval is a stadium, not an ellipse: the straight flanks are full-width.
+        ("oval", 4.0, 2.0, (1.0, 0.99), True),       # flank, near the long edge
+        ("oval", 4.0, 2.0, (1.95, 0.9), False),      # inside the box, outside the end cap
+        ("rect", 2.0, 1.0, (0.99, 0.49), True),      # a rect really is its box
+        ("rect", 2.0, 1.0, (1.01, 0.0), False),
+    ],
+)
+def test_pad_contains_uses_the_real_shape_not_the_bounding_box(shape, w, h, point, expected):
+    """`Pad.contains()` is what stops the router connecting to bare board beside a pad.
+
+    The router stamps pad copper as a rectangle on purpose -- that is CONSERVATIVE for
+    clearance and must stay. What may not be conservative is the choice of connection point,
+    because a cell inside the box but outside the copper produces a track that starts next to
+    the pad rather than on it. DRC calls that unconnected; the router cannot see it at all.
+    """
+    p = R.Pad("X", "1", "NET", 0.0, 0.0, w, h, "F.Cu", False, shape=shape)
+    assert p.contains(*point) is expected
+
+
+def test_no_track_ends_inside_a_pads_bounding_box_but_off_its_copper(board):
+    """The general form of the defect, asserted against the real board.
+
+    A track endpoint that lands in the gap between a pad's bounding box and its actual copper
+    is the exact signature: the router believes it connected, the file is valid, ERC is clean,
+    and only a DRC run reports "Track [NET] ... unconnected to Pad N [NET]". It cost 26 pads
+    and most of 40 unconnected items -- every through-hole part on this board -- and it
+    survived a full DRC-checked routing run because an earlier fix for the same failure had
+    tested the pad RECTANGLE and looked like it already covered this.
+    """
+    pads = R.read_pads(board)
+    ends = {}
+    for m in re.finditer(
+        r'\(segment\s*\(start ([-\d.]+) ([-\d.]+)\)\s*\(end ([-\d.]+) ([-\d.]+)\)'
+        r'\s*\(width [-\d.]+\)\s*\(layer "[^"]+"\)\s*\(net\s+(?:\d+\s+)?"?([^")]*)"?\)',
+        board,
+    ):
+        net = m.group(5).strip('"')
+        ends.setdefault(net, []).append((float(m.group(1)), float(m.group(2))))
+        ends[net].append((float(m.group(3)), float(m.group(4))))
+    assert ends, (
+        "parsed no track endpoints from the board -- PARSER failure, not an unrouted board; "
+        "this assertion would otherwise pass having checked nothing"
+    )
+
+    # The defect is a pad whose ONLY apparent connection is off its copper -- not merely any
+    # endpoint in the corner region. Those two are different, and asserting the broad version
+    # over-triggers: a track that PASSES THROUGH a pad puts an intermediate vertex wherever the
+    # grid path bends, which can land in a rounded corner while the adjacent segment still
+    # covers the pad completely. Two such vertices exist on this board (`R8.1`, `U6.9`) and DRC
+    # confirms both pads are connected -- 0 dangling tracks. Flagging them would be a test
+    # reporting a defect the board does not have, which is its own kind of failure.
+    stranded = []
+    for p in pads:
+        if not p.net or p.net not in ends:
+            continue
+        in_box = [e for e in ends[p.net]
+                  if abs(e[0] - p.x) <= p.w / 2 + 1e-9 and abs(e[1] - p.y) <= p.h / 2 + 1e-9]
+        if in_box and not any(p.contains(*e) for e in in_box):
+            d = min(math.dist(e, (p.x, p.y)) for e in in_box)
+            stranded.append(
+                f"{p.ref}.{p.num} ({p.net}, {p.shape} {p.w}x{p.h}): every track endpoint that "
+                f"reaches it is off its copper -- nearest {d:.3f}mm from centre"
+            )
+    assert not stranded, (
+        "pads whose only track endpoints lie between the bounding box and the real copper:\n  "
+        + "\n  ".join(sorted(set(stranded)))
+    )

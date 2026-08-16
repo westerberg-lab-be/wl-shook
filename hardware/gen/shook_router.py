@@ -144,12 +144,48 @@ LAYER_NAME = {F_CU: "F.Cu", B_CU: "B.Cu"}
 # Reading the placed board
 # ---------------------------------------------------------------------------
 class Pad:
-    __slots__ = ("ref", "num", "net", "x", "y", "w", "h", "layers", "is_th", "drill")
+    __slots__ = ("ref", "num", "net", "x", "y", "w", "h", "layers", "is_th", "drill",
+                 "shape", "rratio")
 
-    def __init__(self, ref, num, net, x, y, w, h, layers, is_th, drill=0.0):
+    def __init__(self, ref, num, net, x, y, w, h, layers, is_th, drill=0.0,
+                 shape="rect", rratio=0.25):
         self.ref, self.num, self.net = ref, num, net
         self.x, self.y, self.w, self.h = x, y, w, h
         self.layers, self.is_th, self.drill = layers, is_th, drill
+        self.shape, self.rratio = shape, rratio
+
+    def contains(self, x: float, y: float, eps: float = 1e-9) -> bool:
+        """Is (x, y) on this pad's REAL copper -- not merely inside its bounding box?
+
+        The distinction is the whole reason this method exists. `size` gives a bounding box,
+        and for the 44 `circle` and 5 `oval` pads on this board that box is up to 41% larger
+        in area than the copper. Routing to a box corner puts a track end in bare board
+        beside a round pad, and the router cannot tell: on the grid it connected.
+
+        That cost 26 pads and most of 40 unconnected items, across every through-hole part on
+        the board -- SW1, SW2, JP1, JP2, RV1, J3, D10 and all six THT film capacitors. It is
+        the SAME defect `_cells_of()` already documents fixing once ("cells whose centre is
+        just OUTSIDE the pad ... accounted for most of 104 unconnected items"): that round
+        used the pad RECTANGLE, which is right for a rect pad and wrong for a round one. One
+        shape class deeper, same silence.
+        """
+        dx, dy = abs(x - self.x), abs(y - self.y)
+        rx, ry = self.w / 2, self.h / 2
+        if self.shape == "circle":
+            return dx * dx + dy * dy <= rx * rx + eps
+        if self.shape == "oval":
+            # KiCad's oval is a stadium (rectangle capped by semicircles on the short axis),
+            # not an ellipse -- an ellipse would understate the copper and needlessly reject
+            # usable connection cells.
+            r = min(rx, ry)
+            if rx >= ry:
+                return dx <= rx - r + eps or (dx - (rx - r)) ** 2 + dy * dy <= r * r + eps
+            return dy <= ry - r + eps or dx * dx + (dy - (ry - r)) ** 2 <= r * r + eps
+        if self.shape == "roundrect":
+            r = min(rx, ry) * 2 * self.rratio
+            ix, iy = max(dx - (rx - r), 0.0), max(dy - (ry - r), 0.0)
+            return dx <= rx + eps and dy <= ry + eps and ix * ix + iy * iy <= r * r + eps
+        return dx <= rx + eps and dy <= ry + eps
 
     def __repr__(self):
         return f"Pad({self.ref}.{self.num} {self.net!r} @({self.x:.2f},{self.y:.2f}))"
@@ -166,6 +202,7 @@ _SIZE_RE = re.compile(r"\(size ([-\d.]+) ([-\d.]+)\)")
 _NET_RE = re.compile(r'\(net (?:(\d+) )?"([^"]*)"\)')
 _LAYERS_RE = re.compile(r"\(layers ([^)]*)\)")
 _DRILL_RE = re.compile(r"\(drill (?:oval )?([\d.]+)")
+_RRATIO_RE = re.compile(r"\(roundrect_rratio ([\d.]+)\)")
 
 
 def read_pads(pcb_text: str) -> list[Pad]:
@@ -191,7 +228,7 @@ def read_pads(pcb_text: str) -> list[Pad]:
             pm = _PAD_RE.match(child)
             if not pm:
                 continue
-            num, ptype = pm.group(1), pm.group(2)
+            num, ptype, pshape = pm.group(1), pm.group(2), pm.group(3)
             pat = _AT_RE.search(child)
             px, py, prot = float(pat.group(1)), float(pat.group(2)), float(pat.group(3) or 0)
             sm = _SIZE_RE.search(child)
@@ -210,8 +247,10 @@ def read_pads(pcb_text: str) -> list[Pad]:
             layers = lm.group(1) if lm else ""
             is_th = ptype in ("thru_hole", "np_thru_hole")
             dm = _DRILL_RE.search(child)
+            rrm = _RRATIO_RE.search(child)
             pads.append(Pad(ref, num, net, ax, ay, w, h, layers, is_th,
-                            float(dm.group(1)) if dm else 0.0))
+                            float(dm.group(1)) if dm else 0.0, pshape,
+                            float(rrm.group(1)) if rrm else 0.25))
     return pads
 
 
@@ -646,7 +685,7 @@ class Router:
         """Grid cells inside a pad that this net may occupy -- its connection points."""
         out = []
         layers = (F_CU, B_CU) if pad.is_th else ((F_CU,) if "F.Cu" in pad.layers else (B_CU,))
-        # Only cells whose CENTRE lies inside the pad rectangle. `copper` is stamped with the
+        # Only cells whose CENTRE lies on the pad's REAL COPPER. `copper` is stamped with the
         # touching rule, so it also marks cells whose centre is just OUTSIDE the pad -- and a
         # path starting on one of those emits a track that begins in bare board next to the
         # pad instead of on it. KiCad then reports exactly what is happening: "Track [NET] on
@@ -654,6 +693,13 @@ class Router:
         # net is right, and it touches nothing. That accounted for most of 104 unconnected
         # items, and it is invisible without a DRC run -- the router believed it had connected
         # them, because on the grid it had.
+        #
+        # `pad.contains()`, NOT the bounding box. The first fix for the above tested the pad
+        # RECTANGLE, which is correct for a rect pad and wrong for a round one: `size` is a
+        # bounding box, and a circle fills only 79% of it. Routing to a corner reproduced the
+        # very defect this comment describes, on 26 pads -- every through-hole part on the
+        # board -- and it survived a full DRC-checked routing run because the failure mode is
+        # identical and the earlier fix looked like it already covered it.
         x0, x1 = pad.x - pad.w / 2, pad.x + pad.w / 2
         y0, y1 = pad.y - pad.h / 2, pad.y + pad.h / 2
         ix0, ix1 = int(math.ceil(x0 / GRID)), int(math.floor(x1 / GRID))
@@ -663,7 +709,7 @@ class Router:
             found = False
             for x in range(max(ix0, 0), min(ix1, self.g.nx - 1) + 1):
                 for y in range(max(iy0, 0), min(iy1, self.g.ny - 1) + 1):
-                    if self.g.copper[l, y, x] == nid:
+                    if self.g.copper[l, y, x] == nid and pad.contains(*self.g.mm(x, y)):
                         out.append((l, x, y))
                         found = True
             if not found and 0 <= cx < self.g.nx and 0 <= cy < self.g.ny:
@@ -741,6 +787,83 @@ class Router:
                 continue
             self._commit(net, path, W_SIGNAL)
             stats["vias"] += 1
+        return stats
+
+    def pour_components(self, nid: int) -> "np.ndarray":
+        """Label the regions of `B.Cu` the pour can actually reach, after routing.
+
+        A pour is not a plane on a two-layer board -- it is whatever copper is left between
+        the bottom-layer tracks, and those tracks CUT it. On this board they cut it into
+        eight pieces: one body of 4656 mm^2 and seven fragments of 0.6-24.6 mm^2.
+        """
+        from scipy import ndimage
+
+        free = ~self.g.forbidden_for(nid, W_SIGNAL)[B_CU]
+        labels, _n = ndimage.label(free)
+        return labels
+
+    def repair_pour_islands(self, net: str, pads: list[Pad], reach_mm: float = 6.0) -> dict:
+        """Re-drop any ground via that signal routing has since stranded on a fragment.
+
+        THE ORDERING THAT CAUSES THIS IS DELIBERATE AND STAYS. `drop_to_pour()` runs BEFORE
+        the signals, because a ground via needs its own spot on both layers and by the time
+        every signal is routed the bottom layer under a fine-pitch pin is spoken for -- five
+        AGND pads had no path to the plane when drops went last. But dropping first means
+        dropping onto an EMPTY B.Cu, and the signals then routed over it slice the plane into
+        islands underneath vias that were fine when they were placed.
+
+        So the two passes are not alternatives, they are a before and an after: drop early to
+        get the layer space, then check afterwards whether the plane those drops aimed at
+        still exists, and re-drop the ones it no longer does.
+
+        Left unrepaired this is a **real open circuit on a ground pad**, and it is exactly the
+        failure `drop_to_pour()`'s own docstring warns a pour makes invisible: the board looks
+        connected in every rendering, DRC reports it only as an unconnected item among many,
+        and nothing else notices at all.
+        """
+        labels = self.pour_components(self.net_ids[net])
+        sizes = np.bincount(labels.ravel())
+        sizes[0] = 0
+        main = int(sizes.argmax())
+        stats = {"checked": 0, "stranded": [], "repaired": [], "failed": []}
+
+        nid = self.net_ids[net]
+        forbidden = self.g.forbidden_for(nid, W_SIGNAL)
+        forb_via = self.g.forbidden_for(nid, VIA_PAD)
+        r_cells = int(reach_mm / GRID)
+        for pad in pads:
+            if pad.is_th:
+                continue
+            stats["checked"] += 1
+            # Is any B.Cu copper this pad reaches on the MAIN body?
+            cx, cy = self.g.cell(pad.x, pad.y)
+            mine = [(x, y) for (l, x, y) in self._cells_of_existing(nid)
+                    if l == B_CU and abs(x - cx) <= r_cells and abs(y - cy) <= r_cells]
+            if any(labels[y, x] == main for x, y in mine):
+                continue
+            stats["stranded"].append(f"{pad.ref}.{pad.num}")
+            starts = self._cells_of(pad, nid)
+            goals = set()
+            for dx in range(-r_cells, r_cells + 1):
+                for dy in range(-r_cells, r_cells + 1):
+                    x, y = cx + dx, cy + dy
+                    if not (0 <= x < self.g.nx and 0 <= y < self.g.ny):
+                        continue
+                    if dx * dx + dy * dy > r_cells * r_cells:
+                        continue
+                    # Only the main body counts now -- that is the whole point of this pass.
+                    if (labels[y, x] == main and not forb_via[F_CU, y, x]
+                            and not forb_via[B_CU, y, x] and not self.g.via_keepout[y, x]):
+                        goals.add((B_CU, x, y))
+            if not starts or not goals:
+                stats["failed"].append(f"{pad.ref}.{pad.num}")
+                continue
+            path = self._search(net, starts, goals, forbidden, forb_via)
+            if path is None:
+                stats["failed"].append(f"{pad.ref}.{pad.num}")
+                continue
+            self._commit(net, path, W_SIGNAL)
+            stats["repaired"].append(f"{pad.ref}.{pad.num}")
         return stats
 
 
@@ -976,6 +1099,23 @@ def _route_once(pads, pads_by_net, net_codes, width, height, priority, verbose,
             print(f"   routed {i}/{len(order)} nets, {len(router.segments)} segments, "
                   f"{len(router.vias)} vias, {len(router.failed)} failures")
 
+    # AFTER the signals, because the signals are what breaks the plane the ground vias were
+    # aimed at. See Router.repair_pour_islands().
+    for net in sorted(n for n in POUR_NETS if n in pads_by_net):
+        rep = router.repair_pour_islands(net, pads_by_net[net])
+        pour_stats[net]["stranded"] = rep["stranded"]
+        pour_stats[net]["repaired"] = rep["repaired"]
+        # A pad this pass could not repair is still a ground pad with no plane. Fold it into
+        # the SAME `failed` list drop_to_pour() reports through, so it reaches the summary
+        # line and `check_all_nets_connected()` rather than being a quieter kind of failure.
+        for ref in rep["failed"]:
+            if ref not in pour_stats[net]["failed"]:
+                pour_stats[net]["failed"].append(ref)
+        if verbose and (rep["stranded"] or rep["failed"]):
+            print(f"   pour {net}: {len(rep['stranded'])} drops stranded on a fragment by "
+                  f"signal routing, {len(rep['repaired'])} re-dropped onto the main body, "
+                  f"{len(rep['failed'])} still unreachable")
+
     return router, pour_stats
 
 
@@ -1171,7 +1311,14 @@ def main() -> int:
     width, height = 96.0, 66.0
     print(f"routing {BOARD_PATH.name}: grid {GRID}mm, clearance {CLEARANCE}mm, "
           f"tracks {W_SIGNAL}/{W_POWER}mm, via {VIA_PAD}/{VIA_DRILL}mm")
-    router, pads_by_net, net_codes, pour_stats = route_board(text, width, height)
+    # attempts=4, not 1. The `attempts=1` default and the benchmark behind it
+    # ("the reordering earns nothing -- attempt 1 was the best attempt in every run") were
+    # both measured while Pad.contains() did not exist, so 26 pads were unreachable for a
+    # GEOMETRIC reason no amount of reordering could fix. With that fixed the only remaining
+    # failures are CONGESTION -- RMSIN_Y spans 9mm between adjacent parts and still failed --
+    # which is precisely what promoting a failed net to the front of the next pass addresses.
+    # A conclusion measured under a broken model does not survive fixing the model.
+    router, pads_by_net, net_codes, pour_stats = route_board(text, width, height, attempts=4)
 
     extents = switching_net_extent(router.segments, router.vias, pads_by_net)
     assert_switching_nets_stayed_local(extents)

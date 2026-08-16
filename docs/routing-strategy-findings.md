@@ -1,5 +1,33 @@
 # Which routing strategy actually works — measured, not assumed
 
+> ## ⚠ Every number below was measured with a geometry bug present. Read this first.
+>
+> **Added 2026-08-15, after the fact.** At the time of this benchmark, `shook_router.py` chose
+> its connection points from a pad's **bounding box** rather than its copper. A circle fills
+> only π/4 = 79% of its box, so on all 44 `circle` and 5 `oval` pads a track could terminate up
+> to 0.4 mm outside the metal. That stranded **26 pads** — every through-hole part on the board
+> — and no routing strategy could fix it, because it is geometric, not algorithmic.
+>
+> **What that means for this table.** The defect was a *constant* across all nine methods, so
+> the **ranking is probably still sound** — an additive offset does not reorder a list. But:
+>
+> - Every `unconn` figure is inflated by roughly 26 pads' worth of items.
+> - **The floor was never algorithmic.** Reading "the best method lands at 38" as *where
+>   routers land on this board* was wrong. After fixing the pad model, the same greedy + HV +
+>   rip-up configuration reaches **0 unrouted nets**.
+> - The conclusion that best-of-N reordering "earns nothing" was measured under the same
+>   defect, where the failures reordering could not help dominated. With the geometry fixed the
+>   remaining failures were pure congestion, and **promotion fixed both of them in two extra
+>   passes** — 3 → 1 → 0.
+>
+> **This is the second time on this project that a bug was mistaken for an algorithmic
+> ceiling.** The first is recorded in `CHECKPOINT.md`: *"an earlier handoff said '20 unrouted,
+> and that is this router's ceiling' … that was a statement about the algorithm, not the
+> board."* The tell is identical both times — several different configurations landing on
+> suspiciously similar numbers, which is the signature of a shared constant obstacle, not of a
+> search running out of room. **Re-run the benchmark before trusting the absolute figures
+> below; the harness is still re-runnable and nothing else about it was wrong.**
+
 **2026-08-15.** Eight strategies, identical placement, one routing attempt each (no best-of-N,
 because best-of-N is itself a strategy and confounds everything else). Every run written to its
 own board, pour filled with KiCad's own filler, and scored by `kicad-cli pcb drc`.

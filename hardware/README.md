@@ -351,11 +351,27 @@ python3 -u hardware/gen/shook_router.py        # tracks, vias, the AGND zone out
 /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/3.9/bin/python3 \
     hardware/gen/fill_zones.py
 
+# reconnect any ground drop the signal routing stranded on a pour fragment, then RE-FILL
+python3 hardware/gen/stitch_ground_islands.py
+/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/3.9/bin/python3 \
+    hardware/gen/fill_zones.py
+
 kicad-cli pcb drc --severity-all --format json -o /tmp/drc.json hardware/shook/shook.kicad_pcb
 python3 -c "import sys; sys.path.insert(0,'hardware/gen'); \
   from pathlib import Path; import shook_router as r; \
   print(r.write_routing_report(drc_json=Path('/tmp/drc.json')))"
 ```
+
+**Why the stitch pass, and why it needs the fill before it.** A pour on a two-layer board is not
+a plane — it is whatever copper survives between the bottom-layer tracks, and those tracks cut
+it. Here they cut it into eight pieces: one body of ~4656 mm² and seven fragments of
+0.6–24.6 mm². Ground vias are dropped **before** the signals (a via needs its own spot on both
+layers; five AGND pads had no path to the plane when drops went last), which means they are
+dropped onto an empty `B.Cu` — and the signals routed afterwards slice the plane out from under
+vias that were perfectly placed at the time. A drop left on a 10 mm² island is an **open
+circuit on a ground pad**, and the pour makes it invisible: the board looks connected in every
+rendering. `stitch_ground_islands.py` reads the polygons KiCad *actually* filled — not a
+prediction — which is why it has to run after a fill, and why a second fill has to follow it.
 
 **Why the fill is not optional.** `AGND` is carried by a pour, not by tracks — 22% of every
 connection on this board. `shook_router.py` emits the zone as an outline with no fill polygons
