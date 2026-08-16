@@ -343,7 +343,9 @@ skipping the fill makes the DRC report meaningless rather than merely incomplete
 
 ```bash
 python3 hardware/gen/gen_shook_pcb.py          # placement (wipes any existing copper)
-python3 hardware/gen/shook_router.py           # tracks, vias, the AGND zone outline. ~30-45 min
+python3 -u hardware/gen/shook_router.py        # tracks, vias, the AGND zone outline. ~30-45 min
+#            ^^ -u matters: without it Python buffers stdout when redirected to a log,
+#               so a 40-minute run shows nothing at all until it finishes
 
 # fill the pour with KiCad's OWN filler -- note the interpreter
 /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/3.9/bin/python3 \

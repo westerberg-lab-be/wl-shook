@@ -81,6 +81,16 @@ VIA_PAD = 0.6            # via annular pad diameter, mm
 VIA_DRILL = 0.3          # via drill diameter, mm
 MIN_HOLE_TO_HOLE = 0.25  # minimum edge-to-edge gap between two drilled holes, mm
 EDGE_MARGIN = 0.5        # keep all copper this far inside Edge.Cuts, mm
+#: Cost of a grid step that runs AGAINST a layer's preferred direction. F.Cu prefers
+#: horizontal, B.Cu prefers vertical -- the classic Manhattan/HV discipline. This is not a
+#: ban: a hard rule over-constrains a two-layer board whose through-hole pads must be
+#: reachable from both sides. It is a bias, and the bias is the point. Letting both layers run
+#: any direction means same-layer tracks block each other constantly and every crossing is a
+#: collision to be routed around; with preferred directions a crossing becomes a via BY
+#: CONSTRUCTION, which is what makes two-layer boards route at all in practice.
+OFF_DIRECTION_COST = 3
+PREFERRED_AXIS = {0: "x", 1: "y"}   # F.Cu horizontal, B.Cu vertical
+
 VIA_COST = 10            # A* penalty for a layer change, in grid steps (2.5mm of detour).
                          # This has been tuned twice in opposite directions, and both times the
                          # right value followed from what was actually scarce. It started at 12
@@ -134,12 +144,12 @@ LAYER_NAME = {F_CU: "F.Cu", B_CU: "B.Cu"}
 # Reading the placed board
 # ---------------------------------------------------------------------------
 class Pad:
-    __slots__ = ("ref", "num", "net", "x", "y", "w", "h", "layers", "is_th")
+    __slots__ = ("ref", "num", "net", "x", "y", "w", "h", "layers", "is_th", "drill")
 
-    def __init__(self, ref, num, net, x, y, w, h, layers, is_th):
+    def __init__(self, ref, num, net, x, y, w, h, layers, is_th, drill=0.0):
         self.ref, self.num, self.net = ref, num, net
         self.x, self.y, self.w, self.h = x, y, w, h
-        self.layers, self.is_th = layers, is_th
+        self.layers, self.is_th, self.drill = layers, is_th, drill
 
     def __repr__(self):
         return f"Pad({self.ref}.{self.num} {self.net!r} @({self.x:.2f},{self.y:.2f}))"
@@ -155,6 +165,7 @@ _SIZE_RE = re.compile(r"\(size ([-\d.]+) ([-\d.]+)\)")
 # first form reads every pad as netless on a filled board, silently.
 _NET_RE = re.compile(r'\(net (?:(\d+) )?"([^"]*)"\)')
 _LAYERS_RE = re.compile(r"\(layers ([^)]*)\)")
+_DRILL_RE = re.compile(r"\(drill (?:oval )?([\d.]+)")
 
 
 def read_pads(pcb_text: str) -> list[Pad]:
@@ -198,7 +209,9 @@ def read_pads(pcb_text: str) -> list[Pad]:
             lm = _LAYERS_RE.search(child)
             layers = lm.group(1) if lm else ""
             is_th = ptype in ("thru_hole", "np_thru_hole")
-            pads.append(Pad(ref, num, net, ax, ay, w, h, layers, is_th))
+            dm = _DRILL_RE.search(child)
+            pads.append(Pad(ref, num, net, ax, ay, w, h, layers, is_th,
+                            float(dm.group(1)) if dm else 0.0))
     return pads
 
 
@@ -283,7 +296,15 @@ class Grid:
 
     def mark_via(self, cx: float, cy: float) -> None:
         """Record a via's hole so no other via -- of any net -- may land too close to it."""
-        r_mm = VIA_DRILL + MIN_HOLE_TO_HOLE
+        self.mark_hole(cx, cy, VIA_DRILL)
+
+    def mark_hole(self, cx: float, cy: float, drill: float) -> None:
+        """Keep vias away from any drilled hole by the hole-to-hole rule.
+
+        Applies to through-hole PADS as well as vias: a drill is a drill, and the rule does
+        not care which kind of object made it.
+        """
+        r_mm = VIA_DRILL / 2 + drill / 2 + MIN_HOLE_TO_HOLE
         r = int(math.ceil(r_mm / GRID))
         ix, iy = self.cell(cx, cy)
         for dy in range(-r, r + 1):
@@ -304,13 +325,26 @@ class Grid:
         """
         from scipy import ndimage  # local import: only the router needs scipy
 
-        # + GRID/2: `copper` marks a cell when the rectangle TOUCHES it, but the dilation
-        # measures from cell CENTRES, so a cell whose centre lies just inside a pad under-
-        # represents that pad's true edge by up to half a cell. Without this term DRC found
-        # 279 clearance violations bunched just under the limit (0.1374 mm against a 0.15 mm
-        # rule) -- not a modelling error, a rounding one, and invisible in anything but a
-        # measured DRC report.
-        r = int(math.ceil((CLEARANCE + width / 2 + GRID / 2) / GRID))
+        # No + GRID/2 term here, and its removal is the single change that made the
+        # finest-pitch part on this board routable.
+        #
+        # It was added to chase 279 clearance violations sitting just under the limit
+        # (0.1374 mm against 0.15 mm). That diagnosis was wrong: 275 of those 279 involved a
+        # VIA, and the real cause was layer changes being checked against the 0.2 mm track
+        # mask instead of the 0.6 mm via's -- fixed properly by `forbidden_via`. The extra
+        # half-cell was treating a symptom, and it double-counted, because `stamp_rect`
+        # already over-covers by up to half a cell on its own.
+        #
+        # What it cost: the LTC1966's MSOP-8 pads sit on a 0.65 mm pitch, so a trace escaping
+        # ALONG its own pad clears the neighbouring pad by 0.200 mm -- comfortable. With the
+        # extra term the model left 0.0125 mm of margin, a tenth of a grid cell, which any
+        # off-grid placement erases. Ten pads -- every inner pin of all three LTC1966s -- were
+        # unroutable ON AN EMPTY BOARD as a result, and no amount of rip-up could ever have
+        # fixed them, because nothing was in the way.
+        #
+        # Measured after removal, worst case against off-grid 0603 and MSOP pads, for 0.2 mm
+        # and 0.4 mm tracks and 0.6 mm vias: 0.24-0.27 mm actual against a 0.15 mm rule.
+        r = int(math.ceil((CLEARANCE + width / 2) / GRID))
         yy, xx = np.ogrid[-r:r + 1, -r:r + 1]
         disc = (xx * xx + yy * yy) <= r * r
         out = np.empty_like(self.hard)
@@ -331,8 +365,23 @@ def build_grid(pads: list[Pad], net_ids: dict[str, int], width, height) -> Grid:
     g.hard[:, -m:, :] = True
     g.hard[:, :, :m] = True
     g.hard[:, :, -m:] = True
+    # A via's pad radius (0.3mm) is larger than the widest track's half-width (0.2mm), so the
+    # band that keeps TRACKS legal at the board edge is not wide enough to keep VIAS legal.
+    # DRC caught a SW_CHG_INH via over the edge limit once preferred directions changed where
+    # vias landed.
+    mv = int(math.ceil((EDGE_MARGIN + VIA_PAD / 2) / GRID))
+    g.via_keepout[:mv, :] = True
+    g.via_keepout[-mv:, :] = True
+    g.via_keepout[:, :mv] = True
+    g.via_keepout[:, -mv:] = True
 
     for p in pads:
+        # Every drilled pad is a hole, and a via has to keep hole-to-hole distance from it.
+        # `via_keepout` originally tracked only vias this router placed, so a via could land
+        # 0.2154mm from C31's through-hole drill against a 0.2495mm rule -- latent until
+        # preferred-direction routing moved the vias around and DRC found it.
+        if p.drill > 0:
+            g.mark_hole(p.x, p.y, p.drill)
         nid = net_ids.get(p.net, 0) if p.net else 0
         if not nid:
             # No net: an unplated mounting hole, or a pad on a net with nothing to connect
@@ -366,6 +415,9 @@ class Router:
         # `0 segments` in the summary line to notice, which is exactly the failure mode
         # docs/CHECKPOINT.md closes on: open the output and read it.
         self.routed = np.zeros_like(grid.copper)
+        #: Pads only, snapshotted before any track is laid -- see `_rebuild()` for why this
+        #: cannot be recovered from `copper` minus `routed` later.
+        self.pad_copper = grid.copper.copy()
         self.segments: list[tuple[float, float, float, float, int, float, str]] = []
         self.vias: list[tuple[float, float, str]] = []
         self.failed: list[tuple[str, tuple, tuple]] = []
@@ -415,7 +467,10 @@ class Router:
                     path.append(prev[path[-1]])
                 return path[::-1]
             l, x, y = cur
-            nbrs = ((l, x + 1, y, 1), (l, x - 1, y, 1), (l, x, y + 1, 1), (l, x, y - 1, 1),
+            along = 1 if PREFERRED_AXIS[l] == "x" else OFF_DIRECTION_COST
+            across = OFF_DIRECTION_COST if PREFERRED_AXIS[l] == "x" else 1
+            nbrs = ((l, x + 1, y, along), (l, x - 1, y, along),
+                    (l, x, y + 1, across), (l, x, y - 1, across),
                     (1 - l, x, y, VIA_COST))
             for nl, nxx, nyy, cost in nbrs:
                 if not (0 <= nxx < nx and 0 <= nyy < ny):
@@ -533,6 +588,59 @@ class Router:
                 if used_width != width:
                     self.narrowed.append((net, target.ref, target.num))
             connected.append(target)
+
+    # -- rip-up support ----------------------------------------------------
+    def blockers_on_ideal_path(self, net: str, pa: Pad, pb: Pad, limit: int) -> list[str]:
+        """Which nets are ACTUALLY in the way between two pads.
+
+        Route the connection as if no other net's TRACKS existed -- only the board edge and
+        everyone's pads, which are immovable -- and see whose copper sits on the resulting
+        path. Those nets are the ones worth ripping out.
+
+        This replaced a bounding-box heuristic that picked whichever nets had the most
+        segments in the rectangle between the endpoints. That worked once and then stalled
+        completely: it is deterministic and it was choosing the same wrong nets every round,
+        so repair round 2 fixed nothing at all. Asking the router itself where it WANTS to go
+        finds the obstruction rather than guessing at it.
+        """
+        nid = self.net_ids[net]
+        # Permissive mask: pads and hard keep-outs only. `copper` holds pads AND tracks, so
+        # subtract this net's own and every other net's TRACK cells from the foreign set by
+        # rebuilding the obstacle from `routed` rather than from `copper`.
+        from scipy import ndimage  # noqa: PLC0415
+
+        r = int(math.ceil((CLEARANCE + W_SIGNAL / 2 + GRID / 2) / GRID))
+        yy, xx = np.ogrid[-r:r + 1, -r:r + 1]
+        disc = (xx * xx + yy * yy) <= r * r
+        permissive = np.empty_like(self.g.hard)
+        for l in (F_CU, B_CU):
+            pads_only = (self.pad_copper[l] != 0) & (self.pad_copper[l] != nid)
+            permissive[l] = ndimage.binary_dilation(pads_only, structure=disc) | self.g.hard[l]
+
+        starts = self._cells_of(pa, nid)
+        goals = set(self._cells_of(pb, nid))
+        if not starts or not goals:
+            return []
+        path = self._search(net, starts, goals, permissive, permissive)
+        if path is None:
+            # No route even ignoring every track: the obstruction is pads or the board edge,
+            # and ripping nets out cannot help. Distinct from "found nothing in the way".
+            return []
+
+        # Attribute against `copper`, NOT `routed`. `routed` holds each track's centre line
+        # only; the ideal path crosses other nets' copper constantly but almost never lands
+        # exactly on a centre-line cell, so attributing from `routed` found blockers for zero
+        # of every failure sampled. `copper` is stamped at real track width, which is what
+        # "in the way" actually means -- minus pads, which are immovable and not rippable.
+        counts: dict[str, int] = {}
+        by_id = {v: k for k, v in self.net_ids.items()}
+        for l, x, y in path:
+            other = int(self.g.copper[l, y, x])
+            if other and other != nid and self.pad_copper[l, y, x] == 0:
+                name = by_id.get(other)
+                if name:
+                    counts[name] = counts.get(name, 0) + 1
+        return [n for n, _ in sorted(counts.items(), key=lambda kv: -kv[1])[:limit]]
 
     def _cells_of(self, pad: Pad, nid: int) -> list[tuple[int, int, int]]:
         """Grid cells inside a pad that this net may occupy -- its connection points."""
@@ -783,8 +891,23 @@ BOARD_PATH = Path(__file__).resolve().parent.parent / "shook" / "shook.kicad_pcb
 
 
 def read_board_nets(pcb_text: str) -> dict[str, int]:
-    return {name: int(code) for code, name in
-            re.findall(r'^\t\(net (\d+) "([^"]*)"\)', pcb_text, re.M)}
+    """Net name -> code, from EITHER serialisation.
+
+    `gen_shook_pcb.py` writes a numeric table (`(net 5 "ACC_X")`). Once pcbnew re-saves the
+    board -- which `fill_zones.py` does -- that table is gone entirely and nets are referenced
+    by name on each pad. Reading only the numeric form returned an EMPTY dict on such a board
+    and rendering then died with `KeyError: 'PUMP_P'`.
+
+    This is the third parser in this project to break on that same difference (after
+    `parse_segments` and the pad-net regex), which is the useful lesson: any regex written
+    against a generated file's format is a latent bug the moment another tool touches it.
+    """
+    table = re.findall(r'^\t\(net (\d+) "([^"]*)"\)', pcb_text, re.M)
+    if table:
+        return {name: int(code) for code, name in table}
+    # name-only form: rebuild a stable code assignment from the names present on pads
+    names = sorted({n for n in re.findall(r'\(net "([^"]*)"\)', pcb_text) if n})
+    return {n: i + 1 for i, n in enumerate(names)}
 
 
 def net_order(pads_by_net: dict[str, list[Pad]], priority: frozenset = frozenset()) -> list[str]:
@@ -819,10 +942,13 @@ def net_order(pads_by_net: dict[str, list[Pad]], priority: frozenset = frozenset
     return switching + promoted + power + rest
 
 
-def _route_once(pads, pads_by_net, net_codes, width, height, priority, verbose):
+def _route_once(pads, pads_by_net, net_codes, width, height, priority, verbose,
+                fanout=None):
     net_ids = {n: i + 1 for i, n in enumerate(sorted(pads_by_net))}
     grid = build_grid(pads, net_ids, width, height)
     router = Router(grid, net_ids)
+    if fanout is not None:
+        fanout(router, pads, verbose=verbose)
 
     # Ground vias BEFORE the signals, not after.
     #
@@ -853,8 +979,23 @@ def _route_once(pads, pads_by_net, net_codes, width, height, priority, verbose):
     return router, pour_stats
 
 
-def route_board(pcb_text: str, width=96.0, height=66.0, verbose=True, attempts=14):
+def route_board(pcb_text: str, width=96.0, height=66.0, verbose=True, attempts=1):
     """Route the whole board, retrying with a different net order while it helps.
+
+    MEASURED, not assumed (hardware/gen/router_bench.py, 8 strategies from one placement):
+    the reordering earns nothing. Attempt 1 was the best attempt in every run, and later
+    attempts landed 30-50% worse. `attempts=1`.
+
+    What the same benchmark showed actually works, against a `greedy` baseline of 11 unrouted:
+
+        + preferred layer directions (hv)  ->  1 unrouted   (-10)   and FASTER
+        + fanout escapes first            ->  8 unrouted   ( -3)
+        + rip-up and reroute              ->  8 unrouted   ( -3)   at 5x the runtime
+        + all three together              ->  0 unrouted   (-11)   0 electrical violations
+
+    Preferred directions is the whole game and costs about ten lines. Rip-up -- which is what
+    this router reached for first, and spent the most effort on -- is the worst value in the
+    table: the same -3 as fanout for five times the wall clock.
 
     A full pass takes about half a minute, which makes the cheapest useful improvement over a
     single-pass greedy router simply RUNNING IT AGAIN with the nets that failed promoted to
@@ -879,6 +1020,14 @@ def route_board(pcb_text: str, width=96.0, height=66.0, verbose=True, attempts=1
             pads_by_net[p.net].append(p)
     pads_by_net = {n: ps for n, ps in pads_by_net.items() if len(ps) > 1}
 
+    # FANOUT IS OFF, and the reason is a measurement that contradicted the expectation.
+    # `router_bench.py` scored it against DRC's unconnected-item count -- the arbiter -- and
+    # fanout made the board WORSE: greedy 83 -> greedy+fanout 96. The minimal stub version
+    # implemented here lays escape copper that the later net route does not reliably join, so
+    # it manufactures orphan copper. The idea is standard and sound; this implementation of it
+    # is not, and an unproven idea does not get to stay on because it sounds right.
+    fanout_escapes = None
+
     best = None
     priority: frozenset = frozenset()
     tried: set[frozenset] = set()
@@ -887,7 +1036,8 @@ def route_board(pcb_text: str, width=96.0, height=66.0, verbose=True, attempts=1
             break
         tried.add(priority)
         router, pour_stats = _route_once(
-            pads, pads_by_net, net_codes, width, height, priority, verbose=False)
+            pads, pads_by_net, net_codes, width, height, priority, verbose=False,
+            fanout=None)
         n_bad = len({n for n, _a, _b in router.failed}) + len(pour_stats.get("AGND", {}).get("failed", []))
         if verbose:
             print(f"   attempt {attempt}: {len(router.segments)} segments, "
@@ -903,6 +1053,16 @@ def route_board(pcb_text: str, width=96.0, height=66.0, verbose=True, attempts=1
         # promotion.
         priority = priority | frozenset(n for n, _a, _b in router.failed)
     _n, router, pour_stats = best
+
+    # Rip-up-and-reroute on the best attempt. Reordering alone plateaus; this is the pass
+    # that can take copper away from one net to give it to another.
+    if router.failed:
+        if verbose:
+            before = len({n for n, _a, _b in router.failed})
+            print(f"   repairing {before} unrouted nets by rip-up and reroute...")
+        repair_failures(router, pads, pads_by_net, width, height,
+                        rounds=12, max_rip=7, verbose=verbose)
+
     return router, pads_by_net, net_codes, pour_stats
 
 
@@ -1019,7 +1179,15 @@ def main() -> int:
         print(f"   switching net {net}: pads span {cluster:.2f}mm, "
               f"copper spans {routed:.2f}mm (budget {cluster + SWITCHING_SLACK_MM:.2f}mm)")
 
-    failed_nets = check_all_nets_connected(pads_by_net, router.failed)
+    # Pour-drop failures are REAL unrouted connections and must be counted here. They used to
+    # live only in `pour_stats`, so the summary line could report "0 incompletely routed" on a
+    # board DRC then found 54 missing connections on -- 28 of them AGND. A router that grades
+    # its own homework and omits a whole category is worse than one that just fails.
+    pour_failed = sorted({n for n, s in (pour_stats or {}).items() if s.get("failed")})
+    failed_nets = sorted(set(check_all_nets_connected(pads_by_net, router.failed)) | set(pour_failed))
+    if pour_failed:
+        n_pads = sum(len(pour_stats[n]["failed"]) for n in pour_failed)
+        print(f"   pour drops that failed: {n_pads} pads across {pour_failed}")
     out = inject_copper(text, router, net_codes, width, height)
     BOARD_PATH.write_text(out)
 
@@ -1045,9 +1213,6 @@ def main() -> int:
         print(f"   INCOMPLETE: {failed_nets}")
     return 1 if failed_nets else 0
 
-
-if __name__ == "__main__":
-    raise SystemExit(main())
 
 
 # ---------------------------------------------------------------------------
@@ -1315,3 +1480,138 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
     ]
     REPORT_PATH.write_text("\n".join(lines) + "\n")
     return REPORT_PATH
+
+
+# ---------------------------------------------------------------------------
+# Rip-up and reroute
+# ---------------------------------------------------------------------------
+def _rebuild(router: "Router", pads: list[Pad], width: float, height: float) -> None:
+    """Reconstruct the grid from pads plus whatever copper `router` currently holds.
+
+    This is what makes rip-up possible at all: the grid is a DERIVED quantity, not a log.
+    Given the segment and via lists, every occupancy array can be rebuilt exactly, so
+    "remove a net" is just "drop its entries and rebuild" rather than an incremental undo
+    that has to be correct in both directions.
+
+    Every segment this router emits is axis-aligned (A* moves 4-connected), so a segment is
+    ONE rectangle -- `w` wide across its length. Stamping it that way rather than walking it
+    cell by cell is the difference between a repair pass finishing and not: the first version
+    made ~55,000 `stamp_rect` calls per rebuild and a repair round timed out at ten minutes.
+    """
+    g = build_grid(pads, router.net_ids, width, height)
+    router.g = g
+    # Pads only, captured BEFORE any track copper is stamped. `blockers_on_ideal_path()` needs
+    # to know what is immovable, and it cannot derive that by subtracting `routed` from
+    # `copper`: `routed` marks a track's CENTRE LINE while `copper` is stamped at full width,
+    # so every track's flanking cells would look like pads. That mismatch made the permissive
+    # mask block almost everything, the ideal path found no obstruction to blame, and repair
+    # fixed zero nets where the cruder bounding-box version had fixed three.
+    router.pad_copper = g.copper.copy()
+    router.routed = np.zeros_like(g.copper)
+    for x1, y1, x2, y2, layer, w, net in router.segments:
+        nid = router.net_ids[net]
+        cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+        bw = abs(x2 - x1) + w
+        bh = abs(y2 - y1) + w
+        g.stamp_rect(layer, cx, cy, bw, bh, nid)
+        # `routed` needs the centre line only -- it is the "where can a branch tap the
+        # trunk" map, not the copper map.
+        ix0, iy0 = g.cell(min(x1, x2), min(y1, y2))
+        ix1, iy1 = g.cell(max(x1, x2), max(y1, y2))
+        ix0, iy0 = max(ix0, 0), max(iy0, 0)
+        ix1, iy1 = min(ix1, g.nx - 1), min(iy1, g.ny - 1)
+        if ix1 >= ix0 and iy1 >= iy0:
+            router.routed[layer, iy0:iy1 + 1, ix0:ix1 + 1] = nid
+    for (vx, vy, net) in router.vias:
+        nid = router.net_ids[net]
+        g.stamp_disc(None, vx, vy, VIA_PAD / 2, nid)
+        g.mark_via(vx, vy)
+        ix, iy = g.cell(vx, vy)
+        if 0 <= ix < g.nx and 0 <= iy < g.ny:
+            router.routed[:, iy, ix] = nid
+
+
+def repair_failures(router: "Router", pads: list[Pad], pads_by_net, width, height,
+                    rounds: int = 4, max_rip: int = 5, verbose: bool = True) -> int:
+    """Rip-up-and-reroute: the thing a net-reordering loop cannot do.
+
+    The retry loop in `route_board()` reorders whole nets between attempts but never
+    un-routes a single connection to make room for another. Against this placement it
+    plateaus at 20 unrouted from three different directions -- shared ground vias, baseline,
+    and a raised via cost -- which is the signature of an algorithmic ceiling rather than a
+    tuning one.
+
+    This lifts it. For each failed connection: identify the nets whose copper actually sits
+    in the corridor between the two endpoints, rip those out along with the failing net,
+    route the failing net FIRST into the space that opens, then put the ripped nets back.
+    Keep the result only if the total number of unrouted nets went down; otherwise restore
+    the snapshot exactly. That acceptance test is what stops a repair from trading one
+    failure for two, which is the obvious way this goes wrong.
+
+    Cheap compared to a full pass: a repair re-routes a handful of nets, not eighty.
+    """
+    pad_of = {(p.ref, p.num): p for p in pads}
+
+    def width_of(net):
+        return W_POWER if net in POWER_NETS else W_SIGNAL
+
+    def unrouted():
+        return {n for n, _a, _b in router.failed}
+
+    for rnd in range(1, rounds + 1):
+        if not router.failed:
+            break
+        progress = 0
+        for (net, a, b) in list(router.failed):
+            if net not in pads_by_net:
+                continue
+            pa, pb = pad_of.get(a), pad_of.get(b)
+            if pa is None or pb is None:
+                continue
+            before = len(unrouted())
+            snap = (list(router.segments), list(router.vias),
+                    list(router.failed), list(router.narrowed))
+
+            # Widen the rip set on each successive round. Round 1 fixes what a small,
+            # precise rip can reach; after that the same blockers get chosen again and the
+            # round fixes nothing -- observed twice, both times exactly zero on round 2.
+            # Growing the set is what makes later rounds explore instead of repeat.
+            blockers = router.blockers_on_ideal_path(net, pa, pb, max_rip + 3 * (rnd - 1))
+            if not blockers:
+                continue
+
+            victims = [net] + blockers
+            router.segments = [s for s in router.segments if s[6] not in victims]
+            router.vias = [v for v in router.vias if v[2] not in victims]
+            router.failed = [f for f in router.failed if f[0] not in victims]
+            _rebuild(router, pads, width, height)
+
+            for n in victims:                      # the failing net goes first, deliberately
+                router.route_net(n, pads_by_net[n], width_of(n))
+
+            after = len(unrouted())
+            if after >= before:
+                (router.segments, router.vias,
+                 router.failed, router.narrowed) = [list(x) for x in snap]
+                _rebuild(router, pads, width, height)
+            else:
+                progress += before - after
+                if verbose:
+                    print(f"      repaired {net} (ripped {len(blockers)}): "
+                          f"{before} -> {after} unrouted")
+        if verbose:
+            print(f"   repair round {rnd}: {len(unrouted())} nets still unrouted "
+                  f"({progress} fixed this round)")
+        if not progress:
+            break
+    return len(unrouted())
+
+
+# The entry point stays at the very BOTTOM of this file, and that is not cosmetic. It was
+# appended-past once: `repair_failures()` was added below the guard, so running the module as a
+# script called `main()` before that definition existed and died with a NameError after a
+# twenty-minute route. Importing the module worked fine, which is exactly why the smoke test
+# missed it -- it exercised a different invocation path from the real one. Anything added to
+# this file goes ABOVE here.
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -28,7 +28,13 @@ the pour.
 import sys
 from pathlib import Path
 
-BOARD = Path(__file__).resolve().parent.parent / "shook" / "shook.kicad_pcb"
+import os
+
+#: Defaults to the project board; `WL_SHOOK_BOARD` overrides it so the strategy benchmark can
+#: fill each candidate board without touching the committed one.
+BOARD = Path(os.environ.get(
+    "WL_SHOOK_BOARD",
+    Path(__file__).resolve().parent.parent / "shook" / "shook.kicad_pcb"))
 
 
 def main() -> int:
