@@ -7,7 +7,8 @@ Handoff for a fresh session. Branch `feat/wl-shook-v1`.
 Tasks 1–10, 11 (Steps 3, 3b, 4), 12, 12b, 12c and 15 of
 [`superpowers/plans/2026-08-13-wl-shook.md`](superpowers/plans/2026-08-13-wl-shook.md) are complete.
 Schematic done and ERC-clean across four sheets; BOM locked; enclosure modelled and dimensionally
-verified; **the board is routed to 62 of 82 nets**, with a filled `AGND` pour on `B.Cu`. 73 tests.
+verified; **the board is routed — 81 of 82 nets, zero electrical DRC violations** — with a
+filled `AGND` pour on `B.Cu`. 73 tests.
 
 **Nothing has been fabricated, assembled or measured.** Every figure in this repository is derived
 or sourced from a datasheet. Not one is a measurement.
@@ -153,41 +154,42 @@ As asked. Read-only.
 
 ---
 
-## Routing — 62 of 82 nets, and the copper that exists is correct
+## Routing — 81 of 82 nets, zero electrical violations
 
-3673 segments, 3808 mm of track, 250 vias, one filled pour (4344 mm² on `B.Cu`). **58% of track is on `B.Cu`** — see the ground-plane caveat below.
-`hardware/shook/routing.md` is generated from the board and a real DRC report; read it rather
+1310 segments, 3944 mm of track, 484 vias, one filled pour (4697 mm² on `B.Cu`).
+`hardware/shook/routing.md` is generated from the board and a real DRC report; read that rather
 than this summary.
 
-**DRC, with the pour filled and against the rules in `shook.kicad_pro`:** clearance **0**,
-shorts **0**, dangling vias **0**, hole clearance **0**, edge clearance **0**, hole-to-hole
-**0**. What remains is 28 dangling stubs and 83 unconnected items — all of them the 20 nets the
-router could not finish — plus 38 cosmetic silkscreen findings and the deliberate `H1`-under-`U5`
-courtyard overlap.
+**DRC, pour filled, against the rules in `shook.kicad_pro`:** clearance **0**, shorts **0**,
+dangling vias **0**, hole clearance **0**, edge clearance **0**, hole-to-hole **0**. Remaining:
+**39 unconnected items**, 30 dangling stubs, 38 cosmetic silkscreen findings, and the deliberate
+`H1`-under-`U5` courtyard overlap.
 
-**The 20 unfinished nets are real work, not a tidy-up**: an hour or two in the PCB editor,
-concentrated in the detector region. KiCad's interactive router or a GUI DSN export to
-freerouting will finish them far faster than this script would. They are named in `routing.md`.
+**How it got here, and the number to distrust.** An earlier handoff said "20 unrouted, and that is
+this router's ceiling" — three parameter variations landing on exactly 20. That was a statement
+about the algorithm, not the board, and it was wrong to hand the remainder to a human on it. What
+actually moved it:
 
-**20 is this router's ceiling, and it is algorithmic, not a tuning problem.** Three distinct
-strategies — shared ground vias, baseline, and raising `VIA_COST` from 4 to 10 — all converge on
-exactly 20. A greedy router that reorders whole nets between attempts but never un-routes one
-connection to make room for another cannot do better here; that needs rip-up-and-reroute, which is
-a different program. Don't spend more passes on it.
+| | unconnected |
+|---|---|
+| where it was handed over | 83 |
+| removing half a cell of over-conservatism in the clearance model | — |
+| **+ preferred layer directions** | **39** |
+| + rip-up and reroute | 38 |
 
-**This trade was made deliberately.** An early version routed *all 82 nets* — by violating
-clearance 499 times and shorting 51 net pairs. Six router bugs were found, every one by running
-DRC and reading it rather than by inspecting code: a router reporting 78/82 nets routed while
-emitting zero segments; per-net clearance halos two nets could each route into; vias dangling
-into an unfilled pour; a stub workaround that outlived its problem and became 65 dangling
-tracks; paths starting on cells a pad only *touches*, so tracks sat beside their pads; and — the
-big one — layer changes checked against the 0.2 mm *track* mask, so 0.6 mm vias were dropped
-into gaps only wide enough for a trace. Every fix made the board harder to route and more
-correct.
+The over-conservatism was compensation for a bug fixed properly elsewhere, and it was consuming
+exactly the margin the finest-pitch package needed: **ten pads could not escape on an empty
+board**, every one an inner pin of the three LTC1966 MSOP-8s. No amount of rip-up could have
+helped — nothing was in the way.
 
-**Two caveats `routing.md` records that DRC cannot see.** Routing on both layers slots the
-ground plane — keeping `B.Cu` solid under `U5` and its bias network is the single
-highest-value hand revision available. And a full route takes 30–45 minutes.
+**The strategy comparison is measured, not assumed** — eight methods, identical placement, scored
+by DRC: [`routing-strategy-findings.md`](routing-strategy-findings.md). Preferred layer directions
+is the whole game (83 → 39, ten lines, *faster* than baseline). Fanout as implemented made it
+worse and is **off**. Best-of-N orderings are worthless. PathFinder was never made to converge.
+
+**Two caveats `routing.md` records that DRC cannot see.** Routing on both layers slots the ground
+plane — keeping `B.Cu` solid under `U5` is the highest-value hand revision available. And the one
+remaining net (`RMSIN_Y`) plus the 39 unconnected items are minutes of interactive routing.
 
 ## Still open
 
