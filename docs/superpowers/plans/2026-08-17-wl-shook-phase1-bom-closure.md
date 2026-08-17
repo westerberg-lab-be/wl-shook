@@ -21,7 +21,7 @@ Copied verbatim from the specs. Every task's requirements implicitly include the
 - **Nothing has been fabricated, assembled or measured.** Every figure is derived or datasheet-sourced. Do not write any number in a way that implies measurement.
 - **These values are a published contract to `wl-sync` and must not move:** full-scale 5.000 V; pedestal 0.250 V; output bandwidth ~10 Hz (10.07 Hz realized); high-pass 2 Hz (2.004 Hz realized); averaging τ 187 ms (165–209 ms part to part); output impedance 100 Ω series with clamp diodes at the connector.
 - **These four value sets are not interchangeable:** `R32`=100 k / `R33`=140 k (combiner ratio); `R37`=11.0 k / `R38`=1.0 k (pedestal divider); `R14`–`R19`=169 k with `C15`–`C20`=0.47 µF (2 Hz high-pass, matched across axes); `R9`=1.0 Ω (LP2951 ESR zero).
-- **All 90 tests must pass** at the end of every task. `python3 -m pytest -q` from the repo root.
+- **All 93 tests must pass** at the end of every task. `python3 -m pytest -q` from the repo root.
 - **Regeneration must stay deterministic.** Running the generators twice produces byte-identical output.
 
 ## File Structure
@@ -184,7 +184,7 @@ def test_parser_actually_sees_the_board():
 
 Run: `python3 -m pytest tests/test_bom.py -v`
 
-Expected: `test_parser_actually_sees_the_board` PASSES (the parser works). The other two FAIL — `D1`/`D2`–`D4` are through-hole numbers on SOD-123, and every non-passive lacks an MPN (coverage is currently 0/128).
+Expected: `test_parser_actually_sees_the_board` PASSES (the parser works). The other two FAIL — `D1`/`D2`–`D4` are through-hole numbers on SOD-123, and every non-passive lacks an MPN (coverage is currently 0/31 -- 128 was the total component count from the kicad-happy sourcing audit; the number that belongs here is non-passives only).
 
 If `test_parser_actually_sees_the_board` fails, the regex is wrong for this schematic's formatting. Fix the parser before going further — a broken parser makes the other two tests pass vacuously, which is worse than failing.
 
@@ -274,7 +274,7 @@ Expected: `test_no_through_hole_part_number_on_an_smd_footprint` still FAILS (D2
 python3 -m pytest -q
 ```
 
-Expected: 90 tests, same pass/fail as before this task apart from `test_bom.py`. If `test_netlist.py` changed, the edit touched the netlist and must be reverted — this task changes a value string, not connectivity.
+Expected: 93 tests, same pass/fail as before this task apart from `test_bom.py`. If `test_netlist.py` changed, the edit touched the netlist and must be reverted — this task changes a value string, not connectivity.
 
 - [ ] **Step 5: Commit**
 
@@ -340,7 +340,7 @@ Expected: **PASS.** With `D1` (Task 2) and `D2`–`D4` both fixed, no through-ho
 python3 -m pytest -q
 ```
 
-Expected: 90 tests; `test_netlist.py` unchanged.
+Expected: 93 tests; `test_netlist.py` unchanged.
 
 - [ ] **Step 5: Commit**
 
@@ -413,7 +413,7 @@ python3 -m pytest tests/test_bom.py -v
 python3 -m pytest -q
 ```
 
-Expected: 90 tests pass except `test_every_non_passive_names_an_orderable_part`, which still lists the parts not yet given MPNs (Task 6).
+Expected: 93 tests pass except `test_every_non_passive_names_an_orderable_part`, which still lists the parts not yet given MPNs (Task 6).
 
 - [ ] **Step 4: Commit**
 
@@ -504,7 +504,7 @@ git checkout -- hardware/shook/shook.kicad_pro    # every generator truncates it
 python3 -m pytest -q
 ```
 
-Expected: 90 tests pass. **`test_placement.py` and `test_footprint.py` are the ones that matter here** — if the footprint changed, they are the gate that catches a courtyard collision with `U10`/`U11`.
+Expected: 93 tests pass. **`test_placement.py` and `test_footprint.py` are the ones that matter here** — if the footprint changed, they are the gate that catches a courtyard collision with `U10`/`U11`.
 
 - [ ] **Step 5: Re-run DRC**
 
@@ -616,7 +616,7 @@ kicad-cli sch export bom \
 python3 -m pytest -q
 ```
 
-Expected: 90 tests pass. `shook-bom.csv` now carries MPN and Manufacturer columns.
+Expected: 93 tests pass. `shook-bom.csv` now carries MPN and Manufacturer columns.
 
 - [ ] **Step 4: Commit**
 
@@ -712,7 +712,10 @@ git commit -m "chore: ignore regenerable kicad-happy analyzer output"
 ## Done when
 
 - [ ] `python3 -m pytest -q` → 90 passed, plus 3 new tests in `test_bom.py` all passing
-- [ ] `kicad-cli pcb drc` → 0 violations, 0 unconnected
+- [ ] `kicad-cli pcb drc` → 4 violations, 0 unconnected -- the accepted residuals from commit
+      `3588b96` (2 starved thermals, 1 courtyards_overlap, 1 npth_inside_courtyard), documented
+      in `hardware/shook/routing.md`. Not 0: this board has carried these four, deliberately
+      accepted, since before this phase began
 - [ ] Every non-passive line in `shook-bom.csv` carries an MPN and a Manufacturer
 - [ ] `procurement-check.md` Stock/Price/Lifecycle columns filled and dated; lead time and cell choice still explicitly open
 - [ ] `hardware/shook/non-bom-items.csv` exists and carries the jumper shunts (finding 2 closed)

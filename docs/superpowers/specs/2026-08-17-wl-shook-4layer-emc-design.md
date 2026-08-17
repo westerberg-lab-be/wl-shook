@@ -98,7 +98,7 @@ grounds, not on cost.
 
 `procurement-check.md` names a real MPN per line and leaves Stock / Price / Lead time deliberately
 empty, stating that closing them is *"a human's job with a distributor open"*. Those columns are now
-closable programmatically. **19 of 23 named MPNs verified Active and in stock** against the DigiKey
+closable programmatically. **18 of 23 named MPNs verified Active and in stock** against the DigiKey
 Product Information V4 API on 2026-08-17. Five items are not, and one of them is a fourth BOM defect
 the original check did not catch.
 
@@ -197,7 +197,10 @@ doubler work depends on this reservoir being real.
 
 ### 3.7 Cost
 
-Semiconductors and connectors total **≈ $111/board at qty-1**, excluding `J3` and all passives.
+Semiconductors and connectors total **≈ $111/board ($110.64) at qty-1**, including `J1`–`J3`
+and excluding all passives, the `JP1`/`JP2` headers, `RV1`, `SW1`/`SW2` and the jumper shunt
+(see `procurement-check.md`'s own cost breakdown, which this figure matches). Excluding `J3`'s
+$3.72 gives $106.92 — stated here so the two figures cannot be mistaken for each other.
 `U5` (`ADXL354CEZ`, $64.40) and the three LTC1966s ($31.29) are 86% of it.
 
 ---
@@ -362,7 +365,7 @@ Also preserved: the four non-interchangeable value sets `procurement-check.md` c
 (combiner ratio), `R37`/`R38` (pedestal divider), `R14`–`R19` with `C15`–`C20` (2 Hz high-pass,
 matched across axes), and `R9` = 1.0 Ω (the LP2951 ESR zero, not a decoration).
 
-**Tests.** All 90 must pass. `test_routing.py` and `test_placement.py` will require updating for the
+**Tests.** All 93 must pass. `test_routing.py` and `test_placement.py` will require updating for the
 new stackup; `test_netlist.py` asserts values this revision must not change and is therefore a
 regression gate on §6, not a casualty of it. Byte-identical regeneration is preserved.
 
