@@ -168,10 +168,12 @@ FOOTPRINT_C_BULK = "Capacitor_SMD:C_1206_3216Metric"        # 10uF/47uF class --
 # from wl-sync's own 0805 bulk-cap choice: this sheet's bulk values run up to 47uF (the
 # doubler's pump/output caps), which is more comfortably realised in ceramic at 1206 than
 # 0805 at this project's stated dielectric/voltage margins.
-FOOTPRINT_DIODE = "Diode_SMD:D_SOD-123"                      # 1N5817 -- SMD equivalent of
-# the datasheet's own THT DO-41 recommendation (Diode_THT is not a registered library here,
-# and this whole board is SMD-first); SOD-123 is comfortably rated for the small bootstrap
-# current D1 actually carries (charging a 47uF cap at start-up), well under 1N5817's own 1A.
+FOOTPRINT_DIODE = "Diode_SMD:D_SOD-123"   # B5817W (Good-Ark Semiconductor) -- SOD-123. The BOM
+# used to read "1N5817", which is the DO-41 AXIAL generic and does not fit this
+# land pattern (procurement-check.md finding 1). Verified against the part's own
+# datasheet package drawing on 2026-08-17: https://goodarksemi.com/docs/datasheets/schottky_rectifiers/B581xW.pdf
+# SOD-123 is comfortably rated for the small bootstrap current D1 actually carries (charging
+# a 47uF cap at start-up), well under B5817W's own 1.0A IFM rating.
 FOOTPRINT_CONN2 = "Connector_JST:JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal"
 FOOTPRINT_USB_C = "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"
 FOOTPRINT_SW_DPDT = "Button_Switch_THT:SW_CK_JS202011CQN_DPDT_Straight"
@@ -577,7 +579,11 @@ def _place_doubler(sch, refs):
 
     # D1: anode(2) at VBAT (source side), cathode(1) at VDBL_RAW (bootstrap target).
     d1_ref = sch.next_ref("D")
-    d1_pins = sch.place("Diode", "1N5817", d1_ref, "1N5817", X_D1, Y_D1, footprint=FOOTPRINT_DIODE)
+    d1_pins = sch.place(
+        "Diode", "1N5817", d1_ref, "B5817W", X_D1, Y_D1,
+        footprint=FOOTPRINT_DIODE,
+        extra_props={"MPN": "B5817W", "Manufacturer": "Good-Ark Semiconductor"},
+    )
     ax, ay = pin_pos(X_D1, Y_D1, d1_pins["2"])
     sch.label("VBAT", ax, ay)
     kx, ky = pin_pos(X_D1, Y_D1, d1_pins["1"])
