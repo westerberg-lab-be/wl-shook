@@ -367,7 +367,12 @@ matched across axes), and `R9` = 1.0 Ω (the LP2951 ESR zero, not a decoration).
 
 **Tests.** All 93 must pass. `test_routing.py` and `test_placement.py` will require updating for the
 new stackup; `test_netlist.py` asserts values this revision must not change and is therefore a
-regression gate on §6, not a casualty of it. Byte-identical regeneration is preserved.
+regression gate on §6, not a casualty of it. Regeneration continues to produce no content
+differences — every diff line is a UUID or an instance path, which change on every run by
+design and are not, and cannot be made, byte-identical (`kicad_sch.py` mints a fresh
+`uuid.uuid4()` per run). This is unrelated to the genuinely byte-identical `.kicad_mod`
+footprint regeneration described in `hardware/README.md:32` and `design-review.md:233`, which
+carry no UUIDs to churn.
 
 ---
 
@@ -394,7 +399,7 @@ reader running the analyzer will see them again.
 | Signal chain unchanged | `test_netlist.py`, plus recomputed corner frequencies |
 | Board correctness | `kicad-cli pcb drc`, 0 unconnected, 0 violations |
 | EMC delta | Re-run `analyze_emc.py`; expect GP-001/SU-001 cleared, §7 rules still open |
-| Regeneration | Byte-identical output from the generators |
+| Regeneration | No content differences from the generators — every diff line is a UUID or an instance path, not byte-identical (`kicad_sch.py` mints a fresh UUID per run) |
 
 The EMC re-run is a **measurement of the change, not a target**. Per §1, the score is not the
 objective and a better number is not evidence the rig-facing goal was met.

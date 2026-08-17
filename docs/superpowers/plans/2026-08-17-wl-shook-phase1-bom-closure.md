@@ -22,7 +22,13 @@ Copied verbatim from the specs. Every task's requirements implicitly include the
 - **These values are a published contract to `wl-sync` and must not move:** full-scale 5.000 V; pedestal 0.250 V; output bandwidth ~10 Hz (10.07 Hz realized); high-pass 2 Hz (2.004 Hz realized); averaging τ 187 ms (165–209 ms part to part); output impedance 100 Ω series with clamp diodes at the connector.
 - **These four value sets are not interchangeable:** `R32`=100 k / `R33`=140 k (combiner ratio); `R37`=11.0 k / `R38`=1.0 k (pedestal divider); `R14`–`R19`=169 k with `C15`–`C20`=0.47 µF (2 Hz high-pass, matched across axes); `R9`=1.0 Ω (LP2951 ESR zero).
 - **All 93 tests must pass** at the end of every task. `python3 -m pytest -q` from the repo root.
-- **Regeneration must stay deterministic.** Running the generators twice produces byte-identical output.
+- **Regeneration must stay deterministic.** Running the generators twice produces **no content
+  differences** — every diff line is a `(uuid ...)` or an instance `(path "/...")` line, which
+  change on every run by design (`kicad_sch.py` mints a fresh `uuid.uuid4()` per run). This is
+  not byte-identical output and cannot be made so without removing that UUID minting; verified
+  by regenerating twice and filtering the diff for exactly this on 2026-08-17. (This differs
+  from `.kicad_mod` **footprints**, which genuinely do regenerate byte-identical — see
+  `hardware/README.md:32` and `design-review.md:233` — because footprints carry no UUIDs.)
 
 ## File Structure
 
@@ -719,7 +725,8 @@ git commit -m "chore: ignore regenerable kicad-happy analyzer output"
 - [ ] Every non-passive line in `shook-bom.csv` carries an MPN and a Manufacturer
 - [ ] `procurement-check.md` Stock/Price/Lifecycle columns filled and dated; lead time and cell choice still explicitly open
 - [ ] `hardware/shook/non-bom-items.csv` exists and carries the jumper shunts (finding 2 closed)
-- [ ] Regenerating twice produces byte-identical output
+- [ ] Regenerating twice produces no content differences — every diff line is a UUID or an
+      instance path (not byte-identical: `kicad_sch.py` mints a fresh UUID per run)
 - [ ] The two open decisions (`U4` family, `U7`–`U9` grade) are recorded as questions, not silently resolved
 
 ## What this plan deliberately does not do
