@@ -547,8 +547,22 @@ Expected: **all three tests PASS.** This is the point at which the BOM names an 
 
 - [ ] **Step 3: Regenerate the BOM CSV**
 
+> [!CAUTION]
+> **Do not use the bare `kicad-cli sch export bom -o ... shook.kicad_sch` form.** This step
+> originally did, and that was a defect — caught 2026-08-17 by the Task 6 implementer, who used
+> the project's documented invocation instead. `hardware/README.md:318-331` records why the naive
+> form is wrong, and both failures are silent: (1) it emits **no Tolerance column at all**, so
+> ordering from it "would silently accept 5% parts wherever 1%/5% is required" on a board where
+> every fixed resistor and film capacitor carries a structured Tolerance property; (2) `Qty` is
+> not a real kicad-cli field — only `QUANTITY` is — so a BOM asking for `Qty` gets a silently
+> **empty** quantity column rather than an error.
+
 ```bash
-kicad-cli sch export bom -o hardware/shook/shook-bom.csv hardware/shook/shook.kicad_sch
+kicad-cli sch export bom \
+  --fields "Reference,Value,Tolerance,Footprint,MPN,Manufacturer,QUANTITY" \
+  --labels "Reference,Value,Tolerance,Footprint,MPN,Manufacturer,Qty" \
+  --group-by Value \
+  -o hardware/shook/shook-bom.csv hardware/shook/shook.kicad_sch
 python3 -m pytest -q
 ```
 
