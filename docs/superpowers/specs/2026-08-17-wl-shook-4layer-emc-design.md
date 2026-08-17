@@ -141,11 +141,23 @@ floorplan comment a lid hole reaches it at any setback. A same-pattern replaceme
 height should not move the enclosure. **A different body height will**, and that must be checked
 against `enclosure/gen_enclosure.py`'s lid penetration before the part is accepted.
 
-### 3.2 `D6`–`D9` — `APTL3216SGC` does not exist (fourth BOM defect)
+### 3.2 `D6`–`D9` — `APTL3216SGC` is real and correctly documented, and still not buyable (fourth BOM defect)
 
-Zero hits at DigiKey, Newark and LCSC. Neighbouring real parts do exist — `APTL3216CGCK` (86,566 @
-$0.28) and `APT3216SGC` (64,760 @ $0.22) — which places the defect in the `APTL`/`SGC` *combination*
-rather than in either token.
+**Corrected (fix round 1, 6cdd125): an earlier version of this section said this part "does not
+exist." That is false.** `APTL3216SGC` is a genuine Kingbright part with a real datasheet (Spec
+No. DSAH7934/1203004620, Rev V.3B, dated 06/30/2021, retrieved from kingbrightusa.com), which
+describes exactly what this project's own pre-fix docstring was already reading: "Super Bright
+Green (GaP)", V_F 2.2 V typ / 2.5 V max @ 20 mA, I_V 8 mcd min / 18 mcd typ, 80° viewing angle.
+None of those figures were invented or wrong.
+
+The actual defect is narrower and more interesting: a real, correctly-documented part that
+mainstream distributors simply do not stock — zero hits at DigiKey, Newark and LCSC on
+2026-08-17. Neighbouring real parts do exist — `APTL3216CGCK` (86,566 @ $0.28, a different chip
+technology and rejected on that basis, see `gen_shook_indicators.py:246–252`) and `APT3216SGC`
+(64,760 @ $0.22, the chosen fix — a different, distributor-stocked Kingbright series confirmed
+from its own datasheet, Spec No. DSAC0900/1203001968 Rev V.18B, with an identical V_F). The
+defect is in stocking, not in the part number's own validity — see
+`gen_shook_indicators.py:224–250` for the full correction and both datasheet citations.
 
 This joins the three defects `procurement-check.md` already catalogs, and it is the same species as
 its finding 1: a part number that reads plausible and is not orderable. **`APT` and `APTL` are
