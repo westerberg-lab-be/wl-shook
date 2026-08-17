@@ -4,3 +4,8 @@ __pycache__/
 .pytest_cache/
 enclosure/out/
 .DS_Store
+
+# kicad-happy analyzer output -- regenerable JSON (schematic.json, pcb.json,
+# emc.json) written by the kicad-happy skill's schematic/pcb/emc analyzers.
+# Not tracked; nothing in this repo generates it from source control.
+hardware/shook/analysis/
