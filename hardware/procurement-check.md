@@ -29,7 +29,7 @@ the cell/battery choice, and the two open decisions flagged near the end of this
 
 | Ref | BOM says | That part is | Footprint on the board | Order instead |
 |---|---|---|---|---|
-| `D1` | `1N5817` | **DO-41, axial through-hole** | `Diode_SMD:D_SOD-123` | **`B5817W-7-F`** (Diodes Inc) — 20 V, 1 A Schottky, SOD-123 |
+| `D1` | `1N5817` | **DO-41, axial through-hole** | `Diode_SMD:D_SOD-123` | **`B5817W`** (Good-Ark Semiconductor) — 20 V, 1 A Schottky, SOD-123 |
 | `D2`–`D4` | `1N4148` | **DO-35, axial through-hole** | `Diode_SMD:D_SOD-123` | **`1N4148W-7-F`** (Diodes Inc) — 100 V switching, SOD-123 |
 
 Both are the industry-standard *generic* numbers for their function, and both name glass axial
@@ -37,6 +37,17 @@ parts. The SMD versions carry a different suffix — `W` for SOD-123 — and are
 codes. Ordering the values in `shook-bom.csv` verbatim delivers parts that physically do not fit
 the land pattern. Nothing in this project would have caught it: the footprints are correct, the
 netlist is correct, and ERC/DRC never compare a value string to a package.
+
+**`D1` carries a second layer of history worth stating plainly, not just correcting silently.**
+`B5817W-7-F` (Diodes Inc) — named above until this correction — was this file's own original
+recommendation for fixing the through-hole/SMD mismatch: right on package, wrong on availability.
+It was later found to return zero results at DigiKey, genuinely unstocked, not a live-count
+fluctuation. The part actually verified and committed to the schematic and `shook-bom.csv` is a
+*different manufacturer's* SOD-123 Schottky at the same 20 V/1 A rating: **`B5817W`, Good-Ark
+Semiconductor** — no `-7-F` suffix, not a shortened form of the Diodes Inc code but a genuinely
+different order code from a different maker. The table above and the Semiconductors table below
+both now name the Good-Ark part; a reader going by an older revision of this file, or by memory of
+the first recommendation, would reach for the wrong one.
 
 ### 2. The two jumpers have no shunts on the BOM at all — CLOSED 2026-08-17
 
@@ -117,7 +128,7 @@ netlist would not have caught it. Only asking a distributor would.
 | `U12` | LM339 | **`LM339DR`** | TI | SOIC-14, tape & reel. `LM339N` is DIP — wrong package | 32,349 | $0.29 | | 2026-08-17 (API) |
 | `Q1` | AO3401A | **`AO3401A`** | Alpha & Omega | SOT-23 P-channel. The charge-inhibit interlock FET | 207,072 | $0.52 | | 2026-08-17 (API) |
 | `Q2` | MMBT3904 | **`MMBT3904-7-F`** | Diodes Inc | SOT-23 NPN | 329,862 | $0.16 | | 2026-08-17 (API) |
-| `D1` | 1N5817 | **`B5817W-7-F`** | Diodes Inc | **SOD-123 — see finding 1 above** | 4,544 | $0.23 | | 2026-08-17 (API) |
+| `D1` | 1N5817 | **`B5817W`** | Good-Ark Semiconductor | **SOD-123 — see finding 1 above. `B5817W-7-F` (Diodes Inc) was finding 1's original recommendation and was itself later found unstocked; `B5817W` (no `-7-F`, a different manufacturer) is the part actually verified and committed** | 4,544 | $0.23 | | 2026-08-17 (API) |
 | `D2`–`D4` | 1N4148 | **`1N4148W-7-F`** | Diodes Inc | **SOD-123 — see finding 1 above** | 1,672,040 | $0.18 | | 2026-08-17 (API) |
 | `D5` | BAT54S | **`BAT54S-7-F`** | Diodes Inc | SOT-23 dual series Schottky — the output clamp pair | 92,092 | $0.24 | | 2026-08-17 (API) |
 | `D6`–`D9` | APTL3216SGC | **`APT3216SGC`** | Kingbright | **`APTL3216SGC` (with the `L`) is a real, correctly-documented part with zero stock at every distributor checked — see finding 4 above. `APT3216SGC` (no `L`) is a different, distributor-stocked Kingbright series with an identical V_F, 2.2 V typ / 2.5 V max** | 64,760 | $0.22 | | 2026-08-17 (API) |
