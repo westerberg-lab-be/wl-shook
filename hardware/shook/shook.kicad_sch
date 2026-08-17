@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "f1f1625f-471d-4b2a-864e-7e6001744889")
+	(uuid "614e074b-4de6-45fe-90d4-bb5661ffff7f")
 	(paper "A3")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "5d850156-8cbe-4d1c-aab8-d1182fd4604f")
+		(uuid "58519eeb-bd5a-4783-b697-acb0a596cc6c")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/f1f1625f-471d-4b2a-864e-7e6001744889"
+				(path "/614e074b-4de6-45fe-90d4-bb5661ffff7f"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "91d05321-0f86-4603-ae8b-a06b14e5be21")
+		(uuid "2be730d6-b271-4421-b8c4-45f309875c1f")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/f1f1625f-471d-4b2a-864e-7e6001744889"
+				(path "/614e074b-4de6-45fe-90d4-bb5661ffff7f"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "488b48cc-cae8-4426-90ee-a726c03a1774")
+		(uuid "fa100ac6-5a1d-4adc-87ef-f9c02a9cff9f")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/f1f1625f-471d-4b2a-864e-7e6001744889"
+				(path "/614e074b-4de6-45fe-90d4-bb5661ffff7f"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "517e8fc5-5378-42e1-bb1e-9c2f3cd53061")
+		(uuid "b2c177f2-336b-453a-a7dd-84fe2e57f289")
 		(property "Sheetname" "indicators"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/f1f1625f-471d-4b2a-864e-7e6001744889"
+				(path "/614e074b-4de6-45fe-90d4-bb5661ffff7f"
 					(page "5")
 				)
 			)

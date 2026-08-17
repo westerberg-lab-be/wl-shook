@@ -771,7 +771,11 @@ def _place_precision_max(sch, refs, x: float, y_upper: float):
         sch.label(maxd_net, px, py)
 
         d_ref = sch.next_ref("D")
-        d_pins = sch.place("Diode", "1N4148", d_ref, "1N4148", x + SAT_DX, yrow, footprint="Diode_SMD:D_SOD-123")
+        d_pins = sch.place(
+            "Diode", "1N4148", d_ref, "1N4148W-7-F", x + SAT_DX, yrow,
+            footprint="Diode_SMD:D_SOD-123",
+            extra_props={"MPN": "1N4148W-7-F", "Manufacturer": "Diodes Incorporated"},
+        )
         ax, ay = pin_pos(x + SAT_DX, yrow, d_pins["2"])  # A (anode) -- op-amp output side
         sch.label(maxd_net, ax, ay)
         kx, ky = pin_pos(x + SAT_DX, yrow, d_pins["1"])  # K (cathode) -- MAXV side
