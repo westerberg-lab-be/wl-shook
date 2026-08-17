@@ -216,16 +216,32 @@ light) is carried by the threshold comparison, not by brightness; brightness var
 is an accepted, honestly-quantified side effect of the documented-net constraint, not a
 second, competing indication channel.
 
-LED PART -- Kingbright APTL3216SGC, "Super Bright Green", 3.2x1.6mm SMD (the 1206
+LED PART -- Kingbright APT3216SGC, "Super Bright Green (GaP)", 3.2x1.6mm SMD (the 1206
 imperial size -- the "3216" in the part number IS the metric package size, not the more
 common "0805" this task's brief text loosely suggested; corrected here against the real
-datasheet rather than assumed from the part family's naming pattern). Real datasheet
-(Kingbright Spec No. DSAH7934/1203004620 Rev V.3B, retrieved and read in full this
-session): VF=2.2V typ/2.5V max @ IF=20mA; Iv=8mcd min/18mcd typ @ IF=20mA, 80 degree
-viewing angle. Used here at a few mA, well below its own 20mA test point (this
+datasheet rather than assumed from the part family's naming pattern).
+
+*** BOM-CLOSURE FIX (2026-08-17, task-4-brief.md, .superpowers/sdd/2026-08-17-wl-shook-
+phase1-bom-closure/) *** This generator originally named "APTL3216SGC" here -- a part
+number that returns ZERO hits at DigiKey, element14/Newark and LCSC. "APT" and "APTL"
+are DIFFERENT Kingbright series; the invented value spliced the wrong-series "APTL"
+prefix onto this part's own "SGC" suffix, and that part-number-similarity inference is
+exactly what produced the defect. Fixed to the real, orderable APT3216SGC, confirmed
+from Kingbright's own datasheet (Spec No. DSAC0900/1203001968 Rev V.18B, dated
+12/14/2024, retrieved and read in full) rather than re-guessed from naming. The
+neighbouring APTL3216CGCK (also a real, 3.2x1.6mm SMD green part) was considered and
+REJECTED: it is a different chip technology (AlGaInP, not this part's own GaP) that
+Kingbright does not brand "Super Bright", and its own VF=2.1V typ/2.5V max departs from
+the 2.2V typ/2.5V max this sheet's own series-resistor math below already assumes,
+where APT3216SGC's real VF matches that assumption exactly -- see below.
+
+Real datasheet: VF=2.2V typ/2.5V max @ IF=20mA (an EXACT match to the value already used
+throughout this sheet's own resistor sizing below, both here and in STEP 2 -- NO
+resistor value changes as a result of this fix); Iv=5mcd min/12mcd typ @ IF=20mA, 160
+degree viewing angle. Used here at a few mA, well below its own 20mA test point (this
 generator does not claim a specific mcd figure at 2.9-4.5mA -- not separately
 tabulated, and the datasheet's own normalised graph shows luminous intensity falling
-roughly linearly with current in this region, so real output is dimmer than the 18mcd
+roughly linearly with current in this region, so real output is dimmer than the 12mcd
 typ headline figure, consistent with "modest, glanceable, not showy" being the actual
 design intent for a button-actuated check rather than a continuous display).
 Reused for the charge-status LED too (STEP 2) -- same part, same green -- a deliberate
@@ -305,7 +321,7 @@ rather than assumed, since this branch is new load added onto a net an earlier
 task's own part rating already had to satisfy on its own.
 
 WHY REUSE THE SAME GREEN LED AS THE GAUGE -- deliberate, not an oversight. This part
-(APTL3216SGC) is used FOUR times on this sheet (GAUGE1/2/3 plus this one) rather than
+(APT3216SGC) is used FOUR times on this sheet (GAUGE1/2/3 plus this one) rather than
 sourcing a separate amber/red "charging" colour. Reasoning: (a) it reduces this small
 sheet's own BOM diversity to two LED part numbers total (this one, and the USB one);
 (b) more importantly, it means the ONLY visually distinct indicator anywhere on this
@@ -315,7 +331,7 @@ reinforcing rather than competing with "bright and unmissable". This is a reason
 flagged, revisitable choice (not a claim that colour differentiation between "gauge"
 and "charging" has no value) -- Task 10's own panel silkscreen labelling is what
 actually disambiguates position on the real board, and a reviewer preferring a second
-LED colour for charge status can swap APTL3216SGC for an amber/red equivalent in the
+LED colour for charge status can swap APT3216SGC for an amber/red equivalent in the
 same 1206 footprint without touching anything else on this sheet.
 --------------------------------------------------------------------------------------
 STEP 3 -- USB-CONNECTED INDICATOR. THE SINGLE MOST IMPORTANT CIRCUIT ON THIS SHEET.
@@ -548,7 +564,7 @@ FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"  # LM339 -- same lib i
 FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"  # Q_USB (MMBT3904) -- same lib id this
 # project already uses for BAT54S/AO3401A, confirmed against the real stock MMBT3904
 # child symbol's own Footprint property (module docstring, "SYMBOL SOURCING GOTCHA").
-FOOTPRINT_LED_1206 = "LED_SMD:LED_1206_3216Metric"  # APTL3216SGC -- confirmed against
+FOOTPRINT_LED_1206 = "LED_SMD:LED_1206_3216Metric"  # APT3216SGC -- confirmed against
 # the real Kingbright datasheet's own "3.2 x 1.6 mm SMD Chip LED Lamp" package
 # description (1206 imperial = 3216 metric), and against the real stock KiCad
 # LED_SMD.pretty directory (this exact footprint file exists, 2-pad).
@@ -638,10 +654,15 @@ def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprin
     return ref
 
 
-def led(sch, refs_key, refs, value, x, y, net_k, net_a, footprint):
+def led(sch, refs_key, refs, value, x, y, net_k, net_a, footprint, extra_props=None):
     """Place a Device:LED (pin1=K cathode, pin2=A anode -- confirmed directly against
-    the real stock symbol this session) between a cathode net and an anode net."""
-    ref = two_pin(sch, "Device", "LED", "D", value, x, y, net_k, net_a, footprint=footprint)
+    the real stock symbol this session) between a cathode net and an anode net.
+    extra_props forwards through to two_pin()/sch.place() unchanged -- added by
+    BOM-closure Task 4 so callers can attach MPN/Manufacturer (the same
+    extra_props={"MPN": ..., "Manufacturer": ...} shape gen_shook_power.py's D1 and
+    gen_shook_detector.py's per-axis clamp diodes already use) without duplicating
+    sch.place() at the call site."""
+    ref = two_pin(sch, "Device", "LED", "D", value, x, y, net_k, net_a, footprint=footprint, extra_props=extra_props)
     refs.setdefault(refs_key, []).append(ref)
     return ref
 
@@ -710,7 +731,10 @@ def _place_gauge_comparator(sch, refs):
         # Gauge LED (right satellite): TEST_BTN -> r_led -> LED(A) -> LED(K)=gauge_net.
         led_a_net = f"{gauge_net}_LED_A"
         r_led = two_pin(sch, "Device", "R", "R", "392", X_GLED, y - SAT_DY, "TEST_BTN", led_a_net, footprint=FOOTPRINT_R)
-        led(sch, "gauge_led", refs, "APTL3216SGC", X_GLED, y + SAT_DY, gauge_net, led_a_net, FOOTPRINT_LED_1206)
+        led(
+            sch, "gauge_led", refs, "APT3216SGC", X_GLED, y + SAT_DY, gauge_net, led_a_net,
+            FOOTPRINT_LED_1206, extra_props={"MPN": "APT3216SGC", "Manufacturer": "Kingbright"},
+        )
         refs.setdefault("gauge_led_r", []).append(r_led)
 
     # Unused fourth channel (real pins IN-=8, IN+=9, OUT=14) -- tied off decisively,
@@ -739,7 +763,10 @@ def _place_gauge_comparator(sch, refs):
 def _place_charge_status(sch, refs):
     r_chg = two_pin(sch, "Device", "R", "R", "392", X_CHG, Y_CHG - SAT_DY, "VBUS", "CHG_LED_A", footprint=FOOTPRINT_R)
     refs["chg_r"] = r_chg
-    led(sch, "chg_led", refs, "APTL3216SGC", X_CHG, Y_CHG + SAT_DY, "CHG_STAT", "CHG_LED_A", FOOTPRINT_LED_1206)
+    led(
+        sch, "chg_led", refs, "APT3216SGC", X_CHG, Y_CHG + SAT_DY, "CHG_STAT", "CHG_LED_A",
+        FOOTPRINT_LED_1206, extra_props={"MPN": "APT3216SGC", "Manufacturer": "Kingbright"},
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -853,7 +880,7 @@ def _place_annotations(sch):
         "Combined sink on CHG_STAT while charging (this LED + the existing",
         "10k pull-up already on power.kicad_sch): ~5.2-7.9mA, checked against",
         "BQ21040's own 15mA absolute-max CHRGb sink rating -- comfortable.",
-        "Same green LED (APTL3216SGC) as the gauge, reused deliberately, not",
+        "Same green LED (APT3216SGC) as the gauge, reused deliberately, not",
         "an oversight -- see this generator's own module docstring, \"WHY",
         'REUSE THE SAME GREEN LED", for the full reasoning: it is what makes',
         "USB-CONNECTED the one visually distinct indicator on this panel.",

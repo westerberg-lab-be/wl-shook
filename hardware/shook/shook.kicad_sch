@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "614e074b-4de6-45fe-90d4-bb5661ffff7f")
+	(uuid "ab38d366-6ca2-4f5c-885b-5033e7875792")
 	(paper "A3")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "58519eeb-bd5a-4783-b697-acb0a596cc6c")
+		(uuid "11df682e-1d92-4013-b055-4a3ee1eb8b7a")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/614e074b-4de6-45fe-90d4-bb5661ffff7f"
+				(path "/ab38d366-6ca2-4f5c-885b-5033e7875792"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "2be730d6-b271-4421-b8c4-45f309875c1f")
+		(uuid "807daea8-dea3-4edf-9b4d-b29dd0fd6990")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/614e074b-4de6-45fe-90d4-bb5661ffff7f"
+				(path "/ab38d366-6ca2-4f5c-885b-5033e7875792"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "fa100ac6-5a1d-4adc-87ef-f9c02a9cff9f")
+		(uuid "800dc46b-0c36-4321-9a8c-f78e28c78f69")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/614e074b-4de6-45fe-90d4-bb5661ffff7f"
+				(path "/ab38d366-6ca2-4f5c-885b-5033e7875792"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "b2c177f2-336b-453a-a7dd-84fe2e57f289")
+		(uuid "e8c2553d-9a20-48b0-a1fa-67ba65627c40")
 		(property "Sheetname" "indicators"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/614e074b-4de6-45fe-90d4-bb5661ffff7f"
+				(path "/ab38d366-6ca2-4f5c-885b-5033e7875792"
 					(page "5")
 				)
 			)
