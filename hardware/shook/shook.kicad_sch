@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "ab38d366-6ca2-4f5c-885b-5033e7875792")
+	(uuid "046dc2f2-e6c1-43db-b902-e5db697cd79a")
 	(paper "A3")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "11df682e-1d92-4013-b055-4a3ee1eb8b7a")
+		(uuid "f6d9c908-1c0a-4ba3-bc29-5291314922ba")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/ab38d366-6ca2-4f5c-885b-5033e7875792"
+				(path "/046dc2f2-e6c1-43db-b902-e5db697cd79a"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "807daea8-dea3-4edf-9b4d-b29dd0fd6990")
+		(uuid "464f2f4b-ea7b-4135-9a10-23d44214798f")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/ab38d366-6ca2-4f5c-885b-5033e7875792"
+				(path "/046dc2f2-e6c1-43db-b902-e5db697cd79a"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "800dc46b-0c36-4321-9a8c-f78e28c78f69")
+		(uuid "3390e16e-e97b-4b28-a73b-1d3687e01328")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/ab38d366-6ca2-4f5c-885b-5033e7875792"
+				(path "/046dc2f2-e6c1-43db-b902-e5db697cd79a"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "e8c2553d-9a20-48b0-a1fa-67ba65627c40")
+		(uuid "38046fff-accf-4d9b-b14f-6e74db12c1aa")
 		(property "Sheetname" "indicators"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/ab38d366-6ca2-4f5c-885b-5033e7875792"
+				(path "/046dc2f2-e6c1-43db-b902-e5db697cd79a"
 					(page "5")
 				)
 			)

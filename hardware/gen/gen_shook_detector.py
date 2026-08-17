@@ -558,6 +558,34 @@ FOOTPRINT_BNC = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
 # gen_breakout_opto_intan.py and gen_breakout_taskpc_digital.py, and its breakout netlist
 # carries **62 instances**. That board has no .kicad_pcb yet, so it has not been bitten -- but
 # it will be, 62 times, by the same courtyard-based collision check.
+#
+# UPDATE 2026-08-17 (BOM closure, task 5): the replacement part above, TE `1-1478204-0`,
+# has itself now gone Obsolete with 0 stock at DigiKey and is absent from Newark and LCSC --
+# the whole `1478204` family returns exactly one hit and it is this dead part. The fix for
+# the defect documented above had become unbuyable.
+#
+# Replacement: Amphenol RF `112404` ("BNC P.C. MOUNT RECEPT., JACK, 50 ohm TF-4 POST", dwg
+# 112404 Rev A, Amphenol Connex). FOOTPRINT_BNC below is kept EXACTLY as it is, deliberately
+# -- 112404's own "PCB MOUNTING HOLE" drawing gives 4x ground holes Ø1.50 at
+# (+-3.175,+-3.175)mm and 1x signal hole Ø1.30 at (0,0), the same positions as this
+# footprint's own pads (pad 1 at (0,0)/drill 1.27/dia 3.556, pad 2 x4 at
+# (+-3.175,+-3.175)/drill 1.524/dia 3.81). The 0.02-0.03mm gap between 112404's recommended
+# drill and this footprint's actual drill is ordinary cross-vendor rounding (1.50 vs
+# 1.524mm = 0.060", 1.30 vs 1.27mm = 0.050"), not a fit problem. Body height above the PCB
+# matches too: 112404's dwg gives 18.20mm overall less 4.50mm pin protrusion = 13.70mm,
+# identical to the 13.70mm this repo already cites for the TE part (enclosure/README.md,
+# "Component heights"), so INNER_H_MM's 0.20mm margin is unaffected and the already-cut lid
+# penetrations do not move.
+#
+# Datasheet: https://www.amphenolrf.com/en-us/part/112404/461/ (Amphenol RF's own site
+# returns 403 to automated fetches; the customer drawing was read via its distributor
+# mirror at https://octopart.com/datasheet/amphenol-rf/112404, which serves Amphenol's own
+# dwg 112404 image unmodified). Full pad-by-pad comparison: task-5-report.md.
+#
+# Molex `0731000105`, the other task-5 candidate, was rejected without a geometry check:
+# Molex's own part page gives its Orientation as "Right Angle", not vertical -- it mates
+# sideways, not upward, a different panel penetration entirely and not a land-pattern
+# question at all.
 
 # ---------------------------------------------------------------------------
 # Layout grid -- every coordinate an exact multiple of 1.27mm (KiCad's schematic
@@ -961,7 +989,12 @@ def _place_output_buffer(sch, refs, x: float, y_upper: float, u_sum: str):
     sch.label("SHOOK_OUT", cx, cy)
 
     j_ref = sch.next_ref("J")
-    j_pins = sch.place("Connector", "Conn_Coaxial", j_ref, "SHOOK_OUT (BNC)", x + 3 * SAT_DX, y_upper, footprint=FOOTPRINT_BNC)
+    j_pins = sch.place(
+        "Connector", "Conn_Coaxial", j_ref, "SHOOK_OUT (BNC)",
+        x + 3 * SAT_DX, y_upper,
+        footprint=FOOTPRINT_BNC,
+        extra_props={"MPN": "112404", "Manufacturer": "Amphenol RF"},
+    )
     ix, iy = pin_pos(x + 3 * SAT_DX, y_upper, j_pins["1"])  # In -- center signal
     sch.label("SHOOK_OUT", ix, iy)
     ex, ey = pin_pos(x + 3 * SAT_DX, y_upper, j_pins["2"])  # Ext -- shield
