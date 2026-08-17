@@ -45,7 +45,7 @@
 "R59","221","1%","Resistor_SMD:R_0603_1608Metric","","","1"
 "RV1","5.00k","","Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical","3296W-1-502LF","Bourns","1"
 "SW1","Power (DPDT)","","Button_Switch_THT:SW_CK_JS202011CQN_DPDT_Straight","JS202011CQN","C&K","1"
-"SW2","TEST (momentary)","","Button_Switch_THT:SW_PUSH_6mm","PTS645SM43SMTR92 LFS","C&K","1"
+"SW2","TEST (momentary)","","Button_Switch_THT:SW_PUSH_6mm","PTS645SM43-2 LFS","C&K","1"
 "TP1","ACC_TEMP (bring-up only)","","TestPoint:TestPoint_THTPad_1.5x1.5mm_Drill0.7mm","","","1"
 "U1","BQ21040DBVR","","Package_TO_SOT_SMD:SOT-23-6","BQ21040DBVR","Texas Instruments","1"
 "U2","LM2660 (doubler)","","Package_SO:SOIC-8_3.9x4.9mm_P1.27mm","LM2660M/NOPB","Texas Instruments","1"

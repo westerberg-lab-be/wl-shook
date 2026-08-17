@@ -691,12 +691,35 @@ def _place_test_button(sch, refs):
     PWR_FLAG: its only pins are SW_Push's own two passive contacts and LM339's power_in
     V+ pin (unit 5) -- no genuine power_out driver anywhere on this net, the same
     situation gen_shook_power.py's own VBAT/VBUS/VBUS_CHG/AGND flags exist for.
+
+    *** FIX WAVE CORRECTION (2026-08-17, final whole-branch review, Finding 1) *** This
+    generator previously named "PTS645SM43SMTR92 LFS" here -- a SURFACE-MOUNT part number
+    (DigiKey attributes: Mounting Type Surface Mount, Termination Gull Wing) placed on
+    FOOTPRINT_PUSHBUTTON, which is Button_Switch_THT:SW_PUSH_6mm -- a through-hole
+    footprint, "(attr through_hole)" with four thru_hole pads. That is procurement-check.md
+    finding 1 IN MIRROR IMAGE, introduced by this project's own BOM-closure phase: Task 6 was
+    a bulk MPN transcription pass with no per-part package-verification gate, and this was
+    the one row where the MPN's own insertion-type suffix disagreed with the footprint.
+
+    Fixed to PTS645SM43-2 LFS -- confirmed THROUGH-HOLE directly from C&K/Littelfuse's own
+    "PTS645 Series 6 mm Tactile Switches" datasheet (Revised CM.10/23/24; littelfuse.com's
+    own asset host 403s automated fetches -- Akamai, the same class of block Task 5 hit on
+    amphenolrf.com -- read via RS Online's mirror of the identical document instead), NOT
+    inferred from the suffix and NOT taken from a distributor attribute page alone. Page 8's
+    "Ordering Number" build-a-switch key defines the Insertion Type field explicitly:
+    "2: Thru hole" vs "SMTR92: Surface mount G-type, tape & reel" -- for the otherwise
+    IDENTICAL Termination(S=Straight)/ActuatorForce(M=160gf)/Height(43=4.3mm) prefix, i.e.
+    the two part numbers name the same physical switch in every dimension except mounting,
+    which is exactly the "same actuator height / force / size" sibling this fix needed. Page
+    2's PCB layout for the Straight/thru-hole termination is a 4x 1mm-diameter hole pattern
+    on a 6.5mm x 4.5mm grid, 6x6mm body -- an exact match to SW_PUSH_6mm's own pad grid.
+    Verified Active, 5,301 in stock at DigiKey (CKN10899-ND), $0.27 qty-1, 2026-08-17 (API).
     """
     ref = sch.next_ref("SW")
     pins = sch.place(
         "Switch", "SW_Push", ref, "TEST (momentary)", X_BTN, Y_BTN,
         footprint=FOOTPRINT_PUSHBUTTON,
-        extra_props={"MPN": "PTS645SM43SMTR92 LFS", "Manufacturer": "C&K"},
+        extra_props={"MPN": "PTS645SM43-2 LFS", "Manufacturer": "C&K"},
     )
     x1, y1 = pin_pos(X_BTN, Y_BTN, pins["1"])
     sch.label("VBAT", x1, y1)
