@@ -120,3 +120,46 @@ def test_parser_actually_sees_the_board():
     parts = parse_placed_parts()
     assert len(parts) >= 120, f"expected ~129 placed components, parsed {len(parts)}"
     assert any(p["ref"] == "U5" for p in parts), "U5 (ADXL354) not found -- parser is wrong"
+
+
+#: A curated cross-section of components -- one per sheet, plus the two THT_ONLY_VALUES-
+#: sensitive refs -- whose Value this test knows and checks exactly. All verified directly
+#: against parse_placed_parts() output on 2026-08-17; none of these components' Values are
+#: legitimately empty (checked across all 129 placed parts before writing this, per the
+#: "don't assert a blanket rule without checking" discipline this repo's other tests follow).
+KNOWN_VALUES = {
+    "U5": "ADXL354C",           # frontend.kicad_sch
+    "D1": "B5817W",             # power.kicad_sch -- THT_ONLY_VALUES-sensitive: must read as
+    # the real value, not "1N5817" (which through_hole/SMD-footprint check would flag) and
+    # not "" (which it silently would not)
+    "D2": "1N4148W-7-F",        # detector.kicad_sch -- same reasoning, not "1N4148"
+    "R9": "1.0",                # power.kicad_sch -- the LP2951 ESR-zero resistor, one of the
+    # four non-interchangeable value sets the project's Global Constraints protect
+    "SW2": "TEST (momentary)",  # indicators.kicad_sch
+    "RV1": "5.00k",             # detector.kicad_sch
+}
+
+
+def test_parser_extracts_the_values_it_reports_not_just_the_references():
+    """Closes a gap test_parser_actually_sees_the_board leaves open.
+
+    That guard checks component COUNT and that U5 exists BY REFERENCE -- neither depends on
+    Value parsing succeeding. If the Value-extraction regex ever broke (say, the property
+    block format changed) while Reference extraction kept working, every part's "value" would
+    silently come back "" -- THT_ONLY_VALUES.get("") is None for every part, so
+    test_no_through_hole_part_number_on_an_smd_footprint would find zero offenders and PASS,
+    vacuously, on a board that could carry the exact through-hole-on-SMD defect this suite
+    exists to catch. This asserts real, SPECIFIC values -- not just non-empty ones -- for
+    components spanning all four sheets, including D1 and D2, whose correct values must read
+    as the SMD order code and not as the through-hole generic those two tests distinguish
+    between. A broken parser fails here loudly instead of two tests over, silently.
+    """
+    parts = {p["ref"]: p for p in parse_placed_parts()}
+    wrong = []
+    for ref, expected in KNOWN_VALUES.items():
+        actual = parts.get(ref, {}).get("value")
+        if actual != expected:
+            wrong.append(f"{ref}: expected {expected!r}, parsed {actual!r}")
+    assert not wrong, (
+        "Value extraction disagrees with the known schematic:\n  " + "\n  ".join(wrong)
+    )
