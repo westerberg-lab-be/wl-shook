@@ -28,7 +28,7 @@ Copied verbatim from the specs. Every task's requirements implicitly include the
   not byte-identical output and cannot be made so without removing that UUID minting; verified
   by regenerating twice and filtering the diff for exactly this on 2026-08-17. (This differs
   from `.kicad_mod` **footprints**, which genuinely do regenerate byte-identical — see
-  `hardware/README.md:32` and `design-review.md:233` — because footprints carry no UUIDs.)
+  `README.md:32` (repo root, not `hardware/README.md`) and `design-review.md:233` — because footprints carry no UUIDs.)
 
 ## File Structure
 
@@ -425,7 +425,7 @@ Expected: 93 tests pass except `test_every_non_passive_names_an_orderable_part`,
 
 ```bash
 git add hardware/gen/gen_shook_indicators.py hardware/shook/
-git commit -m "fix(bom): D6-D9 named a Kingbright part that does not exist
+git commit -m "fix(bom): D6-D9 named a Kingbright part no distributor stocks
 
 APTL3216SGC returns zero hits at DigiKey, Newark and LCSC. A fourth BOM defect
 beyond the three procurement-check.md catalogs. Substitution confirmed from the
@@ -566,7 +566,7 @@ Every part below was **verified Active with real stock at DigiKey on 2026-08-17*
 | `JP1`,`JP2` | pin headers | `61300311121` | Würth | 189,007 | 0.13 |
 | `RV1` | 5.00k | `3296W-1-502LF` | Bourns | 2,523 | 2.34 |
 | `SW1` | Power (DPDT) | `JS202011CQN` | C&K | 63,344 | 0.84 |
-| `SW2` | TEST (momentary) | `PTS645SM43SMTR92 LFS` | C&K | 180,396 | 0.36 |
+| `SW2` | TEST (momentary) | `PTS645SM43-2 LFS` | C&K | 5,301 | 0.27 |
 
 Two carry decisions that are **not** this task's to make — record the MPN shown and raise the question in Task 7:
 
@@ -661,7 +661,7 @@ Retitle the section to four and add `D6`–`D9` / `APTL3216SGC` as finding 4, wi
 | Lifecycle | checked 2026-08-17; `J3` Obsolete, all others Active |
 | Cell | **still open, unchanged.** No battery has been chosen |
 
-Record the semiconductor + connector subtotal: **≈ $111/board at qty-1**, excluding `J3` and all passives, with `U5` ($64.40) and the three LTC1966s ($31.29) making up 86%.
+Record the semiconductor + connector subtotal: **≈ $111/board at qty-1** ($110.64), semiconductors and connectors including `J3`, excluding all passives, with `U5` ($64.40) and the three LTC1966s ($31.29) making up 86%. Excluding `J3` gives $106.92.
 
 - [ ] **Step 4: Close finding 2 — the jumper shunts are still not on the BOM**
 
@@ -686,7 +686,7 @@ git add hardware/procurement-check.md hardware/shook/non-bom-items.csv
 git commit -m "docs(procurement): close the stock/price/lifecycle columns
 
 Checked 2026-08-17 against DigiKey, element14 and LCSC APIs. Adds finding 4
-(APTL3216SGC does not exist) and closes finding 2 by recording the jumper
+(APTL3216SGC is real but unstocked) and closes finding 2 by recording the jumper
 shunts as non-BOM items. Lead time and cell choice remain open."
 ```
 
@@ -717,7 +717,7 @@ git commit -m "chore: ignore regenerable kicad-happy analyzer output"
 
 ## Done when
 
-- [ ] `python3 -m pytest -q` → 90 passed, plus 3 new tests in `test_bom.py` all passing
+- [ ] `python3 -m pytest -q` → **94 passed** (90 pre-existing + 4 in `test_bom.py`)
 - [ ] `kicad-cli pcb drc` → 4 violations, 0 unconnected -- the accepted residuals from commit
       `3588b96` (2 starved thermals, 1 courtyards_overlap, 1 npth_inside_courtyard), documented
       in `hardware/shook/routing.md`. Not 0: this board has carried these four, deliberately

@@ -371,7 +371,7 @@ regression gate on §6, not a casualty of it. Regeneration continues to produce 
 differences — every diff line is a UUID or an instance path, which change on every run by
 design and are not, and cannot be made, byte-identical (`kicad_sch.py` mints a fresh
 `uuid.uuid4()` per run). This is unrelated to the genuinely byte-identical `.kicad_mod`
-footprint regeneration described in `hardware/README.md:32` and `design-review.md:233`, which
+footprint regeneration described in `README.md:32` (repo root, not `hardware/README.md`) and `design-review.md:233`, which
 carry no UUIDs to churn.
 
 ---
