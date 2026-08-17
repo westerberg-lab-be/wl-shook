@@ -1,0 +1,360 @@
+# wl-shook — 4-layer revision, EMC/shielding, and BOM closure
+
+**Created 2026-08-17.** Branch `feat/wl-shook-v1`. This is a revision design, not a new project.
+It amends [`2026-08-13-wl-shook-design.md`](2026-08-13-wl-shook-design.md) — read that first. Where
+this document and the 2026-08-13 spec disagree, **this one is newer and wins**; where it is silent,
+the original stands unchanged.
+
+**Nothing in here has been built, fabricated or measured.** As with every other figure in this
+repository, every number below is derived, sourced from a datasheet, or computed from first
+principles. Not one is a measurement. Several are explicitly flagged as *requiring* verification
+before they can be relied on, and those flags are load-bearing — an unflagged number here is not
+thereby confirmed, it is merely not yet known to be wrong.
+
+---
+
+## 0. What this document changes
+
+| Spec section | Change |
+|---|---|
+| §5.3 / §5.4 isolation | **Unchanged in substance.** The floating architecture is preserved. §7.4's shield is promoted from an aftermarket instruction to a designed-in feature, which is the only way the float is touched at all |
+| §7.4 Faraday cage | Promoted from prose mitigation to a board feature: a defined single-point shield-bond pad |
+| Stackup | 2-layer → **4-layer**, `Sig / GND / GND / Sig` |
+| BOM | Five procurement blockers closed; `procurement-check.md`'s empty Stock/Price columns filled |
+| Signal chain | **Unchanged.** Every value in `docs/interface-note.md` survives byte-for-byte |
+
+---
+
+## 1. Why this revision exists
+
+Two findings drove it, and the second invalidates the first's framing.
+
+**The EMC analyzer scored the board 0/100** (`kicad-happy` 2.1.0, FCC Part 15 Class B, 90 findings,
+27 at error severity). Most of that is structural: 41 of 90 are GP-001, which fires per-net on
+reference-plane coverage, and a 2-layer board with a single `AGND` pour on `B.Cu` cannot satisfy it
+by any amount of rerouting. SU-001 makes the same point directly — `F.Cu` and `B.Cu` are adjacent
+signal layers with no reference plane between them.
+
+**But FCC Class B is the wrong standard for this device, and the analyzer's own conclusion is
+wrong.** It reported `risk_level: "none"` and `source_count: 0` across all four FCC bands. That is
+an artifact of not modelling the LM2660 as a switcher. Spec §7.4 already names the emitter
+explicitly:
+
+> the charge-pump doubler (§5.1) becomes an unshielded 80 kHz emitter in a rig whose design
+> philosophy (`wl-sync` decisions 3 and 10) is specifically about not putting carriers near
+> headstages, and the high-impedance analog front end is opened to the rig's own fields.
+
+80 kHz sits far below the 30 MHz radiated floor, so it is invisible to the standard the analyzer
+scored against — while being precisely the thing that matters. **The governing requirement for this
+device is not radiated compliance; it is not injecting a carrier into an electrophysiology rig
+measuring µV signals in the DC–10 kHz band.** No rule in `kicad-happy` expresses that.
+
+A naive pass at the findings would have been actively harmful. IO-001's recommendation for `J3`
+reads *"Ensure J3 has proper ground connection to chassis/enclosure"* — following it would bond the
+analog output's return to the rig and destroy the loop-free premise `wl-sync` §5.3 rests on.
+
+---
+
+## 2. Decisions taken
+
+### 2.1 EMC target: both, ephys primary
+
+The rig is the governing requirement. FCC-facing geometry is closed **where it does not conflict** —
+return paths, stitching, decoupling proximity, plane referencing. Where it conflicts, the rig wins
+and the rule stays open by design (§7).
+
+### 2.2 Isolation: preserved, via a single-point shield
+
+This was re-opened deliberately and resolved back to floating, because §7.4 already contained a
+third option neither "float inviolable" nor "abandon the float" describes:
+
+> Line the shell with copper foil tape, overlapping seams, **one soldered tab to board ground,
+> bonded at the same single point as the BNC shell so no loop forms inside the box.**
+
+A single-point-bonded shield is not the chassis bond the EMC rules assume. It provides shielding
+without creating a second return path, so `wl-sync` §5.3's structural loop-freedom survives intact.
+The mounting holes remain unnetted, exactly as `gen_shook_pcb.py` already enforces and for exactly
+the reason its comment gives.
+
+### 2.3 Stackup: `Sig / GND / GND / Sig`
+
+```
+F.Cu     signal (horizontal) + power traces
+In1.Cu   SOLID GND   <- reference plane for F.Cu
+In2.Cu   SOLID GND   <- reference plane for B.Cu
+B.Cu     signal (vertical) + power traces
+```
+
+Two ground planes, **no power plane**. The rails are many (`+5V5`, `+3V0REF`, `VDBL_RAW`,
+`ACC_1V8A`, `ACC_1V8D`, `VCELL`) but all low-current — a battery analog instrument draws µA–mA, so
+a power plane buys nothing that a trace does not. It costs something real, though: with five-plus
+rails the plane must be split into islands, and a split plane under a high-impedance analog front
+end reintroduces exactly the reference-gap pathology GP-001 exists to flag. Rejected on those
+grounds, not on cost.
+
+---
+
+## 3. Phase 1 — BOM blockers
+
+`procurement-check.md` names a real MPN per line and leaves Stock / Price / Lead time deliberately
+empty, stating that closing them is *"a human's job with a distributor open"*. Those columns are now
+closable programmatically. **19 of 23 named MPNs verified Active and in stock** against the DigiKey
+Product Information V4 API on 2026-08-17. Five items are not, and one of them is a fourth BOM defect
+the original check did not catch.
+
+### 3.1 `J3` — the BNC is obsolete (blocking)
+
+`1-1478204-0` is **Obsolete, 0 stock** at DigiKey, and absent from Newark and LCSC. The entire
+`1478204` family returns exactly one hit and it is the dead part.
+
+This one stings: per `design-review.md` row 13, this part was swapped in on 2026-08-15 *specifically*
+to fix a panel-mount BNC whose body hole was drilled through `U10`/`U11`. The replacement for that
+defect is itself unbuyable.
+
+The current footprint is KiCad stock `Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`, whose
+land pattern is the industry-standard 4-post arrangement:
+
+| Pad | Position (mm) | Drill | Pad ⌀ |
+|---|---|---|---|
+| 1 (signal) | `0, 0` | 1.27 | 3.556 |
+| 2 (ground) ×4 | `±3.175, ±3.175` | 1.524 | 3.81 |
+
+That is a 6.35 mm (0.250″) square of ground posts around a center pin — the de-facto standard for
+4-leg vertical PCB BNC jacks, which is what makes a drop-in plausible.
+
+Candidates, both Active with real stock as of 2026-08-17:
+
+| MPN | Mfr | Stock | Price |
+|---|---|---|---|
+| `112404` | Amphenol RF | 14,548 | $3.72 |
+| `0731000105` | Molex | 8,462 | $2.25 |
+
+**The land pattern MUST be verified from the chosen part's datasheet before this is settled.** The
+API cannot confirm it and neither can the standard's reputation. KiCad's other vertical BNC
+footprint (`BNC_Amphenol_031-5539_Vertical`) is *not* compatible — two pins at 2.54 mm plus two
+mounting holes at ±5.08 — which is the concrete demonstration that "vertical PCB BNC" does not imply
+a shared pattern. If the chosen part differs, `gen_wl_shook_footprints.py` generates a matching
+footprint; the project already generates custom footprints and this is in keeping with it.
+
+**Enclosure coupling:** `J3` is a vertical BNC that mates upward, so per `gen_shook_pcb.py`'s own
+floorplan comment a lid hole reaches it at any setback. A same-pattern replacement of similar body
+height should not move the enclosure. **A different body height will**, and that must be checked
+against `enclosure/gen_enclosure.py`'s lid penetration before the part is accepted.
+
+### 3.2 `D6`–`D9` — `APTL3216SGC` does not exist (fourth BOM defect)
+
+Zero hits at DigiKey, Newark and LCSC. Neighbouring real parts do exist — `APTL3216CGCK` (86,566 @
+$0.28) and `APT3216SGC` (64,760 @ $0.22) — which places the defect in the `APTL`/`SGC` *combination*
+rather than in either token.
+
+This joins the three defects `procurement-check.md` already catalogs, and it is the same species as
+its finding 1: a part number that reads plausible and is not orderable. **`APT` and `APTL` are
+different Kingbright series; the substitution must be confirmed from the datasheet, not inferred
+from the number.**
+
+### 3.3 `D1` — package ambiguity
+
+`B5817W-7-F` (Diodes Inc) is unstocked at DigiKey. Equivalents exist from MCC, Good-Ark, Slkormicro,
+and LCSC (`C7420328`, 319,538 @ $0.018). **Choose on package:** `B5817W` is SOD-123, `B5817WS` is
+typically SOD-323, and the board's footprint is `Diode_SMD:D_SOD-123`. This is finding 1 of
+`procurement-check.md` recurring one level down — the suffix is the package, and pattern-matching on
+the base number is how the original defect happened.
+
+### 3.4 `U1` — sourcing only
+
+`BQ21040DBVR`: 0 at DigiKey, **12,723 at LCSC @ $0.32**. Active everywhere. Distributor change, not
+a part change.
+
+### 3.5 `U7`–`U9` — grade decision
+
+| Part | DigiKey | Newark | LCSC |
+|---|---|---|---|
+| `LTC1966CMS8#PBF` (commercial) | 3,812 @ $10.43 | — | — |
+| `LTC1966IMS8#PBF` (industrial) | 0 | 29 @ $15.81 | 179 @ $22.97 |
+
+Three are needed. Commercial is the practical choice; **this is a temperature-range decision and
+belongs to whoever signs the design review**, not to availability. The device operates in a primate
+lab, not a vehicle, which argues for commercial — but that argument is not made here.
+
+### 3.6 `C4`/`C5` — DC bias
+
+`procurement-check.md` finding 3, unchanged and still open: 47 µF/1206 is X5R at 6.3–16 V, `C5` sits
+on `VDBL_RAW` at roughly 8.4 V, and a 16 V X5R 1206 at 8.4 V typically loses 50–70% of its
+capacitance. Choose on the bias curve, or move to 1210 / 25 V if the footprint allows. Phase 2's
+doubler work depends on this reservoir being real.
+
+### 3.7 Cost
+
+Semiconductors and connectors total **≈ $111/board at qty-1**, excluding `J3` and all passives.
+`U5` (`ADXL354CEZ`, $64.40) and the three LTC1966s ($31.29) are 86% of it.
+
+---
+
+## 4. Phase 2 — EMC and shielding
+
+Every item preserves the float. **No chassis bond, no earth reference, no netted mounting holes.**
+
+### 4.1 Shield bond pad (§7.4, promoted)
+
+Add a single, defined shield-bond pad to the board, **co-located with the BNC shell bond**, so the
+copper-foil liner has exactly one tie point and no loop can form inside the box. §7.4 already
+specifies this topology; what it lacked was a place to solder to. Today the instruction is "one
+soldered tab to board ground" with no designated pad, which invites an installer to pick a spot —
+and any second tie point silently recreates the loop.
+
+This is the primary ephys-facing improvement in the revision.
+
+### 4.2 Doubler containment (the named emitter)
+
+- LC filter on `VDBL_RAW` — corner chosen well below 80 kHz, values TBD by analysis
+- Minimize the `PUMP_P`/`PUMP_N` loop area; these already carry DP-003 findings for changing layers
+- The `C4`/`C5` bias fix from §3.6 is a prerequisite, not a nicety — a 47 µF reservoir behaving as
+  15–25 µF raises pump ripple directly
+
+### 4.3 `J3` output — RF ingress
+
+Already provisioned: `interface-note.md` specifies *"100 Ω series, with clamp diodes to the rails at
+the connector"* (`D5`, BAT54S). **IO-001's "no ESD protection within 25 mm" is a false positive** —
+the analyzer does not recognize a dual Schottky pair as an ESD provision.
+
+Add a series ferrite and a shunt capacitor to `AGND` at the connector. With the existing 100 Ω
+series element, 1 nF places the corner at
+
+> f = 1 / (2π · 100 Ω · 1 nF) ≈ **1.59 MHz**
+
+which is five decades above the 10 Hz output bandwidth — invisible to the signal, effective against
+RF ingress on the cable. The shunt returns to `AGND`, which is floating; it creates no path to the
+rig.
+
+### 4.4 Front-end susceptibility
+
+§7.4's second clause — "the high-impedance analog front end is opened to the rig's own fields" — is
+unaddressed in the current design. The 169 kΩ / 0.47 µF high-pass network is high-impedance by
+construction. Add series R plus small C at the exposed op-amp inputs, sized to sit decades above
+2 Hz.
+
+### 4.5 `J2` USB-C
+
+Conventional CM choke plus TVS, referenced to `AGND`. This is safe here specifically because §5.3's
+interlock makes charging-while-measuring physically impossible — the device is not measuring when
+this connector is energized. §5.4's residual (plugging the cable in bonds ground through the VBUS
+return whether or not current flows) is **unchanged and remains an accepted, documented risk**; none
+of this closes it.
+
+---
+
+## 5. Phase 3 — the 4-layer board
+
+### 5.1 Why the router barely changes
+
+`shook_router.py` is a 1764-line A* grid router with a Manhattan HV discipline (`PREFERRED_AXIS =
+{0: "x", 1: "y"}` — `F.Cu` horizontal, `B.Cu` vertical) and a `VIA_COST = 10` that carries a scar in
+its own comments: a wrong value once left *"40 of 82 nets unroutable"*.
+
+**In a `Sig / plane / plane / Sig` stackup, `F.Cu` and `B.Cu` remain the only routed layers.** The
+inner layers are poured, not searched. The A* cost model, the preferred-axis bias and that hard-won
+`VIA_COST` are therefore untouched, and the search space is identical to today's. This is a stackup
+change wearing a router change's clothes.
+
+### 5.2 What actually changes
+
+| File | Change |
+|---|---|
+| `gen_shook_pcb.py` | Layer list, stackup definition, board thickness |
+| `shook_router.py` | `render_ground_zone()` → plane generation on `In1.Cu`/`In2.Cu` |
+| `shook_router.py` | Via clearance model gains plane anti-pads |
+| `stitch_ground_islands.py` | Largely obsoleted — solid planes have no islands to stitch |
+| `write_design_rules()` | 4-layer process rules |
+
+Routing regenerates deterministically (`_strip_existing_copper` → `inject_copper`), so there is no
+migration of existing tracks to manage.
+
+### 5.3 What it buys
+
+GP-001 (×41) and SU-001 clear **structurally** — every signal on either outer layer references an
+unbroken plane at a known distance. This is the only way that class of finding can be cleared, and
+it is the substantive reason for the 4-layer move.
+
+---
+
+## 6. Contracts that must survive
+
+`docs/interface-note.md` is a published contract to `wl-sync`. **Phase 2's filters must not move any
+of these**, and the values in §4 are chosen to sit decades away from the signal band precisely so
+they do not:
+
+| Parameter | Value |
+|---|---|
+| Full-scale output | 5.000 V |
+| Resting pedestal | 0.250 V |
+| Transfer function | `Vout = 0.250 V + 4.750 V × (a_rms / FS)` |
+| Output bandwidth | ~10 Hz, 2-pole (10.07 Hz as realized) |
+| High-pass corner | 2 Hz, 2nd order (2.004 Hz as realized) |
+| Averaging τ | 187 ms typical, 165–209 ms part to part |
+| Output impedance | 100 Ω series, clamp diodes at connector |
+| Grounding | **Floating** |
+
+Also preserved: the four non-interchangeable value sets `procurement-check.md` calls out — `R32`/`R33`
+(combiner ratio), `R37`/`R38` (pedestal divider), `R14`–`R19` with `C15`–`C20` (2 Hz high-pass,
+matched across axes), and `R9` = 1.0 Ω (the LP2951 ESR zero, not a decoration).
+
+**Tests.** All 90 must pass. `test_routing.py` and `test_placement.py` will require updating for the
+new stackup; `test_netlist.py` asserts values this revision must not change and is therefore a
+regression gate on §6, not a casualty of it. Byte-identical regeneration is preserved.
+
+---
+
+## 7. Open by design
+
+These stay open permanently and are documented as accepted, not fixed. **An open rule here means a
+deliberate engineering choice, not an unaddressed defect** — the distinction matters because a future
+reader running the analyzer will see them again.
+
+| Rule | Why it stays open |
+|---|---|
+| **IO-001** (chassis bond at connectors) | Requires bonding to a chassis this device deliberately does not have. Following it destroys `wl-sync` §5.3's loop-free premise |
+| **BE-001** (board-edge ground ring) | Premised on a chassis bond; same reasoning |
+| **IO-001 on `J3` specifically** | False positive — `D5` (BAT54S) is the ESD provision, unrecognized by the rule |
+
+---
+
+## 8. Verification
+
+| Gate | Method |
+|---|---|
+| Land pattern, `J3` | Datasheet comparison against the 5-pad table in §3.1 |
+| Part substitutions, `D1`/`D6`–`D9` | Datasheet, on package and series — **not** on part-number similarity |
+| Signal chain unchanged | `test_netlist.py`, plus recomputed corner frequencies |
+| Board correctness | `kicad-cli pcb drc`, 0 unconnected, 0 violations |
+| EMC delta | Re-run `analyze_emc.py`; expect GP-001/SU-001 cleared, §7 rules still open |
+| Regeneration | Byte-identical output from the generators |
+
+The EMC re-run is a **measurement of the change, not a target**. Per §1, the score is not the
+objective and a better number is not evidence the rig-facing goal was met.
+
+---
+
+## 9. Risks and unknowns
+
+1. **The land pattern may not match.** §3.1's candidates are plausible on a widely-shared standard,
+   and that is not confirmation. If neither matches, a generated footprint follows, and if body
+   height differs the enclosure lid penetration moves with it.
+2. **`APT` vs `APTL` is unresolved.** §3.2 identifies the defect; it does not choose the
+   replacement.
+3. **Filter values in §4 are stated as requirements, not parts.** The 1 nF / 1.59 MHz figure is
+   worked; the ferrite, the `VDBL_RAW` LC, and the front-end networks are not yet sized.
+4. **No measurement exists for any of this.** The 80 kHz emission is sourced from §7.4's own
+   assertion, not from a near-field probe. Whether the shield and doubler containment achieve
+   anything at the rig is unknown until someone measures it, and this revision cannot establish it.
+5. **`PILLAR_INTERFERENCE_MM` remains provisional** (2026-08-13 spec), unaffected by this work but
+   still gating first-article enclosure fit.
+6. **The design review is still unsigned.** This revision adds to what a signature would cover; it
+   does not reduce it.
+
+---
+
+## 10. Sequencing
+
+Phase 1 → Phase 2 → Phase 3, in that order and for a structural reason: Phase 2 adds components,
+which changes the netlist and the BOM, and Phase 3 routes whatever the netlist finally says. Running
+them out of order means routing a board twice.
