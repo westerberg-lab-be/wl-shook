@@ -6,9 +6,19 @@ defect CLASSES so a regression is caught mechanically:
   1. a value naming a through-hole part on an SMD footprint
   2. a non-passive with no MPN, i.e. nothing orderable
 
-Passives are exempt from the MPN rule on purpose: procurement-check.md's own
-"Passives -- choose a series, not 101 individual parts" section is the reason,
-and 96 of 129 components fall under it.
+Two different rationales exempt a component from the MPN rule, so the exempt
+set is matched by EXACT prefix equality, not startswith -- startswith would
+let "RV" match the "R" entry and wrongly exempt RV1, a trimmer pot
+procurement-check.md names a specific MPN for, identical treatment to the
+Q1/Q2/D5 rows this test correctly gates:
+
+  - R, C, L: procurement-check.md's own "Passives -- choose a series, not 101
+    individual parts" section. 96 of 129 components are generic R/C (59 R +
+    37 C); L is included for the same series-based policy even though no
+    inductors are placed on this board today.
+  - TP: procurement-check.md's own words for TP1 -- "a bare plated pad.
+    Nothing to order." A test point isn't a passive being exempted from
+    sourcing; it is a pad with no part to source at all.
 """
 import re
 from pathlib import Path
@@ -26,7 +36,9 @@ THT_ONLY_VALUES = {
 }
 
 #: Reference prefixes exempt from the MPN requirement (see module docstring).
-PASSIVE_PREFIXES = ("R", "C", "L", "TP", "RV")
+#: Compared by EXACT equality against the ref with trailing digits stripped --
+#: NOT startswith, which would let "RV" match "R" and wrongly exempt RV1.
+PASSIVE_PREFIXES = {"R", "C", "L", "TP"}
 
 
 def parse_placed_parts():
@@ -96,7 +108,7 @@ def test_every_non_passive_names_an_orderable_part():
     BOM names something a distributor can actually match."""
     missing = []
     for p in parse_placed_parts():
-        if p["ref"].rstrip("0123456789").upper().startswith(PASSIVE_PREFIXES):
+        if p["ref"].rstrip("0123456789").upper() in PASSIVE_PREFIXES:
             continue
         if not p["mpn"].strip():
             missing.append(f'{p["ref"]} ({p["value"]})')
