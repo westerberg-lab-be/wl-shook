@@ -400,7 +400,7 @@ At `hardware/gen/gen_shook_indicators.py:713` (gauge) and `:742` (charge status)
 
 If `led()` does not forward `extra_props`, add that parameter to its definition in the same file rather than duplicating `sch.place` at the call sites.
 
-Update the comment at `:551` and the four narrative references at lines 219, 308, 318 and 856 so the docstrings do not keep naming a part that does not exist.
+Update the comment at `:551` and the four narrative references at lines 219, 308, 318 and 856 so the docstrings do not keep naming a part no distributor stocks. (`APTL3216SGC` **is** a real Kingbright part — Spec DSAH7934/1203004620 Rev V.3B — whose published figures are the ones this design was sized against. It is simply not carried by mainstream distributors. An earlier revision of this plan wrongly called it nonexistent.)
 
 - [ ] **Step 3: Regenerate and verify**
 
