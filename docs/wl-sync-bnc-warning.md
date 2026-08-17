@@ -71,7 +71,12 @@ Two legitimate readings, and they are genuinely different designs:
    `Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical` — pin 1 centre signal, pin 2 four
    ground posts, courtyard enclosing every pad, furthest pad centre 3.17 mm out. Same
    `Connector:Conn_Coaxial` symbol and the same pin numbering, so the schematic, the netlist and
-   the interface contract are unchanged. Orderable as TE `1-1478204-0`.
+   the interface contract are unchanged. **Orderable as Amphenol RF `112404`** — land-pattern
+   verified pad-for-pad against this exact footprint. **Not** TE `1-1478204-0`: that was
+   `wl-shook`'s own original recommendation for this footprint and has since gone **Obsolete
+   with 0 stock at DigiKey** (absent from Newark and LCSC too, checked 2026-08-17). Don't
+   re-derive the TE part number from this document — `wl-shook`'s own BOM has already moved to
+   `112404`.
 
 2. **The footprint is right and the floorplan has to account for it.** If those BNCs really are
    bulkhead-mounted with the PCB slotting past their bodies, then that 9.65 mm hole is a real

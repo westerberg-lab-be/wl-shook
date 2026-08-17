@@ -125,7 +125,7 @@ cutout, one purpose" possible for the enclosure generator downstream.
 places five: `D6`-`D8` (the three-segment momentary gauge), `D9` (charge status) and `D10`
 (USB-CONNECTED) -- confirmed against `gen_shook_indicators.py`'s own module docstring, which
 lists "all three gauge LEDs, the charge-status LED, USB-CONNECTED" as the front-panel set, and
-against the BOM (`D6`-`D9` are Kingbright APTL3216SGC; `D10` is the deliberately-different
+against the BOM (`D6`-`D9` are Kingbright APT3216SGC; `D10` is the deliberately-different
 Kingbright WP7113ID). Corrected here rather than propagated, on the same "verify the artifact,
 not the count someone wrote down earlier" discipline the rest of this project runs on. The
 constraint the number was attached to -- every indicator faces the experimenter, none faces the
