@@ -222,18 +222,34 @@ common "0805" this task's brief text loosely suggested; corrected here against t
 datasheet rather than assumed from the part family's naming pattern).
 
 *** BOM-CLOSURE FIX (2026-08-17, task-4-brief.md, .superpowers/sdd/2026-08-17-wl-shook-
-phase1-bom-closure/) *** This generator originally named "APTL3216SGC" here -- a part
-number that returns ZERO hits at DigiKey, element14/Newark and LCSC. "APT" and "APTL"
-are DIFFERENT Kingbright series; the invented value spliced the wrong-series "APTL"
-prefix onto this part's own "SGC" suffix, and that part-number-similarity inference is
-exactly what produced the defect. Fixed to the real, orderable APT3216SGC, confirmed
-from Kingbright's own datasheet (Spec No. DSAC0900/1203001968 Rev V.18B, dated
-12/14/2024, retrieved and read in full) rather than re-guessed from naming. The
-neighbouring APTL3216CGCK (also a real, 3.2x1.6mm SMD green part) was considered and
-REJECTED: it is a different chip technology (AlGaInP, not this part's own GaP) that
-Kingbright does not brand "Super Bright", and its own VF=2.1V typ/2.5V max departs from
-the 2.2V typ/2.5V max this sheet's own series-resistor math below already assumes,
-where APT3216SGC's real VF matches that assumption exactly -- see below.
+phase1-bom-closure/), CORRECTED (fix round 1) *** This generator originally named
+"APTL3216SGC" here. THAT PART NUMBER IS REAL, NOT INVENTED -- Kingbright's own
+datasheet for it (Spec No. DSAH7934/1203004620 Rev V.3B, dated 06/30/2021, retrieved
+directly from kingbrightusa.com and read in full during this correction) exists and
+matches, figure for figure, what this docstring originally cited here: VF=2.2V typ/
+2.5V max @ IF=20mA, Iv=8mcd min/18mcd typ @ IF=20mA, 80 degree viewing angle, "Super
+Bright Green (GaP)", 1.1mm thick. The original citation was reading a genuine
+datasheet for a genuine part correctly -- none of those numbers were fabricated, and
+an earlier version of this note wrongly called the value "invented" and described it
+as a naming-pattern splice. It was neither; it names a real Kingbright SKU.
+
+THE ACTUAL DEFECT is narrower than first stated: this real, correctly-documented part
+returns ZERO hits at DigiKey (confirmed directly, both in the original fix and again
+during this correction); LCSC and element14/Newark corroborate (task-4-brief.md's own
+distributor check). Kingbright manufactures APTL3216SGC and publishes a real datasheet
+for it, but mainstream distributors do not carry it -- a real, genuinely-documented,
+correctly-sized-against part can still be nothing anyone can buy, which is a different
+and narrower failure than a fictitious part number. Fixed to APT3216SGC -- a
+DIFFERENT, DISTRIBUTOR-STOCKED Kingbright series -- confirmed from ITS OWN datasheet
+(Spec No. DSAC0900/1203001968 Rev V.18B, dated 12/14/2024, retrieved and read in
+full). Chosen because it is stocked and its own VF (2.2V typ/2.5V max) is IDENTICAL
+to APTL3216SGC's, not because APTL3216SGC was fictitious. The neighbouring
+APTL3216CGCK (also real, also distributor-stocked, also 3.2x1.6mm SMD green) was
+considered and REJECTED on separate, still-valid datasheet grounds: it is a different
+chip technology (AlGaInP, not this part's own GaP) that Kingbright does not brand
+"Super Bright", and its own VF=2.1V typ/2.5V max departs from the 2.2V typ/2.5V max
+this sheet's own series-resistor math below already assumes, where APT3216SGC's real
+VF matches that assumption exactly -- see below.
 
 Real datasheet: VF=2.2V typ/2.5V max @ IF=20mA (an EXACT match to the value already used
 throughout this sheet's own resistor sizing below, both here and in STEP 2 -- NO
