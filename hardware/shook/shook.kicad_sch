@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "046dc2f2-e6c1-43db-b902-e5db697cd79a")
+	(uuid "1f6f8913-5b7f-428c-aa3a-e12d5798a2e6")
 	(paper "A3")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "f6d9c908-1c0a-4ba3-bc29-5291314922ba")
+		(uuid "80f12ab3-d73d-4ddb-bdf5-66429627dd4e")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/046dc2f2-e6c1-43db-b902-e5db697cd79a"
+				(path "/1f6f8913-5b7f-428c-aa3a-e12d5798a2e6"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "464f2f4b-ea7b-4135-9a10-23d44214798f")
+		(uuid "cc98f232-b7ce-4d18-a943-5e593c3ca0a7")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/046dc2f2-e6c1-43db-b902-e5db697cd79a"
+				(path "/1f6f8913-5b7f-428c-aa3a-e12d5798a2e6"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "3390e16e-e97b-4b28-a73b-1d3687e01328")
+		(uuid "f8a881a7-81bb-453d-bbb1-10855fa97833")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/046dc2f2-e6c1-43db-b902-e5db697cd79a"
+				(path "/1f6f8913-5b7f-428c-aa3a-e12d5798a2e6"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "38046fff-accf-4d9b-b14f-6e74db12c1aa")
+		(uuid "752995a1-765b-4e89-8e28-083d81a6df78")
 		(property "Sheetname" "indicators"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/046dc2f2-e6c1-43db-b902-e5db697cd79a"
+				(path "/1f6f8913-5b7f-428c-aa3a-e12d5798a2e6"
 					(page "5")
 				)
 			)

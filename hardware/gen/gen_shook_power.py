@@ -326,6 +326,7 @@ def _place_cell_and_switch(sch, refs):
     j1_pins = sch.place(
         "Connector_Generic", "Conn_01x02", j1_ref, "Battery cell (JST-PH)",
         X_J1, Y_J1, footprint=FOOTPRINT_CONN2,
+        extra_props={"MPN": "S2B-PH-K-S(LF)(SN)", "Manufacturer": "JST"},
     )
     x, y = pin_pos(X_J1, Y_J1, j1_pins["1"])
     sch.label("VCELL", x, y)
@@ -338,6 +339,7 @@ def _place_cell_and_switch(sch, refs):
     p1_pins = sch.place(
         "Switch", "SW_DPDT_x2", sw1_ref, "Power (DPDT)",
         X_SW1, Y_SW1, unit=1, footprint=FOOTPRINT_SW_DPDT,
+        extra_props={"MPN": "JS202011CQN", "Manufacturer": "C&K"},
     )
     x, y = pin_pos(X_SW1, Y_SW1, p1_pins["2"])
     sch.label("VCELL", x, y)
@@ -354,6 +356,7 @@ def _place_cell_and_switch(sch, refs):
     p2_pins = sch.place(
         "Switch", "SW_DPDT_x2", sw1_ref, "Power (DPDT)",
         X_SW1, p2_y, unit=2, footprint=FOOTPRINT_SW_DPDT,
+        extra_props={"MPN": "JS202011CQN", "Manufacturer": "C&K"},
     )
     x, y = pin_pos(X_SW1, p2_y, p2_pins["5"])
     sch.label("SW_CHG_INH", x, y)
@@ -426,6 +429,7 @@ def _place_charger(sch, refs):
     j2_pins = sch.place(
         "Connector", "USB_C_Receptacle_PowerOnly_6P", j2_ref, "USB-C (power only)",
         X_J2, Y_J2, footprint=FOOTPRINT_USB_C,
+        extra_props={"MPN": "USB4125-GF-A", "Manufacturer": "GCT"},
     )
     j2_map = {
         "A9": "VBUS", "B9": "VBUS", "A12": "AGND", "B12": "AGND", "SH": "AGND",
@@ -449,6 +453,7 @@ def _place_charger(sch, refs):
     q1_ref = sch.next_ref("Q")
     q1_pins = sch.place(
         "Transistor_FET", "AO3401A", q1_ref, "AO3401A", X_Q1, Y_Q1, footprint=FOOTPRINT_SOT23_3,
+        extra_props={"MPN": "AO3401A", "Manufacturer": "Alpha & Omega"},
     )
     qx, qy = pin_pos(X_Q1, Y_Q1, q1_pins["1"])  # G
     sch.label("SW_CHG_INH", qx, qy)
@@ -463,7 +468,8 @@ def _place_charger(sch, refs):
 
     u_ref = sch.next_ref("U")
     u_pins = sch.place(
-        "Battery_Management", "BQ21040DBV", u_ref, "BQ21040DBV", X_U_CHG, Y_U_CHG, footprint=FOOTPRINT_SOT23_6,
+        "Battery_Management", "BQ21040DBV", u_ref, "BQ21040DBVR", X_U_CHG, Y_U_CHG, footprint=FOOTPRINT_SOT23_6,
+        extra_props={"MPN": "BQ21040DBVR", "Manufacturer": "Texas Instruments"},
     )
     u_map = {
         "6": "VBUS_CHG",   # VIN -- downstream of Q1 now, not raw VBUS (fix round 1)
@@ -560,6 +566,7 @@ def _place_doubler(sch, refs):
     u_ref = sch.next_ref("U")
     u_pins = sch.place(
         "wl-shook", "LM2660", u_ref, "LM2660 (doubler)", X_U_DBL, Y_U_DBL, footprint=FOOTPRINT_SOIC8,
+        extra_props={"MPN": "LM2660M/NOPB", "Manufacturer": "Texas Instruments"},
     )
     u_map = {
         "3": "VBAT",        # silkscreen "GND" -- doubler-mode positive input
@@ -615,6 +622,7 @@ def _place_doubler(sch, refs):
         # extends-free root symbol instead and overriding its Value property").
         "Regulator_Linear", "LP2951-5.0_SOIC", ldo_ref, "LP2951ACM/NOPB",
         X_U_LDO, Y_U_LDO, footprint=FOOTPRINT_SOIC8,
+        extra_props={"MPN": "LP2951ACM/NOPB", "Manufacturer": "Texas Instruments"},
     )
     ldo_map = {
         "8": "VDBL_RAW",  # IN
@@ -772,6 +780,15 @@ def _place_reference(sch, refs):
     u_ref = sch.next_ref("U")
     u_pins = sch.place(
         "Reference_Voltage", "REF3030", u_ref, "REF3030EAIDBZR", X_U_REF, Y_U_REF, footprint=FOOTPRINT_SOT23_3,
+        # OPEN QUESTION (task-6-report.md): Value here still reads "REF3030EAIDBZR" (the
+        # REF30E family) while the MPN below is "REF3030AIDBZR" (the REF30 part confirmed
+        # Active with stock). Both are 3.0V SOT-23-3 but different order codes -- this task
+        # records the brief's given MPN verbatim without silently overwriting Value to match
+        # it, since doing so would also be asserting (unverified here) that the REF30E-grade
+        # accuracy/drift numbers this function's own docstring cites still hold for the "A"
+        # grade. Deliberately left as a visible Value/MPN mismatch for the design review to
+        # resolve, not resolved by this edit.
+        extra_props={"MPN": "REF3030AIDBZR", "Manufacturer": "Texas Instruments"},
     )
     u_map = {"1": "+5V5", "2": "+3V0REF", "3": "AGND"}  # IN, OUT, GND
     for num, net in u_map.items():

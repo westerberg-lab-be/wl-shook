@@ -289,8 +289,13 @@ def _place_sensor(sch, refs):
     """
     u_ref = sch.next_ref("U")
     u_pins = sch.place(
+        # Value stays "ADXL354C" -- tests/test_netlist.py locates this component by
+        # `value == "ADXL354C"` (2 call sites), not by reference designator; changing
+        # Value to the MPN would silently break connectivity-test lookups, which the
+        # BOM-closure brief requires stay unchanged. MPN recorded via extra_props only.
         "wl-shook", "ADXL354", u_ref, "ADXL354C",
         X_U_SENSOR, Y_U_SENSOR, footprint=FOOTPRINT_ADXL354,
+        extra_props={"MPN": "ADXL354CEZ", "Manufacturer": "Analog Devices"},
     )
     u_map = {
         "1": "ACC_RANGE", "2": "AGND", "3": "AGND", "4": "ACC_TEMP",
@@ -330,6 +335,7 @@ def _place_range_jumper(sch, refs):
     jp_pins = sch.place(
         "Jumper", "Jumper_3_Bridged12", jp_ref, "RANGE select (+-2g default, +-8g alt)",
         X_JP1, Y_JP1, footprint=FOOTPRINT_JUMPER3,
+        extra_props={"MPN": "61300311121", "Manufacturer": "Würth"},
     )
     jp_map = {"1": "AGND", "2": "ACC_RANGE", "3": "+3V0REF"}
     for num, net in jp_map.items():
@@ -380,8 +386,9 @@ def _place_vbias(sch, refs, opamp_ref):
     refs["vbias_c"] = c_bias
 
     u_pins = sch.place(
-        "Amplifier_Operational", "MCP6004", opamp_ref, "MCP6004", X_VBIAS + SAT_DX, Y_VBIAS,
+        "Amplifier_Operational", "MCP6004", opamp_ref, "MCP6004-I/SL", X_VBIAS + SAT_DX, Y_VBIAS,
         unit=4, footprint=FOOTPRINT_SOIC14,
+        extra_props={"MPN": "MCP6004-I/SL", "Manufacturer": "Microchip"},
     )
     x, y = pin_pos(X_VBIAS + SAT_DX, Y_VBIAS, u_pins["12"])  # IN+
     sch.label("VBIAS_RAW", x, y)
@@ -399,8 +406,9 @@ def _place_opamp_power(sch, refs, opamp_ref):
     wrong").
     """
     u_pins = sch.place(
-        "Amplifier_Operational", "MCP6004", opamp_ref, "MCP6004",
+        "Amplifier_Operational", "MCP6004", opamp_ref, "MCP6004-I/SL",
         X_OPAMP_PWR, Y_OPAMP_PWR, unit=5, footprint=FOOTPRINT_SOIC14,
+        extra_props={"MPN": "MCP6004-I/SL", "Manufacturer": "Microchip"},
     )
     x, y = pin_pos(X_OPAMP_PWR, Y_OPAMP_PWR, u_pins["4"])   # V+
     sch.label("+3V0REF", x, y)
@@ -459,8 +467,9 @@ def _place_axis_filter(sch, refs, axis, unit, opamp_ref, in_net, out_net, x, y):
     refs.setdefault("filter_r", []).extend([r1, r2])
 
     u_pins = sch.place(
-        "Amplifier_Operational", "MCP6004", opamp_ref, "MCP6004", x, y,
+        "Amplifier_Operational", "MCP6004", opamp_ref, "MCP6004-I/SL", x, y,
         unit=unit, footprint=FOOTPRINT_SOIC14,
+        extra_props={"MPN": "MCP6004-I/SL", "Manufacturer": "Microchip"},
     )
     pin_in_plus = {1: "3", 2: "5", 3: "10"}[unit]
     pin_in_minus = {1: "2", 2: "6", 3: "9"}[unit]

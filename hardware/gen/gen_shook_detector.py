@@ -750,7 +750,14 @@ def _place_rms_axis(sch, refs, axis: str, x: float, y: float, hp_net: str) -> st
 
     # LTC1966 itself.
     u_ref = sch.next_ref("U")
-    u_pins = sch.place("Analog", "LTC1966", u_ref, "LTC1966", x, y, footprint=FOOTPRINT_LTC1966)
+    # OPEN QUESTION (task-6-report.md): commercial-grade LTC1966CMS8#PBF is recorded below
+    # per the brief. Industrial-grade LTC1966IMS8#PBF was also verified Active (0 at DigiKey,
+    # 29 at Newark, 179 at LCSC) -- a temperature-range decision for whoever signs the design
+    # review, not an availability one, and not resolved here.
+    u_pins = sch.place(
+        "Analog", "LTC1966", u_ref, "LTC1966", x, y, footprint=FOOTPRINT_LTC1966,
+        extra_props={"MPN": "LTC1966CMS8#PBF", "Manufacturer": "Analog Devices"},
+    )
     u_map = {
         "1": "AGND", "2": in_net, "3": bias_net, "4": "AGND",
         "5": rms_net, "6": "AGND", "7": "+5V5", "8": "AGND",
@@ -789,7 +796,11 @@ def _place_precision_max(sch, refs, x: float, y_upper: float):
 
     diode_refs = []
     for unit, axis, yrow in zip((1, 2, 3), axes, rows):
-        u_pins = sch.place("Amplifier_Operational", "MCP6004", u_max, "MCP6004", x, yrow, unit=unit, footprint=FOOTPRINT_SOIC14)
+        u_pins = sch.place(
+            "Amplifier_Operational", "MCP6004", u_max, "MCP6004-I/SL", x, yrow, unit=unit,
+            footprint=FOOTPRINT_SOIC14,
+            extra_props={"MPN": "MCP6004-I/SL", "Manufacturer": "Microchip"},
+        )
         px, py = pin_pos(x, yrow, u_pins[in_pin[unit]])
         sch.label(f"RMS_{axis}", px, py)
         px, py = pin_pos(x, yrow, u_pins[fb_pin[unit]])
@@ -818,7 +829,11 @@ def _place_precision_max(sch, refs, x: float, y_upper: float):
 
     # Power (unit 5) + bypass, at the bottom of this sub-column.
     y_pwr = y_upper + 6 * SAT_DY
-    u_pins = sch.place("Amplifier_Operational", "MCP6004", u_max, "MCP6004", x, y_pwr, unit=5, footprint=FOOTPRINT_SOIC14)
+    u_pins = sch.place(
+        "Amplifier_Operational", "MCP6004", u_max, "MCP6004-I/SL", x, y_pwr, unit=5,
+        footprint=FOOTPRINT_SOIC14,
+        extra_props={"MPN": "MCP6004-I/SL", "Manufacturer": "Microchip"},
+    )
     px, py = pin_pos(x, y_pwr, u_pins["4"])
     sch.label("+5V5", px, py)
     px, py = pin_pos(x, y_pwr, u_pins["11"])
@@ -836,7 +851,11 @@ def _place_precision_max(sch, refs, x: float, y_upper: float):
         r_sum.append(r)
     refs["r_sum"] = r_sum
 
-    u_pins = sch.place("Amplifier_Operational", "MCP6004", u_max, "MCP6004", x_sumv, y_sumv, unit=4, footprint=FOOTPRINT_SOIC14)
+    u_pins = sch.place(
+        "Amplifier_Operational", "MCP6004", u_max, "MCP6004-I/SL", x_sumv, y_sumv, unit=4,
+        footprint=FOOTPRINT_SOIC14,
+        extra_props={"MPN": "MCP6004-I/SL", "Manufacturer": "Microchip"},
+    )
     px, py = pin_pos(x_sumv, y_sumv, u_pins["12"])  # +in
     sch.label("SUMV_AVG", px, py)
     px, py = pin_pos(x_sumv, y_sumv, u_pins["13"])  # -in
@@ -856,7 +875,11 @@ def _place_combiner_gain(sch, refs, x: float, y: float, u_sum: str):
     r_a = two_pin(sch, "Device", "R", "R", "100k", x - SAT_DX, y - SAT_DY, "MAXV", "COMB_AVG", footprint=FOOTPRINT_R)
     r_b = two_pin(sch, "Device", "R", "R", "140k", x - SAT_DX, y + SAT_DY, "SUMV", "COMB_AVG", footprint=FOOTPRINT_R)
 
-    u_pins = sch.place("Amplifier_Operational", "MCP6004", u_sum, "MCP6004", x, y, unit=1, footprint=FOOTPRINT_SOIC14)
+    u_pins = sch.place(
+        "Amplifier_Operational", "MCP6004", u_sum, "MCP6004-I/SL", x, y, unit=1,
+        footprint=FOOTPRINT_SOIC14,
+        extra_props={"MPN": "MCP6004-I/SL", "Manufacturer": "Microchip"},
+    )
     px, py = pin_pos(x, y, u_pins["3"])   # +in
     sch.label("COMB_AVG", px, py)
     px, py = pin_pos(x, y, u_pins["2"])   # -in
@@ -878,7 +901,11 @@ def _place_combiner_gain(sch, refs, x: float, y: float, u_sum: str):
     # pin 3 -- a bounded, known resistance, not an open circuit that could let GTRIM_MID
     # float.
     rv_ref = sch.next_ref("RV")
-    rv_pins = sch.place("Device", "R_Potentiometer_Trim", rv_ref, "5.00k", x + SAT_DX, y + SAT_DY, footprint=FOOTPRINT_TRIMPOT)
+    rv_pins = sch.place(
+        "Device", "R_Potentiometer_Trim", rv_ref, "5.00k", x + SAT_DX, y + SAT_DY,
+        footprint=FOOTPRINT_TRIMPOT,
+        extra_props={"MPN": "3296W-1-502LF", "Manufacturer": "Bourns"},
+    )
     px, py = pin_pos(x + SAT_DX, y + SAT_DY, rv_pins["1"])
     sch.label("GTRIM_MID", px, py)
     px, py = pin_pos(x + SAT_DX, y + SAT_DY, rv_pins["2"])
@@ -898,6 +925,7 @@ def _place_combiner_gain(sch, refs, x: float, y: float, u_sum: str):
     jp_pins = sch.place(
         "Jumper", "Jumper_3_Bridged12", jp_ref, "FS select (1.0g default, 0.25g alt)",
         x + 2 * SAT_DX, y + SAT_DY, footprint=FOOTPRINT_JUMPER3,
+        extra_props={"MPN": "61300311121", "Manufacturer": "Würth"},
     )
     # Default (pins 1-2 bridged, as drawn): pin "A"(1) -> GTRIM_FB, the SAME net R_fs's
     # own near end sits on. With the default bridge in place, R_fs's far end (reached via
@@ -931,7 +959,11 @@ def _place_pedestal_adder(sch, refs, x: float, y: float, u_sum: str):
     rc = two_pin(sch, "Device", "R", "R", "1.0M", x - SAT_DX, y - SAT_DY, "COMB", "OUTSUM_AVG", footprint=FOOTPRINT_R)
     rd = two_pin(sch, "Device", "R", "R", "1.0M", x - SAT_DX, y + SAT_DY, "PEDREF", "OUTSUM_AVG", footprint=FOOTPRINT_R)
 
-    u_pins = sch.place("Amplifier_Operational", "MCP6004", u_sum, "MCP6004", x, y, unit=2, footprint=FOOTPRINT_SOIC14)
+    u_pins = sch.place(
+        "Amplifier_Operational", "MCP6004", u_sum, "MCP6004-I/SL", x, y, unit=2,
+        footprint=FOOTPRINT_SOIC14,
+        extra_props={"MPN": "MCP6004-I/SL", "Manufacturer": "Microchip"},
+    )
     px, py = pin_pos(x, y, u_pins["5"])   # +in
     sch.label("OUTSUM_AVG", px, py)
     px, py = pin_pos(x, y, u_pins["6"])   # -in
@@ -954,7 +986,11 @@ def _place_output_filter(sch, refs, x: float, y: float, u_sum: str):
     c1 = two_pin(sch, "Device", "C", "C", "0.1uF", x - SAT_DX, y + SAT_DY, "LPF_A", "OUT_FILT", footprint=FOOTPRINT_C_SMALL)
     c2 = two_pin(sch, "Device", "C", "C", "0.1uF", x + SAT_DX, y + SAT_DY, "LPF_B", "AGND", footprint=FOOTPRINT_C_SMALL)
 
-    u_pins = sch.place("Amplifier_Operational", "MCP6004", u_sum, "MCP6004", x, y, unit=3, footprint=FOOTPRINT_SOIC14)
+    u_pins = sch.place(
+        "Amplifier_Operational", "MCP6004", u_sum, "MCP6004-I/SL", x, y, unit=3,
+        footprint=FOOTPRINT_SOIC14,
+        extra_props={"MPN": "MCP6004-I/SL", "Manufacturer": "Microchip"},
+    )
     px, py = pin_pos(x, y, u_pins["10"])  # +in
     sch.label("LPF_B", px, py)
     px, py = pin_pos(x, y, u_pins["9"])   # -in
@@ -969,7 +1005,11 @@ def _place_output_filter(sch, refs, x: float, y: float, u_sum: str):
 # Stage 4b: buffer, 100R series, BAT54S clamp, BNC (unit 4 + unit 5 of U_SUM)
 # ---------------------------------------------------------------------------
 def _place_output_buffer(sch, refs, x: float, y_upper: float, u_sum: str):
-    u_pins = sch.place("Amplifier_Operational", "MCP6004", u_sum, "MCP6004", x, y_upper, unit=4, footprint=FOOTPRINT_SOIC14)
+    u_pins = sch.place(
+        "Amplifier_Operational", "MCP6004", u_sum, "MCP6004-I/SL", x, y_upper, unit=4,
+        footprint=FOOTPRINT_SOIC14,
+        extra_props={"MPN": "MCP6004-I/SL", "Manufacturer": "Microchip"},
+    )
     px, py = pin_pos(x, y_upper, u_pins["12"])  # +in
     sch.label("OUT_FILT", px, py)
     px, py = pin_pos(x, y_upper, u_pins["13"])  # -in
@@ -980,7 +1020,11 @@ def _place_output_buffer(sch, refs, x: float, y_upper: float, u_sum: str):
     r_series = two_pin(sch, "Device", "R", "R", "100", x + SAT_DX, y_upper, "BUF_OUT", "SHOOK_OUT", footprint=FOOTPRINT_R)
 
     d_ref = sch.next_ref("D")
-    d_pins = sch.place("Diode", "BAT54S", d_ref, "BAT54S", x + 2 * SAT_DX, y_upper, footprint=FOOTPRINT_SOT23)
+    d_pins = sch.place(
+        "Diode", "BAT54S", d_ref, "BAT54S-7-F", x + 2 * SAT_DX, y_upper,
+        footprint=FOOTPRINT_SOT23,
+        extra_props={"MPN": "BAT54S-7-F", "Manufacturer": "Diodes Incorporated"},
+    )
     ax, ay = pin_pos(x + 2 * SAT_DX, y_upper, d_pins["1"])  # A -- low rail
     sch.label("AGND", ax, ay)
     kx, ky = pin_pos(x + 2 * SAT_DX, y_upper, d_pins["2"])  # K -- high rail
@@ -1002,7 +1046,11 @@ def _place_output_buffer(sch, refs, x: float, y_upper: float, u_sum: str):
 
     # Power (unit 5) + bypass for U_SUM, its own row below the buffer.
     y_pwr = y_upper + 2 * SAT_DY
-    u_pins = sch.place("Amplifier_Operational", "MCP6004", u_sum, "MCP6004", x, y_pwr, unit=5, footprint=FOOTPRINT_SOIC14)
+    u_pins = sch.place(
+        "Amplifier_Operational", "MCP6004", u_sum, "MCP6004-I/SL", x, y_pwr, unit=5,
+        footprint=FOOTPRINT_SOIC14,
+        extra_props={"MPN": "MCP6004-I/SL", "Manufacturer": "Microchip"},
+    )
     px, py = pin_pos(x, y_pwr, u_pins["4"])
     sch.label("+5V5", px, py)
     px, py = pin_pos(x, y_pwr, u_pins["11"])

@@ -693,7 +693,11 @@ def _place_test_button(sch, refs):
     situation gen_shook_power.py's own VBAT/VBUS/VBUS_CHG/AGND flags exist for.
     """
     ref = sch.next_ref("SW")
-    pins = sch.place("Switch", "SW_Push", ref, "TEST (momentary)", X_BTN, Y_BTN, footprint=FOOTPRINT_PUSHBUTTON)
+    pins = sch.place(
+        "Switch", "SW_Push", ref, "TEST (momentary)", X_BTN, Y_BTN,
+        footprint=FOOTPRINT_PUSHBUTTON,
+        extra_props={"MPN": "PTS645SM43SMTR92 LFS", "Manufacturer": "C&K"},
+    )
     x1, y1 = pin_pos(X_BTN, Y_BTN, pins["1"])
     sch.label("VBAT", x1, y1)
     x2, y2 = pin_pos(X_BTN, Y_BTN, pins["2"])
@@ -730,7 +734,11 @@ def _place_gauge_comparator(sch, refs):
     refs["u_gauge"] = u_ref
 
     for unit, in_neg, in_pos, out_pin, y, gauge_net, _r_hi_ohms, _target_v, r_hi_val in GAUGE_CHANNELS:
-        u_pins = sch.place("Comparator", "LM339", u_ref, "LM339", X_COMP, y, unit=unit, footprint=FOOTPRINT_SOIC14)
+        u_pins = sch.place(
+            "Comparator", "LM339", u_ref, "LM339DR", X_COMP, y, unit=unit,
+            footprint=FOOTPRINT_SOIC14,
+            extra_props={"MPN": "LM339DR", "Manufacturer": "Texas Instruments"},
+        )
         px, py = pin_pos(X_COMP, y, u_pins[in_neg])
         sch.label("VBAT_SENSE", px, py)
         px, py = pin_pos(X_COMP, y, u_pins[in_pos])
@@ -755,7 +763,11 @@ def _place_gauge_comparator(sch, refs):
 
     # Unused fourth channel (real pins IN-=8, IN+=9, OUT=14) -- tied off decisively,
     # not left floating. See module docstring, "UNUSED FOURTH CHANNEL".
-    u_pins = sch.place("Comparator", "LM339", u_ref, "LM339", X_COMP, Y_ROW4, unit=4, footprint=FOOTPRINT_SOIC14)
+    u_pins = sch.place(
+        "Comparator", "LM339", u_ref, "LM339DR", X_COMP, Y_ROW4, unit=4,
+        footprint=FOOTPRINT_SOIC14,
+        extra_props={"MPN": "LM339DR", "Manufacturer": "Texas Instruments"},
+    )
     px, py = pin_pos(X_COMP, Y_ROW4, u_pins["9"])   # IN+
     sch.label("TEST_BTN", px, py)
     px, py = pin_pos(X_COMP, Y_ROW4, u_pins["8"])   # IN-
@@ -764,7 +776,11 @@ def _place_gauge_comparator(sch, refs):
     sch.no_connect(px, py)
 
     # Power (unit 5) + bypass.
-    u_pins = sch.place("Comparator", "LM339", u_ref, "LM339", X_COMP, Y_ROWPWR, unit=5, footprint=FOOTPRINT_SOIC14)
+    u_pins = sch.place(
+        "Comparator", "LM339", u_ref, "LM339DR", X_COMP, Y_ROWPWR, unit=5,
+        footprint=FOOTPRINT_SOIC14,
+        extra_props={"MPN": "LM339DR", "Manufacturer": "Texas Instruments"},
+    )
     px, py = pin_pos(X_COMP, Y_ROWPWR, u_pins["3"])   # V+
     sch.label("TEST_BTN", px, py)
     px, py = pin_pos(X_COMP, Y_ROWPWR, u_pins["12"])  # V- (GND in single-supply use)
@@ -793,7 +809,11 @@ def _place_usb_connected(sch, refs):
     refs["usb_base_r"] = r_base
 
     q_ref = sch.next_ref("Q")
-    q_pins = sch.place("Transistor_BJT", "Q_NPN_BEC", q_ref, "MMBT3904", X_USB, Y_USB, footprint=FOOTPRINT_SOT23)
+    q_pins = sch.place(
+        "Transistor_BJT", "Q_NPN_BEC", q_ref, "MMBT3904-7-F", X_USB, Y_USB,
+        footprint=FOOTPRINT_SOT23,
+        extra_props={"MPN": "MMBT3904-7-F", "Manufacturer": "Diodes Incorporated"},
+    )
     bx, by = pin_pos(X_USB, Y_USB, q_pins["1"])  # B
     sch.label("USB_BASE", bx, by)
     ex, ey = pin_pos(X_USB, Y_USB, q_pins["2"])  # E
@@ -804,7 +824,10 @@ def _place_usb_connected(sch, refs):
 
     r_led = two_pin(sch, "Device", "R", "R", "221", X_USB + SAT_DX, Y_USB - SAT_DY, "VBUS", "USB_LED_A", footprint=FOOTPRINT_R)
     refs["usb_led_r"] = r_led
-    led(sch, "usb_led", refs, "WP7113ID", X_USB + SAT_DX, Y_USB + SAT_DY, "USB_LED_K", "USB_LED_A", FOOTPRINT_LED_5MM)
+    led(
+        sch, "usb_led", refs, "WP7113ID", X_USB + SAT_DX, Y_USB + SAT_DY, "USB_LED_K", "USB_LED_A",
+        FOOTPRINT_LED_5MM, extra_props={"MPN": "WP7113ID", "Manufacturer": "Kingbright"},
+    )
 
 
 # ---------------------------------------------------------------------------
