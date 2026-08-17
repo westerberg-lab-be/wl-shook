@@ -441,10 +441,25 @@ Add a generator function to `hardware/gen/gen_wl_shook_footprints.py` following 
 
 - [ ] **Step 4: Regenerate, re-verify placement, run everything**
 
+> [!CAUTION]
+> **DO NOT RUN `gen_shook_pcb.py`.** This step originally listed it, and that was a defect —
+> caught 2026-08-17 by the Task 5 implementer, who refused to execute it. That generator builds a
+> **brand-new** `Board(...)` (`gen_shook_pcb.py:461`) and overwrites the file wholesale
+> (`:647`, `PCB_PATH.write_text(...)`). It does not load-and-merge, and its own docstring says
+> *"this generator places. It does not route."* Running it against the current board silently
+> discards the entire routed result — 1360 segments, 464 vias, 82 of 82 nets (commits `004eb25`,
+> `3588b96`) — regressing the board to unrouted with no error and no failing test.
+>
+> Nothing in Phase 1 needs the PCB regenerated. The schematic/PCB desync is deferred to Phase 3
+> by design (spec §5.3), which regenerates and re-routes the board wholesale anyway.
+
 ```bash
-python3 hardware/gen/gen_wl_shook_footprints.py
+python3 hardware/gen/gen_wl_shook_footprints.py   # ONLY if the footprint actually changed
 python3 hardware/gen/gen_shook.py
-python3 hardware/gen/gen_shook_pcb.py
+for s in power frontend detector indicators; do python3 hardware/gen/gen_shook_$s.py; done
+kicad-cli sch export netlist --format kicadsexpr \
+    -o hardware/shook/shook.net hardware/shook/shook.kicad_sch
+git checkout -- hardware/shook/shook.kicad_pro    # every generator truncates it
 python3 -m pytest -q
 ```
 
