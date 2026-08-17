@@ -54,11 +54,25 @@ def place(
 
 `extra_props` emits hidden schematic properties, which is how `"Tolerance"` already reaches the BOM. `MPN` and `Manufacturer` use the same path.
 
-**Regeneration and export commands** used throughout (from `hardware/README.md:331`):
+**Regeneration and export commands** used throughout. Regeneration recipe is
+`hardware/README.md:210`'s "Regenerating the root sheet silently orphans every child sheet"
+section — the root generator mints a fresh UUID every run, so it must never be run alone.
+Export is `hardware/README.md:318-331`, which documents why the bare `kicad-cli sch export bom`
+form is defective (no Tolerance column at all; `Qty` silently empty since `QUANTITY`, not `Qty`,
+is the real field name) — **not** `hardware/README.md:331` alone, which is the corrected
+invocation, not the naive one:
 
 ```bash
 python3 hardware/gen/gen_shook.py
-kicad-cli sch export bom -o hardware/shook/shook-bom.csv hardware/shook/shook.kicad_sch
+for s in power frontend detector indicators; do python3 hardware/gen/gen_shook_$s.py; done
+kicad-cli sch export netlist --format kicadsexpr \
+    -o hardware/shook/shook.net hardware/shook/shook.kicad_sch
+git checkout -- hardware/shook/shook.kicad_pro   # every generator truncates it
+kicad-cli sch export bom \
+  --fields "Reference,Value,Tolerance,Footprint,MPN,Manufacturer,QUANTITY" \
+  --labels "Reference,Value,Tolerance,Footprint,MPN,Manufacturer,Qty" \
+  --group-by Value \
+  -o hardware/shook/shook-bom.csv hardware/shook/shook.kicad_sch
 ```
 
 ---
@@ -238,8 +252,17 @@ FOOTPRINT_DIODE = "Diode_SMD:D_SOD-123"   # <MPN> (<MFR>) -- SOD-123. The BOM
 
 - [ ] **Step 3: Regenerate and run the tests**
 
+> [!CAUTION]
+> **Do not run `gen_shook.py` alone.** It mints a fresh root UUID every run, which orphans all
+> four child sheets invisibly (`hardware/README.md:210`). Regenerate all four, re-export the
+> netlist, and restore `shook.kicad_pro` (every generator truncates it):
+
 ```bash
 python3 hardware/gen/gen_shook.py
+for s in power frontend detector indicators; do python3 hardware/gen/gen_shook_$s.py; done
+kicad-cli sch export netlist --format kicadsexpr \
+    -o hardware/shook/shook.net hardware/shook/shook.kicad_sch
+git checkout -- hardware/shook/shook.kicad_pro   # every generator truncates it
 python3 -m pytest tests/test_bom.py -v
 ```
 
@@ -295,8 +318,17 @@ At `hardware/gen/gen_shook_detector.py:774`:
 
 - [ ] **Step 3: Regenerate and run the tests**
 
+> [!CAUTION]
+> **Do not run `gen_shook.py` alone.** It mints a fresh root UUID every run, which orphans all
+> four child sheets invisibly (`hardware/README.md:210`). Regenerate all four, re-export the
+> netlist, and restore `shook.kicad_pro` (every generator truncates it):
+
 ```bash
 python3 hardware/gen/gen_shook.py
+for s in power frontend detector indicators; do python3 hardware/gen/gen_shook_$s.py; done
+kicad-cli sch export netlist --format kicadsexpr \
+    -o hardware/shook/shook.net hardware/shook/shook.kicad_sch
+git checkout -- hardware/shook/shook.kicad_pro   # every generator truncates it
 python3 -m pytest tests/test_bom.py::test_no_through_hole_part_number_on_an_smd_footprint -v
 ```
 
@@ -366,8 +398,17 @@ Update the comment at `:551` and the four narrative references at lines 219, 308
 
 - [ ] **Step 3: Regenerate and verify**
 
+> [!CAUTION]
+> **Do not run `gen_shook.py` alone.** It mints a fresh root UUID every run, which orphans all
+> four child sheets invisibly (`hardware/README.md:210`). Regenerate all four, re-export the
+> netlist, and restore `shook.kicad_pro` (every generator truncates it):
+
 ```bash
 python3 hardware/gen/gen_shook.py
+for s in power frontend detector indicators; do python3 hardware/gen/gen_shook_$s.py; done
+kicad-cli sch export netlist --format kicadsexpr \
+    -o hardware/shook/shook.net hardware/shook/shook.kicad_sch
+git checkout -- hardware/shook/shook.kicad_pro   # every generator truncates it
 python3 -m pytest tests/test_bom.py -v
 python3 -m pytest -q
 ```
@@ -538,8 +579,17 @@ The pattern for each edit, using `U12` as the worked example:
 
 - [ ] **Step 2: Regenerate and confirm the gate goes green**
 
+> [!CAUTION]
+> **Do not run `gen_shook.py` alone.** It mints a fresh root UUID every run, which orphans all
+> four child sheets invisibly (`hardware/README.md:210`). Regenerate all four, re-export the
+> netlist, and restore `shook.kicad_pro` (every generator truncates it):
+
 ```bash
 python3 hardware/gen/gen_shook.py
+for s in power frontend detector indicators; do python3 hardware/gen/gen_shook_$s.py; done
+kicad-cli sch export netlist --format kicadsexpr \
+    -o hardware/shook/shook.net hardware/shook/shook.kicad_sch
+git checkout -- hardware/shook/shook.kicad_pro   # every generator truncates it
 python3 -m pytest tests/test_bom.py -v
 ```
 
