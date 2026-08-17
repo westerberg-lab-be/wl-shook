@@ -289,8 +289,32 @@ downstream artifacts:
 
 | Artifact | State after Phase 1 |
 |---|---|
-| `shook.kicad_pcb` | Footprint `(property "Value" ...)` fields still carry pre-fix values — `APTL3216SGC` ×4, `1N4148` ×3, `1N5817` ×1 |
+| `shook.kicad_pcb` | Footprint `(property "Value" ...)` fields still carry pre-fix values on **15 references**, not 8 — see count below |
 | `shook-bom.csv` | Re-exported by Phase 1 Task 6, so this one closes |
+
+**Corrected count (final whole-branch review, independently re-derived by diffing every
+footprint `Value` in `shook.kicad_pcb` against its schematic symbol's `Value`): 15 references,
+not 8.** An earlier version of this section counted only `APTL3216SGC` ×4, `1N4148` ×3 and
+`1N5817` ×1 — the three value changes Tasks 2–4 made. It missed seven more: Task 6 gave `D5`,
+`Q2`, `U1`, `U6`, `U10`, `U11` and `U12` verified MPNs whose *value* also changed (e.g. `LM339`
+→ `LM339DR`), and those landed on the schematic after this section was first written, without
+ever reaching the PCB either.
+
+| Stale PCB value | Refs | Count | Current schematic value |
+|---|---|---|---|
+| `APTL3216SGC` | `D6`–`D9` | 4 | `APT3216SGC` |
+| `1N4148` | `D2`–`D4` | 3 | `1N4148W-7-F` |
+| `MCP6004` | `U6`, `U10`, `U11` | 3 | `MCP6004-I/SL` |
+| `1N5817` | `D1` | 1 | `B5817W` |
+| `BAT54S` | `D5` | 1 | `BAT54S-7-F` |
+| `MMBT3904` | `Q2` | 1 | `MMBT3904-7-F` |
+| `BQ21040DBV` | `U1` | 1 | `BQ21040DBVR` |
+| `LM339` | `U12` | 1 | `LM339DR` |
+| **Total** | | **15** | |
+
+Phase 3 will otherwise look for 8 stale references and find 15. The deferral ruling itself is
+unchanged — the PCB stays untouched until Phase 3 regenerates and re-routes it wholesale; only
+the enumeration was wrong.
 
 `tests/test_bom.py`'s `parse_placed_parts()` reads only `.kicad_sch` files, so **no test catches
 the PCB desync.** It is invisible to the gate that was built to catch exactly this class of
