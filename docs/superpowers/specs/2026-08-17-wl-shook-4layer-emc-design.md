@@ -269,7 +269,35 @@ change wearing a router change's clothes.
 Routing regenerates deterministically (`_strip_existing_copper` → `inject_copper`), so there is no
 migration of existing tracks to manage.
 
-### 5.3 What it buys
+### 5.3 Carried into Phase 3: the schematic/PCB value desync
+
+**Found 2026-08-17 during Phase 1 review, and it is a defect in the Phase 1 plan, not in its
+execution.** Phase 1 closes part identity in the *schematic* generators. It does not reach two
+downstream artifacts:
+
+| Artifact | State after Phase 1 |
+|---|---|
+| `shook.kicad_pcb` | Footprint `(property "Value" ...)` fields still carry pre-fix values — `APTL3216SGC` ×4, `1N4148` ×3, `1N5817` ×1 |
+| `shook-bom.csv` | Re-exported by Phase 1 Task 6, so this one closes |
+
+`tests/test_bom.py`'s `parse_placed_parts()` reads only `.kicad_sch` files, so **no test catches
+the PCB desync.** It is invisible to the gate that was built to catch exactly this class of
+problem — which is the same shape as the original defect: a check that cannot see the artifact
+that matters.
+
+**Ruling: deferred to Phase 3 rather than fixed in Phase 1.** `gen_shook_pcb.py` populates values
+from `sch.values[ref]`, so regenerating the board picks them up — but regenerating the board means
+re-routing it, and Phase 3 regenerates it wholesale for the 4-layer stackup anyway. Doing it twice
+buys nothing. This is safe *only* because `hardware/shook/fab/` does not exist yet (2026-08-13 spec,
+"Task 11 Steps 1–2 — fab outputs. Never started"), so no fabrication artifact has ever been
+generated from the stale values.
+
+**Phase 3 entry criterion:** after the board is regenerated, every footprint's `Value` property
+must match its schematic symbol's `Value`, and a test asserting that agreement must exist — the
+absence of one is why this went unnoticed. **If fab outputs are generated before Phase 3 for any
+reason, this must be closed first.**
+
+### 5.4 What it buys
 
 GP-001 (×41) and SU-001 clear **structurally** — every signal on either outer layer references an
 unbroken plane at a known distance. This is the only way that class of finding can be cleared, and
