@@ -1,6 +1,7 @@
 # wl-shook — 4-layer revision, EMC/shielding, and BOM closure
 
-**Created 2026-08-17.** Branch `feat/wl-shook-v1`. This is a revision design, not a new project.
+**Created 2026-08-17.** Branch `main` (named `feat/wl-shook-v1` when this was written; renamed
+2026-08-18). This is a revision design, not a new project.
 It amends [`2026-08-13-wl-shook-design.md`](2026-08-13-wl-shook-design.md) — read that first. Where
 this document and the 2026-08-13 spec disagree, **this one is newer and wins**; where it is silent,
 the original stands unchanged.

@@ -1,6 +1,7 @@
 # wl-shook — handoff, 2026-08-16
 
-**Read this first, then `hardware/README.md` for how to run things.** Branch `feat/wl-shook-v1`.
+**Read this first, then `hardware/README.md` for how to run things.** Branch `main` (renamed from
+`feat/wl-shook-v1` on 2026-08-18 — older commit messages and notes still use the old name).
 
 This is a handoff, not a history. How each defect was found lives in
 `hardware/shook/design-review.md` (rows 1–16); the transferable version in
