@@ -1,0 +1,24 @@
+schema: 1
+slug: wl-shook
+class: device
+lifecycle: active
+visibility: private
+remote: https://github.com/jakewesterberg/wl-shook.git
+
+summary: >-
+  A battery-powered box bolted to the primate chair that measures how much the
+  chair is moving and emits it as one analog voltage on a BNC.
+
+# Nothing this package produces runs on a lab host: it is a board, an analog
+# signal chain and a printed enclosure. Its toolchain is what needs a machine.
+runs_on: []
+builds_on: [dws]
+
+third_party:
+  - name: kicad
+    why: >-
+      The schematic and board are generated from Python into KiCad sources
+      (hardware/gen/*.py), so KiCad is a build dependency, not just a viewer.
+  - name: python
+    constraint: ">=3.11"
+    why: The schematic generators and the conversion library.
