@@ -1259,3 +1259,38 @@ noticed rather than a detail of either."
 - **It does not measure anything.** Every figure here is derived or datasheet-sourced. Whether the shield and the doubler containment achieve anything at the rig is unknown until someone puts a probe near the box, and spec §9 risk 4 says so.
 - **It does not sign `design-review.md` §7.** That signature is a person's, and this plan adds to what it would cover.
 - **It does not resolve design-review row 1** (the CK `JS202011CQN` throw pairing). Still open, still deferred to Task 14 check 8.
+
+## As-built deviations (added 2026-09-12, Phase 2 Task 8)
+
+This plan is a record of what was planned. Execution proved five of its own instructions wrong;
+none were rewritten in place, so this section records where and why the built result differs.
+
+- **Task 3 Step 1's test snippet, and this document's own "Reference — the two helpers" block,
+  read component values with `parse_component_values(SHOOK_SCH)`.** `.kicad_sch` is not
+  exported-netlist syntax, so that call returns `{}` and every assertion built on it would pass
+  or fail vacuously. Execution used `parse_component_values(NETLIST)` in Tasks 3, 4 and 5 instead,
+  matching the file's nine pre-existing call sites.
+- **Task 3 Step 6 instructs adding the new net `VDBL_FILT` to `CONTRACT_NETS` if its existence
+  test fails.** `CONTRACT_NETS` documents only nets *other sheets* re-emit; `VDBL_FILT` never
+  leaves the power sheet, so execution correctly left it out, and `assert len(CONTRACT_NETS) ==
+  8` stayed true. The same held for three more sheet-local nets this plan later added — `OUT_PROT`
+  (Task 4), `ACC_X_F`/`ACC_Y_F`/`ACC_Z_F` (Task 5) and `VBUS_F` (Task 6) — none of which this
+  document ever claims are contract nets either; none of the four went into any `CONTRACT_NETS`
+  list.
+- **The "Regeneration and export commands" block and Task 7 Step 4's BOM export command omit
+  `Voltage`/`Dielectric` from `--fields` and group by `Value` alone.** Run verbatim, it merges
+  parts with different ratings that happen to share a `Value` string (e.g. `C6`, 1210/25V/X7R)
+  into one row with a blank or wrong rating cell — silently discarding exactly the ratings Task 2
+  and Task 4 exist to put on the BOM. Task 7's fix round added `Voltage,Dielectric` to
+  `--fields`/`--labels` and changed `--group-by` to `Value,Footprint`.
+- **Task 3 Step 3 defines `FOOTPRINT_L = "Inductor_SMD:L_1210_3225Metric"`** for the doubler
+  filter inductor, with a comment calling it "large enough to carry a 100µH part with the DCR the
+  headroom budget allows." That string is the small 3.2×2.5mm chip-inductor "1210" case, not a
+  power-inductor case — no 100µH part in it meets the ≤2.0 Ω DCR ceiling (best case found, 1.85Ω,
+  still over budget). Task 7 corrected the constant to `Inductor_SMD:L_Bourns_SRR1210A`
+  (12×12×10mm) and selected `SRR1210A-101M` (0.135Ω) against it.
+- **This document's own Global Constraints name `R14`–`R19`=169 kΩ with `C15`–`C20`=0.47 µF** as
+  one of four non-interchangeable value sets. Task 5's own work — three new per-axis RC pairs
+  inserted into the same run — renumbered that exact bank, non-contiguously, to
+  `R15,R16,R18,R19,R21,R22`/`C17,C18,C20,C21,C23,C24`. The plan's reference to its own frozen set
+  went stale during the task that used it, not from any later task.

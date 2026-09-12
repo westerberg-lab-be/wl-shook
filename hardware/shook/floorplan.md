@@ -17,9 +17,24 @@ than incidental.
 
 | Region | Contents | Rationale |
 |---|---|---|
-| Sensor corner | ADXL354C (`U5`) directly over the bolt at `ACC_XY_MM`; its bias network (`R12`, `R13`, `C13`), decoupling (`C10`-`C12`), RANGE jumper (`JP1`), ACC_TEMP test point (`TP1`); the quad op-amp (`U6`) and its own bypass (`C14`) implementing the three 2 Hz high-pass stages, with each axis's own R/C pair (`R14`-`R19`, `C15`-`C20`) adjacent to it | Short, stiff mechanical load path (spec Sec.7.2) -- see "Why the bolt sits where the sensor is," below; short, high-impedance runs from the sensor's own analog outputs to the first thing that buffers them |
-| Detector | Three RMS converters (`U7`-`U9`), the max network (`U10`, `D2`-`D4`, `R26`, `C33`), the summing/combiner amp (`U11`) with its gain trim (`RV1`) and FS-select jumper (`JP2`), and the output low-pass filter (`R43`, `R44`, `C34`, `C35`) | Sits between the sensor corner and the output edge, on the signal's own path -- no detour. The bulk of this board's component count (detector.kicad_sch places 54 references; **51** of them physically live here, the other **3** belong to the Output edge below — that edge is `R45`, `D5` and `J3`, three parts, not four; corrected 2026-08-15 after counting the sheet's real placements rather than the region table's prose) |
-| Output edge | The output buffer's 100R series resistor (`R45`), the BAT54S clamp pair (`D5`), and the BNC itself (`J3`) | Exposed connector, protection right at the connector -- the series resistor and clamp diodes are only useful if nothing uninsulated sits between them and the jack they protect |
+| Sensor corner | ADXL354C (`U5`) directly over the bolt at `ACC_XY_MM`; its bias network (`R12`, `R13`, `C13`), decoupling (`C10`-`C12`), RANGE jumper (`JP1`), ACC_TEMP test point (`TP1`); the quad op-amp (`U6`) and its own bypass (`C14`) implementing the three 2 Hz high-pass stages, with each axis's own high-pass R/C pair adjacent to it (the six 169 kΩ/0.47 µF pairs -- `R15,R16,R18,R19,R21,R22` with `C17,C18,C20,C21,C23,C24`, non-contiguous -- **not** `R14`-`R19`/`C15`-`C20` as this row said until 2026-09-12; see the note below the table) | Short, stiff mechanical load path (spec Sec.7.2) -- see "Why the bolt sits where the sensor is," below; short, high-impedance runs from the sensor's own analog outputs to the first thing that buffers them |
+| Detector | Three RMS converters (`U7`-`U9`), the max network (`U10`, `D3`-`D5`, `R29`), the summing/combiner amp (`U11`) with its gain trim (`RV1`) and FS-select jumper (`JP2`), and the output low-pass filter (`R46`, `R47`, `C38`, `C39`) | Sits between the sensor corner and the output edge, on the signal's own path -- no detour. The bulk of this board's component count (detector.kicad_sch places **57** references as of Phase 2, was 54 -- Task 1 added `TP2`, Task 4 added `FB1`/`C40`; **51** of them physically live here, unchanged from Phase 1, the other **6** belong to the Output edge below — was 3 (`R45`,`D5`,`J3`, now renumbered), Phase 2 added three more there; re-derived 2026-09-12 against the regenerated netlist, not counted by hand — see that row) |
+| Output edge | The output buffer's 100R series resistor (`R48`), the Sec.4.3 RF ferrite and shunt cap (`FB1`, `C40`, Phase 2 Task 4, outside the 100R element), the shield-bond tie point (`TP2`, Phase 2 Task 1 -- see "Phase 3 placement constraints," below), the BAT54S clamp pair (`D6`), and the BNC itself (`J3`) | Exposed connector, protection right at the connector -- the series resistor, ferrite/shunt and clamp diodes are only useful if nothing uninsulated sits between them and the jack they protect |
+
+> **Every designator in the table above was re-verified against the regenerated `shook.net`/
+> `shook-bom.csv` on 2026-09-12 (Phase 2 Task 8), because `next_ref()`/`find_max_refs()` assign
+> references in generation order across all four sheets and Phase 2 inserted thirteen new parts.
+> Inserting a part anywhere upstream shifts every same-prefix reference placed after it — and, for
+> a single-instance prefix like `D`, the same number can end up naming a completely different
+> part rather than simply moving.** The sharpest case, worth stating outside the table cell it
+> sits in: **`D1` no longer means the doubler's rectifier diode.** Task 6 placed the USB-input TVS
+> before it in the power sheet's own generation order, so `D1` is now the TVS (Experimenter-face
+> row) and the doubler's diode (Power-corner row) is `D2`. A reader who assumes `D1` still means
+> "the diode beside `U2`" and orders or probes accordingly is looking at the wrong part. The same
+> is true one level down for the high-pass network: `R14` is no longer a 169 kΩ high-pass resistor
+> at all — Task 5's own new front-end RF-susceptibility resistor (1.00 kΩ, spec Sec.4.4) claimed
+> that number. Do not trust a designator in this document without checking it against
+> `hardware/shook/shook-bom.csv` first; that file is regenerated, this table is prose.
 
 > **`J3`'s footprint changed on 2026-08-15, and this table's own habit is why it mattered.**
 > Regions here are described by where a part's *reference* sits. `J3` sits at `(73.95, 7.5)`,
@@ -31,8 +46,8 @@ than incidental.
 > `Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`, a vertical PCB-mount BNC whose pads all
 > lie within ±3.17 mm of its origin. Full account in `design-review.md` row 13;
 > `tests/test_placement.py` asserts the general case.
-| Power corner | Cell connector (`J1`), charge-inhibit interlock (`Q1`, `R3`), charger (`U1` and its passives), the LM2660 doubler (`U2`, `C4`, `C5`, `D1`), the LP2951 LDO (`U3` and its passives) and the REF3030 precision reference (`U4` and its passives) | **The doubler sits as far from the sensor corner as the outline allows** -- see "Why the doubler is in the far corner," below |
-| Experimenter face | Main power switch (`SW1`), USB-C receptacle (`J2`) with its CC pull-downs (`R1`, `R2`) and entry bypass (`C1`), TEST button (`SW2`), the comparator (`U12`) that drives the momentary gauge, and all five indicator LEDs (`D6`-`D8` gauge, `D9` charge-status, `D10` USB-CONNECTED) with their series/reference resistors | **Global constraint: nothing faces the animal** -- see "Why every indicator faces the experimenter," below |
+| Power corner | Cell connector (`J1`), charge-inhibit interlock (`Q1`, `R3`), charger (`U1` and its passives), the LM2660 doubler (`U2`, `C4`, `C5`, `D2` -- **not** `D1`, which Phase 2 Task 6 made the USB-input TVS; see the Experimenter face row) plus its Sec.4.2 output LC (`L2`, `C6`, Phase 2 Task 3, values TBD-by-analysis closed -- see "Phase 3 placement constraints," below), the LP2951 LDO (`U3` and its passives) and the REF3030 precision reference (`U4` and its passives) | **The doubler sits as far from the sensor corner as the outline allows** -- see "Why the doubler is in the far corner," below; `L2`/`C6` carry their own placement constraint below -- between `U2` and `U3`, not routed across the board and back |
+| Experimenter face | Main power switch (`SW1`), USB-C receptacle (`J2`) with its CC pull-downs (`R1`, `R2`) and entry bypass (`C1`), the Sec.4.5 CM choke and TVS (`L1`, `D1`, Phase 2 Task 6 -- `D1` is this part, not the doubler's rectifier; see the Power corner row above), TEST button (`SW2`), the comparator (`U12`) that drives the momentary gauge, and all five indicator LEDs (`D7`-`D9` gauge, `D10` charge-status, `D11` USB-CONNECTED -- was `D6`-`D8`/`D9`/`D10` before Phase 2) with their series/reference resistors | **Global constraint: nothing faces the animal** -- see "Why every indicator faces the experimenter," below |
 
 > **`J2` is pinned to the `y = 66` edge, and that is a constraint rather than a preference.**
 > Corrected 2026-08-15. Everything else on this face mates or actuates *upward* -- the slide
@@ -114,22 +129,26 @@ A continuously lit LED is a light source in the behavioural environment of an an
 psychophysics; a blinking one is worse. That is also why the gauge LEDs are wired momentary
 (lit only while `SW2`, the TEST button, is held) rather than continuous -- a schematic-level
 decision this floorplan cannot undo, but can honour, by putting every part that can emit light
-(`D6`-`D10`), the button that gates them (`SW2`), the main power switch (`SW1`) and the USB-C
-port (`J2`) on one contiguous face of the board -- the "Experimenter face" region above -- so a
+(`D7`-`D11`, was `D6`-`D10` before Phase 2 renumbered the D-prefix -- see the note above the
+"Output edge" row), the button that gates them (`SW2`), the main power switch (`SW1`) and the
+USB-C port (`J2`) on one contiguous face of the board -- the "Experimenter face" region above -- so a
 single panel cutout in Task 12's enclosure exposes exactly this group and nothing else. Nothing
 in the Sensor corner, Detector, Output edge or Power corner regions emits light or needs a panel
 opening, so keeping those regions physically apart from the Experimenter face is what makes "one
 cutout, one purpose" possible for the enclosure generator downstream.
 
 (The brief's own worked floorplan table names "all four LEDs." The as-built indicators sheet
-places five: `D6`-`D8` (the three-segment momentary gauge), `D9` (charge status) and `D10`
+places five: `D7`-`D9` (the three-segment momentary gauge), `D10` (charge status) and `D11`
 (USB-CONNECTED) -- confirmed against `gen_shook_indicators.py`'s own module docstring, which
 lists "all three gauge LEDs, the charge-status LED, USB-CONNECTED" as the front-panel set, and
-against the BOM (`D6`-`D9` are Kingbright APT3216SGC; `D10` is the deliberately-different
+against the BOM (`D7`-`D10` are Kingbright APT3216SGC; `D11` is the deliberately-different
 Kingbright WP7113ID). Corrected here rather than propagated, on the same "verify the artifact,
 not the count someone wrote down earlier" discipline the rest of this project runs on. The
 constraint the number was attached to -- every indicator faces the experimenter, none faces the
-animal -- is unaffected by the correction.)
+animal -- is unaffected by the correction. **Renumbered again, 2026-09-12**: this paragraph named
+`D6`-`D10` until Phase 2 inserted the USB TVS ahead of the whole `D` sequence; the LEDs shifted to
+`D7`-`D11` as a group, uniformly, because they were the last `D`-prefixed parts in generation
+order and nothing was inserted between them.)
 
 ## Why the bolt sits where the sensor is
 
@@ -151,3 +170,45 @@ task-10-report.md` (repo root) for the mechanical reasoning (the ADXL354's LCC-1
 has no copper at its geometric centre; the hole is drilled into the bare board before the part is
 reflow-soldered on top of it) and for why that one, named, by-design overlap is excluded from the
 check's pass/fail gate while every other pair on the board is not.
+
+## Phase 3 placement constraints (added 2026-09-12, Phase 2 Task 8)
+
+These are requirements of the 2026-08-17 spec §4 that live in placement rather than
+connectivity. Phase 2 could not implement them — it does not regenerate the board —
+so they are recorded here as constraints the Phase 3 re-place must honour, each with
+the assertion that should be written alongside it.
+
+| Constraint | Source | Test to write in Phase 3 |
+|---|---|---|
+| The shield-bond pad (`TP2`) is placed adjacent to `J3`'s shell bond — one tie point, co-located | spec §4.1 | assert the pad's distance to `J3` is under a stated limit |
+| `PUMP_P`/`PUMP_N` enclose minimum loop area; the pump cap (`C4`) sits hard against `U2` | spec §4.2 | assert the pump capacitor's centre is within a stated radius of `U2` |
+| The §4.2 LC (`L2`, `C6`) sits between `U2` and `U3`, not routed across the board and back | spec §4.2 | assert `L2`, `C6` and `U3` are mutually within a stated radius |
+
+**Why the loop-area one cannot be delegated to the router.** `shook_router.py` minimizes a
+cost function over its own grid; it has no term for radiated emission, and a route that is
+cheap by `VIA_COST` can enclose a large loop. This is a placement constraint, enforced by
+placement, and a clean DRC will not report its violation — the same class of gap as the
+three checks `docs/CHECKPOINT.md` already lists under "Traps."
+
+**None of the above can happen until a prerequisite gap closes first: `gen_shook_pcb.py`'s
+own `role_refs` lists do not know these parts exist.** `role_refs["frontend"]` has no entry
+for `R14,R17,R20`/`C16,C19,C22` (the Sec.4.4 axis RF filters, Task 5); `role_refs["detector"]`
+has no entry for `FB1`/`C40` (the Sec.4.3 output ferrite and shunt, Task 4) or `TP2` (the
+Sec.4.1 shield pad, Task 1); `role_refs["power"]` has no entry for `L1`/`D1` (the Sec.4.5 CM
+choke and TVS, Task 6) or `L2`/`C6` (the Sec.4.2 doubler LC, Task 3). `main()`'s own
+`assert len(footprints) == 129` (`hardware/gen/gen_shook_pcb.py`) is the sharpest symptom —
+it fires before placement even starts, against the current real count of 142 — but fixing
+that one number alone is not the fix: each sheet's own placement list (the `sensor_rest`,
+`detector_items`, `power_rest` arrays that `role_refs[...]` values feed) has to gain an entry
+for each part above, or `lay()` is simply never called on it and the part is silently absent
+from the regenerated board despite existing in the netlist. **The gap is not uniform across
+these parts, and Phase 3 should not assume one fix covers all of them**: `gen_shook_frontend.py`
+and `gen_shook_detector.py` already collect their new parts into the returned `refs` dict
+(`refs["rfi_r"]`/`refs["rfi_c"]`; `refs["fb_out"]`/`refs["c_out_rf"]`), as does
+`gen_shook_power.py` for the CM choke and TVS (`refs["cmc"]`/`refs["tvs"]`) — for those six,
+the gap is entirely in `gen_shook_pcb.py`'s consumption of an already-exposed dict entry.
+The doubler LC is the exception: `l_dbl`/`c_dbl` (`gen_shook_power.py`, ~line 929) are local
+variables never added to `refs` at all, so Phase 3 needs a generator edit there, not just a
+`gen_shook_pcb.py` one. This is correct and in-scope for Phase 2, which is schematic-only by
+design (see the plan's "Why Phase 2 does not touch the board"); it must not still be true once
+Phase 3 starts.

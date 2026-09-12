@@ -157,7 +157,10 @@ stop. All four below, in that order.
 
 `floorplan.md` lists more in the sensor corner than just U5: `R12`, `R13`, `C13` (bias network),
 `C10`–`C12` (decoupling), `JP1` (RANGE jumper), `TP1` (ACC_TEMP test point) — and also `U6` (the
-quad op-amp), its bypass `C14`, and each axis's own filter `R14`–`R19`/`C15`–`C20`. Reasoning from
+quad op-amp), its bypass `C14`, and each axis's own high-pass R/C pair (the six 169 kΩ/0.47 µF
+pairs, `R15,R16,R18,R19,R21,R22`/`C17,C18,C20,C21,C23,C24` as of Phase 2 -- was `R14`–`R19`/
+`C15`–`C20`, re-verified 2026-09-12 against `floorplan.md`, which this sentence paraphrases).
+Reasoning from
 U5's own symmetric 3.0mm-half-width square footprint alone would suggest any of the four
 axis-aligned directions (±X, ±Y from `ACC_XY_MM`) are equally good. **They are not.** Every one of
 the above was read back from the real, placed `hardware/shook/shook.kicad_pcb` —

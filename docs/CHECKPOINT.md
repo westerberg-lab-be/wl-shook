@@ -15,13 +15,15 @@ What follows is only what a fresh session needs in order to act.
 | | |
 |---|---|
 | Schematic | 4 sheets, ERC **0/0** |
-| BOM | locked — 56 lines, 129 components, tolerance column populated |
-| Board | placed and **fully routed: 82 of 82 nets, 0 unconnected items, DRC-clean** |
+| BOM | 65 data rows (66 lines with header), 142 components, Tolerance/Voltage/Dielectric columns populated — **not locked**: Phase 2 (2026-09-12) added 13 parts across 4 sheets; was "locked — 56 lines, 129 components" through Phase 1 |
+| Board | **unchanged since Phase 1** — `hardware/shook/shook.kicad_pcb` is still placed and **fully routed: 82 of 82 nets, 0 unconnected items, DRC-clean**, but does not contain any of Phase 2's 13 new parts. This is by design, not an oversight — see "Do this next" |
 | | 1360 segments, 464 vias, filled `AGND` pour on `B.Cu` |
 | Enclosure | base + lid + battery hatch; all penetrations cut |
-| Tests | **90 passing** |
+| Tests | **107 passing** |
 
-Plan tasks 1–10, 11 (Steps 3, 3b, 4), 12, 12b, 12c and 15 are complete. The 2026-08-15/16
+Plan tasks 1–10, 11 (Steps 3, 3b, 4), 12, 12b, 12c and 15 are complete, and as of 2026-09-12 so is
+the Phase 2 EMC/shielding plan (`docs/superpowers/plans/2026-09-12-wl-shook-phase2-emc-shielding.md`,
+tasks 1–8). The 2026-08-15/16
 enclosure work — cell choice, shell resize, all penetrations — is **not** a plan task; it is
 written up as "Task 12d" inside `enclosure/README.md` for continuity with 12b/12c, but do not go
 looking for it in the plan.
@@ -37,23 +39,67 @@ Design record (renders, decisions, rulings, open gates):
 
 ## Do this next
 
-**Task 11 Steps 1–2 — fab outputs. Never started, and now unblocked.** `hardware/shook/fab/` does
-not exist. Steps 3, 3b and 4 of that task *were* done (pin-1 handedness, routing), so the task
-reads as complete in older notes — the part that produces what a fab house needs was skipped.
+**Phase 2 is complete; Phase 3 is the 4-layer board.** Read
+`docs/superpowers/specs/2026-08-17-wl-shook-4layer-emc-design.md` §5 and the Phase 2 plan's
+"Why Phase 2 does not touch the board." Phase 2 (tasks 1–8, 2026-09-12) added the EMC/shielding
+features spec §4 asks for — shield-bond pad, doubler LC, output RF filter, front-end RC filters,
+USB CM choke/TVS — entirely as **schematic** edits. It deliberately never ran `gen_shook_pcb.py`,
+`shook_router.py`, `fill_zones.py` or `stitch_ground_islands.py`: Phase 3 re-routes this board
+wholesale for the new stackup, and routing it twice buys nothing.
 
-```bash
-kicad-cli pcb export gerbers -o hardware/shook/fab/ hardware/shook/shook.kicad_pcb
-kicad-cli pcb export drill   -o hardware/shook/fab/ hardware/shook/shook.kicad_pcb
-kicad-cli pcb export pos --format csv --units mm \
-  -o hardware/shook/fab/shook-pos.csv hardware/shook/shook.kicad_pcb
-kicad-cli pcb render --side top    -o /tmp/shook-top.png hardware/shook/shook.kicad_pcb
-kicad-cli pcb render --side bottom -o /tmp/shook-bot.png hardware/shook/shook.kicad_pcb
-```
+**Task 11 Steps 1–2 (fab outputs) is superseded, not skipped.** The section below used to send a
+fresh session straight at gerbers; it predated the 4-layer spec by one day and would have produced
+fab artifacts for a board Phase 3 re-routes out from under them. Step 2's three eyeball checks
+*were* run, though — on 2026-09-12, against the still-current (Phase 1) board, and all three pass.
+Two of them close numerically rather than by eye, independently re-verified against the live
+`shook.kicad_pcb` and `hardware/gen/gen_wl_shook_footprints.py` while writing this entry:
 
-Step 2 asks you to **look at the renders** and confirm three things by eye: the ADXL354 sits over a
-mounting hole; its pads extend past the package outline so the castellations are reachable with an
-iron; the doubler is not near the sensor corner. That is a real check — a clean DRC does not cover
-any of it.
+| Check | Result |
+|---|---|
+| ADXL354 sits over a mounting hole | `U5` and `H1` are both at (24.00, 18.00) — concentric, not merely near |
+| Pads extend past the package outline | pad envelope ±3.70 mm against a 6.00 mm body (±3.00) — **0.70 mm** of toe on every side, and `gen_wl_shook_footprints.py:246` asserts that figure (`assert abs(_OUTER - BODY_HALF - 0.70) < 1e-9`) |
+| Doubler not near the sensor corner | `U2` at (70.80, 62.30), **64.44 mm** from `U5` — diagonally opposite |
+
+Gerbers were deliberately **not** generated. `hardware/shook/fab/` still does not exist, and
+that is now load-bearing: it is what makes every deferral below safe, because no fabrication
+artifact has ever been produced from a board that disagrees with the schematic.
+
+**Phase 3 entry criteria — the board is stale in three distinct ways, and all three must close
+before any fab output is generated.** "Stale" here does not mean "old"; it means the board file,
+the schematic and the BOM now disagree with each other in ways a person ordering parts or
+reading a designator off silkscreen would not expect:
+
+1. **The board does not contain the thirteen parts Phase 2 added.** 133 footprints in
+   `shook.kicad_pcb` against 142 components in the schematic/BOM (`wc -l hardware/shook/shook-bom.csv`
+   → 66 lines, 65 data rows, Qty sums to 142). The schematic and BOM have them; the `.kicad_pcb`
+   does not, because Phase 2 is schematic-only by design. Phase 3's regeneration picks them up
+   from the netlist automatically — **provided `gen_shook_pcb.py`'s `role_refs` lists are updated
+   first**; see `hardware/shook/floorplan.md`'s "Phase 3 placement constraints" section, which
+   this criterion depends on and does not repeat here.
+2. **The schematic/PCB *value* desync spec §5.3 already enumerates — 15 references.** Same
+   deferral, same reason, unchanged by Phase 2.
+3. **A schematic/PCB *footprint* desync §5.3 does not mention, because Phase 2 created it.**
+   Task 2 moved `C4`/`C5` from `Capacitor_SMD:C_1206_3216Metric` to
+   `Capacitor_SMD:C_1210_3225Metric` in the schematic (spec §3.6 — a 16 V X5R 1206 at
+   `VDBL_RAW`'s ~8.4 V bias loses 50–70% of its marked capacitance). The board still places both
+   as 1206 (verified directly against `shook.kicad_pcb`: `(descr "Capacitor SMD 1206 (3216
+   Metric)...")` on both). §5.3 lists *values* only — reconciling every value and stopping there
+   leaves a 1206 land pattern under a part ordered as 1210, a physical mismatch a value-only
+   diff cannot see.
+
+   **The sharpest consequence, worth stating on its own:** `D1` now means the USB-input TVS in
+   the schematic and the BOM, and the `1N5817`-family Schottky doubler diode on the board — the
+   same designator, two different parts, depending on which file you read. A build sheet that
+   mixes a reference from the BOM with a coordinate from the board can send someone to solder the
+   wrong part at the wrong location without any tool objecting.
+
+   **No test covers any of this.** `tests/test_bom.py`'s `parse_placed_parts()` reads only
+   `.kicad_sch`, so nothing can see a `.kicad_pcb` that disagrees with the schematic — on value,
+   footprint, or which physical part a designator now names. Phase 3 must add that test, and the
+   test has to compare **footprint as well as value** (item 3, above) or it will faithfully
+   reconcile all 15 of item 2's values and still leave a 1206 land pattern under a 1210 part.
+   The absence of any such test is the reason items 1–3 went unnoticed rather than a detail of
+   them.
 
 **Then, in rough order of value:**
 
@@ -72,8 +118,9 @@ any of it.
    from the other two with charge-status between them. Nothing is electrically wrong; it is a
    usability defect against `floorplan.md`'s own "one panel cutout, one purpose" reasoning. It
    needs a re-place and re-route, so doing it *after* someone hand-finishes the board wastes that.
-4. **Procurement columns** — stock, price, lead time, lifecycle on all 56 lines. Left until near
-   ordering on purpose; the data is volatile.
+4. **Procurement columns** — stock, price, lead time, lifecycle on all 65 lines (was 56 through
+   Phase 1; `shook-bom.csv` has no Stock/Price/Lead-time field at all yet, on the original lines
+   or Phase 2's). Left until near ordering on purpose; the data is volatile.
 
 ---
 
@@ -141,6 +188,39 @@ that ends flush with a lid at *any* cavity height — and it costs battery and b
 clamp pillar's entire buckling chain derives from it (`enclosure/README.md`, "Task 12d"), and note
 that shortening it made the margin **worse**, not better: only the fat segment shortened, so
 capacity rose 6.8% while axial stiffness rose 17.6%.
+
+**A generic KiCad symbol's pin pairing is not the real part's pin pairing — and this is the most
+valuable thing Phase 2 learned.** `Device:L_Coupled`, the generic 4-pin coupled-inductor symbol,
+draws its two windings as pins `{1,2}` and `{3,4}`. The Würth 744224 (WE-SL2) common-mode choke
+Phase 2 Task 7 actually selected for it does not wind that way: its real windings are `{1,4}` and
+`{2,3}`, straight across the body — confirmed two independent ways, from the datasheet's own
+schematic diagram and, needing no datasheet at all, directly from the installed
+`L_CommonMode_Wuerth_WE-SL2.kicad_mod` footprint's pad geometry (pads 1 and 4 sit on one row,
+pads 2 and 3 on the other). Phase 2 Task 6 wired the choke against the *symbol's* pairing, and that
+task's own review verified the wiring rigorously — including independently re-deriving the dot
+convention from mutual-inductance flux linkage — and was entirely correct about the artifact it
+examined. The defect was invisible to that review because nothing in a schematic-only phase checks
+a symbol's pin numbering against a real part's footprint; it only became visible in Task 7, once a
+real MPN existed to check the footprint against. Under the symbol's pairing, the real part would
+have put `VBUS` and `AGND` on the **same physical winding** — raw USB 5 V onto the board's own
+ground reference through tens of milliohms, bypassing `Q1`'s charge-inhibit interlock entirely —
+while `VBUS_F` and `VBUS_RTN` shared the *other* winding, leaving the charger's own input fed by
+nothing. Plugging in a charger would have shorted the supply and never charged.
+
+The transferable lesson is narrower and more useful than "double-check your parts": **verifying
+connectivity against a generic symbol proves nothing about a real part until its footprint's pin
+numbering is checked against that same part's own datasheet.** This is an instance of this
+document's own lesson, below — "A correct check with a narrow scope reads exactly like a broad
+one" — which itself distills `lessons-for-future-projects.md` §0's *"a correct check with a
+narrow scope is indistinguishable from a broad one unless it states its boundary."* Task 6's
+review was not sloppy, it was scoped to an artifact (the symbol) that cannot answer the question a
+real part's pinout answers. Note also that the generated sheet still *draws*
+the pairing the symbol implies (KiCad renders `Device:L_Coupled` the same way regardless of which
+real part's footprint is attached), so it visually resembles the short it now avoids — a future
+reader "fixing" the wiring to match what the symbol's artwork seems to show would reintroduce it.
+`tests/test_netlist.py::test_cm_choke_real_winding_pairs_carry_the_intended_nets` and the on-sheet
+annotation beside `L1` in the generated power sheet are what defend the corrected wiring against
+exactly that.
 
 ---
 
