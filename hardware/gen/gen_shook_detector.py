@@ -1033,11 +1033,29 @@ def _place_output_buffer(sch, refs, x: float, y_upper: float, u_sum: str):
     # effective against RF arriving on the cable. The shunt returns to AGND, which
     # is floating, so it creates no path to the rig.
     #
-    # The ferrite's DCR lands on the published 100ohm. <= 0.5ohm keeps it inside the
-    # +-1ohm the resistor's own 1% tolerance already carries.
+    # The ferrite's DCR lands on the published 100ohm. CORRECTED (Task 7): <= 0.5ohm
+    # does NOT "stay inside the +-1ohm the resistor's own 1% tolerance already
+    # carries" -- a 1% 100ohm part spans 99-101ohm on its own, and adding a fixed
+    # 0.5ohm in series shifts the worst case to 101.5ohm, outside that band, not
+    # inside it. The defensible statement is narrower: 0.5ohm is 0.5% of 100ohm, HALF
+    # the WIDTH of the 1% tolerance the resistor already carries -- a small addition
+    # relative to that tolerance band's size, not one absorbed by it. The enforced
+    # limit is the DCR_max below, unaffected by this wording fix.
+    #
+    # MPN (Task 7): Wurth Elektronik 742792040, WE-CBF SMT EMI Suppression Ferrite
+    # Bead, 0805. Verified against the manufacturer's own datasheet ("WE-CBF SMT EMI
+    # Suppression Ferrite Bead", order code 742792040, Rev 003.010, dated 2020-09-30,
+    # retrieved via DigiKey this session and read in full, not the search-result
+    # summary field), Electrical Properties table: Impedance @ 100MHz = 600ohm +-25%,
+    # DC Resistance R_DC @ 20C = 0.15ohm max -- comfortably inside the <=0.5ohm limit
+    # above. Rated Current 1500mA (dT=20K) / 2000mA (dT=40K), far past anything this
+    # signal-level output stage draws. AEC-Q200 Grade 1, Active, 353,205 in stock at
+    # DigiKey 2026-09-12.
     fb_out = two_pin(sch, "Device", "FerriteBead", "FB", "600R@100MHz",
                      x + SAT_DX, y_upper + SAT_DY, "OUT_PROT", "SHOOK_OUT",
-                     footprint=FOOTPRINT_FB, extra_props={"DCR_max": "0.5ohm"})
+                     footprint=FOOTPRINT_FB,
+                     extra_props={"DCR_max": "0.5ohm", "MPN": "742792040",
+                                  "Manufacturer": "Wurth Elektronik"})
     c_out_rf = two_pin(sch, "Device", "C", "C", "1nF",
                        x + 2 * SAT_DX, y_upper + SAT_DY, "SHOOK_OUT", "AGND",
                        footprint=FOOTPRINT_C_SMALL, extra_props={"Voltage": "50V", "Tolerance": "5%",

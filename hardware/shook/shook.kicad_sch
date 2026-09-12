@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "1aea0ae9-3edc-4788-a1de-7aa7d5b77121")
+	(uuid "86134730-d9c8-471d-a81b-a31947ad2af4")
 	(paper "A3")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "e450ea18-fba0-4e41-9bc7-311dc25133cd")
+		(uuid "8c1c0af4-90a0-473e-863c-bc624e650937")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/1aea0ae9-3edc-4788-a1de-7aa7d5b77121"
+				(path "/86134730-d9c8-471d-a81b-a31947ad2af4"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "2fc301ab-9d5a-4adb-91de-e172c5948559")
+		(uuid "c583fc59-58c0-429e-b8fd-dd59f9cef529")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/1aea0ae9-3edc-4788-a1de-7aa7d5b77121"
+				(path "/86134730-d9c8-471d-a81b-a31947ad2af4"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "d2658a97-bc22-47f2-8ab4-25decd47fb82")
+		(uuid "00b8ccde-d197-4b8d-a190-f15aa6d79e84")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/1aea0ae9-3edc-4788-a1de-7aa7d5b77121"
+				(path "/86134730-d9c8-471d-a81b-a31947ad2af4"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "265df537-304d-4b17-b41f-cc119b5fbc3e")
+		(uuid "27accdd3-cde5-4f8d-bbbc-0be29a3563d5")
 		(property "Sheetname" "indicators"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/1aea0ae9-3edc-4788-a1de-7aa7d5b77121"
+				(path "/86134730-d9c8-471d-a81b-a31947ad2af4"
 					(page "5")
 				)
 			)

@@ -23,9 +23,18 @@ Q1/Q2/D5 rows this test correctly gates:
     procurement-check.md -- that snapshot predates it -- but the same
     series-based policy L was pre-included for applies here too: a ferrite
     bead is ordered by spec (impedance-at-frequency, DCR_max), not
-    individually researched, and task-4-brief.md's own correction is
-    explicit that the real MPN is a later task's job, once a manufacturer
-    part is selected and checked against its datasheet.
+    individually researched. CORRECTED ATTRIBUTION (Task 7): this used to
+    cite "task-4-brief.md's own correction" as the source for that reasoning
+    -- no such correction exists in that brief; the sentence quoted a
+    document that says no such thing, the exact class of fabricated-source
+    defect this repository's own CLAUDE.md lists among the falsehoods found
+    while building the wl-orchestrator registry ("a quotation that appears
+    in no source"). The exemption itself is sound and needs no invented
+    citation: it is precedented directly by L's identical, pre-existing
+    treatment two lines above, and Task 7's own
+    test_parts_chosen_on_a_hidden_parameter_carry_it_to_the_bom (below)
+    asserts that both L and FB still carry a real MPN despite the exemption,
+    so a prefix-based pass here is never the end of the check.
 """
 import re
 from pathlib import Path
@@ -62,16 +71,25 @@ def parse_placed_parts():
     one entry per block. MCP6004 and LM339 are quad packages drawn as one
     schematic symbol per functional unit plus a shared "power" unit (5 blocks
     each, all carrying the same Reference); SW1 is a DPDT switch drawn as two
-    poles (2 blocks). Across the four sheets there are 151 raw `(symbol
-    (lib_id ...` blocks, 5 of which are PWR_FLAG power symbols (Reference
-    starts with "#", excluded below). Of the remaining 146, U6/U10/U11/U12
+    poles (2 blocks). Across the four sheets there are 165 raw `(symbol
+    (lib_id ...` blocks, 6 of which are PWR_FLAG power symbols (Reference
+    starts with "#", excluded below). Of the remaining 159, U6/U10/U11/U12
     contribute 4 extra blocks apiece and SW1 contributes 1, i.e. 17 extras --
-    which is exactly the gap between 146 and the 129 unique reference
-    designators this returns. 129 is also the number procurement-check.md
-    itself uses ("96 of the 129 components are generic R/C" -- 59 R + 37 C,
+    which is exactly the gap between 159 and the 142 unique reference
+    designators this returns. 142 is also the number procurement-check.md
+    itself uses ("104 of the 142 components are generic R/C" -- 62 R + 42 C,
     both verified against that file's own passives table). Returning raw
-    blocks instead would both overshoot "~129" and print the same missing-MPN
+    blocks instead would both overshoot "~142" and print the same missing-MPN
     offender 5 times for one physical IC.
+
+    COUNTS UPDATED AT TASK 7 (Phase 2 EMC): the figures above were 151/5/146/
+    129 (59 R + 37 C) before this plan's 13 added components (TP2, L1, L2,
+    FB1, D1/TVS, and the three RFI R/C pairs on the frontend sheet plus the
+    doubler's own filter cap and the output RF shunt cap) -- re-verified
+    directly against parse_placed_parts() output after this task's changes,
+    same discipline as the original count, not assumed from the delta alone.
+    The PWR_FLAG count also moved, 5 -> 6, for the same reason
+    (Phase 2 Task 3 added a power_flag for VDBL_FILT).
     """
     seen = {}
     files = [SCH_DIR / "shook.kicad_sch"] + sorted((SCH_DIR / "sheets").glob("*.kicad_sch"))
@@ -133,7 +151,7 @@ def test_every_non_passive_names_an_orderable_part():
 def test_parser_actually_sees_the_board():
     """Guards the two tests above against silently passing on an empty parse."""
     parts = parse_placed_parts()
-    assert len(parts) >= 120, f"expected ~129 placed components, parsed {len(parts)}"
+    assert len(parts) >= 120, f"expected ~142 placed components, parsed {len(parts)}"
     assert any(p["ref"] == "U5" for p in parts), "U5 (ADXL354) not found -- parser is wrong"
 
 
@@ -203,4 +221,33 @@ def test_doubler_reservoir_caps_carry_a_voltage_rating():
         )
         assert "1210" in part["footprint"], (
             f"{ref} must be 1210/25V per spec Sec.3.6, not {part['footprint']}"
+        )
+
+
+def test_parts_chosen_on_a_hidden_parameter_carry_it_to_the_bom():
+    # Three Phase 2 parts are selected on a parameter that is not their headline
+    # value. A substitution on the headline alone breaks, respectively, the +5V5
+    # headroom budget, interface-note.md's published 100ohm output impedance, and
+    # the charger. The limit therefore has to be ON the BOM, not in a comment.
+    constrained = [p for p in parse_placed_parts()
+                   if p["ref"].rstrip("0123456789") in ("L", "FB")
+                   and "CommonMode" not in p["footprint"]]
+    assert len(constrained) >= 2, (
+        f"expected the Sec.4.2 inductor and the Sec.4.3 ferrite, found {constrained}"
+    )
+    for part in constrained:
+        assert part["dcr_max"], (
+            f"{part['ref']} is chosen on DCR, not on its headline value -- the limit "
+            "must reach the BOM or a substitution will spend a closed budget silently"
+        )
+        # Task 7: PASSIVE_PREFIXES holds both L and FB, so
+        # test_every_non_passive_names_an_orderable_part never forces either to carry
+        # an MPN -- yet these are exactly the two parts a DCR ceiling means nothing
+        # without: a limit on the BOM that nobody is bound to meet by picking a real
+        # part is a limit in name only. This assertion selects the same parts as the
+        # dcr_max one above precisely so a future removal of either MPN is caught
+        # here, not just noticed by a human rereading the schematic.
+        assert part["mpn"], (
+            f"{part['ref']} is chosen on DCR ({part['dcr_max']}) but carries no MPN -- "
+            "the constrained part's identity matters as much as the limit itself"
         )

@@ -164,18 +164,34 @@ assert len(CONTRACT_NETS) == 8
 # ---------------------------------------------------------------------------
 FOOTPRINT_R = "Resistor_SMD:R_0603_1608Metric"
 FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"      # <=100nF class
-FOOTPRINT_C_BULK = "Capacitor_SMD:C_1206_3216Metric"        # 10uF/47uF class -- one size up
-# from wl-sync's own 0805 bulk-cap choice: this sheet's bulk values run up to 47uF (the
-# doubler's pump/output caps), which is more comfortably realised in ceramic at 1206 than
-# 0805 at this project's stated dielectric/voltage margins.
+FOOTPRINT_C_BULK = "Capacitor_SMD:C_1206_3216Metric"        # 10uF class -- one size up
+# from wl-sync's own 0805 bulk-cap choice, more comfortably realised in ceramic at 1206
+# than 0805 at this project's stated dielectric/voltage margins. STALE REFERENCE REMOVED
+# (Task 7): this comment used to justify the size by citing "the doubler's pump/output
+# caps" at 47uF, but Phase 2 Task 2 moved those two caps (c_pump, c_out) to
+# FOOTPRINT_C_BULK_HV (1210, see below) once their real bias-derated footprint was
+# sourced -- this footprint's remaining 47uF-class use no longer exists. What still uses
+# FOOTPRINT_C_BULK is the 10uF class only: c_vcell (charger OUT bypass) and c_ldo_out
+# (the LDO's own output cap, R9's ESR-zero partner).
 #: Doubler reservoir/pump caps. 1210/25V, NOT 1206/16V: spec Sec.3.6 -- a 16V X5R
 #: 1206 at VDBL_RAW's ~8.4V bias loses 50-70% of its marked capacitance, so the 47uF
 #: reservoir Sec.4.2's LC filter is sized against would really be 15-25uF. Derated
 #: on the bias curve, not on the marking. One package size up, still hand-solderable.
 FOOTPRINT_C_BULK_HV = "Capacitor_SMD:C_1210_3225Metric"
-#: Filter inductor, 1210. Hand-solderable, and large enough to carry a 100uH part
-#: with the DCR the headroom budget allows (spec Sec.4.2; see the doubler block).
-FOOTPRINT_L = "Inductor_SMD:L_1210_3225Metric"
+#: Filter inductor. NOT the small chip-style "1210" (3225Metric, 3.2x2.5mm) originally
+#: named here -- Task 7's own MPN search found that every 100uH part in that tiny
+#: package measures 3.2-3.5ohm DCR (Murata 82104C 3.5ohm, Coilcraft LPS3015-104MRC
+#: 3.4ohm, Murata LQH32PN101MN0L 3.24ohm, all read from DigiKey's parametric data,
+#: 2026-09-12), well over the Sec.4.2 budget's 2.0ohm ceiling -- the footprint this
+#: constant named could not have hosted any part meeting the DCR this sheet's own
+#: comment two lines below requires. This is the GENUINE "1210" power-inductor case
+#: (12x10mm, a different, unrelated size that shares the "1210" digits with the small
+#: chip code by coincidence) that the deleted comment's "large enough" language was
+#: actually reaching for. Confirmed directly against the installed KiCad 10.0.5
+#: library, not assumed: Inductor_SMD.pretty contains L_Bourns_SRR1210A.kicad_mod,
+#: matching Bourns's own SRR1210A Series datasheet (Rev. 09/24) Product Dimensions
+#: (12.0 x 12.0 x 10.0mm) exactly. Hand-solderable at that size.
+FOOTPRINT_L = "Inductor_SMD:L_Bourns_SRR1210A"
 FOOTPRINT_DIODE = "Diode_SMD:D_SOD-123"   # B5817W (Good-Ark Semiconductor) -- SOD-123. The BOM
 # used to read "1N5817", which is the DO-41 AXIAL generic and does not fit this
 # land pattern (procurement-check.md finding 1). Verified against the part's own
@@ -313,9 +329,17 @@ def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprin
     annotation text) -- but until this task, that discipline lived only in comments and
     on-sheet text, not in a field `kicad-cli sch export bom` can emit. A caller-supplied
     `extra_props["Tolerance"]` would override this default (no call site on this sheet
-    does). Tolerance is intentionally NOT added to any Device:C here -- none of this
-    sheet's capacitors are precision/matched components (bypass, bulk-storage, pump
-    caps), so a manufacturing tolerance number would be invented rather than sourced.
+    does). Device:C does NOT get a Tolerance default the way Device:R does -- most of
+    this sheet's capacitors are bypass/bulk-storage, where a manufacturing tolerance
+    number would be invented rather than sourced. CORRECTED (Task 7): this docstring
+    used to claim Tolerance is "intentionally NOT added to any Device:C here" at all,
+    which Phase 2 Task 2 made false the moment it added Tolerance "20%" to c_pump/c_out
+    (the doubler's pump/reservoir caps, spec Sec.3.6 -- their bias-derated X5R value
+    only means something alongside the manufacturing tolerance that bounds it) via
+    `extra_props`, exactly the caller-supplied-override path described above. The
+    claim now holds only for this sheet's *undifferentiated* bypass caps (c_vbus_in,
+    c_vin, c_in, c9, c10...); c_pump/c_out (Task 2) and c_dbl (Task 3, spec Sec.4.2)
+    are precision-enough that Tolerance is sourced and asserted on the BOM.
     """
     if libname == "Device" and symname == "R":
         extra_props = {"Tolerance": "1%", **(extra_props or {})}
@@ -588,8 +612,13 @@ def _place_charger(sch, refs):
     # own 5.5V floor (the next step down, SMAJ5.0A at 5.0V, does not clear it); 10.3V clamp
     # sits comfortably inside the <=20V ceiling with room to spare. DigiKey part
     # 768799 / SMAJ6-0A-13-F, 203,874 in stock, Active, not discontinued or EOL at search
-    # time -- Task 7 still owns the full procurement evidence row (price, lead time,
-    # lifecycle re-check at BOM-lock time), this is not a substitute for that.
+    # time.
+    #
+    # RE-VERIFIED, NOT REPLACED (Task 7): re-queried DigiKey 2026-09-12 rather than
+    # trusting the figures above unchanged -- still Active, still 203,874 in stock (the
+    # exact count above, unchanged since Task 6's own check), qty-1 price $0.53
+    # (SMAJ6.0A-FDICT-ND, cut tape). No substitution warranted; procurement-check.md
+    # carries the full evidence row.
     #
     # KNOWN COSMETIC RENDERING OVERLAP, NOT FIXED (same class as U3's own note in
     # _place_doubler() above): D_TVS's pin 1 (A1, at local x=-3.81) is a LEFT-side pin, and
@@ -618,67 +647,89 @@ def _place_charger(sch, refs):
     cmc_pins = sch.place(
         "Device", "L_Coupled", cmc_ref, "CM choke (USB)",
         X_CMC, Y_CMC, footprint=FOOTPRINT_CMC,
+        extra_props={"MPN": "744224", "Manufacturer": "Wurth Elektronik"},
     )
-    # Confirmed directly against Device.kicad_sym (KiCad 10.0.5 install), not assumed:
-    # L_Coupled's own polarity dots sit on pins 1 and 3 (both drawn on the symbol's LEFT
-    # side; pins 2/4, on the right, are undotted) -- i.e. winding A = pins 1/2 ("line
-    # in/out"), winding B = pins 3/4 ("return in/out"), exactly the pairing this task's
-    # own brief names.
+    # MPN (Task 7): Wurth Elektronik 744224, WE-SL2 SMT Common Mode Line Filter --
+    # the exact series this footprint is named after (Inductor_SMD:L_CommonMode_
+    # Wuerth_WE-SL2). Verified against the manufacturer's own datasheet ("WE-SL2 SMT
+    # Common Mode Line Filter", order code 744224, Rev 007.003, dated 2023-04-12,
+    # retrieved via DigiKey this session and read in full): Rated Current I_R = 1200mA
+    # max (@ deltaT=40K) -- comfortably above the ~500mA USB charge current this
+    # winding now carries with margin, the criterion this fix round added for Task 7
+    # to check. DC Resistance R_DC = 0.13ohm max, Rated Voltage 80V, Filter Type
+    # "Power, Signal Line" (this specific SKU, not just the series in general, is
+    # explicitly rated for a power line, matching this use). AEC-Q200 Grade 1,
+    # Active, 14,185 in stock at DigiKey 2026-09-12.
     #
-    # FIX ROUND 1 (post-review ruling, replacing round 1's own "leave winding B unused"):
-    # BOTH windings are now used, matching a real common-mode choke's own two-conductor
-    # topology. Winding A: pin 1 (dot, upstream/connector side) = VBUS -> pin 2
-    # (downstream) = VBUS_F, unchanged. Winding B: pin 3 (dot, upstream/connector side) =
-    # VBUS_RTN -> pin 4 (downstream) = AGND.
+    # PIN-TO-WINDING MAPPING, CORRECTED (Task 7) -- THE REAL PART DOES NOT WIND THE WAY
+    # THE ABSTRACT SYMBOL DRAWS IT. Confirmed directly against three independent
+    # sources, not assumed: (1) Device.kicad_sym's own L_Coupled geometry -- pins 1/3
+    # sit on the symbol's LEFT at y=+2.54/-2.54 respectively, pins 2/4 on the RIGHT at
+    # the SAME two y-values, so the symbol's OWN ARTWORK draws one coil linking 1-2
+    # (both at y=+2.54) and a second linking 3-4 (both at y=-2.54), dots on 1 and 3;
+    # (2) the installed L_CommonMode_Wuerth_WE-SL2.kicad_mod footprint's own pad
+    # coordinates -- pad 1 (-3.75,-1.27) and pad 4 (+3.75,-1.27) share a row, pad 2
+    # (-3.75,+1.27) and pad 3 (+3.75,+1.27) share the OTHER row, with the footprint's
+    # F.Fab pin-1 chamfer positioned at that same pad-1 corner; (3) the 744224
+    # datasheet's own "Schematic:" diagram, read directly -- it draws one winding
+    # between REAL pins 1 and 4 (dots on 1) and a second between REAL pins 2 and 3
+    # (dot on 2), i.e. a straight-through winding, the standard construction for this
+    # horizontal 4-pad package style. (2) and (3) agree with each other and DISAGREE
+    # with (1): the real part's windings are {1,4} and {2,3}, not the {1,2}/{3,4} the
+    # generic symbol's own coil artwork happens to draw. A symbol's internal drawing
+    # is schematic-only decoration; the ELECTRICAL truth is footprint pad N <-> real
+    # part pin N once the two are numbered consistently, which the footprint's own
+    # pin-1 chamfer confirms they are here.
     #
-    # DOT ORIENTATION, derived rather than guessed: both dots (pins 1 and 3) sit on the
-    # SAME physical side of the symbol (the connector/upstream side), so for two currents
-    # each defined as "entering its own winding's dot," their fluxes ADD -- that is the
-    # common-mode case (noise current flowing the SAME direction on both conductors, e.g.
-    # both "into the board"), which is exactly what should see HIGH impedance. Normal
-    # charging current does the opposite by construction: it enters winding A's dot (flows
-    # VBUS -> VBUS_F, into the board) and, to complete the circuit, an equal return current
-    # must flow OUT of the board on the other conductor at the same instant -- i.e. AGND
-    # side -> VBUS_RTN side in winding B, which is INTO the non-dot end (pin 4) and OUT of
-    # the dot end (pin 3). One current effectively enters its winding's dot, the other
-    # exits it, so their flux contributions SUBTRACT and (for equal magnitudes, which
-    # charge conservation guarantees) cancel -- LOW impedance to the current this circuit
-    # actually needs to pass. Putting winding B's dot on the connector side (pin 3 =
-    # VBUS_RTN, matching winding A's own pin 1 = VBUS) is what makes this cancellation
-    # happen; putting it the other way around would swap the two cases -- high impedance to
-    # charging current, none to common-mode noise -- which is precisely the "two series
-    # inductors" failure mode the brief's own comment warns is worse than no part at all.
+    # This is not a cosmetic distinction. Fix round 1's wiring (pin1=VBUS, pin2=
+    # VBUS_F, pin3=VBUS_RTN, pin4=AGND) assumed the {1,2}/{3,4} pairing. Against the
+    # REAL part's {1,4}/{2,3} pairing, that wiring would have put VBUS (pin1) and AGND
+    # (pin4) on the SAME physical winding -- a near-direct short from raw USB VBUS to
+    # the board's own ground reference through ~0.13ohm, on every cable insertion,
+    # upstream of Q1's interlock entirely -- while VBUS_F (pin2) and VBUS_RTN (pin3)
+    # would share the OTHER winding, meaning VBUS_F would never be reached from VBUS
+    # through this part at all: Q1's source would float (net VBUS_F carries no other
+    # connection on this sheet), and charging would not merely be EMC-imperfect, it
+    # would not work. Only a real MPN's own datasheet -- unavailable before this task
+    # picked one -- could have caught this; the abstract symbol alone cannot.
     #
-    # THE FLOAT DOES NOT CHANGE. AGND is still the single, unified board reference --
-    # VBUS_RTN is not a second one. The two are connected by exactly one path, winding B's
-    # own DCR (a real but small resistance at DC, on the order of tens of milliohms for a
-    # choke in this class), so the board remains DC-bonded to the cable's own ground
-    # whenever the connector mates, exactly as spec Sec.5.4's residual already states and
-    # exactly as before this fix round -- a few tens of mV of ripple/offset under charge
-    # current is not a new galvanic path, it is a small series impedance added to the one
-    # that was already a dead short. Confirmed structurally, not just argued: see
+    # CORRECTED WIRING below: pin 1 (dot, real winding {1,4}) = VBUS, staying the
+    # line's upstream/connector end exactly as before. pin 4 (real winding {1,4}'s
+    # other end) = VBUS_F, the line's downstream end -- SWAPPED from AGND. pin 2 (dot,
+    # real winding {2,3}) = VBUS_RTN, the return's upstream/connector end -- SWAPPED
+    # from VBUS_F. pin 3 (real winding {2,3}'s other end) = AGND, the return's
+    # downstream end -- SWAPPED from VBUS_RTN.
+    #
+    # DOT ORIENTATION, re-derived against the CORRECTED pairing: both real dots (pins
+    # 1 and 2, per the 744224 datasheet's own schematic) sit on the connector/upstream
+    # side -- pin 1 on the line, pin 2 on the return -- matching the same "both dots on
+    # the upstream side" shape fix round 1 reasoned about, just carried by the correct
+    # pins. Charge current enters winding {1,4}'s dot (VBUS -> VBUS_F, into the board)
+    # and the equal return current must exit winding {2,3}'s dot (AGND, non-dot end,
+    # pin 3 -> VBUS_RTN, dot end, pin 2, i.e. OUT of the dot) to complete the circuit --
+    # one current enters a dot, the other exits a dot, so their flux contributions
+    # SUBTRACT and cancel: LOW impedance to charge current. Common-mode noise entering
+    # both dots simultaneously (both "into the board" on VBUS and VBUS_RTN at once)
+    # sees fluxes ADD: HIGH impedance, rejected. Same physics fix round 1 already
+    # worked out; only the pin numbers carrying it were wrong.
+    #
+    # THE FLOAT STILL DOES NOT CHANGE. AGND remains the single, unified board
+    # reference; VBUS_RTN reaches it through exactly one path, winding {2,3}'s own DCR
+    # (0.13ohm max, per the datasheet above), same conclusion fix round 1 reached, now
+    # resting on the corrected winding. Confirmed structurally, not just argued: see
     # test_usb_return_is_isolated_through_the_choke_not_bonded_directly() in
-    # tests/test_netlist.py, which asserts winding B is the ONLY component bridging
-    # VBUS_RTN and AGND.
-    #
-    # CURRENT RATING, a NEW selection criterion this fix round adds and Task 7 must apply
-    # when it picks the real choke MPN: winding B is no longer a low-current sense/leakage
-    # path. With J2's own GND pins moved off AGND, winding B is now the ONLY route back to
-    # AGND for the full USB charge current (~500mA, this sheet's own ISET programming,
-    # R5/ISET_NODE above) whenever Q1 is on -- not just the pull-up's ~50uA. The chosen
-    # part's rated DC current (not just its impedance-at-frequency spec) must clear that
-    # with margin, on BOTH windings, or the choke saturates or overheats under normal
-    # charging. Task 7's own MPN search for this part must check that figure explicitly.
-    #
-    # Pins 3/4 are no longer no_connect() -- see above.
+    # tests/test_netlist.py, which asserts winding {2,3} is the ONLY thing bridging
+    # VBUS_RTN and AGND -- that assertion is by NET membership on this one reference,
+    # not by pin pair, so it holds unchanged under this correction; it would not have
+    # caught the mis-pairing itself.
     cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["1"])
     sch.label("VBUS", cx, cy)
     cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["2"])
-    sch.label("VBUS_F", cx, cy)
-    cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["3"])
     sch.label("VBUS_RTN", cx, cy)
-    cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["4"])
+    cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["3"])
     sch.label("AGND", cx, cy)
+    cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["4"])
+    sch.label("VBUS_F", cx, cy)
     refs["cmc"] = cmc_ref
 
     # Q1: the interlock (module docstring + this function's own docstring above).
@@ -865,9 +916,20 @@ def _place_doubler(sch, refs):
     # annotation below, which this task re-derived). At 10mA, DCR <= 2.0ohm costs
     # 20mV and leaves 154mV; DCR = 17.4ohm would close the budget to zero. The BOM
     # carries the limit so a substitution cannot quietly spend it.
+    #
+    # MPN (Task 7): Bourns SRR1210A-101M. Verified against the manufacturer's own
+    # datasheet ("SRR1210A Series - Shielded Power Inductors", Rev. 09/24, retrieved
+    # via DigiKey this session and read in full, not taken from the search-result
+    # summary field), Electrical Specifications table, row "SRR1210A-101M": L=100uH,
+    # Tol +-20% (matches this call's own Tolerance below, confirmed rather than
+    # coincidental), DCR(ohm) Max = 0.135 -- comfortably inside the <=2.0ohm budget
+    # above (costs 1.35mV at 10mA, not 20mV). Irms=2.5A/Isat=2.2A, both far past
+    # anything this ~10mA rail needs. AEC-Q200 qualified, Active, 1,679 in stock at
+    # DigiKey 2026-09-12 -- Task 7's procurement-check.md row carries price/lead time.
     l_dbl = two_pin(sch, "Device", "L", "L", "100uH", X_U_DBL + SAT_DX, Y_U_DBL + SAT_DY,
                     "VDBL_RAW", "VDBL_FILT", footprint=FOOTPRINT_L,
-                    extra_props={"DCR_max": "2.0ohm", "Tolerance": "20%"})
+                    extra_props={"DCR_max": "2.0ohm", "Tolerance": "20%",
+                                 "MPN": "SRR1210A-101M", "Manufacturer": "Bourns"})
     c_dbl = two_pin(sch, "Device", "C", "C", "10uF", X_U_DBL + 2 * SAT_DX, Y_U_DBL + SAT_DY,
                     "VDBL_FILT", "AGND", footprint=FOOTPRINT_C_BULK_HV,
                     extra_props={"Voltage": "25V", "Tolerance": "20%", "Dielectric": "X7R"})

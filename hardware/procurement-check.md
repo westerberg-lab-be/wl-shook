@@ -21,6 +21,25 @@ person's initials, so the two kinds of verification stay visually distinct. **An
 still means nobody has checked, not that it is fine — it is now a smaller set of cells: lead time,
 the cell/battery choice, and the two open decisions flagged near the end of this file.**
 
+**Updated 2026-09-12 (Phase 2, EMC/shielding).** Sec.4 of the Phase 2 plan placed five new
+components this file's 2026-08-17 pass could not have seen: the USB-input TVS (`D1`), the
+doubler's own filter inductor (`L2`), the output ferrite (`FB1`), the USB common-mode choke
+(`L1`), and a bare shield tie-point pad (`TP2`, no part to order — same class as `TP1`). All
+four orderable ones are added below with the same DigiKey-API evidence columns as the rest of
+this file, dated `2026-09-12 (API)` to keep the two check passes visually distinct exactly as
+the paragraph above already does for the original 23. **Three of the five are chosen on a
+parameter that is not their headline value** — `L2` on DCR (the +5V5 headroom budget closes on
+paper at 174mV; a substitution on inductance alone could spend it silently), `FB1` on DCR (the
+published 100Ω output impedance in `docs/interface-note.md` depends on it), and `L1` on DC
+current rating (winding {2,3} now carries the full ~500mA USB charge current as its return
+path, not just leakage) — each row below names the datasheet document and revision the DCR or
+current figure was actually read from, not the distributor's parametric summary field.
+Reference designators also moved throughout this pass — Sec.4's thirteen new components shift
+every downstream `next_ref()` counter — so **every designator this file names below was
+re-verified directly against the regenerated `shook-bom.csv` on 2026-09-12, not assumed to have
+held from the 2026-08-17 pass.** Three rows changed part as a result (see "5. Reference
+designators moved" below); none of the other twenty were affected.
+
 ---
 
 ## Read this first: four things that are wrong in the BOM as it stands
@@ -79,6 +98,12 @@ This is not a reason to change the design; it is a reason to **choose the part o
 rather than its printed value**, and to consider a 1210 or 25 V part if the footprint allows.
 `gen_shook_power.py` sized these as 47 µF; nothing in this project models bias derating.
 
+**CLOSED, later than this file's header dates — this finding's own "consider a 1210 or 25V part"
+suggestion is what got adopted.** `C4`/`C5` moved to `Capacitor_SMD:C_1210_3225Metric`/25V/X5R
+during this project's Phase 2 work; the heading above still reads "1206" because it is this
+finding's original, historical framing of the problem — the Passives table below reflects where
+the part actually landed (a 1210 row, not a 1206 one).
+
 ### 4. `D6`–`D9` — `APTL3216SGC` is real and correctly documented, and still not buyable
 
 | Ref | BOM says | That part is | Order instead |
@@ -112,6 +137,46 @@ Same species as finding 1: a part number that reads as plausible and is not orde
 finding 1, this one is not even wrong on paper — reading the schematic, the datasheet, or the
 netlist would not have caught it. Only asking a distributor would.
 
+### 5. Reference designators moved, and one of them changed VALUE, not just number
+
+`kicad_sch.py` assigns reference designators via `next_ref()`, seeded across every sheet in
+generation order. Adding a component anywhere upstream shifts every same-prefix designator
+downstream of it — Phase 2 Sec.4 added thirteen new components (see the "Updated 2026-09-12"
+note above), so almost every `D`, `L`, `R` and `C` designator this file named before that phase
+now points at a different physical part than it did when this file was written.
+
+**The dangerous case: `C23` used to be 2.2 µF (an averaging capacitor) and now is 0.47 µF (a
+high-pass capacitor).** A procurement document that still named `C23` as 2.2 µF would tell
+whoever orders parts against it to buy the wrong value for the designator silkscreened on the
+board — exactly the class of defect this file exists to catch, reintroduced by the same
+mechanism (part addition) that makes this file necessary in the first place. Every designator
+in this file was re-verified against the regenerated `shook-bom.csv` and the exported netlist on
+2026-09-12, not assumed to have held; the table below shows only what changed.
+
+| Old designator (this file, through 2026-08-17) | Old value/role | New designator (verified 2026-09-12) | New value/role |
+|---|---|---|---|
+| `D1` | `1N5817` → `B5817W` bootstrap Schottky | **`D2`** | same part, same role |
+| `D2`–`D4` | `1N4148` → `1N4148W-7-F` per-axis clamps | **`D3`–`D5`** | same part, same role |
+| `D5` | `BAT54S-7-F` output clamp pair | **`D6`** | same part, same role |
+| `D6`–`D9` | `APTL3216SGC`/`APT3216SGC` gauge+charge LEDs | **`D7`–`D10`** | same part, same role |
+| `D10` | `WP7113ID` USB-CONNECTED indicator | **`D11`** | same part, same role |
+| — | *(did not exist)* | **`D1`** | **NEW** — USB-input TVS, see the Semiconductors table |
+| `R14`–`R19` with `C15`–`C20` | the six 169 kΩ/0.47 µF pairs forming the 2 Hz high-pass | **`R15,R16,R18,R19,R21,R22`** with **`C17,C18,C20,C21,C23,C24`** | same six pairs, same function, non-contiguous now |
+| `C23`,`C27`,`C31` | the three 2.2 µF averaging capacitors | **`C27,C31,C35`** | same three parts, same function — **`C23` is no longer one of them; it is now a 0.47 µF high-pass cap, see above** |
+| `R32` = 100 k / `R33` = 140 k | the combiner ratio (`Ra`/`Rb`, MAXV→COMB_AVG / SUMV→COMB_AVG) | **`R35`** = 100 k / **`R36`** = 140 k | same function — `R32` and `R33` now name unrelated 200 k / 20.0 k resistors elsewhere in the summation stage |
+| `R37` = 11.0 k / `R38` = 1.0 k | the 1/12 pedestal divider (+3V0REF→PEDREF→AGND) | **`R40`** = 11.0 k / **`R41`** = 1.0 k | same function — `R37`/`R38` now name unrelated parts (100 k combiner-adjacent, 8.06 k gain-trim) |
+
+The bootstrap/clamp/LED/indicator diodes did not change VALUE, only number — the shift is
+cosmetic for those rows and this file's Semiconductors table below is updated to match, but
+ordering the OLD designator for the OLD value would still buy the right part under the wrong
+silkscreen reference. The high-pass/averaging/combiner/pedestal rows are the ones where reading
+a stale designator and a stale value together would compound into ordering the wrong PART, not
+just mislabeling the right one — which is why `tests/test_netlist.py` resolves all four of those
+pairs by NET TOPOLOGY (`_part_between()`), never by designator, and why this file now names them
+by value-and-function first, designator second, matching `parse_component_values()`'s own
+docstring: a designator "is not a stable identity to hang a test on across regenerations." The
+same is true of a procurement document.
+
 ---
 
 ## Semiconductors and ICs
@@ -128,16 +193,51 @@ netlist would not have caught it. Only asking a distributor would.
 | `U12` | LM339DR | **`LM339DR`** | TI | SOIC-14, tape & reel. `LM339N` is DIP — wrong package | 32,349 | $0.29 | | 2026-08-17 (API) |
 | `Q1` | AO3401A | **`AO3401A`** | Alpha & Omega | SOT-23 P-channel. The charge-inhibit interlock FET | 207,072 | $0.52 | | 2026-08-17 (API) |
 | `Q2` | MMBT3904-7-F | **`MMBT3904-7-F`** | Diodes Inc | SOT-23 NPN | 329,862 | $0.16 | | 2026-08-17 (API) |
-| `D1` | 1N5817 | **`B5817W`** | Good-Ark Semiconductor | **SOD-123 — see finding 1 above. `B5817W-7-F` (Diodes Inc) was finding 1's original recommendation and was itself later found unstocked; `B5817W` (no `-7-F`, a different manufacturer) is the part actually verified and committed** | 4,544 | $0.23 | | 2026-08-17 (API) |
-| `D2`–`D4` | 1N4148 | **`1N4148W-7-F`** | Diodes Inc | **SOD-123 — see finding 1 above** | 1,672,040 | $0.18 | | 2026-08-17 (API) |
-| `D5` | BAT54S-7-F | **`BAT54S-7-F`** | Diodes Inc | SOT-23 dual series Schottky — the output clamp pair | 92,092 | $0.24 | | 2026-08-17 (API) |
-| `D6`–`D9` | APTL3216SGC | **`APT3216SGC`** | Kingbright | **`APTL3216SGC` (with the `L`) is a real, correctly-documented part with zero stock at every distributor checked — see finding 4 above. `APT3216SGC` (no `L`) is a different, distributor-stocked Kingbright series with an identical V_F, 2.2 V typ / 2.5 V max** | 64,760 | $0.22 | | 2026-08-17 (API) |
-| `D10` | WP7113ID | **`WP7113ID`** | Kingbright | 5 mm red THT, the USB-CONNECTED indicator. Already a real order code | 156,750 | $0.21 | | 2026-08-17 (API) |
+| `D1` | TVS 5.5V | **`SMAJ6.0A-13-F`** | Diodes Incorporated | **NEW, Phase 2 Sec.4.5.** Unidirectional SMA TVS at the USB-C input, clamping VBUS→VBUS_RTN ahead of the CM choke. Chosen on a window, not "5V TVS" alone: standoff (6.0V) must clear USB-PD vSafe5V's 5.5V upper bound (USB-IF spec Table 7.4.3), and clamping voltage (10.3V @ 38.8A, 8/20µs) must sit below `U1`'s (BQ21040DBVR) 30V absolute-maximum IN rating (TI SLUSCE2D §7.1) — verified against Diodes Inc's own datasheet (DS19005 Rev. 19-2, October 2021), Electrical Characteristics table, SMAJ6.0(C)A row, not the search-result summary. Re-verified (not replaced) 2026-09-12: same stock count as the original check, still Active | 203,874 | $0.53 (qty-1, cut tape) | | 2026-09-12 (API) |
+| `D2` | 1N5817 | **`B5817W`** | Good-Ark Semiconductor | **SOD-123 — see finding 1 above. `B5817W-7-F` (Diodes Inc) was finding 1's original recommendation and was itself later found unstocked; `B5817W` (no `-7-F`, a different manufacturer) is the part actually verified and committed. Designator moved from `D1` — see finding 5** | 4,544 | $0.23 | | 2026-08-17 (API) |
+| `D3`–`D5` | 1N4148 | **`1N4148W-7-F`** | Diodes Inc | **SOD-123 — see finding 1 above. Designator moved from `D2`–`D4` — see finding 5** | 1,672,040 | $0.18 | | 2026-08-17 (API) |
+| `D6` | BAT54S-7-F | **`BAT54S-7-F`** | Diodes Inc | SOT-23 dual series Schottky — the output clamp pair. **Designator moved from `D5` — see finding 5** | 92,092 | $0.24 | | 2026-08-17 (API) |
+| `D7`–`D10` | APTL3216SGC | **`APT3216SGC`** | Kingbright | **`APTL3216SGC` (with the `L`) is a real, correctly-documented part with zero stock at every distributor checked — see finding 4 above. `APT3216SGC` (no `L`) is a different, distributor-stocked Kingbright series with an identical V_F, 2.2 V typ / 2.5 V max. Designator moved from `D6`–`D9` — see finding 5** | 64,760 | $0.22 | | 2026-08-17 (API) |
+| `D11` | WP7113ID | **`WP7113ID`** | Kingbright | 5 mm red THT, the USB-CONNECTED indicator. Already a real order code. **Designator moved from `D10` — see finding 5** | 156,750 | $0.21 | | 2026-08-17 (API) |
 
 **Not on this BOM, but record it here so a substitution cannot go wrong:** if bring-up shows real
 crest factors above 4 and the AD8436 fallback is taken (`part-selection.md` §3.2), only
 **`AD8436ARQZ`** (QSOP-20) is hand-solderable. **`AD8436ACPZ` is LFCSP and violates this
 project's Global Constraint outright.** Never pattern-match on the base number.
+
+---
+
+## Magnetics — Phase 2, chosen on a parameter that is not the headline value
+
+**NEW section, 2026-09-12.** All three parts below were added by Phase 2 Sec.4 and are absent
+from the 2026-08-17 pass. Each is selected on a specific electrical figure, not on inductance or
+impedance-at-frequency alone — the headline value a lazier substitution would match on. Every
+figure below was read from the manufacturer's own datasheet (document number and revision
+named), not from a distributor's parametric summary field, per this file's own standing rule.
+
+**What this section's check did NOT look at, matching this file's own finding-2 lesson:**
+none of the three parts below has been checked against the routed PCB, because none of them is
+on it yet — Phase 2 is schematic-only by its own constraints, and `gen_shook_pcb.py`'s
+`role_refs` dictionaries do not yet know these references exist (carried to Phase 3 as an entry
+criterion). A schematic-correct, datasheet-verified MPN is not the same claim as "this footprint
+is clear on the board," the exact gap finding 2 and finding 4 both name for earlier parts.
+
+| Ref | Value on BOM | MPN | Mfr | Notes | Stock | Price | Lead time | Checked |
+|---|---|---|---|---|---|---|---|---|
+| `L2` | 100uH | **`SRR1210A-101M`** | Bourns | **Chosen on DCR ≤ 2.0 Ω (spec Sec.4.2), not on 100 µH alone** — the doubler's +5V5 headroom budget closes on paper at 174 mV and this inductor's DCR is a direct line item in it. Verified against Bourns's own datasheet ("SRR1210A Series - Shielded Power Inductors", Rev. 09/24), Electrical Specifications table, row `SRR1210A-101M`: DCR 0.135 Ω max (comfortably inside the 2.0 Ω ceiling), Tol ±20% (matches the BOM's own Tolerance field), Irms 2.5 A / Isat 2.2 A. **The footprint this file's schematic originally named (`Inductor_SMD:L_1210_3225Metric`, the small 3.2×2.5mm chip-inductor case) was corrected during this same check** — no 100 µH part in that package meets 2.0 Ω DCR (every one found runs 3.2–3.5 Ω; see `gen_shook_power.py`'s own `FOOTPRINT_L` comment for the search). The genuine 12×12×10mm `SRR1210A` power-inductor footprint (already in the installed KiCad library, named for this exact series) is what the original comment's "large enough" language was reaching for | 1,679 | $1.47 (qty-1, cut tape) | | 2026-09-12 (API) |
+| `FB1` | 600R@100MHz | **`742792040`** | Würth Elektronik | **Chosen on DCR ≤ 0.5 Ω (spec Sec.4.3), not on 600 Ω @ 100 MHz alone** — this ferrite sits in series with the published 100 Ω output impedance (`docs/interface-note.md`) and a high-DCR substitution would silently move that figure. Verified against Würth's own datasheet ("WE-CBF SMT EMI Suppression Ferrite Bead", order code 742792040, Rev 003.010, 2020-09-30), Electrical Properties table: R_DC @ 20°C = 0.15 Ω max (comfortably inside the 0.5 Ω ceiling), Z @ 100MHz = 600 Ω ±25%, Rated Current 1500mA (ΔT=20K). 0805, matches the schematic's own footprint exactly | 353,205 | $0.23 (qty-1) | | 2026-09-12 (API) |
+| `L1` | CM choke (USB) | **`744224`** | Würth Elektronik | **Chosen on DC current rating (spec Sec.4.5), not on inductance or impedance alone** — after the Task 6 fix round threaded the USB return through this part's second winding, that winding carries the full ~500mA USB charge current as its return path, not just leakage. Verified against Würth's own datasheet ("WE-SL2 SMT Common Mode Line Filter", order code 744224, Rev 007.003, 2023-04-12): Rated Current I_R = 1200mA max (ΔT=40K), clearing 500mA with margin; DCR 0.13 Ω max; Rated Voltage 80V; Filter Type "Power, Signal Line" (this specific SKU, not just the series, is rated for a power line). AEC-Q200 Grade 1. **Reading this datasheet also found a real wiring defect, now fixed in `gen_shook_power.py` — see below** | 14,185 | $2.63 (qty-1, cut tape) | | 2026-09-12 (API) |
+
+**`L1`'s datasheet read caught a wiring defect the abstract schematic symbol could not.**
+`Device:L_Coupled`'s own drawn topology pairs pins {1,2} and {3,4}; the real WE-SL2 744224
+(confirmed against its own datasheet schematic AND the installed
+`L_CommonMode_Wuerth_WE-SL2.kicad_mod` footprint's pad geometry, which agree with each other)
+actually pairs {1,4} and {2,3}. Wired to the symbol's own assumption, VBUS and AGND would have
+shared one real winding — a ~0.13 Ω near-short from raw USB power to the board's ground
+reference on every cable insertion — while VBUS_F would never have been reached from VBUS at
+all. This was not discoverable before a real MPN existed to read a real datasheet from, which is
+this task's job; it is fixed in `gen_shook_power.py`'s CM choke placement, re-verified against
+`kicad-cli sch erc` (0 violations) and the full test suite (106 passed) after the fix.
 
 ---
 
@@ -154,32 +254,46 @@ project's Global Constraint outright.** Never pattern-match on the base number.
 | `SW1` | Power (DPDT) | **`JS202011CQN`** | C&K | **This is the part whose throw-to-pole pairing `design-review.md` row 1 could not verify against any document** (its datasheet 403s on every automated fetch). Gated by Task 14 acceptance check 8. Order it, but do not assume the interlock polarity until that bench measurement exists | 63,344 | $0.84 | | 2026-08-17 (API) |
 | `SW2` | TEST (momentary) | **`PTS645SM43-2 LFS`** | C&K | 6 mm through-hole tact switch, any 6 mm 4-leg tact on a 4.5×6.5 mm grid fits. **This row previously named `PTS645SM43SMTR92 LFS` — a surface-mount part (DigiKey: Mounting Type Surface Mount, Termination Gull Wing) sitting on this through-hole footprint, procurement-check.md finding 1 in mirror image, introduced by this project's own BOM-closure phase.** Confirmed through-hole directly from C&K/Littelfuse's own PTS645 Series datasheet, not from the suffix or a distributor attribute page alone: the "Ordering Number" key (p.8) defines Insertion Type "`2`" as Thru hole against "`SMTR92`" as surface mount, for an otherwise identical Straight/160 gf/4.3 mm prefix — same body, same actuator height and force as the rejected part, differing only in mounting. PCB layout (p.2) is a 4× 1 mm hole pattern on a 6.5×4.5 mm grid, matching `SW_PUSH_6mm` exactly | 5,301 | $0.27 | | 2026-08-17 (API) |
 | `TP1` | ACC_TEMP | *(no part)* | — | A bare plated pad. Nothing to order | | | | |
+| `TP2` | SHIELD tie (foil liner) | *(no part)* | — | **NEW, Phase 2 Task 1.** Same class as `TP1` — a bare plated pad, this one the foil liner's single solder tie point, co-located with `J3`'s BNC shell bond (spec Sec.4.1/7.4). Nothing to order | | | | |
 
 ---
 
 ## Passives — choose a series, not 101 individual parts
 
-96 of the 129 components are generic R/C, and `part-selection.md` deliberately never chose part
-numbers for them. They do not need individual research; they need one series decision each, plus
-attention to the four places where the value is doing real work.
+**Counts updated 2026-09-12** (Phase 2 Sec.4 added 3 resistors and 5 capacitors, all generic):
+104 of the 142 components are generic R/C (62 R + 42 C), and `part-selection.md` deliberately
+never chose part numbers for them. They do not need individual research; they need one series
+decision each, plus attention to the places where the value is doing real work.
 
 | Class | Qty | Series | Requirement | Stock | Price | Lead time | Checked |
 |---|---|---|---|---|---|---|---|
-| Resistors, 0603, **1 %** | 59 | Yageo **`RC0603FR-07<value>L`** or Panasonic **`ERJ-3EK<value>V`** | **1 % everywhere** — the project applies a single tolerance across the board (`design-review.md` §2). All values are E96/E24 | | | | |
-| Ceramics, 0603 | 24 | Murata **`GRM188`** X7R, ≥16 V | Bypass/decoupling. Tolerance is genuinely not critical here — the review says so explicitly rather than inventing a number | | | | |
-| Ceramics, 1206 | 4 | see below | **`C2`/`C7` 10 µF** ≥16 V X7R; **`C4`/`C5` 47 µF — read finding 3 above** | | | | |
-| Film, box, **5 %** | 9 | WIMA **`MKS2`** (or FKS2/MKP2 — the footprint takes the family) | **`C15`–`C20` 0.47 µF** (high-pass) and **`C23`,`C27`,`C31` 2.2 µF** (averaging). **5 %, and from the same reel across all three axes** — a per-axis mismatch is a channel *gain* error that only shows up as three disagreeing spin-test readings | | | | |
+| Resistors, 0603, **1 %** | 62 | Yageo **`RC0603FR-07<value>L`** or Panasonic **`ERJ-3EK<value>V`** | **1 % everywhere** — the project applies a single tolerance across the board (`design-review.md` §2). All values are E96/E24. **+3 at 2026-09-12**: `R14,R17,R20` = 1.00 kΩ, Phase 2 Sec.4.4's RF-susceptibility resistors (one per axis, ahead of each Sallen-Key stage) — same 1 % series, nothing distinct about them | | | | |
+| Ceramics, 0603, bypass/decoupling | 24 | Murata **`GRM188`** X7R, ≥16 V | Tolerance is genuinely not critical here — the review says so explicitly rather than inventing a number | | | | |
+| Ceramics, 0603, **50 V / C0G / 5 %** | 4 | Murata **`GRM1885C1H<value>JA01D`**-class (C0G/NP0), or equivalent | **NEW, 2026-09-12.** `C40` = 1 nF (Sec.4.3, the output RF shunt) and `C16,C19,C22` = 10 nF (Sec.4.4, one per axis, the RF-susceptibility shunt paired with `R14`/`R17`/`R20` above). Distinct from the bypass row above: C0G/NP0 specifically (not X7R) because these sit in an RF corner-frequency calculation, where X7R's voltage- and temperature-dependent capacitance would move the corner. **Generic passive, no specific MPN chosen** — confirmed as a real, multi-manufacturer, distributor-stocked combination (DigiKey, 2026-09-12: e.g. Murata `GRM1885C1H102JA01D` 1 nF and EYang `B0603C0G103J500NTD` 10 nF, both 50 V/C0G/0603/Active), not sourced to one datasheet the way `L1`/`L2`/`FB1` above are | | | | |
+| Ceramics, 1206, 10 µF | 2 | Samsung **`CL31B106K`**-class X7R, ≥16 V, or equivalent | `C2` (charger OUT bypass) and `C8` (LDO output, `R9`'s ESR-zero partner). **Generic, no specific MPN** | | | | |
+| Ceramics, 1210, **25 V** | 3 | see below | **`C4`/`C5` 47 µF X5R — read finding 3 above.** **`C6` 10 µF X7R — NEW, 2026-09-12, Phase 2 Sec.4.2's doubler-filter shunt cap (`VDBL_FILT`↔AGND).** Both values confirmed as real, multi-manufacturer, distributor-stocked 1210/25V combinations (DigiKey, 2026-09-12: 47µF/X5R — Taiyo Yuden `TMK325ABJ476MM-P`, KYOCERA AVX `KGM32LR51E476MU`; 10µF/X7R — Samsung `CL32B106KAJNNNE`, KEMET `C1210C106M3RACTU` — both Active, high stock); **generic passives, no specific MPN chosen for either.** Corrects this table's earlier "Ceramics, 1206" framing for `C4`/`C5` — Task 2 moved their footprint to 1210 (see `design-review.md`/Phase 2 carry-forward note); this row and the 1206 row above now match what the schematic actually places | | | | |
+| Film, box, **5 %** | 9 | WIMA **`MKS2`** (or FKS2/MKP2 — the footprint takes the family) | **The six 169 kΩ/0.47 µF pairs forming the 2 Hz high-pass** (designators `R15,R16,R18,R19,R21,R22` with `C17,C18,C20,C21,C23,C24` — see finding 5 above; **not** `C15`–`C20`, which this row said until 2026-09-12) and **the three 2.2 µF averaging capacitors** (`C27,C31,C35` — **not** `C23,C27,C31`, ditto). **5 %, and from the same reel across all three axes** — a per-axis mismatch is a channel *gain* error that only shows up as three disagreeing spin-test readings | | | | |
 
-**The four values that are not interchangeable:**
+**The values that are not interchangeable** (designators re-verified 2026-09-12 against the
+regenerated `shook-bom.csv` — see finding 5 above for what moved and why a designator alone is
+not a safe identity to order against):
 
-- **`R32` = 100 k and `R33` = 140 k** — the combiner ratio. These set the 4.670 V trim target;
-  `tests/test_netlist.py` asserts both and recomputes the target from them.
-- **`R37` = 11.0 k / `R38` = 1.0 k** — the 1/12 pedestal divider that puts the resting output at
-  0.250 V, which is the whole liveness mechanism (spec §9).
-- **`R14`–`R19` = 169 k with `C15`–`C20` = 0.47 µF** — the 2 Hz high-pass, which must match
-  across all three axes.
-- **`R9` = 1.0 Ω** — not a decoration. It is the LP2951's output-capacitor ESR fix
-  (`design-review.md` row 12). A 0 Ω link here would remove the loop's ESR zero.
+- **`R35` = 100 k and `R36` = 140 k** (was named `R32`/`R33` before Phase 2's ref shift) — the
+  combiner ratio, resolved by net topology (`MAXV`→`COMB_AVG` / `SUMV`→`COMB_AVG`), not by
+  designator. These set the 4.670 V trim target; `tests/test_netlist.py` asserts both and
+  recomputes the target from them. **`R32` and `R33` are now different, unrelated resistors**
+  (200 kΩ and 20.0 kΩ, in the summation stage) — do not order against those designators for this
+  function.
+- **`R40` = 11.0 k / `R41` = 1.0 k** (was named `R37`/`R38`) — the 1/12 pedestal divider
+  (`+3V0REF`→`PEDREF`→`AGND`) that puts the resting output at 0.250 V, the whole liveness
+  mechanism (spec §9). **`R37` and `R38` now name unrelated parts** (100 kΩ combiner-adjacent,
+  8.06 kΩ gain-trim).
+- **The six 169 kΩ / 0.47 µF pairs forming the 2 Hz high-pass** (was named `R14`–`R19` with
+  `C15`–`C20`; now `R15,R16,R18,R19,R21,R22` with `C17,C18,C20,C21,C23,C24`, non-contiguous) —
+  must match across all three axes.
+- **`R9` = 1.0 Ω** (unaffected by the ref shift) — not a decoration. It is the LP2951's
+  output-capacitor ESR fix (`design-review.md` row 12). A 0 Ω link here would remove the loop's
+  ESR zero.
 
 ---
 
@@ -187,10 +301,10 @@ attention to the four places where the value is doing real work.
 
 | | |
 |---|---|
-| **Stock** | Checked 2026-08-17 for all 23 named MPNs, against the DigiKey Product Information V4 API |
-| **Price** | Checked 2026-08-17, qty-1, same API pass as Stock |
+| **Stock** | Checked 2026-08-17 for the original 23 named MPNs; **checked 2026-09-12 for the 4 Phase 2 MPNs** (`D1`/`L1`/`L2`/`FB1`), against the DigiKey Product Information V4 API |
+| **Price** | Checked 2026-08-17 (original 23) and 2026-09-12 (Phase 2's 4), qty-1, same API passes as Stock |
 | **Lead time** | **Still open.** Not returned by these queries — a different API call (or a person) would be needed, and nobody has made it |
-| **Lifecycle as of today** | Checked 2026-08-17 for all 23 named MPNs. One was not Active: `J3`'s originally-named part, TE `1-1478204-0`, is Obsolete with 0 stock and has been replaced with Amphenol RF `112404` (see the connectors table above) — every other named MPN, including the previously-unchecked LM2660 and LM339, came back Active |
+| **Lifecycle as of today** | Checked 2026-08-17 for the original 23 named MPNs. One was not Active: `J3`'s originally-named part, TE `1-1478204-0`, is Obsolete with 0 stock and has been replaced with Amphenol RF `112404` (see the connectors table above) — every other named MPN, including the previously-unchecked LM2660 and LM339, came back Active. **Checked 2026-09-12 for the 4 Phase 2 MPNs** — all four Active, none Discontinued or EOL |
 | **Cell** | **Still open, unchanged. No battery has been chosen.** This blocks more than procurement: the three gauge thresholds (3.90 / 3.70 / 3.50 V) are explicitly provisional until a real discharge curve exists (`design-review.md` §6 item 5), and the runtime estimate of 200–300 h assumes a capacity nobody has picked |
 
 The `Checked` column now holds two different kinds of entry, and they are deliberately not
@@ -206,13 +320,19 @@ any row this file is silent about, rather than of all 56 lines at once.
 
 Summing every named semiconductor (`U`, `Q`, `D` prefixes) and the three board connectors
 (`J1`–`J3`) — excluding `JP1`/`JP2`'s headers, `RV1`, `SW1`/`SW2`, the jumper shunt, and every
-passive — comes to **≈ $111/board ($110.64) at qty-1**, all 2026-08-17 DigiKey qty-1 prices
-(`U1` priced at its DigiKey figure, not LCSC's lower one, despite DigiKey's own 0-stock line
-above). `U5` (`ADXL354CEZ`, $64.40) and the three `LTC1966CMS8#PBF` parts (3 × $10.43 = $31.29)
-together are **$95.69 of that — about 86 %** — concentrated in two lines' worth of parts out of
-eighteen. This is a qty-1 API price, not a quote, and it excludes passives, mechanical items, the
-shunt, assembly and shipping entirely; it is useful for sizing the problem, not for budgeting an
-order.
+passive — came to **≈ $111/board ($110.64) at qty-1** as of 2026-08-17. **Updated 2026-09-12:**
+Phase 2 added one new `D`-prefix part to this same sum, the USB-input TVS `D1`
+(`SMAJ6.0A-13-F`, $0.53 qty-1 cut tape) — the running total is now **≈ $111/board ($111.17) at
+qty-1**. `L1`/`L2`/`FB1` (Phase 2's other three added parts) stay outside this sum on purpose,
+matching the rule stated above: this rollup is semiconductors-and-connectors only, and this
+project classifies `L`/`FB` as passives (see `tests/test_bom.py`'s `PASSIVE_PREFIXES`) even
+though this file now names real MPNs for the three in the Magnetics section — their prices
+($1.47 + $0.23 + $2.63 qty-1, $4.33 combined) are recorded there, not folded into this figure.
+`U5` (`ADXL354CEZ`, $64.40) and the three `LTC1966CMS8#PBF` parts (3 × $10.43 = $31.29) together
+are still **$95.69 of the $111.17 — about 86 %** — concentrated in two lines' worth of parts out
+of nineteen. This is a qty-1 API price, not a quote, and it excludes passives, mechanical items,
+the shunt, assembly and shipping entirely; it is useful for sizing the problem, not for
+budgeting an order.
 
 ## Open decisions for the design-review signatory
 
@@ -234,8 +354,10 @@ signal that it is a deliberate, unresolved flag rather than a typo.
 **Do not order `U4` from this BOM as it stands.**
 
 When this is resolved, `Value` should converge to match whichever MPN is actually ordered — the
-convention this board already established for `U1`, `U12`, `Q2` and `D5`, all of which had `Value`
-become the confirmed order code once one was chosen. Do not leave a permanent mismatch standing.
+convention this board already established for `U1`, `U12`, `Q2` and `D6` (BAT54S-7-F, the output
+clamp pair — named `D5` when this convention was first stated; see finding 5 for the designator
+shift), all of which had `Value` become the confirmed order code once one was chosen. Do not
+leave a permanent mismatch standing.
 
 If `REF30`/`REF3030AIDBZR` (the "A" grade) is the one chosen, there is a second thing to close at
 the same time, not after: `gen_shook_power.py`'s `_place_reference` docstring (line 768) states
