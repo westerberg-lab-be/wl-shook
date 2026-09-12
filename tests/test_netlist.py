@@ -565,7 +565,7 @@ def _si_value(text: str) -> float:
     because a silently-zero component value would make every assertion below pass
     vacuously -- the exact failure mode docs/CHECKPOINT.md's closing section is about.
     """
-    s = text.strip().removesuffix("F").removesuffix("R").removesuffix("Ohm").strip()
+    s = text.strip().removesuffix("F").removesuffix("H").removesuffix("R").removesuffix("Ohm").strip()
     m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([pnumkKM]?)", s)
     assert m, f"unparseable component value {text!r}"
     return float(m.group(1)) * _SI.get(m.group(2), 1.0)
@@ -596,6 +596,10 @@ def test_si_value_parser_rejects_what_it_cannot_read():
     assert _si_value("0.47uF") == pytest.approx(0.47e-6)
     assert _si_value("1.0M") == 1_000_000.0
     assert _si_value("100") == 100.0
+    assert _si_value("100uH") == pytest.approx(100e-6)
+    assert _si_value("10nF") == pytest.approx(10e-9)
+    with pytest.raises(AssertionError):
+        _si_value("600R@100MHz")   # the ferrite's value is not a scalar and must not parse
     for bad in ("", "DNP", "100kk", "abc", "1e3", "4u7"):
         with pytest.raises(AssertionError):
             _si_value(bad)
@@ -713,3 +717,25 @@ def test_output_series_resistor_is_the_specified_hundred_ohms():
     pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)
     ref, r = _part_between(pads, values, "BUF_OUT", "SHOOK_OUT", "R")
     assert r == 100.0, f"{ref} is {r} ohms, not the specified 100R"
+
+
+def test_doubler_output_is_filtered_before_it_reaches_the_ldo():
+    # Spec Sec.4.2: the LM2660 is the only switcher in the box and the printed shell
+    # is no Faraday cage (Sec.7.4). An LC on its output is containment at the source,
+    # which the foil liner cannot provide -- a shield around BOTH the emitter and the
+    # victim does nothing for the coupling between them.
+    _ensure_netlist()
+    pads = parse_netlist(NETLIST)
+    values = parse_component_values(NETLIST)
+    present = nets()
+    assert "VDBL_FILT" in present, "the filtered doubler rail must exist as its own net"
+
+    ref, henries = _part_between(pads, values, "VDBL_RAW", "VDBL_FILT", "L")
+    assert henries == pytest.approx(100e-6, rel=0.01), f"{ref} must be 100uH, got {henries}"
+
+    shunt_refs = _refs_on_net(pads, "VDBL_FILT", "C")
+    assert shunt_refs, "VDBL_FILT needs a shunt capacitor or the L is a series resistor"
+
+    # The reservoir stays at the pump's own pin -- it is the filter's SOURCE, not its
+    # shunt, and moving it behind the inductor would starve the LM2660.
+    assert _refs_on_net(pads, "VDBL_RAW", "C"), "C5 must stay on VDBL_RAW"

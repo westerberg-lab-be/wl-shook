@@ -3,6 +3,7 @@
 	(lib (name "Resistor_SMD") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Resistor_SMD.pretty") (options "") (descr "Resistor footprints, surface mount (SMD)"))
 	(lib (name "Capacitor_SMD") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Capacitor_SMD.pretty") (options "") (descr "Capacitor, surface mount"))
 	(lib (name "Diode_SMD") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Diode_SMD.pretty") (options "") (descr "Diode footprints, surface mount"))
+	(lib (name "Inductor_SMD") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Inductor_SMD.pretty") (options "") (descr "Inductor footprints, surface mount -- Task 3 (Phase 2, Sec.4.2): the VDBL_RAW->VDBL_FILT containment LC"))
 	(lib (name "Package_SO") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Package_SO.pretty") (options "") (descr "Small Outline Integrated Circuits (SOIC, SSOP, xSOP, xSO)"))
 	(lib (name "Package_TO_SOT_SMD") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Package_TO_SOT_SMD.pretty") (options "") (descr "Surface mount transistor packages"))
 	(lib (name "Connector_Coaxial") (type "KiCad") (uri "${KICAD10_FOOTPRINT_DIR}/Connector_Coaxial.pretty") (options "") (descr "Coaxial and RF connector footprints"))

@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "994ed50f-32c1-440f-99f5-520c1a6b1ffd")
+	(uuid "7dad3d7c-0735-4f1a-87da-f836c5b65e97")
 	(paper "A3")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "5f4aa2b8-2359-4766-8837-6cfffc0da0c0")
+		(uuid "b6ec9e92-3b30-4b17-9e88-4a4b2bc905a5")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/994ed50f-32c1-440f-99f5-520c1a6b1ffd"
+				(path "/7dad3d7c-0735-4f1a-87da-f836c5b65e97"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "74c065f6-f479-4a71-8af5-b824ed5c4e44")
+		(uuid "ea09e32c-0ed7-4ee7-8a9a-413f4d656e3f")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/994ed50f-32c1-440f-99f5-520c1a6b1ffd"
+				(path "/7dad3d7c-0735-4f1a-87da-f836c5b65e97"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "82f3a14e-39d1-4bf1-b1b2-62d8048c419a")
+		(uuid "68651d96-1476-40c5-8a0a-f42c8e5e7da7")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/994ed50f-32c1-440f-99f5-520c1a6b1ffd"
+				(path "/7dad3d7c-0735-4f1a-87da-f836c5b65e97"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "787dc1ca-8e23-4907-b4c3-2182c36f38e3")
+		(uuid "753dea93-9f06-43a9-8eef-d193d5d3a1b8")
 		(property "Sheetname" "indicators"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/994ed50f-32c1-440f-99f5-520c1a6b1ffd"
+				(path "/7dad3d7c-0735-4f1a-87da-f836c5b65e97"
 					(page "5")
 				)
 			)

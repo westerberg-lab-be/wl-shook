@@ -173,6 +173,9 @@ FOOTPRINT_C_BULK = "Capacitor_SMD:C_1206_3216Metric"        # 10uF/47uF class --
 #: reservoir Sec.4.2's LC filter is sized against would really be 15-25uF. Derated
 #: on the bias curve, not on the marking. One package size up, still hand-solderable.
 FOOTPRINT_C_BULK_HV = "Capacitor_SMD:C_1210_3225Metric"
+#: Filter inductor, 1210. Hand-solderable, and large enough to carry a 100uH part
+#: with the DCR the headroom budget allows (spec Sec.4.2; see the doubler block).
+FOOTPRINT_L = "Inductor_SMD:L_1210_3225Metric"
 FOOTPRINT_DIODE = "Diode_SMD:D_SOD-123"   # B5817W (Good-Ark Semiconductor) -- SOD-123. The BOM
 # used to read "1N5817", which is the DO-41 AXIAL generic and does not fit this
 # land pattern (procurement-check.md finding 1). Verified against the part's own
@@ -612,10 +615,32 @@ def _place_doubler(sch, refs):
                     footprint=FOOTPRINT_C_BULK_HV,
                     extra_props={"Voltage": "25V", "Tolerance": "20%", "Dielectric": "X5R"})
     refs["dbl_c"] += [c_pump, c_out]
-    # This same 47uF output cap also serves as U_LDO's own input cap below (one net,
-    # VDBL_RAW, one cap already sitting on it) -- not a third, redundant capacitor, same
-    # reasoning gen_breakout_power.py's own pi_filter() docstring already gives for its
-    # analogous case.
+    # This 47uF stays the pump's own output reservoir either way. Before Sec.4.2's
+    # containment LC (just below) existed, it also doubled as U_LDO's own input cap
+    # (one net, VDBL_RAW, shared -- see gen_breakout_power.py's own pi_filter()
+    # docstring for that reasoning). The LC now separates the two: the LDO's input
+    # net is VDBL_FILT, not VDBL_RAW, and c_dbl (below) is its real input cap. c_out
+    # does not move -- it is the filter's SOURCE reservoir, not its shunt.
+
+    # DOUBLER CONTAINMENT (spec Sec.4.2). L-C between the pump's reservoir and the
+    # LDO input. Corner 1/(2*pi*sqrt(100uH*10uF)) = 5.03kHz, so the 80kHz carrier
+    # (fOSC typ, FC tied high) sits 15.9x above it -- about 48dB of ideal 2nd-order
+    # attenuation. Z0 = sqrt(L/C) = 3.16ohm against the LDO's negative input
+    # resistance V/I = 5.90V/10mA = 590ohm at the headroom budget's own worst case,
+    # so Middlebrook is satisfied by two and a half decades and no damping network
+    # is needed.
+    #
+    # DCR IS A BUDGET ITEM, NOT A DETAIL. This inductor sits in series with a rail
+    # whose headroom is closed on paper at 174mV (see the +5V5 HEADROOM BUDGET
+    # annotation below, which this task re-derived). At 10mA, DCR <= 2.0ohm costs
+    # 20mV and leaves 154mV; DCR = 17.4ohm would close the budget to zero. The BOM
+    # carries the limit so a substitution cannot quietly spend it.
+    l_dbl = two_pin(sch, "Device", "L", "L", "100uH", X_U_DBL + SAT_DX, Y_U_DBL + SAT_DY,
+                    "VDBL_RAW", "VDBL_FILT", footprint=FOOTPRINT_L,
+                    extra_props={"DCR_max": "2.0ohm", "Tolerance": "20%"})
+    c_dbl = two_pin(sch, "Device", "C", "C", "10uF", X_U_DBL + 2 * SAT_DX, Y_U_DBL + SAT_DY,
+                    "VDBL_FILT", "AGND", footprint=FOOTPRINT_C_BULK_HV,
+                    extra_props={"Voltage": "25V", "Tolerance": "20%", "Dielectric": "X7R"})
 
     ldo_ref = sch.next_ref("U")
     ldo_pins = sch.place(
@@ -634,7 +659,7 @@ def _place_doubler(sch, refs):
         extra_props={"MPN": "LP2951ACM/NOPB", "Manufacturer": "Texas Instruments"},
     )
     ldo_map = {
-        "8": "VDBL_RAW",  # IN
+        "8": "VDBL_FILT",  # IN -- behind the Sec.4.2 LC, not on the raw pump output
         "1": "+5V5",      # OUT
         "7": "LDO_FB",    # FEEDBACK
         "4": "AGND",      # GROUND
@@ -887,7 +912,13 @@ def _place_annotations(sch):
         "exactly): Legacy-die 50/80mV TYP/MAX @100uA, 380/450mV @100mA (25C); New-die is",
         "always lower. R*I-interpolated (MOSFET pass device) worst case @10mA ~=117mV,",
         "well inside the 291mV headroom (5.90V doubler sag - 5.609V worst-case-high",
-        "target) -- the LDO holds regulation. Vref 25C min/typ/max: Legacy 1.218/1.235/",
+        "target) -- the LDO holds regulation.",
+        "PHASE 2 (Sec.4.2) inserts a 100uH LC between VDBL_RAW and the LDO input",
+        "(VDBL_FILT). Its DCR is specified <= 2.0ohm, costing 10mA*2.0ohm = 20mV of",
+        "the 174mV margin above and leaving 154mV. This line exists because the",
+        "budget was closed on paper BEFORE the filter existed: a series element in a",
+        "closed budget is a change to the budget, not an addition beside it.",
+        "Vref 25C min/typ/max: Legacy 1.218/1.235/",
         "1.252V, New-die 1.192/1.200/1.208V -- combined worst case 1.192-1.252V.",
         "R1=34.8k/R2=10.0k (E96): +5V5 = Vref*4.48 = 5.340-5.609V across either die.",
         "Worst-case margin over the 5.000V floor: 340mV -- earned from tabulated primary",
@@ -954,7 +985,7 @@ def build() -> tuple[Sch, dict]:
     _place_vbus_det(sch, refs)
     _place_annotations(sch)
 
-    # PWR_FLAGs: VBAT, VBUS, VBUS_CHG, AGND -- the four contract-or-local nets with no
+    # PWR_FLAGs: VBAT, VBUS, VBUS_CHG, AGND, VDBL_FILT -- five contract-or-local nets with no
     # genuine power_out pin of their own anywhere on this sheet (every OTHER net that needs
     # one has a real driver: VCELL from U_CHG's OUT pin, +5V5 from U_LDO's VO pin, +3V0REF
     # from U_REF's OUT pin -- flagging those too would trip ERC's pin_to_pin "two power
@@ -968,11 +999,17 @@ def build() -> tuple[Sch, dict]:
     # typed VIN pin, same story -- it needed a PWR_FLAG of its own the moment the charger's
     # VIN pin stopped sitting directly on the already-flagged VBUS net. AGND is touched by
     # many passive/power_in pins and none typed power_out, the same as every other sheet's
-    # ground net in this project.
+    # ground net in this project. VDBL_FILT is Task 3's own new net (spec Sec.4.2): L1 and
+    # C_dbl are both passive-typed (an inductor and a capacitor), and U3 pin 8 (IN) is
+    # power_in -- confirmed by `kicad-cli sch erc` itself, which reported a genuine new
+    # "power_pin_not_driven" error on U3 pin 8 the moment it moved off VDBL_RAW (driven by
+    # LM2660 pin 8, power_out) and onto this net, behind the inductor, where nothing drives
+    # it. Same story as VBUS_CHG, one stage further downstream.
     sch.power_flag("VBAT", GRID(X_PWRFLAG0), GRID(Y_PWRFLAG))
     sch.power_flag("VBUS", GRID(X_PWRFLAG0 + PWRFLAG_DX), GRID(Y_PWRFLAG))
     sch.power_flag("VBUS_CHG", GRID(X_PWRFLAG0 + 2 * PWRFLAG_DX), GRID(Y_PWRFLAG))
     sch.power_flag("AGND", GRID(X_PWRFLAG0 + 3 * PWRFLAG_DX), GRID(Y_PWRFLAG))
+    sch.power_flag("VDBL_FILT", GRID(X_PWRFLAG0 + 4 * PWRFLAG_DX), GRID(Y_PWRFLAG))
 
     return sch, refs
 
