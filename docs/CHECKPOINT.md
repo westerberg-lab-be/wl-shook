@@ -107,9 +107,9 @@ reading a designator off silkscreen would not expect:
    last uncut geometry: the **bushing** (`BUSHING_D_MM` is flagged "unsourced until a real bushing
    is selected"), **captive panel screws** (what blocks the boss counterbores), **cell spring
    contacts**, **hatch retention**, **light pipes for `D6`–`D9`** (the board's own designators for
-   these four `APT3216SGC` LEDs, and `enclosure/gen_enclosure.py`'s own penetration-list keys for
-   them too — the schematic/BOM call the same four parts `D7`–`D10`; see the `D1` note above), and
-   the **USB-C sealing plug**
+   these four `APTL3216SGC` LEDs, and `enclosure/gen_enclosure.py`'s own penetration-list keys for
+   them too — the schematic/BOM call the same four parts `D7`–`D10`, value `APT3216SGC` (no `L`,
+   procurement-check.md's own dual form); see the `D1` note above), and the **USB-C sealing plug**
    — without which spec §5.4's mitigation is only two-thirds present. All catalogue work.
 2. **Design-review row 1 — the CK JS202011CQN switch throw-pairing.** Open since Task 9, still
    unverified against any document. KiCad's own footprint cites the datasheet
