@@ -1529,3 +1529,62 @@ python3 enclosure/gen_enclosure.py
 The generator prints each exported part's bounding box and volume after writing it — read that
 output rather than trusting a zero exit code; this project has more than once had a command exit
 clean while silently producing the wrong artifact.
+
+---
+
+## Sourcing pass on the unselected hardware — 2026-09-12
+
+Six items have been carried as "unsourced hardware" since the enclosure work. They were searched
+against the DigiKey Product Information v4 API (live, in-stock, non-marketplace) and against this
+repository's own geometry. **One is sourceable today. Three are blocked on Phase 3 and should not be
+picked yet. Two are blocked on the chair, which spec §7.3 assigns to the owner.** The blocks are
+recorded here so the next session does not repeat the search.
+
+### Sourceable now
+
+- **Cell spring contact.** Keystone **`5207`** — Active, 8 719 in stock, $0.62, and its own DigiKey
+  parameters list 18650 among the cell sizes it fits. **One check outstanding before it goes on the
+  BOM:** `CELL_SPRING_ALLOWANCE_MM = 3.0` is the entire budget along the cell axis
+  (`BAY_W_MM = CELL_L_MM + 3.0`), and the 5207's compressed height could not be read from the API.
+  If it needs more than 3 mm compressed, the bay grows and `BAY_W_MM` changes — so read its drawing
+  before adopting it, and change the constant rather than the part if they disagree.
+
+### Blocked on Phase 3 — do not pick these yet
+
+- **Light pipes for `D6`–`D9`.** Bivar's **`PLP2`** family is Active and deep in stock (`PLP2-125`,
+  `PLP2-250`, `PLP2-500` — 0.125/0.250/0.500 in, ~$0.69–0.74, 120 k–290 k on hand), so availability
+  is not the problem. Two things are:
+  1. **The LEDs are about to move.** `docs/CHECKPOINT.md` carries the gauge-LED regrouping as an
+     open usability defect — `D6` sits at x = 53.32 while `D7`/`D8`/`D9` sit at 5.28/11.04/16.80,
+     one segment 37 mm from the other two — and says explicitly that it needs a re-place and
+     re-route, so it should happen *before* anyone hand-finishes the board. Phase 3 re-places and
+     re-routes. A light pipe is selected for a position and a length; picking one now sizes
+     hardware to a layout that is deliberately about to change.
+  2. **`D10` is not the same problem as `D6`–`D9`.** It is a 5 mm THT part that stands proud of the
+     board; the other four are flat 1206s. Those need *different pipe types*, not merely different
+     lengths, and the length of either is the board-to-lid-underside gap, which the lid dish
+     geometry sets and which is not yet cut.
+- **Counterbore geometry** — already recorded above as blocked, and still is, for the reason below.
+
+### Blocked on the chair, which is not ours to choose
+
+- **The brass bushing and the captive panel screws are one decision, not two.** This document's own
+  fastener section settles that: *"Captive panel screws, retained in counterbored bosses, are the
+  fastener class for the four chair-mounting points."* The screw threads into the bushing, and its
+  preload reacts within the base/bushing/chair stack. So thread size, length, head style and the
+  captive-retention feature all follow from how the box meets the chair — and spec §7.3 says
+  **"Attachment points on the chair are provided by the owner."** Until those exist, `BUSHING_D_MM`
+  cannot stop being a guess and the counterbore cannot be cut to a real head.
+  **Neither part is DigiKey stock in any case** — press-fit threaded inserts and captive panel
+  screws are fastener supply (McMaster-Carr, Essentra, Accu), not an electronics distributor. A
+  search for M2 press-fit brass inserts returned no in-stock hits there at all.
+- **Hatch retention** — same class, and additionally depends on a hatch design that is not fixed.
+
+### Also not found
+
+- **The USB-C sealing plug** (spec §5.4's third mitigation) returned no in-stock DigiKey hits as a
+  dust cap or cover. Note what is actually needed: the recess is 14 × 9 × 5 mm
+  (`USB_RECESS_W/H/DEPTH_MM`), so the part has to seal **the recess**, not the connector — most
+  catalogue USB-C caps plug the receptacle instead. This is likely a moulded silicone bung from
+  industrial supply rather than an electronics line item.
+
