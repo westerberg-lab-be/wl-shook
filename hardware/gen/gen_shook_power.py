@@ -988,6 +988,8 @@ def _place_doubler(sch, refs):
     c_dbl = two_pin(sch, "Device", "C", "C", "10uF", X_U_DBL + 2 * SAT_DX, Y_U_DBL + SAT_DY,
                     "VDBL_FILT", "AGND", footprint=FOOTPRINT_C_BULK_HV,
                     extra_props={"Voltage": "25V", "Tolerance": "20%", "Dielectric": "X7R"})
+    refs["l_dbl"] = l_dbl
+    refs["c_dbl"] = c_dbl
 
     ldo_ref = sch.next_ref("U")
     ldo_pins = sch.place(

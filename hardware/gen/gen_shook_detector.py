@@ -1103,6 +1103,7 @@ def _place_output_buffer(sch, refs, x: float, y_upper: float, u_sum: str):
     )
     sx, sy = pin_pos(x + 3 * SAT_DX, y_upper + SAT_DY, tp_pins["1"])
     sch.label("AGND", sx, sy)
+    refs["tp_shield"] = tp_ref
 
     # Power (unit 5) + bypass for U_SUM, its own row below the buffer.
     y_pwr = y_upper + 2 * SAT_DY

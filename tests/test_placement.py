@@ -79,8 +79,19 @@ def _board_outline() -> tuple[float, float, float, float]:
     return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
 
 
-def _placed_footprints(text: str) -> list[tuple[str, str, float, float, float]]:
-    """`(reference, "lib:mod", x, y, rot)` for every footprint written into the board."""
+def _placed_footprints(text: str) -> list[tuple[str, str, float, float, float, str]]:
+    """`(reference, "lib:mod", x, y, rot, value)` for every footprint written into the board.
+
+    `value` is the footprint's own `(property "Value" ...)` text (e.g. "10uF", "1.00k"),
+    added because a bare reference designator is not a stable identity on this board across
+    regenerations: Phase 2 inserted thirteen new parts across four sheets, and
+    `next_ref()`/`find_max_refs()` assign references in generation order, so inserting a part
+    anywhere upstream shifts every same-prefix reference placed after it -- floorplan.md's own
+    note ("Every designator in the table above was re-verified against the regenerated
+    shook.net/shook-bom.csv...") documents this in detail; `D1` no longer means the doubler's
+    rectifier diode, for instance. A caller that needs to identify a specific component's role
+    should resolve it by `value` (or the BOM), not by assuming what a designator means.
+    """
     out = []
     i = 0
     while (i := text.find("\t(footprint ", i)) != -1:
@@ -88,11 +99,12 @@ def _placed_footprints(text: str) -> list[tuple[str, str, float, float, float]]:
         i += 1
         libmod = re.match(r'\(footprint "([^"]+)"', block)
         ref = re.search(r'\(property "Reference" "([^"]*)"', block)
+        value = re.search(r'\(property "Value" "([^"]*)"', block)
         at = re.search(r"\(at ([-\d.]+) ([-\d.]+)(?: ([-\d.]+))?\)", block)
-        if not (libmod and ref and at):
+        if not (libmod and ref and value and at):
             continue
         out.append((ref.group(1), libmod.group(1), float(at.group(1)),
-                    float(at.group(2)), float(at.group(3) or 0.0)))
+                    float(at.group(2)), float(at.group(3) or 0.0), value.group(1)))
     return out
 
 
@@ -120,7 +132,7 @@ def test_a_connector_that_declares_a_board_edge_is_placed_on_one():
 
     checked = 0
     offenders = []
-    for ref, libmod, x, y, rot in _placed_footprints(text):
+    for ref, libmod, x, y, rot, _value in _placed_footprints(text):
         lib, mod = libmod.split(":", 1)
         edge_y = board_edge_local_y(lib, mod)
         if edge_y is None:
@@ -231,3 +243,19 @@ def test_nothing_is_placed_inside_a_mounting_or_body_hole():
                 victims.append(f"{p.ref}.{p.num} ({p.net}) is inside {hole.ref}.{hole.num}'s "
                                f"{min(hole.w, hole.h)}mm hole at ({hole.x}, {hole.y})")
     assert not victims, "parts placed inside another part's hole:\n  " + "\n  ".join(victims)
+
+
+def test_every_netlist_component_is_placed_on_the_board():
+    """The board must contain every component the schematic declares.
+
+    Phase 2 added thirteen parts that gen_shook_pcb.py's own role_refs lists did not
+    know about. A part missing from a placement list is never passed to lay(), so it
+    is silently absent from the board while present in the netlist -- and no DRC,
+    ERC or routing check can see the absence, because every net that part sits on is
+    still routed through its other pads.
+    """
+    from hardware.gen.check_shook_netlist import DEFAULT_NET_PATH, parse_netlist
+    placed = {ref for ref, *_ in _placed_footprints(BOARD.read_text())}
+    declared = set(parse_netlist(DEFAULT_NET_PATH).keys())
+    missing = sorted(declared - placed)
+    assert not missing, f"in the netlist but not on the board: {missing}"
