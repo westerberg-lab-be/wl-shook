@@ -1404,8 +1404,13 @@ Stated plainly rather than left to be discovered by a missing feature:
   are still not cut, and are blocked — see the cavity-height entry below.
 - ~~The lid-side PCB retention feature near the sensor boss~~ — **done, Task 12b**: see "The
   sensor-boss clamp pillar," above.
-- **Counterbore geometry for the captive panel screws** at all four bosses — **deliberately still
-  not cut, and it is blocked on hardware nobody has selected.** A counterbore is sized to a
+- **Counterbore geometry for the captive panel screws** at all four bosses — **RESOLVED 2026-09-12:
+  it is not this part's feature.** See "The bolted joint, resolved" at the end of this document.
+  The screw enters from the chair side and its head never touches the box, so the counterbore and
+  the captive retention both belong to the chair bracket. It was never cuttable from box geometry —
+  not because the hardware was unselected, but because the feature is not on this part. *(Original
+  note, retained because its reasoning was sound and only its premise was wrong:)* **deliberately
+  still not cut, and it is blocked on hardware nobody has selected.** A counterbore is sized to a
   specific screw head and a specific captive-screw retention feature, and neither exists: the
   fastener is not on the BOM, and `BUSHING_D_MM` itself is flagged in this document as *"a
   plausible size … not sourced against a specific catalogue part — treat as unsourced until a real
@@ -1587,4 +1592,56 @@ recorded here so the next session does not repeat the search.
   (`USB_RECESS_W/H/DEPTH_MM`), so the part has to seal **the recess**, not the connector — most
   catalogue USB-C caps plug the receptacle instead. This is likely a moulded silicone bung from
   industrial supply rather than an electronics line item.
+
+---
+
+## The bolted joint, resolved — 2026-09-12
+
+Which way the screw goes in was never written down, and two documents describe it in ways that do
+not quite fit together: spec §7.2 gives the load path as *"chair → bolt → bonded bushing → a few mm
+of resin in compression → PCB → sensor"*, while this document calls for *"captive panel screws
+retained in counterbored bosses"*. Those imply opposite entry directions. **The geometry settles it,
+so this is a reading rather than a choice.**
+
+`build_base()` cuts the bore as `Cylinder(BUSHING_D_MM/2, WALL_MM + BOSS_H_MM)` from `z = 0`: a
+**through-hole**, 9.0 mm deep, open at the chair face and again at the boss top where the PCB lands.
+A blind hole would have forced the screw to enter from the cavity; a through-hole does not.
+
+**Where the insert sits is then decided by §7.2, not by preference.** The Tappex `002M2` is 3.10 mm
+long in a 9.0 mm bore, so it can sit high or low:
+
+| Insert position | Resin in compression beneath it |
+|---|---|
+| **Top of bore (z = 5.90 – 9.00)** | **5.90 mm** — §7.2's "a few mm of resin in compression" |
+| Bottom of bore (z = 0 – 3.10) | 0.00 mm — the brass would bear on the chair directly |
+
+Only the first is the load path the spec describes. **The insert is bonded at the top of the bore**,
+installed from the cavity side, with 5.90 mm of resin carrying the clamp load in compression — which
+is the one thing resin is reliably good at, and the reason §7.2 words it that way.
+
+**The screw therefore comes from the chair side**, threads up into the insert, and pulls the box down
+onto the bracket. Everything follows:
+
+- **Thread M2**, engaging the insert's full 3.10 mm (≈ 7.75 threads at 0.4 mm pitch).
+- Below the insert it passes 5.90 mm of 3.30 mm clearance bore — an M2 shank is 2.0 mm, so it is
+  guided but not bearing.
+- **Tip must land between z = 9.0 and z = 10.6.** The PCB's underside is at 9.0 and it is 1.6 mm
+  thick. Landing inside that window puts the tip in the board's own 2.2 mm mounting hole, which is
+  what gives the board its X-Y registration (this document's own load-path section relies on "the
+  bolt shank fills the 2.2 mm hole"). Past 10.6 it emerges through the top face — unacceptable at
+  the sensor boss, where `H1` is concentric with `U5`.
+- **Length is specified by engagement, not as an absolute**, because bracket thickness is the
+  owner's variable: *screw length = bracket thickness + 9.0 to 10.6 mm.*
+- It must **not** be torqued against the PCB. It cannot be, in this arrangement: the preload closes
+  between the insert and the bracket, entirely below the board.
+
+**What the chair bracket has to provide** (spec §7.3 assigns it to the owner, and it is now specified
+rather than assumed): a clearance hole for an M2 shank at each of the four `BOLT_XY_MM` positions, a
+flat bearing face for the box's underside, and **the captive feature** — a counterbore or retaining
+washer that stops a backed-out screw dropping into the chair mechanism. That last one is the entire
+purpose of the word "captive" in this document, and it lives on the bracket because that is where the
+head is.
+
+**Consequence for this generator: nothing to cut.** The bosses, the bore and the bearing face already
+exist and are correct. No counterbore belongs on this part.
 
