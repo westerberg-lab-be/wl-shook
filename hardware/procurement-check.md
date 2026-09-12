@@ -314,7 +314,7 @@ decision each, plus attention to the places where the value is doing real work.
 |---|---|---|---|---|---|---|---|
 | Resistors, 0603, **1 %** | 62 | Yageo **`RC0603FR-07<value>L`** or Panasonic **`ERJ-3EK<value>V`** | **1 % everywhere** — the project applies a single tolerance across the board (`design-review.md` §2). All values are E96/E24. **+3 at 2026-09-12**: `R14,R17,R20` = 1.00 kΩ, Phase 2 Sec.4.4's RF-susceptibility resistors (one per axis, ahead of each Sallen-Key stage) — same 1 % series, nothing distinct about them | | | | |
 | Ceramics, 0603, bypass/decoupling | 24 | Murata **`GRM188`** X7R, ≥16 V | Tolerance is genuinely not critical here — the review says so explicitly rather than inventing a number | | | | |
-| Ceramics, 0603, **50 V / C0G / 5 %** | 4 | Murata **`GRM1885C1H<value>JA01D`**-class (C0G/NP0), or equivalent | **NEW, 2026-09-12.** `C40` = 1 nF (Sec.4.3, the output RF shunt) and `C16,C19,C22` = **300 pF** (Sec.4.4, one per axis, the RF-susceptibility shunt paired with `R14`/`R17`/`R20` above). Distinct from the bypass row above: C0G/NP0 specifically (not X7R) because these sit in an RF corner-frequency calculation, where X7R's voltage- and temperature-dependent capacitance would move the corner. **Generic passive, no specific MPN chosen** — the 1 nF value was confirmed as a real, multi-manufacturer, distributor-stocked combination (DigiKey, 2026-09-12: e.g. Murata `GRM1885C1H102JA01D`), not sourced to one datasheet the way `L1`/`L2`/`FB1` above are. **`C16,C19,C22` CHANGED VALUE 10 nF → 300 pF later the same day** (final whole-branch review): the corner had been sized against the 1.00 kΩ board resistor alone, omitting the ADXL354's own on-chip 32 kΩ output resistance, which realized 482 Hz instead of ~16 kHz — below the sensor's 1.5 kHz anti-alias cutoff and below `part-selection.md` §3.1's mandatory ≥1 kHz. 300 pF against 33.0 kΩ restores 16.08 kHz; see `gen_shook_frontend.py`'s `_place_axis_filter()` and `part-selection.md` §2.8's new output-impedance row. **The 300 pF value was NOT re-queried against a distributor on this pass** — no API access this session — so, unlike the 1 nF above, treat its availability as the series template (`GRM1885C1H301JA01D`-class, 300 pF, 50 V, C0G, 0603) rather than as a checked stock line | | | | |
+| Ceramics, 0603, **50 V / C0G / 5 %** | 4 | Murata **`GRM1885C1H<value>JA01D`**-class (C0G/NP0), or equivalent | **NEW, 2026-09-12.** `C40` = 1 nF (Sec.4.3, the output RF shunt) and `C16,C19,C22` = **300 pF** (Sec.4.4, one per axis, the RF-susceptibility shunt paired with `R14`/`R17`/`R20` above). Distinct from the bypass row above: C0G/NP0 specifically (not X7R) because these sit in an RF corner-frequency calculation, where X7R's voltage- and temperature-dependent capacitance would move the corner. **Generic passive, no specific MPN chosen** — the 1 nF value was confirmed as a real, multi-manufacturer, distributor-stocked combination (DigiKey, 2026-09-12: e.g. Murata `GRM1885C1H102JA01D`), not sourced to one datasheet the way `L1`/`L2`/`FB1` above are. **`C16,C19,C22` CHANGED VALUE 10 nF → 300 pF later the same day** (final whole-branch review): the corner had been sized against the 1.00 kΩ board resistor alone, omitting the ADXL354's own on-chip 32 kΩ output resistance, which realized 482 Hz instead of ~16 kHz — below the sensor's 1.5 kHz anti-alias cutoff and below `part-selection.md` §3.1's mandatory ≥1 kHz. 300 pF against 33.0 kΩ restores 16.08 kHz; see `gen_shook_frontend.py`'s `_place_axis_filter()` and `part-selection.md` §2.8's new output-impedance row. **The 300 pF value was not re-queried when it was chosen** (no API access on that pass), so treat its availability as the series template (`GRM1885C1H301JA01D`-class, 300 pF, 50 V, C0G, 0603) rather than a checked stock line — 300 pF is a valid E24 step and the `301J` code is well-formed, but the specific SKU remains unconfirmed. Everything else on this page WAS confirmed later the same day; see "API cross-check" at the end of this file | | | | |
 | Ceramics, 1206, 10 µF | 2 | Samsung **`CL31B106K`**-class X7R, ≥16 V, or equivalent | `C2` (charger OUT bypass) and `C8` (LDO output, `R9`'s ESR-zero partner). **Generic, no specific MPN** | | | | |
 | Ceramics, 1210, **25 V** | 3 | see below | **`C4`/`C5` 47 µF X5R — read finding 3 above.** **`C6` 10 µF X7R — NEW, 2026-09-12, Phase 2 Sec.4.2's doubler-filter shunt cap (`VDBL_FILT`↔AGND).** Both values confirmed as real, multi-manufacturer, distributor-stocked 1210/25V combinations (DigiKey, 2026-09-12: 47µF/X5R — Taiyo Yuden `TMK325ABJ476MM-P`, KYOCERA AVX `KGM32LR51E476MU`; 10µF/X7R — Samsung `CL32B106KAJNNNE`, KEMET `C1210C106M3RACTU` — both Active, high stock); **generic passives, no specific MPN chosen for either.** Corrects this table's earlier "Ceramics, 1206" framing for `C4`/`C5` — Task 2 moved their footprint to 1210 (see `design-review.md`/Phase 2 carry-forward note); this row and the 1206 row above now match what the schematic actually places | | | | |
 | Film, box, **5 %** | 9 | WIMA **`MKS2`** (or FKS2/MKP2 — the footprint takes the family) | **The six 169 kΩ/0.47 µF pairs forming the 2 Hz high-pass** (designators `R15,R16,R18,R19,R21,R22` with `C17,C18,C20,C21,C23,C24` — see finding 5 above; **not** `C15`–`C20`, which this row said until 2026-09-12) and **the three 2.2 µF averaging capacitors** (`C27,C31,C35` — **not** `C23,C27,C31`, ditto). **5 %, and from the same reel across all three axes** — a per-axis mismatch is a channel *gain* error that only shows up as three disagreeing spin-test readings | | | | |
@@ -424,3 +424,41 @@ temperature-range call for the design-review signatory, not an availability one*
 grade is real and buyable, just from a different distributor at a materially higher qty-1 price,
 and three are needed per board either way. Recorded here as an open question with the data
 attached; no recommendation is made.
+
+---
+
+## API cross-check of the Phase 2 parts — 2026-09-12
+
+Every parametric figure this file states for the four sourced Phase 2 parts was re-queried against the
+**DigiKey Product Information v4 API** and matched. Earlier passes could not do this — the sandbox denies
+outbound network, which is why those attempts recorded timeouts rather than results. Run with that
+restriction lifted, the API answered immediately.
+
+| Part | This file claims | DigiKey returns | |
+|---|---|---|---|
+| `L2` `SRR1210A-101M` | DCR 0.135 Ω max; ±20 %; Irms 2.5 A / Isat 2.2 A; 100 µH | 135 mΩ max; ±20 %; 2.5 A / 2.2 A; 100 µH | exact |
+| `FB1` `742792040` | R_DC 0.15 Ω max; Z 600 Ω @ 100 MHz; 0805 | 150 mΩ max; 600 Ω @ 100 MHz; 0805 | exact |
+| `L1` `744224` | I_R 1200 mA max; DCR 0.13 Ω max; 80 V | 1.2 A max; 130 mΩ max; 80 V DC | exact |
+| `D1` `SMAJ6.0A-13-F` | standoff 6.0 V; clamp 10.3 V @ 38.8 A; $0.53 qty-1 | 6 V typ; 10.3 V max @ Ipp 38.8 A; 400 W; $0.53 | exact |
+
+All four are **Active**, none EOL or discontinued, all in stock at qty-1 (1 679 / 353 205 / 14 185 /
+203 874). Unit prices qty-1: $1.47 / $0.23 / $2.63 / $0.53.
+
+**One figure differs in basis, not in value.** This file records the ferrite's rated current as
+1500 mA (ΔT = 20 K), read from Würth's own datasheet; DigiKey lists "Current Rating (Max) = 2 A". Würth
+publishes both a ΔT = 20 K and a ΔT = 40 K figure and DigiKey carries the higher one. Not a conflict —
+but the two numbers are not the same measurement, and either clears this design's requirement.
+
+**Two consequences worth recording, both favourable:**
+
+- **The `+5V5` headroom budget is more comfortable than it is written.** `gen_shook_power.py` costs the
+  budget 20 mV against the *specified ceiling* of DCR ≤ 2.0 Ω. The part actually chosen is 0.135 Ω, so the
+  real cost at 10 mA is **1.35 mV** and the margin is ~172.6 mV rather than the recorded 154 mV. The
+  annotation is deliberately written against the ceiling, which is the right direction to be wrong in: a
+  compliant substitution cannot invalidate it.
+- **The published 100 Ω output impedance is barely touched.** `FB1` at 0.15 Ω against a 0.5 Ω ceiling makes
+  the series element 100.15 Ω nominal — inside the ±1 Ω the 1 % resistor already carries, which the ceiling
+  alone did not guarantee.
+
+The Middlebrook figure in `gen_shook_power.py` already uses the real 0.135 Ω rather than the ceiling
+(Q ≈ 23.4, peak |Z_out| ≈ 74 Ω, margin ≈ 18 dB); this check confirms the DCR that figure rests on.
