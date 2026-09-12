@@ -733,8 +733,8 @@ def test_doubler_output_is_filtered_before_it_reaches_the_ldo():
     ref, henries = _part_between(pads, values, "VDBL_RAW", "VDBL_FILT", "L")
     assert henries == pytest.approx(100e-6, rel=0.01), f"{ref} must be 100uH, got {henries}"
 
-    shunt_refs = _refs_on_net(pads, "VDBL_FILT", "C")
-    assert shunt_refs, "VDBL_FILT needs a shunt capacitor or the L is a series resistor"
+    _cref, farads = _part_between(pads, values, "VDBL_FILT", "AGND", "C")
+    assert farads == pytest.approx(10e-6, rel=0.01), f"shunt must be 10uF, got {farads}"
 
     # The reservoir stays at the pump's own pin -- it is the filter's SOURCE, not its
     # shunt, and moving it behind the inductor would starve the LM2660.
