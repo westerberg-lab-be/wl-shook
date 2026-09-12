@@ -1373,10 +1373,26 @@ Stated plainly rather than left to be discovered by a missing feature:
     `Dwgs.User` board-edge marker rather than by a number in this file. *(It sat at
     `(33.02, 47.65)` until 2026-08-15 — **14.95 mm inside the outline**, where no plug could have
     reached it through any opening this generator cut. design-review row 14.)*
-  - `SW1` (power switch) at board `(5.25, 54.61)`, `SW2` (TEST) at `(41.09, 44.80)`, and the five
-    indicators — `D6` `(29.93, 54.79)`, `D7` `(35.69, 54.79)`, `D8` `(41.45, 54.79)`,
-    `D9` `(47.21, 54.79)`, `D10` `(52.23, 46.51)`, the last a THT 5 mm LED that stands proud of
-    the board while `D6`–`D9` are flat 1206s. All re-extracted from the committed board.
+  - `SW1` (power switch) at board **`(37.53, 44.25)`**, `SW2` (TEST) at **`(13.10, 44.80)`**, and the
+    five indicators — `D6` **`(53.32, 44.43)`**, `D7` **`(5.28, 54.79)`**, `D8` **`(11.04, 54.79)`**,
+    `D9` **`(16.80, 54.79)`**, `D10` **`(29.59, 46.51)`**, the last a THT 5 mm LED that stands proud
+    of the board while `D6`–`D9` are flat 1206s.
+    **CORRECTED 2026-09-12. Every one of these seven was wrong, and the sentence that used to close
+    this bullet — "All re-extracted from the committed board" — was false when written.** The values
+    here were the placement as of `3dbb4f8`; they were superseded hours later by `17563ef` ("the
+    USB-C was 14.95 mm behind the board edge"), which moved `J2` to the outline and re-packed the
+    shelves around it, moving everything else in those regions with it. `SW1` moved 32.3 mm in x;
+    `D6` moved 23.4 mm in x and 10.4 mm in y. The two coordinates that note *was about* — `J2` and
+    `J3`, above — were updated; the five indicators and two switches in this same bullet were not,
+    while the bullet kept asserting all of them had been re-extracted. **This is the failure this
+    repository documents as "a correct check with a narrow scope reads exactly like a broad one"
+    (`lessons-for-future-projects.md` §0), and it was load-bearing: these are the coordinates the
+    lid penetrations get cut from, so every opening — including the light pipes — would have been
+    placed from pre-move numbers.** Re-extracted 2026-09-12 by walking the committed
+    `shook.kicad_pcb` and cross-checked against `git show` of five historical revisions to establish
+    exactly when they drifted. The same stale set had also propagated into `design-review.md` row 10,
+    corrected the same day. *(Board designators, frozen at Phase 1: the schematic and BOM now call
+    the four gauge LEDs `D7`–`D10` and the THT indicator `D11`.)*
   **Which wall each penetration exits is now settled, and it is not the open question this list
   used to record.** Every part above except `J2` mates or actuates *perpendicular* to the PCB —
   the BNC upward, the C-suffix straight slide switch upward, the 6 mm tactile button upward, all
