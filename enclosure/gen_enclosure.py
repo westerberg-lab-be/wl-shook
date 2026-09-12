@@ -242,6 +242,17 @@ BOSS_H_MM = 6.0
 #: model (hardware selection, not geometry this generator can source).
 BUSHING_D_MM = 4.2
 
+#: Radius, millimetres, of the annulus around each bolt boss that the copper-foil
+#: liner must NOT cover. The liner is tied to AGND at one point (spec Sec.4.1); the
+#: bushing inside each boss is bolted to the chair (spec Sec.7.2). Foil bridging the
+#: two bonds AGND to the chair and destroys the float, which is the same failure
+#: gen_shook_pcb.py:134-139 leaves the mounting holes unnetted to prevent -- that
+#: comment reasons about the PAD and is silent about the FOIL, and its premise
+#: ("the enclosure is 3D-printed resin (non-conductive)") stops being true the
+#: moment the liner exists. BOSS_D_MM/2 + 2.0mm: clears the boss with a margin a
+#: person applying foil tape by hand can actually hold to.
+LINER_KEEPOUT_R_MM = BOSS_D_MM / 2 + 2.0
+
 #: Interior cavity height, millimetres, measured up from the floor's top face.
 #:
 #: 30.0 until 2026-08-15, when the cell was chosen and this stopped being a placeholder.

@@ -195,6 +195,19 @@ def test_charger_interlock_net_exists():
     assert "SW_CHG_INH" in nets()
 
 
+def test_shield_bond_pad_exists_and_is_the_only_one():
+    # Spec Sec.4.1: the copper-foil liner gets ONE defined tie point, co-located with
+    # the BNC shell bond. Two tie points recreate the loop inside the box that the
+    # single-point bond exists to prevent (spec Sec.7.4, Sec.2.2).
+    pads = parse_netlist(NETLIST)
+    tie_points = [ref for ref, m in pads.items()
+                  if ref.startswith("TP") and "AGND" in m.values()]
+    assert len(tie_points) == 1, (
+        f"expected exactly one AGND shield tie point, found {tie_points}. "
+        "A second one is a ground loop, not a redundancy."
+    )
+
+
 def test_accelerometer_runs_from_the_precision_reference_not_the_rail():
     # Sensitivity is ratiometric to supply; on a rail it would track state of charge
     # (spec Sec.4.1; see the "SUPPLY" annotation on frontend.kicad_sch). Net-name

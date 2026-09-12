@@ -1313,8 +1313,9 @@ front end and off the chair's shared environment generally.
 
 Build it as:
 
-- **Copper foil tape lining the inside of both the base and the lid**, covering every interior
-  face.
+- **Copper foil tape lining the inside of both the base and the lid**, covering every
+  interior face **except a `LINER_KEEPOUT_R_MM` annulus around each of the four bolt
+  bosses** (see **Keep the foil off the bolt bosses**, below).
 - **Overlapping seams** — each strip of foil overlaps its neighbour (rather than butting edge to
   edge) so there is no gap in the shield at a seam.
 - **One soldered tab to board ground.** A single foil tab, soldered to `AGND` on the PCB, is the
@@ -1326,6 +1327,14 @@ Build it as:
   ground loop this design's floating, single-`AGND`-pour philosophy (spec §5.3, floorplan.md) is
   built to avoid everywhere else. One point, shared with the BNC shell, keeps the liner an
   extension of the same single ground reference rather than a second one.
+- **Keep the foil off the bolt bosses.** Each boss carries a brass bushing that the
+  chair bolt threads into, so the bushing is electrically part of the chair (spec §7.2's
+  load path: chair → bolt → bonded bushing → resin → PCB → sensor). The liner is tied to
+  `AGND`. Foil bridging the two bonds `AGND` to the chair, which destroys the float and
+  creates precisely the loop the single-point bond exists to prevent — a worse version of
+  the second-tie-point failure above, because the second point is the rig. The keep-out
+  radius is `LINER_KEEPOUT_R_MM` in `gen_enclosure.py`, a source constant rather than a
+  number in this paragraph, so a test can hold it.
 
 Conductive nickel spray is named in spec §7.4 as a tidier alternative for a production run of
 five; foil tape is the lower-effort, more easily inspected default this generator's dimensions

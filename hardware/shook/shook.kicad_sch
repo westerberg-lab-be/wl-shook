@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "f716f3f6-9533-4a5b-bab5-b711dfa92eab")
+	(uuid "3353e5a3-1194-4db4-a472-a9d90c8e47af")
 	(paper "A3")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "b7a988f4-7577-4aa3-9030-8ad084ae7504")
+		(uuid "4ae49f3f-1534-45af-9575-f4cfa918146b")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/f716f3f6-9533-4a5b-bab5-b711dfa92eab"
+				(path "/3353e5a3-1194-4db4-a472-a9d90c8e47af"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "2332fd57-028a-4ff9-95fa-a02a358454ca")
+		(uuid "d5fb84be-0d14-43da-a9cb-0172836a7230")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/f716f3f6-9533-4a5b-bab5-b711dfa92eab"
+				(path "/3353e5a3-1194-4db4-a472-a9d90c8e47af"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "7c44b250-49f2-4e6f-9a4a-6b62d5e0fb09")
+		(uuid "980855e3-9384-46fc-8528-06ca8897ebd6")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/f716f3f6-9533-4a5b-bab5-b711dfa92eab"
+				(path "/3353e5a3-1194-4db4-a472-a9d90c8e47af"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "78bf1abb-07dc-438f-a9bb-b4f20d90d2c6")
+		(uuid "6f674896-ce05-4584-8400-8f56c3e69f4f")
 		(property "Sheetname" "indicators"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/f716f3f6-9533-4a5b-bab5-b711dfa92eab"
+				(path "/3353e5a3-1194-4db4-a472-a9d90c8e47af"
 					(page "5")
 				)
 			)

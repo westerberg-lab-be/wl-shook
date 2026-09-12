@@ -810,3 +810,17 @@ def test_lid_openings_clear_the_tall_parts_next_to_them():
             f"{ref}'s bore (Ø{bores[ref]}) reaches {bores[ref] / 2:.2f}mm, past {neighbour} "
             f"at {d:.2f}mm -- the opening covers a part it is not for"
         )
+
+
+def test_liner_keepout_clears_the_bolt_boss():
+    # The copper-foil liner is tied to AGND (spec Sec.4.1). Each bolt boss carries a
+    # brass bushing that is bolted to the chair (spec Sec.7.2's load path). Foil
+    # touching a bushing bonds AGND to the chair and destroys the float -- the exact
+    # ground path gen_shook_pcb.py:134-139 leaves the mounting holes unnetted to avoid.
+    # That comment's premise ("nothing conductive for a grounded hole to bond to")
+    # holds only while the shell is bare. This keep-out is what keeps it true.
+    from enclosure.gen_enclosure import BOSS_D_MM, LINER_KEEPOUT_R_MM
+    assert LINER_KEEPOUT_R_MM > BOSS_D_MM / 2, (
+        "the liner keep-out must be larger than the boss it clears, or the foil "
+        "can still reach the bushing"
+    )

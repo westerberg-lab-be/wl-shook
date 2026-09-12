@@ -1044,6 +1044,21 @@ def _place_output_buffer(sch, refs, x: float, y_upper: float, u_sum: str):
     ex, ey = pin_pos(x + 3 * SAT_DX, y_upper, j_pins["2"])  # Ext -- shield
     sch.label("AGND", ex, ey)
 
+    # SHIELD BOND PAD (spec Sec.4.1, promoting Sec.7.4 from prose to a board feature).
+    # The copper-foil liner's ONE soldered tab lands here. Placed in this generator,
+    # beside J3, because Sec.4.1 requires it co-located with the BNC shell bond: the
+    # BNC shell is already the other conductor tied to AGND, and a tie point anywhere
+    # else makes the liner a SECOND ground reference instead of an extension of the
+    # first. Phase 3 honours the co-location at placement (floorplan.md).
+    tp_ref = sch.next_ref("TP")
+    tp_pins = sch.place(
+        "Connector", "TestPoint", tp_ref, "SHIELD tie (foil liner)",
+        x + 3 * SAT_DX, y_upper + SAT_DY,
+        footprint="TestPoint:TestPoint_Pad_D2.5mm",
+    )
+    sx, sy = pin_pos(x + 3 * SAT_DX, y_upper + SAT_DY, tp_pins["1"])
+    sch.label("AGND", sx, sy)
+
     # Power (unit 5) + bypass for U_SUM, its own row below the buffer.
     y_pwr = y_upper + 2 * SAT_DY
     u_pins = sch.place(

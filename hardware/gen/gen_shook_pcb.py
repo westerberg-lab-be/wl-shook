@@ -131,12 +131,19 @@ OUT = Path(__file__).resolve().parent.parent / "shook"
 PCB_PATH = OUT / "shook.kicad_pcb"
 
 W, H = BOARD_OUTLINE_MM
-MOUNTING_HOLE_FP = ("MountingHole", "MountingHole_2.2mm_M2")  # no pad/net -- see
-# main()'s own comment on why: the enclosure is 3D-printed resin (non-conductive), and
-# this design is deliberately floating (single AGND pour, no chassis bond -- spec
-# Sec.5.3, floorplan.md) -- there is nothing conductive for a grounded mounting hole to
-# bond to, and bonding one to AGND would reintroduce exactly the ground path this design
-# is floating to avoid.
+MOUNTING_HOLE_FP = ("MountingHole", "MountingHole_2.2mm_M2")  # no pad/net -- this
+# design is deliberately floating (single AGND pour, no chassis bond -- spec Sec.5.3,
+# floorplan.md), and bonding a mounting hole to AGND would reintroduce exactly the
+# ground path it floats to avoid.
+#
+# CORRECTED 2026-09-12 (Phase 2 Task 1). This comment used to add "the enclosure is
+# 3D-printed resin (non-conductive) -- there is nothing conductive for a grounded
+# mounting hole to bond to". That was true of a BARE shell and is FALSE once spec
+# Sec.4.1's copper-foil liner exists: the interior is then conductive and held at
+# AGND, and each boss carries a chair-bolted brass bushing (spec Sec.7.2). The
+# CONCLUSION is unchanged and now matters more, but it rests on the float, not on the
+# shell's material. The foil, which this comment never reasoned about, is kept off the
+# bosses by LINER_KEEPOUT_R_MM in enclosure/gen_enclosure.py.
 
 # ---------------------------------------------------------------------------
 # Floorplan regions -- hardware/shook/floorplan.md is the rationale; these are its
