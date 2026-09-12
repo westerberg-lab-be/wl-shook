@@ -355,34 +355,58 @@ def _walk_axis_chain(pads: dict, adxl_ref: str, sensor_pin: str) -> tuple[str, s
     three output pins, and return (acc_net, hp_net, rms_net) -- the three contract nets
     THIS SPECIFIC PHYSICAL CHAIN passes through. Ties each hop to the next via the SAME
     component reference, never by assuming a net-name suffix carries through, following
-    gen_shook_frontend.py's _place_axis_filter() topology (in_net --C1--> FA --R1-->
-    out_net) and gen_shook_detector.py's _place_rms_axis() (hp_net --Cc--> RMSIN --[same
-    LTC1966, IN1 to VOUT]--> rms_net). This is the same "walk the real parts, don't trust
-    the label" discipline task-8-brief.md cites from wl-sync's own
-    check_mule_netlist.py::_walk_channel(), adapted to this board's actual topology rather
-    than copied verbatim -- there is no 74x541-style fixed pin-pairing invariant to check
-    here, so the LTC1966's own IN1->VOUT relationship is instead asserted as a documented
-    IC function, the same way this file's accelerometer test already trusts a sourced pin
-    table rather than re-deriving one from first principles.
+    gen_shook_frontend.py's _place_axis_filter() topology (in_net --R_in--> filt_net
+    --C1--> FA --R1--> out_net, with filt_net ALSO shunted to AGND by C_in -- Task 5,
+    spec Sec.4.4/7.4's RF-susceptibility filter) and gen_shook_detector.py's
+    _place_rms_axis() (hp_net --Cc--> RMSIN --[same LTC1966, IN1 to VOUT]--> rms_net).
+    This is the same "walk the real parts, don't trust the label" discipline
+    task-8-brief.md cites from wl-sync's own check_mule_netlist.py::_walk_channel(),
+    adapted to this board's actual topology rather than copied verbatim -- there is no
+    74x541-style fixed pin-pairing invariant to check here, so the LTC1966's own
+    IN1->VOUT relationship is instead asserted as a documented IC function, the same
+    way this file's accelerometer test already trusts a sourced pin table rather than
+    re-deriving one from first principles.
 
     Every `assert len(candidates) == 1` below IS the actual defect detector: 0 candidates
     means nothing downstream reads this net (an axis silently dropped); 2+ means something
     ELSE also reads it (two axes silently sharing one source). See
     test_axis_chain_duplication_is_caught() below for this observed firing, both
     directions, on a synthetic fixture built to reproduce exactly that failure.
+
+    Task 5 put a series R and a shunt C (to AGND) between the sensor pin and the
+    Sallen-Key's own C1, so the walk now makes TWO hops where it used to make one: a
+    resistor hop onto the filtered node, then a capacitor hop off of it. That second
+    hop cannot be "the one C reading this net" any more -- the filtered node carries
+    BOTH the shunt cap (to AGND) and the signal-path cap (to FA) -- so it is
+    disambiguated by where its far pad lands, not by net-name pattern-matching
+    (AGND is a real, singular, well-known ground net referenced elsewhere in this
+    same file by literal name, e.g. test_shield_bond_pad_exists_and_is_the_only_one
+    -- this is not a guess about any axis-specific suffix).
     """
     acc_net = pads[adxl_ref][sensor_pin]
 
-    c1_candidates = _refs_on_net(pads, acc_net, "C")
-    assert len(c1_candidates) == 1, (
-        f"{acc_net}: expected exactly 1 filter input cap reading it, found {c1_candidates}"
+    rin_candidates = _refs_on_net(pads, acc_net, "R")
+    assert len(rin_candidates) == 1, (
+        f"{acc_net}: expected exactly 1 RF-susceptibility series resistor reading it, "
+        f"found {rin_candidates}"
     )
-    fa_net = _other_pad(pads, c1_candidates[0], acc_net)
+    filt_net = _other_pad(pads, rin_candidates[0], acc_net)
+
+    c1_candidates = [
+        ref for ref in _refs_on_net(pads, filt_net, "C")
+        if _other_pad(pads, ref, filt_net) != "AGND"
+    ]
+    assert len(c1_candidates) == 1, (
+        f"{filt_net} (downstream of {acc_net} via {rin_candidates[0]}): expected "
+        f"exactly 1 non-shunt filter cap continuing the signal path, found "
+        f"{c1_candidates}"
+    )
+    fa_net = _other_pad(pads, c1_candidates[0], filt_net)
 
     r1_candidates = _refs_on_net(pads, fa_net, "R")
     assert len(r1_candidates) == 1, (
-        f"{fa_net} (downstream of {acc_net} via {c1_candidates[0]}): expected exactly 1 "
-        f"feedback resistor, found {r1_candidates}"
+        f"{fa_net} (downstream of {acc_net} via {rin_candidates[0]}/{c1_candidates[0]}): "
+        f"expected exactly 1 feedback resistor, found {r1_candidates}"
     )
     hp_net = _other_pad(pads, r1_candidates[0], fa_net)
 
@@ -477,47 +501,69 @@ def test_axis_chain_duplication_is_caught():
     to fail with exactly these reasons while this test was being written (see
     task-8-report.md) -- this is that observation, preserved as a real, running assertion
     rather than a claim about one.
+
+    Task 5 fix round: each chain's own sensor pin now feeds a series resistor (RINA/
+    RINB) onto a filtered node (T_ACC_A_F/T_ACC_B_F) that is ALSO shunted to AGND by a
+    small cap (CINA/CINB), mirroring gen_shook_frontend.py's real RF-susceptibility
+    filter (spec Sec.4.4/7.4) -- exactly the two parts _walk_axis_chain() now hops over
+    before it reaches C1A/C1B. Added so this fixture keeps exercising the CURRENT
+    walker shape rather than the pre-Task-5 one; the defect under test (both CCA and
+    CCB landing on T_HP_B) is unchanged.
     """
     fake_netlist = """
 (export
   (nets
     (net (code "1") (name "T_ACC_A")
       (node (ref "U_SENS") (pin "1") (pinfunction "XOUT_1") (pintype "output"))
+      (node (ref "RINA") (pin "1") (pintype "passive"))
+    )
+    (net (code "2") (name "T_ACC_A_F")
+      (node (ref "RINA") (pin "2") (pintype "passive"))
+      (node (ref "CINA") (pin "1") (pintype "passive"))
       (node (ref "C1A") (pin "1") (pintype "passive"))
     )
-    (net (code "2") (name "T_FA_A")
+    (net (code "3") (name "T_FA_A")
       (node (ref "C1A") (pin "2") (pintype "passive"))
       (node (ref "R1A") (pin "1") (pintype "passive"))
     )
-    (net (code "3") (name "T_HP_A")
+    (net (code "4") (name "T_HP_A")
       (node (ref "R1A") (pin "2") (pintype "passive"))
     )
-    (net (code "4") (name "T_ACC_B")
+    (net (code "5") (name "T_ACC_B")
       (node (ref "U_SENS") (pin "2") (pinfunction "YOUT_2") (pintype "output"))
+      (node (ref "RINB") (pin "1") (pintype "passive"))
+    )
+    (net (code "6") (name "T_ACC_B_F")
+      (node (ref "RINB") (pin "2") (pintype "passive"))
+      (node (ref "CINB") (pin "1") (pintype "passive"))
       (node (ref "C1B") (pin "1") (pintype "passive"))
     )
-    (net (code "5") (name "T_FA_B")
+    (net (code "7") (name "T_FA_B")
       (node (ref "C1B") (pin "2") (pintype "passive"))
       (node (ref "R1B") (pin "1") (pintype "passive"))
     )
-    (net (code "6") (name "T_HP_B")
+    (net (code "8") (name "T_HP_B")
       (node (ref "R1B") (pin "2") (pintype "passive"))
       (node (ref "CCA") (pin "1") (pintype "passive"))
       (node (ref "CCB") (pin "1") (pintype "passive"))
     )
-    (net (code "7") (name "T_RMSIN_A")
+    (net (code "9") (name "T_RMSIN_A")
       (node (ref "CCA") (pin "2") (pintype "passive"))
       (node (ref "U_LTC_A") (pin "2") (pintype "input"))
     )
-    (net (code "8") (name "T_RMS_A")
+    (net (code "10") (name "T_RMS_A")
       (node (ref "U_LTC_A") (pin "5") (pintype "output"))
     )
-    (net (code "9") (name "T_RMSIN_B")
+    (net (code "11") (name "T_RMSIN_B")
       (node (ref "CCB") (pin "2") (pintype "passive"))
       (node (ref "U_LTC_B") (pin "2") (pintype "input"))
     )
-    (net (code "10") (name "T_RMS_B")
+    (net (code "12") (name "T_RMS_B")
       (node (ref "U_LTC_B") (pin "5") (pintype "output"))
+    )
+    (net (code "13") (name "AGND")
+      (node (ref "CINA") (pin "2") (pintype "passive"))
+      (node (ref "CINB") (pin "2") (pintype "passive"))
     )
   )
 )
@@ -692,13 +738,21 @@ def test_output_low_pass_really_lands_at_ten_hertz():
 def test_high_pass_is_two_hertz_and_identical_on_all_three_axes():
     """Spec's 2 Hz corner, and the axis-matching requirement that makes the three channels
     comparable. Asserted from the netlist rather than from the generator's constants: the
-    generator is what this is meant to catch a mistake in."""
+    generator is what this is meant to catch a mistake in.
+
+    Task 5 put a series R + shunt C (spec Sec.4.4/7.4) between ACC_{axis} and this
+    stage's own C1, so C1's own input pad now lands on ACC_{axis}_F, not ACC_{axis}
+    directly -- the lookup below follows that, but the value and corner asserted are
+    the same frozen 169k/0.47uF pair this test has always checked, unmoved by the
+    task that renamed the node feeding it (1.00k against 169k is 0.59%, inside the
+    169k's own 1% tolerance -- see test_axis_input_has_an_rf_filter_that_does_not_
+    touch_the_band)."""
     _ensure_netlist()
     pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)
     per_axis = {}
     for axis in ("X", "Y", "Z"):
         r_ref, r = _part_between(pads, values, f"FA_{axis}", f"HP_{axis}", "R")
-        c_ref, c = _part_between(pads, values, f"ACC_{axis}", f"FA_{axis}", "C")
+        c_ref, c = _part_between(pads, values, f"ACC_{axis}_F", f"FA_{axis}", "C")
         per_axis[axis] = (r, c)
         assert r == 169_000.0, f"{r_ref} ({axis}) is {r}, not 169k"
         assert c == pytest.approx(0.47e-6), f"{c_ref} ({axis}) is {c}, not 0.47uF"
@@ -710,6 +764,49 @@ def test_high_pass_is_two_hertz_and_identical_on_all_three_axes():
     r, c = per_axis["X"]
     fc = 1 / (2 * math.pi * r * c)
     assert fc == pytest.approx(2.004, abs=0.005), f"high-pass corner is {fc:.4f} Hz"
+
+
+@pytest.mark.parametrize("axis", ["X", "Y", "Z"])
+def test_axis_input_has_an_rf_filter_that_does_not_touch_the_band(axis):
+    # Spec Sec.4.4 / Sec.7.4's second clause: the 169k/0.47uF high-pass is
+    # high-impedance by construction, so the rig's fields reach it. Series R plus a
+    # small shunt C, sized decades above 2 Hz AND above the ADXL354's own 1.5kHz
+    # response, so it removes nothing the sensor can actually report.
+    _ensure_netlist()
+    pads = parse_netlist(NETLIST)
+    values = parse_component_values(NETLIST)
+    raw, filt = f"ACC_{axis}", f"ACC_{axis}_F"
+    assert filt in nets(), f"{filt} must exist"
+
+    _ref, ohms = _part_between(pads, values, raw, filt, "R")
+    assert ohms == pytest.approx(1000.0, rel=0.01), f"{raw} series R must be 1.00k"
+    # 1.00k against the 169k filter resistor is 0.59% -- inside the 1% those
+    # resistors already carry, so the 2.004 Hz corner cannot move.
+    assert ohms / 169_000 < 0.01
+
+    # The corner this task exists to establish (15.92kHz) depends on the shunt cap's
+    # value exactly as much as on the series resistor's -- assert it, not just that
+    # some capacitor happens to be present on the filtered node.
+    _cref, farads = _part_between(pads, values, filt, "AGND", "C")
+    assert farads == pytest.approx(10e-9, rel=0.01), f"{filt} shunt C must be 10nF"
+
+
+def test_axis_input_filters_are_matched_across_all_three_axes():
+    # A per-axis mismatch here is a channel GAIN error, not a timing one -- the same
+    # reason gen_shook_frontend.py already requires this stage's own Sallen-Key R1/R2
+    # and C1/C2 matched across axes (see that file's FILM_DIELECTRIC comment). Both
+    # the series R and the shunt C are checked: a capacitor mismatch is exactly as
+    # much a channel-gain error as a resistor mismatch is, for the same reason.
+    _ensure_netlist()
+    pads = parse_netlist(NETLIST)
+    values = parse_component_values(NETLIST)
+    series = [_part_between(pads, values, f"ACC_{a}", f"ACC_{a}_F", "R")[1]
+              for a in ("X", "Y", "Z")]
+    assert len(set(series)) == 1, f"axis series resistors must match, got {series}"
+
+    shunt = [_part_between(pads, values, f"ACC_{a}_F", "AGND", "C")[1]
+             for a in ("X", "Y", "Z")]
+    assert len(set(shunt)) == 1, f"axis shunt capacitors must match, got {shunt}"
 
 
 def test_output_series_resistor_is_the_specified_hundred_ohms():

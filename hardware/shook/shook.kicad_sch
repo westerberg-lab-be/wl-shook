@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "172de813-9e39-4c9e-9258-7eac1c4919b3")
+	(uuid "5f78e500-a269-4e0b-862a-02f8b66ca899")
 	(paper "A3")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "60061d47-9f30-43b5-a6ed-449415fadb67")
+		(uuid "7737520a-5f8c-4bd9-9b3b-f26aafe693d2")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/172de813-9e39-4c9e-9258-7eac1c4919b3"
+				(path "/5f78e500-a269-4e0b-862a-02f8b66ca899"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "05d116c8-80de-4712-bfd2-fecfcfa669d6")
+		(uuid "491d5de4-5c5f-405a-bcc2-0daf618e9809")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/172de813-9e39-4c9e-9258-7eac1c4919b3"
+				(path "/5f78e500-a269-4e0b-862a-02f8b66ca899"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "adc7dda5-343a-45d2-a5a9-880b0cb662b5")
+		(uuid "71c1f048-09a9-4bdf-9aa7-c9d7fc9dfc32")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/172de813-9e39-4c9e-9258-7eac1c4919b3"
+				(path "/5f78e500-a269-4e0b-862a-02f8b66ca899"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "b317e466-1ffa-49e4-a9ea-13de431ada1c")
+		(uuid "274c0fb9-5cf6-4253-a9c9-823f50c0ea04")
 		(property "Sheetname" "indicators"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/172de813-9e39-4c9e-9258-7eac1c4919b3"
+				(path "/5f78e500-a269-4e0b-862a-02f8b66ca899"
 					(page "5")
 				)
 			)

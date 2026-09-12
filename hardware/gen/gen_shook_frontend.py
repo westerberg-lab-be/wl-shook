@@ -459,7 +459,32 @@ def _place_axis_filter(sch, refs, axis, unit, opamp_ref, in_net, out_net, x, y):
     fa = f"FA_{axis}"
     fb = f"FB_{axis}"
 
-    c1 = two_pin(sch, "Device", "C", "C", "0.47uF", x - SAT_DX, y - SAT_DY, in_net, fa, footprint=FOOTPRINT_C_FILM, extra_props=FILM_DIELECTRIC)
+    # FRONT-END RF SUSCEPTIBILITY (spec Sec.4.4, closing Sec.7.4's second clause:
+    # "the high-impedance analog front end is opened to the rig's own fields").
+    # 1.00k + 10nF puts the corner at 1/(2*pi*1k*10nF) = 15.92kHz. That is 7942x
+    # above this filter's own 2.004Hz corner and 10.6x above the ADXL354's 1.5kHz
+    # response, so it sits outside the band the sensor can report in either
+    # direction -- it removes nothing real and admits nothing above it.
+    #
+    # It cannot move the published 2 Hz corner: 1.00k / 169k = 0.59%, smaller than
+    # the 1% tolerance the 169k resistors already carry. Sec.6 is a gate on this.
+    #
+    # MATCHED ACROSS AXES for the same reason this stage's own Sallen-Key R1/R2 and
+    # C1/C2 are (see FILM_DIELECTRIC above): a per-axis mismatch is a channel gain
+    # error, not a timing one. Order all three R and all three C as one line each,
+    # from one reel. (Not cited by reference designator: ref_start seeding from
+    # sibling sheets, plus this stage's own new parts, means those six caps are not
+    # even contiguous any more -- not a stable identity to hang a claim on.)
+    filt_net = f"{in_net}_F"
+    r_in = two_pin(sch, "Device", "R", "R", "1.00k", x - 2 * SAT_DX, y - SAT_DY,
+                   in_net, filt_net, footprint=FOOTPRINT_R)
+    c_in = two_pin(sch, "Device", "C", "C", "10nF", x - 2 * SAT_DX, y,
+                   filt_net, "AGND", footprint=FOOTPRINT_C_SMALL,
+                   extra_props={"Voltage": "50V", "Tolerance": "5%", "Dielectric": "C0G"})
+    refs.setdefault("rfi_r", []).append(r_in)
+    refs.setdefault("rfi_c", []).append(c_in)
+
+    c1 = two_pin(sch, "Device", "C", "C", "0.47uF", x - SAT_DX, y - SAT_DY, filt_net, fa, footprint=FOOTPRINT_C_FILM, extra_props=FILM_DIELECTRIC)
     c2 = two_pin(sch, "Device", "C", "C", "0.47uF", x - SAT_DX, y, fa, fb, footprint=FOOTPRINT_C_FILM, extra_props=FILM_DIELECTRIC)
     r1 = two_pin(sch, "Device", "R", "R", "169k", x - SAT_DX, y + SAT_DY, fa, out_net, footprint=FOOTPRINT_R)
     r2 = two_pin(sch, "Device", "R", "R", "169k", x + SAT_DX, y - SAT_DY, fb, "VBIAS", footprint=FOOTPRINT_R)
