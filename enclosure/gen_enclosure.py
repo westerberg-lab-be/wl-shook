@@ -235,11 +235,48 @@ BOSS_D_MM = 11.5
 #: Boss height above the cavity floor, millimetres.
 BOSS_H_MM = 6.0
 
-#: Bushing bore diameter, millimetres -- sized for a press-fit brass bushing
-#: (bonded with epoxy, per spec Sec.7.3), not a heat-set insert. This is the
-#: RESIN bore the bushing's own OD presses into; the bushing's own internal
-#: bore is sized to the fastener separately and is not a parameter of this
-#: model (hardware selection, not geometry this generator can source).
+#: Bushing bore diameter, millimetres -- the RESIN bore that takes the brass
+#: bushing. The bushing's own internal thread is M2 (decided 2026-09-12, see
+#: below); its internal bore is not a parameter of this model.
+#:
+#: THREAD DECIDED 2026-09-12: M2, and it was already load-bearing before anyone
+#: chose it. gen_shook_pcb.py drills MountingHole:MountingHole_2.2mm_M2 and calls
+#: it "M2 captive-bolt clearance", and this README's own U5 clearance argument is
+#: built on that hole: a 2.2mm hole has its edge at 1.1mm radius against nearest
+#: copper at 1.9mm. Going to M3 would put the hole edge at 1.6mm and eat that
+#: 0.8mm margin under the sensor, so M2 is not a free choice -- it is what the
+#: committed board and the clearance analysis already assume. Chair attachment is
+#: made to suit (owner's call, 2026-09-12), so nothing external forces a larger
+#: thread.
+#:
+#: THIS NUMBER IS STILL A PLACEHOLDER, BUT ITS DERIVATION WAS WRONG, WHICH MATTERS
+#: MORE. The old comment said this is the bore "the bushing's own OD presses into"
+#: -- i.e. a press-fit interference hole. That is the right rule for a
+#: THERMOPLASTIC and the wrong one here. Spec Sec.7.3 is explicit that SLA resin is
+#: a thermoset: "it does not reflow around an insert, it crazes", which is why the
+#: same sentence specifies bushings "bonded with epoxy" rather than pressed. An
+#: interference fit sized from a manufacturer's press-in table is sized for a
+#: material that yields; this one cracks instead.
+#:
+#: So the correct derivation is BUSHING_D_MM = insert OD + an epoxy bondline
+#: (conventionally 0.05-0.15mm on diameter for a structural film), NOT the
+#: manufacturer's recommended press-in hole, which will be SMALLER than the OD and
+#: is the number a reader would otherwise reach for.
+#:
+#: WHAT IS STILL NEEDED: the chosen insert's actual OD. Candidates, both M2, both
+#: short enough for BOSS_H_MM = 6.0 and both distributor-stocked in Europe (TME):
+#: Tappex 002M2 (Multisert, unheaded, L = 3.1mm) and Tappex 145M2 (Trisert,
+#: L = 4.0mm). Neither OD is published on any page reachable without a human
+#: session -- Tappex puts them in downloadable ETP51 performance PDFs and behind a
+#: product selector, and TME returns HTTP 403 to automated fetches. 4.2 is retained
+#: as the placeholder rather than replaced by a guessed OD.
+#:
+#: FALLBACK IF THE FIRST ARTICLE CRAZES: spec Sec.7.3 offers a second option in the
+#: same breath -- "printed hex pockets capturing standard nuts". That removes the
+#: interference question entirely and sources trivially (a standard M2 hex nut is
+#: 4.0mm across flats, 1.6mm thick, leaving ~3.4mm of boss wall). It is not the
+#: default only because the boss geometry and the clamp-pillar buckling analysis in
+#: README.md are both built around a round bore.
 BUSHING_D_MM = 4.2
 
 #: Radius, millimetres, of the annulus around each bolt boss that the copper-foil
