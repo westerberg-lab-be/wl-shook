@@ -466,7 +466,8 @@ def _place_axis_filter(sch, refs, axis, unit, opamp_ref, in_net, out_net, x, y):
     # each of XOUT/YOUT/ZOUT through a fixed, on-chip 32kohm resistor, and the
     # datasheet names that resistor as the one an external capacitor is MEANT to
     # work against -- Theory of Operation, "Analog Output" (Rev.A p.20 of 42, read
-    # 2026-09-12): "The external filter uses a fixed, on-chip, 32 kOhm resistance in
+    # 2026-09-12 via a transcription rather than ADI's own file; see "HOW THAT PASSAGE
+    # WAS READ" below): "The external filter uses a fixed, on-chip, 32 kOhm resistance in
     # series with each output in conjunction with the external capacitors to
     # implement the low-pass filter antialiasing and noise reduction prior to the
     # external ADC", and "These analog outputs also have an internal 32 kOhm series
@@ -474,6 +475,16 @@ def _place_axis_filter(sch, refs, axis, unit, opamp_ref, in_net, out_net, x, y):
     # the output". The figure is now also carried in part-selection.md Sec.2.8's
     # electricals table; its absence from that table is what let the Phase 2 plan
     # size this RC against the board resistor alone.
+    #
+    # HOW THAT PASSAGE WAS READ, stated because this number is load-bearing: via
+    # radiolocman.com's page-by-page HTML transcription of the ADI PDF, NOT from ADI's
+    # own file. Every route to a primary copy failed on 2026-09-12 -- ADI's own PDF
+    # timed out at two URLs, a Farnell Rev.B mirror three times, a Mouser mirror once,
+    # an Octopart mirror returned HTTP 403. The 32k is therefore UNVERIFIED against
+    # ADI's own document, and c_in below is sized against it: if the transcription is
+    # wrong, this re-sizing is wrong -- not merely unsupported. Sec.2.8 carries the
+    # full attempt log and the secondary-only corroboration, and is where a
+    # confirmation from a primary read belongs once someone can fetch one.
     #
     # REALIZED CORNER, with that term included:
     #   R_series = 32.0k (on-chip) + 1.00k (r_in below) = 33.0k

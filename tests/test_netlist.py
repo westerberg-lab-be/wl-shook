@@ -768,12 +768,18 @@ def test_high_pass_is_two_hertz_and_identical_on_all_three_axes():
 
 
 #: The ADXL354 drives each of XOUT/YOUT/ZOUT through a fixed, on-chip series resistor.
-#: Datasheet, Theory of Operation, "Analog Output" (Rev. A, p. 20 of 42, read 2026-09-12):
-#: "The external filter uses a fixed, on-chip, 32 kOhm resistance in series with each output
-#: in conjunction with the external capacitors to implement the low-pass filter antialiasing
-#: and noise reduction prior to the external ADC." Also carried in part-selection.md Sec.2.8.
+#: Datasheet, Theory of Operation, "Analog Output" (Rev. A, p. 20 of 42): "The external filter
+#: uses a fixed, on-chip, 32 kOhm resistance in series with each output in conjunction with the
+#: external capacitors to implement the low-pass filter antialiasing and noise reduction prior
+#: to the external ADC." Also carried in part-selection.md Sec.2.8.
 #: It is IN the RC whether or not anybody writes it down -- the shunt capacitor on ACC_x_F is
 #: driven through it, not around it.
+#:
+#: HOW IT WAS READ: 2026-09-12, via radiolocman.com's page-by-page HTML transcription of the
+#: ADI PDF -- NOT from ADI's own file, which timed out at every URL tried this session, as did
+#: Farnell's and Mouser's mirrors (full attempt log in part-selection.md Sec.2.8). So this
+#: constant is UNVERIFIED against ADI's own document, and the corner assertion below is built
+#: on it: a wrong transcription makes that assertion confidently wrong, not merely unsupported.
 ADXL354_OUTPUT_R = 32_000.0
 
 #: part-selection.md Sec.3.1, verbatim and mandatory: "input bandwidth >=1 kHz". The whole
