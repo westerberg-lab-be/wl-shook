@@ -16,6 +16,15 @@ along the way (noted where that happened).
 Companion file: `hardware/shook/shook-bom.csv` (56 grouped lines, 129 real components — see
 below for the export command and what it does and doesn't contain).
 
+> **Those two counts, and the export command in §1 below, are Task 9's — as of 2026-09-12 the
+> BOM is 65 grouped lines and 142 real components**, and §1's command is superseded: it omits
+> `Voltage`, `Dielectric`, `DCR_max` and `I_rated_min`, and groups by `Value` alone, which
+> re-merges parts of different footprints. **The current, shipped form is in
+> `hardware/README.md`'s "Bill of materials" block; use that one.** §1's command and its 56/129
+> figures are left in place deliberately — the section is a record of *what Task 9 found and
+> changed*, and rewriting it would destroy that. Rows below carrying "re-verified 2026-09-12"
+> notes were checked against the current BOM, not this header's figures.
+
 ---
 
 ## 1. The BOM export

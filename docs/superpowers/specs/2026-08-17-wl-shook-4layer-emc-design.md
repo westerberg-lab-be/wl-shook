@@ -233,6 +233,14 @@ Already provisioned: `interface-note.md` specifies *"100 Ω series, with clamp d
 the connector"* (`D5`, BAT54S). **IO-001's "no ESD protection within 25 mm" is a false positive** —
 the analyzer does not recognize a dual Schottky pair as an ESD provision.
 
+> **Designator status, as of 2026-09-12 (Phase 2 complete).** The BAT54S output clamp pair this
+> section names as `D5` is now **`D6`** (`BAT54S-7-F`); schematic `D5` is one of the three
+> `1N4148W-7-F` per-axis clamps. Phase 2 §4.5 inserted a USB-input TVS ahead of it in generation
+> order, which took `D1` and shifted every `D` behind it — see §6's designator note and
+> `procurement-check.md` finding 5. **The provision, the part and the IO-001 false-positive
+> ruling are unchanged;** only the number naming it moved. The same substitution applies to §7's
+> IO-001 row below.
+
 Add a series ferrite and a shunt capacitor to `AGND` at the connector. With the existing 100 Ω
 series element, 1 nF places the corner at
 
@@ -366,6 +374,27 @@ Also preserved: the four non-interchangeable value sets `procurement-check.md` c
 (combiner ratio), `R37`/`R38` (pedestal divider), `R14`–`R19` with `C15`–`C20` (2 Hz high-pass,
 matched across axes), and `R9` = 1.0 Ω (the LP2951 ESR zero, not a decoration).
 
+> **Designator status of those four value sets, as of 2026-09-12 (Phase 2 complete).** Phase 2
+> §4 added thirteen components, and `kicad_sch.py` assigns references through `next_ref()`, so
+> every same-prefix designator downstream of an insertion moved. **Three of the four sets above
+> are now named by designators that point at unrelated parts** — a reader protecting `R32`/`R33`
+> today protects the wrong resistors. Re-derived by NET TOPOLOGY against the regenerated
+> `shook.net` and `shook-bom.csv`, not by matching values:
+>
+> | Named above | What it actually is | Designators now |
+> |---|---|---|
+> | `R32`/`R33` | the combiner ratio `Ra`/`Rb` (`MAXV`→`COMB_AVG` / `SUMV`→`COMB_AVG`), 100 kΩ / 140 kΩ | **`R35`/`R36`**. `R32`/`R33` now name unrelated 200 kΩ / 20.0 kΩ parts |
+> | `R37`/`R38` | the 1/12 pedestal divider (`+3V0REF`→`PEDREF`→`AGND`), 11.0 kΩ / 1.0 kΩ | **`R40`/`R41`**. `R37`/`R38` now name an unrelated 100 kΩ and an 8.06 kΩ |
+> | `R14`–`R19` with `C15`–`C20` | the six 169 kΩ / 0.47 µF pairs forming the 2 Hz high-pass | **`R15,R16,R18,R19,R21,R22`** with **`C17,C18,C20,C21,C23,C24`** — non-contiguous now. `R14` is the *new* 1.00 kΩ front-end RFI resistor (§4.4), not a high-pass part |
+> | `R9` = 1.0 Ω | the LP2951 ESR zero | **unchanged — still `R9`** |
+>
+> **Nothing about this section's ruling changes.** The four sets are still non-interchangeable,
+> still must not move, and still have not moved: the values and the functions are identical and
+> only the numbers naming them shifted. `tests/test_netlist.py` resolves all four pairs by net
+> topology and never by designator, which is why the protection itself never lapsed while the
+> prose naming it went stale. Fuller record, including the one designator that changed *value*
+> as well as number, in `hardware/procurement-check.md` finding 5.
+
 **Tests.** All 93 must pass. `test_routing.py` and `test_placement.py` will require updating for the
 new stackup; `test_netlist.py` asserts values this revision must not change and is therefore a
 regression gate on §6, not a casualty of it. Regeneration continues to produce no content
@@ -388,6 +417,9 @@ reader running the analyzer will see them again.
 | **IO-001** (chassis bond at connectors) | Requires bonding to a chassis this device deliberately does not have. Following it destroys `wl-sync` §5.3's loop-free premise |
 | **BE-001** (board-edge ground ring) | Premised on a chassis bond; same reasoning |
 | **IO-001 on `J3` specifically** | False positive — `D5` (BAT54S) is the ESD provision, unrecognized by the rule |
+
+> **Designator status, as of 2026-09-12 (Phase 2 complete).** `D5` in the row above is now
+> **`D6`** (`BAT54S-7-F`) — see §4.3's note for why it moved. The row's ruling is unchanged.
 
 ---
 

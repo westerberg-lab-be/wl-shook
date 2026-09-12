@@ -108,11 +108,36 @@ This is not a reason to change the design; it is a reason to **choose the part o
 rather than its printed value**, and to consider a 1210 or 25 V part if the footprint allows.
 `gen_shook_power.py` sized these as 47 µF; nothing in this project models bias derating.
 
-**CLOSED, later than this file's header dates — this finding's own "consider a 1210 or 25V part"
-suggestion is what got adopted.** `C4`/`C5` moved to `Capacitor_SMD:C_1210_3225Metric`/25V/X5R
-during this project's Phase 2 work; the heading above still reads "1206" because it is this
-finding's original, historical framing of the problem — the Passives table below reflects where
-the part actually landed (a 1210 row, not a 1206 one).
+**PARTIALLY ADDRESSED — downgraded from CLOSED on 2026-09-12 (final whole-branch review).**
+`C4`/`C5` did move to `Capacitor_SMD:C_1210_3225Metric`/25V/X5R during this project's Phase 2
+work, and the heading above still reads "1206" because that is this finding's original,
+historical framing — the Passives table below reflects where the part actually landed (a 1210
+row, not a 1206 one). **But what was adopted is this finding's parenthetical, not its primary
+instruction.** The finding asks for the part to be chosen *on its bias curve*; the closure
+changed the package and the voltage rating and stopped there. **No bias curve has been read for
+any candidate**, and the two 47 µF/25 V/1210 X5R parts the Passives table names are explicitly
+recorded there as "generic passives, no specific MPN chosen for either" — so there is no
+specific part whose derating could be quoted even if someone wanted to.
+
+**Why the gap is real and not pedantry.** A 25 V X5R in 1210 at 8.4 V bias still derates
+materially — larger case size and higher rating reduce the loss, they do not remove it.
+Going from a 50–70 % loss to a smaller, unmeasured loss is not the same as making the 47 µF
+marking honest at 8.4 V. The Phase 2 plan (Task 2) asserted that 1210/25 V "keeps the 47 µF
+marking honest at 8.4 V bias"; that assertion is unsupported, and it is a defect in the plan
+rather than in the execution that followed it.
+
+**Practical impact is bounded, which is why this is a downgrade and not a reopening.** `C5` sets
+the pump's ripple *amplitude*, not the LC corner — Sec.4.2's 100 µH/10 µF filter sits behind it
+and still delivers its ~48 dB at the 80 kHz carrier regardless of how much of `C5`'s marked
+capacitance survives the bias. Nothing in the +5V5 headroom budget or the output contract
+depends on the reservoir's exact value.
+
+**To close this properly** someone must pick one of the two candidates, read *that* part's own
+C-vs-DC-bias curve from its manufacturer's data, and record the derated capacitance at 8.4 V
+here — the same "read the document, quote the number" standard every `L1`/`L2`/`FB1` row below
+already meets. It was not done on this pass because it needs a specific MPN chosen first and a
+manufacturer curve read rather than inferred, and inventing a derating figure would be worse
+than leaving the finding honestly open.
 
 ### 4. `D7`–`D10` (was `D6`–`D9`) — `APTL3216SGC` is real and correctly documented, and still not buyable
 
@@ -289,7 +314,7 @@ decision each, plus attention to the places where the value is doing real work.
 |---|---|---|---|---|---|---|---|
 | Resistors, 0603, **1 %** | 62 | Yageo **`RC0603FR-07<value>L`** or Panasonic **`ERJ-3EK<value>V`** | **1 % everywhere** — the project applies a single tolerance across the board (`design-review.md` §2). All values are E96/E24. **+3 at 2026-09-12**: `R14,R17,R20` = 1.00 kΩ, Phase 2 Sec.4.4's RF-susceptibility resistors (one per axis, ahead of each Sallen-Key stage) — same 1 % series, nothing distinct about them | | | | |
 | Ceramics, 0603, bypass/decoupling | 24 | Murata **`GRM188`** X7R, ≥16 V | Tolerance is genuinely not critical here — the review says so explicitly rather than inventing a number | | | | |
-| Ceramics, 0603, **50 V / C0G / 5 %** | 4 | Murata **`GRM1885C1H<value>JA01D`**-class (C0G/NP0), or equivalent | **NEW, 2026-09-12.** `C40` = 1 nF (Sec.4.3, the output RF shunt) and `C16,C19,C22` = 10 nF (Sec.4.4, one per axis, the RF-susceptibility shunt paired with `R14`/`R17`/`R20` above). Distinct from the bypass row above: C0G/NP0 specifically (not X7R) because these sit in an RF corner-frequency calculation, where X7R's voltage- and temperature-dependent capacitance would move the corner. **Generic passive, no specific MPN chosen** — confirmed as a real, multi-manufacturer, distributor-stocked combination (DigiKey, 2026-09-12: e.g. Murata `GRM1885C1H102JA01D` 1 nF and EYang `B0603C0G103J500NTD` 10 nF, both 50 V/C0G/0603/Active), not sourced to one datasheet the way `L1`/`L2`/`FB1` above are | | | | |
+| Ceramics, 0603, **50 V / C0G / 5 %** | 4 | Murata **`GRM1885C1H<value>JA01D`**-class (C0G/NP0), or equivalent | **NEW, 2026-09-12.** `C40` = 1 nF (Sec.4.3, the output RF shunt) and `C16,C19,C22` = **300 pF** (Sec.4.4, one per axis, the RF-susceptibility shunt paired with `R14`/`R17`/`R20` above). Distinct from the bypass row above: C0G/NP0 specifically (not X7R) because these sit in an RF corner-frequency calculation, where X7R's voltage- and temperature-dependent capacitance would move the corner. **Generic passive, no specific MPN chosen** — the 1 nF value was confirmed as a real, multi-manufacturer, distributor-stocked combination (DigiKey, 2026-09-12: e.g. Murata `GRM1885C1H102JA01D`), not sourced to one datasheet the way `L1`/`L2`/`FB1` above are. **`C16,C19,C22` CHANGED VALUE 10 nF → 300 pF later the same day** (final whole-branch review): the corner had been sized against the 1.00 kΩ board resistor alone, omitting the ADXL354's own on-chip 32 kΩ output resistance, which realized 482 Hz instead of ~16 kHz — below the sensor's 1.5 kHz anti-alias cutoff and below `part-selection.md` §3.1's mandatory ≥1 kHz. 300 pF against 33.0 kΩ restores 16.08 kHz; see `gen_shook_frontend.py`'s `_place_axis_filter()` and `part-selection.md` §2.8's new output-impedance row. **The 300 pF value was NOT re-queried against a distributor on this pass** — no API access this session — so, unlike the 1 nF above, treat its availability as the series template (`GRM1885C1H301JA01D`-class, 300 pF, 50 V, C0G, 0603) rather than as a checked stock line | | | | |
 | Ceramics, 1206, 10 µF | 2 | Samsung **`CL31B106K`**-class X7R, ≥16 V, or equivalent | `C2` (charger OUT bypass) and `C8` (LDO output, `R9`'s ESR-zero partner). **Generic, no specific MPN** | | | | |
 | Ceramics, 1210, **25 V** | 3 | see below | **`C4`/`C5` 47 µF X5R — read finding 3 above.** **`C6` 10 µF X7R — NEW, 2026-09-12, Phase 2 Sec.4.2's doubler-filter shunt cap (`VDBL_FILT`↔AGND).** Both values confirmed as real, multi-manufacturer, distributor-stocked 1210/25V combinations (DigiKey, 2026-09-12: 47µF/X5R — Taiyo Yuden `TMK325ABJ476MM-P`, KYOCERA AVX `KGM32LR51E476MU`; 10µF/X7R — Samsung `CL32B106KAJNNNE`, KEMET `C1210C106M3RACTU` — both Active, high stock); **generic passives, no specific MPN chosen for either.** Corrects this table's earlier "Ceramics, 1206" framing for `C4`/`C5` — Task 2 moved their footprint to 1210 (see `design-review.md`/Phase 2 carry-forward note); this row and the 1206 row above now match what the schematic actually places | | | | |
 | Film, box, **5 %** | 9 | WIMA **`MKS2`** (or FKS2/MKP2 — the footprint takes the family) | **The six 169 kΩ/0.47 µF pairs forming the 2 Hz high-pass** (designators `R15,R16,R18,R19,R21,R22` with `C17,C18,C20,C21,C23,C24` — see finding 5 above; **not** `C15`–`C20`, which this row said until 2026-09-12) and **the three 2.2 µF averaging capacitors** (`C27,C31,C35` — **not** `C23,C27,C31`, ditto). **5 %, and from the same reel across all three axes** — a per-axis mismatch is a channel *gain* error that only shows up as three disagreeing spin-test readings | | | | |

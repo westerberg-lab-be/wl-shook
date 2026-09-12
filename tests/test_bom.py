@@ -49,10 +49,23 @@ Q1/Q2/D5 rows this test correctly gates:
     so a prefix-based pass here is never the end of the check.
 """
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCH_DIR = ROOT / "hardware" / "shook"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+# test_netlist.py owns the ONE mechanism in this repo for "make hardware/shook/shook.net
+# reflect the current schematic, or skip loudly if kicad-cli is absent" -- see its
+# `_ensure_netlist()` docstring and the two fix rounds behind it. The C4/C5 test below
+# needs net topology, so it reuses that function rather than growing a second copy of a
+# thing that has already had to be corrected twice. `tests/` is on sys.path under
+# pytest's default prepend import mode (no __init__.py here), which is what makes the
+# bare module name work.
+from hardware.gen.check_shook_netlist import parse_netlist  # noqa: E402
+from test_netlist import NETLIST, _ensure_netlist  # noqa: E402
 
 #: Values that name an axial/radial through-hole part. Any of these on an SMD
 #: footprint is procurement-check.md finding 1 recurring.
@@ -128,6 +141,7 @@ def parse_placed_parts():
                 # assertion below tests the parts it names rather than sweeping.
                 "voltage": prop("Voltage"),
                 "dcr_max": prop("DCR_max"),
+                "i_rated_min": prop("I_rated_min"),
                 "dielectric": prop("Dielectric"),
             }
     return list(seen.values())
@@ -161,9 +175,17 @@ def test_every_non_passive_names_an_orderable_part():
 
 
 def test_parser_actually_sees_the_board():
-    """Guards the two tests above against silently passing on an empty parse."""
+    """Guards the two tests above against silently passing on an empty parse.
+
+    FLOOR TIGHTENED (final whole-branch review, 2026-09-12): this used to assert
+    `>= 120` against 142 actual, so the parser could lose 22 parts -- more than
+    Phase 2 added in total -- and still report the board as seen. A guard with 15%
+    slack is not a guard. The count is now exact, with the real number stated: if
+    a future change legitimately adds or removes parts, updating this line is the
+    point at which someone confirms the new count is the one they intended.
+    """
     parts = parse_placed_parts()
-    assert len(parts) >= 120, f"expected ~142 placed components, parsed {len(parts)}"
+    assert len(parts) == 142, f"expected exactly 142 placed components, parsed {len(parts)}"
     assert any(p["ref"] == "U5" for p in parts), "U5 (ADXL354) not found -- parser is wrong"
 
 
@@ -219,47 +241,125 @@ def test_parser_extracts_the_values_it_reports_not_just_the_references():
     )
 
 
+#: The two charge-pump reservoir capacitors, named by the nets they bridge rather than by
+#: designator. `C4`/`C5` are what they happen to be called today; Phase 2's thirteen added
+#: components moved almost every other `C` on this board, and procurement-check.md finding 5
+#: records one designator (`C23`) that changed VALUE as well as number in exactly that way.
+#: Net topology is the stable identity -- the same discipline test_netlist.py's
+#: `_part_between()` applies everywhere else on this branch.
+DOUBLER_RESERVOIRS = {
+    ("PUMP_P", "PUMP_N"): "the flying capacitor across the pump",
+    ("VDBL_RAW", "AGND"): "the pump's own output reservoir",
+}
+
+
 def test_doubler_reservoir_caps_carry_a_voltage_rating():
-    # Spec Sec.3.6: a 16V X5R 1206 at VDBL_RAW's ~8.4V loses 50-70% of its marked
-    # capacitance. A 47uF part that behaves as 15-25uF is not a reservoir, and
-    # Sec.4.2's LC filter is sized against the real one. The rating is what makes
-    # the marked value mean something, so it must be on the BOM, not in a comment.
+    """Spec Sec.3.6: a 16V X5R 1206 at VDBL_RAW's ~8.4V loses 50-70% of its marked
+    capacitance. A 47uF part that behaves as 15-25uF is not a reservoir, and Sec.4.2's
+    LC filter is sized against the real one. The rating is what makes the marked value
+    mean something, so it must be on the BOM, not in a comment.
+
+    REWRITTEN (final whole-branch review, 2026-09-12) on two counts, both of which made
+    this test weaker than it read:
+      - it hardcoded `C4`/`C5`, the one identity this branch proved unstable;
+      - it asserted `part["voltage"]` for TRUTHINESS and `"1210" in footprint` as a
+        SUBSTRING, so `Voltage: "1V"` on a `C_1210_3225Metric` footprint would have
+        passed -- a part whose rating is below the bias it sits at, certified by the
+        test written to catch exactly that.
+    Both are now exact: the parts are found by the nets they bridge, and value, voltage,
+    dielectric and footprint are compared for equality.
+    """
+    _ensure_netlist()
+    pads = parse_netlist(NETLIST)
     placed = {p["ref"]: p for p in parse_placed_parts()}
-    for ref in ("C4", "C5"):
-        assert ref in placed, f"{ref} vanished from the schematic"
-        part = placed[ref]
-        assert part["voltage"], (
-            f"{ref} sits on VDBL_RAW at ~8.4V and carries no voltage rating"
+
+    for (net_a, net_b), role in sorted(DOUBLER_RESERVOIRS.items()):
+        hits = [ref for ref, by_pad in pads.items()
+                if ref.startswith("C") and {net_a, net_b} <= set(by_pad.values())]
+        assert len(hits) == 1, (
+            f"expected exactly one capacitor between {net_a} and {net_b} ({role}), "
+            f"found {sorted(hits)}"
         )
-        assert "1210" in part["footprint"], (
-            f"{ref} must be 1210/25V per spec Sec.3.6, not {part['footprint']}"
+        ref = hits[0]
+        assert ref in placed, f"{ref} is in the netlist but not in any .kicad_sch"
+        part = placed[ref]
+
+        assert part["value"] == "47uF", f"{ref} ({role}) is {part['value']!r}, not 47uF"
+        assert part["voltage"] == "25V", (
+            f"{ref} ({role}) is rated {part['voltage']!r}. Spec Sec.3.6 requires 25V: at "
+            "VDBL_RAW's ~8.4V bias a 16V X5R loses 50-70% of its marked capacitance, so "
+            "the rating is not a formality -- and a rating that merely EXISTS is not one "
+            "that is high enough"
+        )
+        assert part["dielectric"] == "X5R", (
+            f"{ref} ({role}) is {part['dielectric']!r}, not X5R -- 47uF in this case size "
+            "does not exist in a better dielectric, so a change here means the part moved"
+        )
+        assert part["footprint"] == "Capacitor_SMD:C_1210_3225Metric", (
+            f"{ref} ({role}) must be 1210 per spec Sec.3.6, not {part['footprint']!r}"
         )
 
 
 def test_parts_chosen_on_a_hidden_parameter_carry_it_to_the_bom():
-    # Three Phase 2 parts are selected on a parameter that is not their headline
-    # value. A substitution on the headline alone breaks, respectively, the +5V5
-    # headroom budget, interface-note.md's published 100ohm output impedance, and
-    # the charger. The limit therefore has to be ON the BOM, not in a comment.
-    constrained = [p for p in parse_placed_parts()
-                   if p["ref"].rstrip("0123456789") in ("L", "FB")
-                   and "CommonMode" not in p["footprint"]]
-    assert len(constrained) >= 2, (
-        f"expected the Sec.4.2 inductor and the Sec.4.3 ferrite, found {constrained}"
+    """Three Phase 2 parts are selected on a parameter that is not their headline value.
+    A substitution on the headline alone breaks, respectively, the +5V5 headroom budget,
+    interface-note.md's published 100ohm output impedance, and the charger. The limit
+    therefore has to be ON the BOM, not in a comment.
+
+    EXTENDED TO COVER L1 (final whole-branch review, 2026-09-12). The comment above said
+    "three parts" and the filter below said `"CommonMode" not in footprint`, which
+    excluded L1 -- the third one. L1 also carried no constraining property at all, though
+    procurement-check.md records it was selected on DC CURRENT RATING: once Task 6's fix
+    round threaded the USB return through winding {2,3}, that winding carries the full
+    ~500mA charge current. So the fix was two-sided: gen_shook_power.py now puts
+    `I_rated_min` on L1, and this test stops skipping it. The constraint is not the same
+    KIND for all three -- L2 and FB1 are bounded ABOVE on DCR, L1 bounded BELOW on
+    current -- so each part is checked against the property that actually constrains it,
+    rather than against one property that would be wrong for one of them.
+
+    ALSO: the two `DCR_max` values and the `I_rated_min` value now reach shook-bom.csv
+    itself, which they did not before -- see hardware/README.md's BOM export recipe,
+    items (3)-(5). This test reads .kicad_sch, so it could pass while the artifact a
+    purchaser actually reads carried no limit at all; that gap is now closed at the
+    export command, not here.
+    """
+    placed = {p["ref"]: p for p in parse_placed_parts()}
+
+    #: ref -> (constraining property, what a headline-only substitution would break)
+    CONSTRAINED = {
+        "L2": ("dcr_max", "the +5V5 headroom budget (spec Sec.4.2)"),
+        "FB1": ("dcr_max", "interface-note.md's published 100ohm output impedance (Sec.4.3)"),
+        "L1": ("i_rated_min", "the charger -- its return winding carries the full "
+                              "~500mA charge current (Sec.4.5)"),
+    }
+    # Guard the loop against silently checking nothing if a designator moves: every part
+    # named above must actually be on the board. Resolving these three by reference is
+    # safe in a way the C4/C5 test's was not -- L1/L2/FB1 are the ONLY L- and FB-prefixed
+    # parts on the board, so there is nothing for a ref shift to swap them with.
+    missing = sorted(set(CONSTRAINED) - set(placed))
+    assert not missing, f"constrained parts vanished from the schematic: {missing}"
+    l_and_fb = sorted(r for r in placed if r.rstrip("0123456789") in ("L", "FB"))
+    assert l_and_fb == sorted(CONSTRAINED), (
+        f"the board's L/FB parts are {l_and_fb} but this test knows {sorted(CONSTRAINED)} "
+        "-- a new inductor or ferrite was added and nothing here checks what it was "
+        "chosen on"
     )
-    for part in constrained:
-        assert part["dcr_max"], (
-            f"{part['ref']} is chosen on DCR, not on its headline value -- the limit "
-            "must reach the BOM or a substitution will spend a closed budget silently"
+
+    for ref, (prop_key, what_breaks) in sorted(CONSTRAINED.items()):
+        part = placed[ref]
+        assert part[prop_key], (
+            f"{ref} is chosen on {prop_key}, not on its headline value "
+            f"({part['value']!r}) -- the limit must reach the BOM or a substitution "
+            f"will break {what_breaks} silently"
         )
         # Task 7: PASSIVE_PREFIXES holds both L and FB, so
-        # test_every_non_passive_names_an_orderable_part never forces either to carry
-        # an MPN -- yet these are exactly the two parts a DCR ceiling means nothing
-        # without: a limit on the BOM that nobody is bound to meet by picking a real
-        # part is a limit in name only. This assertion selects the same parts as the
-        # dcr_max one above precisely so a future removal of either MPN is caught
-        # here, not just noticed by a human rereading the schematic.
+        # test_every_non_passive_names_an_orderable_part never forces any of them to
+        # carry an MPN -- yet these are exactly the parts a limit means nothing without:
+        # a limit on the BOM that nobody is bound to meet by picking a real part is a
+        # limit in name only. This assertion selects the same parts as the one above
+        # precisely so a future removal of any MPN is caught here, not just noticed by a
+        # human rereading the schematic.
         assert part["mpn"], (
-            f"{part['ref']} is chosen on DCR ({part['dcr_max']}) but carries no MPN -- "
+            f"{ref} is chosen on {prop_key} ({part[prop_key]}) but carries no MPN -- "
             "the constrained part's identity matters as much as the limit itself"
         )

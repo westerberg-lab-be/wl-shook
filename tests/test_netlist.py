@@ -199,6 +199,7 @@ def test_shield_bond_pad_exists_and_is_the_only_one():
     # Spec Sec.4.1: the copper-foil liner gets ONE defined tie point, co-located with
     # the BNC shell bond. Two tie points recreate the loop inside the box that the
     # single-point bond exists to prevent (spec Sec.7.4, Sec.2.2).
+    _ensure_netlist()
     pads = parse_netlist(NETLIST)
     tie_points = [ref for ref, m in pads.items()
                   if ref.startswith("TP") and "AGND" in m.values()]
@@ -766,29 +767,80 @@ def test_high_pass_is_two_hertz_and_identical_on_all_three_axes():
     assert fc == pytest.approx(2.004, abs=0.005), f"high-pass corner is {fc:.4f} Hz"
 
 
+#: The ADXL354 drives each of XOUT/YOUT/ZOUT through a fixed, on-chip series resistor.
+#: Datasheet, Theory of Operation, "Analog Output" (Rev. A, p. 20 of 42, read 2026-09-12):
+#: "The external filter uses a fixed, on-chip, 32 kOhm resistance in series with each output
+#: in conjunction with the external capacitors to implement the low-pass filter antialiasing
+#: and noise reduction prior to the external ADC." Also carried in part-selection.md Sec.2.8.
+#: It is IN the RC whether or not anybody writes it down -- the shunt capacitor on ACC_x_F is
+#: driven through it, not around it.
+ADXL354_OUTPUT_R = 32_000.0
+
+#: part-selection.md Sec.3.1, verbatim and mandatory: "input bandwidth >=1 kHz". The whole
+#: LTC1966-over-LTC1967/LTC1968 selection in Sec.3 rests on it, and Sec.2.8 states that none
+#: of the sensor's three bandwidth figures change it. A front-end RC below this does not just
+#: reject RF, it narrows what the instrument measures.
+MANDATORY_INPUT_BW_HZ = 1_000.0
+
+
 @pytest.mark.parametrize("axis", ["X", "Y", "Z"])
 def test_axis_input_has_an_rf_filter_that_does_not_touch_the_band(axis):
-    # Spec Sec.4.4 / Sec.7.4's second clause: the 169k/0.47uF high-pass is
-    # high-impedance by construction, so the rig's fields reach it. Series R plus a
-    # small shunt C, sized decades above 2 Hz AND above the ADXL354's own 1.5kHz
-    # response, so it removes nothing the sensor can actually report.
+    """Spec Sec.4.4 / Sec.7.4's second clause: the 169k/0.47uF high-pass is high-impedance
+    by construction, so the rig's fields reach it. Series R plus a small shunt C, sized
+    decades above 2 Hz AND above the ADXL354's own 1.5kHz response, so it removes nothing
+    the sensor can actually report.
+
+    RETARGETED (final whole-branch review, 2026-09-12) -- this used to assert the discrete
+    R-C product, `1/(2*pi*1.00k*10nF) = 15.92kHz`, which is not a corner that exists anywhere
+    in this circuit. The sensor's own 32k is in series ahead of the board resistor, so the
+    REALIZED corner was `1/(2*pi*33.0k*10nF)` = 482 Hz -- below the sensor's 1.5kHz anti-alias
+    cutoff and below the >=1kHz the true-RMS converter selection treats as mandatory. The
+    plan derived it wrong and the test asserted the same wrong thing, so the test could not
+    catch it: a check that re-states the specification's own arithmetic error agrees with it.
+    What is asserted now is the corner the built circuit actually has, source resistance
+    included, and the requirements it has to clear.
+    """
     _ensure_netlist()
     pads = parse_netlist(NETLIST)
     values = parse_component_values(NETLIST)
     raw, filt = f"ACC_{axis}", f"ACC_{axis}_F"
     assert filt in nets(), f"{filt} must exist"
 
-    _ref, ohms = _part_between(pads, values, raw, filt, "R")
+    r_ref, ohms = _part_between(pads, values, raw, filt, "R")
     assert ohms == pytest.approx(1000.0, rel=0.01), f"{raw} series R must be 1.00k"
     # 1.00k against the 169k filter resistor is 0.59% -- inside the 1% those
     # resistors already carry, so the 2.004 Hz corner cannot move.
     assert ohms / 169_000 < 0.01
 
-    # The corner this task exists to establish (15.92kHz) depends on the shunt cap's
-    # value exactly as much as on the series resistor's -- assert it, not just that
-    # some capacitor happens to be present on the filtered node.
-    _cref, farads = _part_between(pads, values, filt, "AGND", "C")
-    assert farads == pytest.approx(10e-9, rel=0.01), f"{filt} shunt C must be 10nF"
+    c_ref, farads = _part_between(pads, values, filt, "AGND", "C")
+
+    # THE ASSERTION THAT MATTERS. Everything below is computed from the two parts actually
+    # in the netlist plus the sensor's own published output resistance -- mis-size either
+    # part and this moves. 32.0k + 1.00k = 33.0k against 300pF puts it at 16.08 kHz.
+    r_total = ADXL354_OUTPUT_R + ohms
+    fc = 1 / (2 * math.pi * r_total * farads)
+    assert fc == pytest.approx(16_076.0, rel=0.01), (
+        f"realized corner of {r_ref}/{c_ref} is {fc:.1f} Hz against {r_total/1e3:.1f}k "
+        f"(= ADXL354's own {ADXL354_OUTPUT_R/1e3:.0f}k + the board's {ohms:.0f}R), not the "
+        "16.08 kHz spec Sec.4.4 asks for. Size the shunt against the TOTAL series "
+        "resistance -- the sensor's 32k is in this RC whether or not it is written down."
+    )
+
+    # ...and the two requirements that corner exists to stay clear of, asserted as
+    # requirements rather than left implicit in the 16.08 kHz number above.
+    assert fc > 10 * MANDATORY_INPUT_BW_HZ, (
+        f"{fc:.1f} Hz is not comfortably above part-selection.md Sec.3.1's mandatory "
+        f">={MANDATORY_INPUT_BW_HZ:.0f} Hz input bandwidth -- this filter would narrow what "
+        "the instrument measures, not just reject RF"
+    )
+    assert fc > 5 * 1500.0, (
+        f"{fc:.1f} Hz sits at or below the ADXL354's own ~1.5 kHz internal anti-alias "
+        "cutoff (part-selection.md Sec.2.8) instead of decades above it"
+    )
+
+    # The capacitor's own value is pinned too, so a substitution that happens to land on the
+    # same corner through a compensating resistor change still has to be deliberate.
+    assert farads == pytest.approx(300e-12, rel=0.01), f"{filt} shunt C must be 300pF"
 
 
 def test_axis_input_filters_are_matched_across_all_three_axes():
@@ -889,6 +941,7 @@ def test_usb_input_is_filtered_and_clamped():
     # charging-while-measuring physically impossible -- this filtering does NOT close
     # Sec.5.4's residual (the cable bonds ground through the VBUS return whether or
     # not current flows), which stays open and accepted.
+    _ensure_netlist()
     pads = parse_netlist(NETLIST)
     present = nets()
     assert "VBUS_F" in present, "the filtered VBUS rail must exist as its own net"
@@ -915,6 +968,7 @@ def test_usb_return_is_isolated_through_the_choke_not_bonded_directly():
     it does not re-derive the electrical argument, it checks the STRUCTURE that argument
     depends on actually holding in the generated netlist.
     """
+    _ensure_netlist()
     pads = parse_netlist(NETLIST)
     present = nets()
     assert "VBUS_RTN" in present, "the USB cable-side return must exist as its own net"
@@ -990,6 +1044,7 @@ def test_cm_choke_real_winding_pairs_carry_the_intended_nets():
     and re-running this test: it failed on the winding-{1,4} assertion below, as expected, before
     the revert was undone.
     """
+    _ensure_netlist()
     pads = parse_netlist(NETLIST)
     l1 = pads["L1"]
 

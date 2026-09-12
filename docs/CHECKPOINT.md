@@ -76,16 +76,36 @@ reading a designator off silkscreen would not expect:
    from the netlist automatically — **provided `gen_shook_pcb.py`'s `role_refs` lists are updated
    first**; see `hardware/shook/floorplan.md`'s "Phase 3 placement constraints" section, which
    this criterion depends on and does not repeat here.
-2. **The schematic/PCB *value* desync spec §5.3 already enumerates — 15 references.** Same
-   deferral, same reason, unchanged by Phase 2.
-3. **A schematic/PCB *footprint* desync §5.3 does not mention, because Phase 2 created it.**
-   Task 2 moved `C4`/`C5` from `Capacitor_SMD:C_1206_3216Metric` to
-   `Capacitor_SMD:C_1210_3225Metric` in the schematic (spec §3.6 — a 16 V X5R 1206 at
-   `VDBL_RAW`'s ~8.4 V bias loses 50–70% of its marked capacitance). The board still places both
-   as 1206 (verified directly against `shook.kicad_pcb`: `(descr "Capacitor SMD 1206 (3216
-   Metric)...")` on both). §5.3 lists *values* only — reconciling every value and stopping there
-   leaves a 1206 land pattern under a part ordered as 1210, a physical mismatch a value-only
-   diff cannot see.
+2. **The schematic/PCB *value* desync — 67 references, not the 15 spec §5.3 enumerates.**
+   Re-derived mechanically on 2026-09-12 (final whole-branch review), not by hand: every
+   footprint's `(property "Value" ...)` in `shook.kicad_pcb` diffed against the same
+   designator's schematic `Value` via `tests/test_bom.py`'s own `parse_placed_parts()`. 129
+   designators exist in both files; **67 of them disagree.** §5.3's own count of 15 was correct
+   when it was written — Phase 2's reference cascade added the other 52, because a designator
+   that moves takes a *different part's* value with it. **Do not work from §5.3's enumeration
+   table.** It is wrong on content as well as on count: it maps board `D1` = `1N5817` to
+   schematic `B5817W`, but schematic `D1` is now the USB-input TVS (`TVS 5.5V`, `D_SMA`) and the
+   Schottky it means is schematic `D2`. Re-derive, do not transcribe.
+3. **A schematic/PCB *footprint* desync §5.3 does not mention at all — 15 references, not
+   `C4`/`C5`.** Same mechanical derivation as item 2, same run. §5.3 lists *values* only, and
+   this criterion previously named only the two capacitors Task 2 moved from
+   `Capacitor_SMD:C_1206_3216Metric` to `Capacitor_SMD:C_1210_3225Metric` (spec §3.6 — a 16 V
+   X5R 1206 at `VDBL_RAW`'s ~8.4 V bias loses 50–70% of its marked capacitance). The real set is
+   `C4`, `C5`, `C6`, `C7`, `C8`, `C15`, `C16`, `C19`, `C21`, `C24`, `C35`, `D1`, `D5`, `D6`,
+   `D10`.
+
+   **Seven of those fifteen are through-hole ↔ surface-mount flips**, not package-size changes:
+   board `C15`/`C16`/`C19` are WIMA box-film THT where the schematic says 0603 SMD, board
+   `C21`/`C24`/`C35` are 0603 SMD where the schematic says box-film THT, and board `D10` is a
+   5 mm THT LED where the schematic says `LED_1206`. The remaining three diode rows change SMD
+   outline (`D1` SOD-123→SMA, `D5` SOT-23→SOD-123, `D6` LED_1206→SOT-23). **A drilled hole where
+   the schematic expects a land, or a land where it expects a hole, is not a value mismatch a
+   BOM edit can absorb.**
+
+   This criterion's own warning applied to itself: it said that reconciling values alone leaves
+   a 1206 land pattern under a 1210 part, while itself under-counting the footprint set by
+   thirteen. The union of items 2 and 3 is **69 references** of the 129 shared — more than half
+   the board.
 
    **The sharpest consequence, worth stating on its own:** `D1` now means the USB-input TVS in
    the schematic and the BOM, and the `1N5817`-family Schottky doubler diode on the board — the
@@ -95,11 +115,14 @@ reading a designator off silkscreen would not expect:
 
    **No test covers any of this.** `tests/test_bom.py`'s `parse_placed_parts()` reads only
    `.kicad_sch`, so nothing can see a `.kicad_pcb` that disagrees with the schematic — on value,
-   footprint, or which physical part a designator now names. Phase 3 must add that test, and the
-   test has to compare **footprint as well as value** (item 3, above) or it will faithfully
-   reconcile all 15 of item 2's values and still leave a 1206 land pattern under a 1210 part.
-   The absence of any such test is the reason items 1–3 went unnoticed rather than a detail of
-   them.
+   footprint, or which physical part a designator now names. Phase 3 must add that test, and it
+   has to **compare `Value` AND `Footprint` across the full shared reference set, derived from
+   the two files**, not work from §5.3's enumeration table or from the lists in items 2–3 above.
+   Those lists are a snapshot of one derivation on one day; the reference cascade that produced
+   them is the same mechanism that will invalidate them the next time a part is added. A test
+   that hardcodes a designator list re-creates the defect it exists to catch — which is exactly
+   how §5.3's count of 15 became 67 without anyone noticing. The absence of any such test is the
+   reason items 1–3 went unnoticed rather than a detail of them.
 
 **Then, in rough order of value:**
 

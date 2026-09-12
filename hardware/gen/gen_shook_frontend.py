@@ -461,10 +461,48 @@ def _place_axis_filter(sch, refs, axis, unit, opamp_ref, in_net, out_net, x, y):
 
     # FRONT-END RF SUSCEPTIBILITY (spec Sec.4.4, closing Sec.7.4's second clause:
     # "the high-impedance analog front end is opened to the rig's own fields").
-    # 1.00k + 10nF puts the corner at 1/(2*pi*1k*10nF) = 15.92kHz. That is 7942x
-    # above this filter's own 2.004Hz corner and 10.6x above the ADXL354's 1.5kHz
-    # response, so it sits outside the band the sensor can report in either
-    # direction -- it removes nothing real and admits nothing above it.
+    #
+    # THE SERIES RESISTANCE IS NOT JUST THE ONE ON THIS BOARD. The ADXL354 drives
+    # each of XOUT/YOUT/ZOUT through a fixed, on-chip 32kohm resistor, and the
+    # datasheet names that resistor as the one an external capacitor is MEANT to
+    # work against -- Theory of Operation, "Analog Output" (Rev.A p.20 of 42, read
+    # 2026-09-12): "The external filter uses a fixed, on-chip, 32 kOhm resistance in
+    # series with each output in conjunction with the external capacitors to
+    # implement the low-pass filter antialiasing and noise reduction prior to the
+    # external ADC", and "These analog outputs also have an internal 32 kOhm series
+    # resistor that can be used with an external capacitor to set the bandwidth of
+    # the output". The figure is now also carried in part-selection.md Sec.2.8's
+    # electricals table; its absence from that table is what let the Phase 2 plan
+    # size this RC against the board resistor alone.
+    #
+    # REALIZED CORNER, with that term included:
+    #   R_series = 32.0k (on-chip) + 1.00k (r_in below) = 33.0k
+    #   fc = 1/(2*pi*33.0k*300pF) = 16.08kHz
+    # Not 1/(2*pi*1.00k*C). The plan's own derivation omitted the 32k and therefore
+    # specified 10nF, which realizes 1/(2*pi*33.0k*10nF) = 482Hz -- BELOW the
+    # sensor's own 1.5kHz anti-alias cutoff instead of a decade above it, and below
+    # the >=1kHz input-bandwidth requirement part-selection.md Sec.3.1 makes
+    # MANDATORY and the LTC1966-over-LTC1967/LTC1968 selection rests on. That is a
+    # filter that narrows what the instrument measures, which is exactly what spec
+    # Sec.4.4's "sized to sit decades above 2 Hz" exists to forbid. 300pF restores
+    # the intent: 16.08kHz is 10.7x above the 1.5kHz anti-alias cutoff, 8.5x above
+    # the 1.9kHz overall -3dB figure, 6.7x above the 2.4kHz mechanical resonance,
+    # 16.1x above the mandatory >=1kHz floor, and 8022x above this sheet's own
+    # 2.004Hz high-pass. Nothing the sensor can report reaches it.
+    #
+    # WHETHER THE 1.00k STILL EARNS ITS PLACE -- examined, not inherited. Against
+    # 32k it contributes 3.0% of the series impedance; drop it and the corner moves
+    # 16.08kHz -> 16.58kHz, still correct on every count above. So it is retained,
+    # not required, and the reason is that it is the ONLY part of this RC's series
+    # impedance the board controls. The 32k dominates, and the datasheet states it as
+    # a single fixed figure with no tolerance beside it (see part-selection.md
+    # Sec.2.8) -- so the spread of an untrimmed on-chip resistor is not something this
+    # design can bound from the document it read. If a built board's realized corner
+    # turns out wrong because real silicon is not 32.0k, r_in is the single footprint per
+    # axis that can correct it without touching c_in, which is also the part that
+    # sets axis-to-axis match. Same reasoning as this sheet's own "SOLDER-SELECT"
+    # note on R1/R2: keep one deliberately-chosen element in a network you would
+    # otherwise have no handle on. It is NOT kept for its 3%.
     #
     # It cannot move the published 2 Hz corner: 1.00k / 169k = 0.59%, smaller than
     # the 1% tolerance the 169k resistors already carry. Sec.6 is a gate on this.
@@ -478,7 +516,7 @@ def _place_axis_filter(sch, refs, axis, unit, opamp_ref, in_net, out_net, x, y):
     filt_net = f"{in_net}_F"
     r_in = two_pin(sch, "Device", "R", "R", "1.00k", x - 2 * SAT_DX, y - SAT_DY,
                    in_net, filt_net, footprint=FOOTPRINT_R)
-    c_in = two_pin(sch, "Device", "C", "C", "10nF", x - 2 * SAT_DX, y,
+    c_in = two_pin(sch, "Device", "C", "C", "300pF", x - 2 * SAT_DX, y,
                    filt_net, "AGND", footprint=FOOTPRINT_C_SMALL,
                    extra_props={"Voltage": "50V", "Tolerance": "5%", "Dielectric": "C0G"})
     refs.setdefault("rfi_r", []).append(r_in)

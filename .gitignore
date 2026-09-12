@@ -9,3 +9,9 @@ enclosure/out/
 # emc.json) written by the kicad-happy skill's schematic/pcb/emc analyzers.
 # Not tracked; nothing in this repo generates it from source control.
 hardware/shook/analysis/
+
+# kicad-cli sch erc's default output name. Running `kicad-cli sch erc` from the repo
+# root without an explicit -o drops shook-erc.rpt HERE, not beside the schematic, and
+# `git add -A` would then sweep a transient report into the tree. The report that IS
+# tracked is hardware/shook/erc.rpt, written deliberately with -o.
+/shook-erc.rpt

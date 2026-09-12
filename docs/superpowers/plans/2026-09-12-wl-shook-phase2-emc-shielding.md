@@ -1294,3 +1294,47 @@ none were rewritten in place, so this section records where and why the built re
   inserted into the same run — renumbered that exact bank, non-contiguously, to
   `R15,R16,R18,R19,R21,R22`/`C17,C18,C20,C21,C23,C24`. The plan's reference to its own frozen set
   went stale during the task that used it, not from any later task.
+- **"Done when" and Steps at lines 1119/1217 expect `105 passed`; the suite finishes at 107.**
+  Two more tests than the plan predicted, both from fix rounds inside tasks it scoped rather than
+  from any scope expansion: this plan counted the tests it named, and two of the named additions
+  landed as parametrized or split cases. Nothing was removed. The correct gate is **107 passed**.
+
+### Added by the final whole-branch review, 2026-09-12
+
+Five further plan defects, found after all eight tasks had passed their own reviews. Each was
+implemented faithfully; the instruction was wrong.
+
+- **Task 5's RFI-filter table derives the front-end corner as `1/(2π · 1.00 kΩ · 10 nF)` =
+  15.92 kHz.** That omits the ADXL354's own on-chip **32 kΩ** series output resistance, which its
+  datasheet names as the resistor an external capacitor is meant to work against (Theory of
+  Operation, "Analog Output"). The realized corner as built was `1/(2π · 33.0 kΩ · 10 nF)` =
+  **482 Hz** — below the sensor's 1.5 kHz anti-alias cutoff, and below the **≥1 kHz input
+  bandwidth `part-selection.md` §3.1 makes mandatory** and the LTC1966 selection rests on. Fixed
+  by re-sizing the shunt to **300 pF** (realized 16.08 kHz), not by accepting the narrower band.
+  The durable half of the fix is that `part-selection.md` §2.8's ADXL354 electricals table now
+  carries an output-impedance row; its absence there is why this plan could omit the term and why
+  five task reviews could not catch it.
+- **The "Regeneration and export commands" block and Task 7 Step 4's BOM command reach
+  `hardware/README.md` untouched.** The `Voltage`/`Dielectric`/`--group-by Value,Footprint` fix
+  recorded above landed in this document but not in the repo file a future session actually
+  follows, so `hardware/README.md` still documented the defective seven-field form. Fixed there,
+  and extended with `DCR_max`/`I_rated_min` (next item).
+- **`DCR_max` is asserted on the schematic and never exported.** Task 7's own test justifies
+  itself with "the limit therefore has to be ON the BOM" while reading `.kicad_sch`; the field was
+  absent from the export, so `shook-bom.csv` carried no DCR limit for either constrained part.
+  The same test's filter also excluded `L1` — the third of the three parts its own comment names —
+  and `L1` carried no current-rating property at all despite being selected on DC current rating.
+  Fixed: `I_rated_min` added to `L1`, both fields added to the export, the test extended to all
+  three.
+- **Task 3's Middlebrook check compares the wrong impedance.** It sets `Z₀ = √(L/C)` = 3.16 Ω
+  against the LDO's 590 Ω negative input resistance and calls it "two and a half decades". An LC
+  filter's output impedance **peaks at resonance to `Q·Z₀`**, and with the selected
+  `SRR1210A-101M` (DCR 0.135 Ω) `Q ≈ 23`, so peak |Z_out| ≈ 74 Ω — a real margin of **8×, ~18 dB**,
+  not 45 dB. (590/3.16 is also 2.27 decades, not 2.5.) The conclusion — no damping network — still
+  holds at 18 dB. Worth recording: the worst-case 2.0 Ω DCR would be the *well-damped* part and
+  the 0.135 Ω part chosen is the high-Q one, so DCR pulls opposite ways on the headroom budget and
+  on Middlebrook.
+- **Task 2 asserts 1210/25 V "keeps the 47 µF marking honest at 8.4 V bias".** It does not; a
+  25 V X5R in 1210 still derates materially at 8.4 V. `procurement-check.md` finding 3 asks for
+  the part to be chosen *on its bias curve*, and the closure adopted only its parenthetical
+  suggestion. That finding is now marked **partially addressed** rather than closed.

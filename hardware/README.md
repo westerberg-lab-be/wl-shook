@@ -178,7 +178,12 @@ courtyard is **already exactly tangent to H1's (0.000 mm gap)** — H1 is the mo
 deliberately placed directly under the sensor (`test_a_bolt_lands_directly_under_the_accelerometer`),
 so they touch by design. Growing the pads would turn that tangency into a 0.435 mm courtyard
 **overlap** and a DRC violation. The next-nearest neighbours, C15 and C16, sit 2.800 mm clear and
-would absorb it comfortably. So this change is possible but not a one-constant edit: it requires
+would absorb it comfortably. (**Those two designators are the BOARD's** — every measurement in this
+paragraph is read off `shook.kicad_pcb`, which Phase 2 deliberately did not regenerate. Phase 2's
+thirteen new components shifted the schematic's own `C` counter, so schematic `C15`/`C16` are
+different parts; see `docs/CHECKPOINT.md`'s Phase 3 entry criteria. The clearance figure is correct
+as stated and is **not** renumbered here, because renumbering it would make it disagree with the
+file it was measured from.) So this change is possible but not a one-constant edit: it requires
 moving H1 or accepting a courtyard waiver at the one place the mechanical design is least willing
 to move, and it must be re-run through `kicad-cli pcb drc` and `tests/test_enclosure.py`.
 
@@ -324,10 +329,29 @@ kicad-cli pcb export drill -o hardware/shook/fab/ hardware/shook/shook.kicad_pcb
 # only "QUANTITY" is -- so a BOM asking for "Qty" gets a silently EMPTY quantity column,
 # not an error. Both are load-bearing; see hardware/shook/design-review.md Sec.1 for the
 # full explanation.
+#
+# UPDATED 2026-09-12 (final whole-branch review). The seven-field, --group-by Value form
+# this block carried until now is ALSO defective, in the same species as the two above,
+# and it survived here after being fixed everywhere else:
+#   (3) --fields omitted Voltage and Dielectric, so re-running it dropped exactly the
+#       ratings Phase 2 Tasks 2 and 4 exist to put on the BOM. C4/C5's 25V and the RFI
+#       caps' C0G are not decoration: a 16V X5R at VDBL_RAW's ~8.4V bias is not a 47uF
+#       reservoir, and an X7R in an RF corner-frequency network moves the corner.
+#   (4) --group-by Value alone MERGES parts that share a Value string but not a
+#       footprint -- a 1210 and an 0603 both marked "10uF" become one row with one
+#       rating cell. --group-by Value,Footprint is what keeps them apart.
+#   (5) DCR_max and I_rated_min never reached the BOM at all. Three Phase 2 parts are
+#       chosen on a parameter that is NOT their headline value -- L2 and FB1 on DCR
+#       (the +5V5 headroom budget and the published 100ohm output impedance), L1 on DC
+#       current rating (its return winding carries the full ~500mA charge current).
+#       tests/test_bom.py asserts those properties exist on the SCHEMATIC; without these
+#       two fields the artifact a purchaser actually reads carried no limit at all.
+# The command below is the one that produced the committed shook-bom.csv (eleven columns).
+# Re-run it after ANY schematic regeneration; do not reach for a shorter form.
 kicad-cli sch export bom \
-  --fields "Reference,Value,Tolerance,Footprint,MPN,Manufacturer,QUANTITY" \
-  --labels "Reference,Value,Tolerance,Footprint,MPN,Manufacturer,Qty" \
-  --group-by Value \
+  --fields "Reference,Value,Tolerance,Voltage,Dielectric,DCR_max,I_rated_min,Footprint,MPN,Manufacturer,QUANTITY" \
+  --labels "Reference,Value,Tolerance,Voltage,Dielectric,DCR_max,I_rated_min,Footprint,MPN,Manufacturer,Qty" \
+  --group-by Value,Footprint \
   -o hardware/shook/shook-bom.csv hardware/shook/shook.kicad_sch
 ```
 

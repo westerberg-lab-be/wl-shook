@@ -647,8 +647,19 @@ def _place_charger(sch, refs):
     cmc_pins = sch.place(
         "Device", "L_Coupled", cmc_ref, "CM choke (USB)",
         X_CMC, Y_CMC, footprint=FOOTPRINT_CMC,
-        extra_props={"MPN": "744224", "Manufacturer": "Wurth Elektronik"},
+        extra_props={"I_rated_min": "500mA", "MPN": "744224",
+                     "Manufacturer": "Wurth Elektronik"},
     )
+    # I_rated_min IS THE SELECTION CRITERION, SO IT GOES ON THE BOM. Like L2's and FB1's
+    # DCR_max, this part is chosen on a parameter that is not its headline value: once the
+    # Task 6 fix round threaded the USB return through winding {2,3}, that winding carries
+    # the FULL ~500mA ISET charge current (see this function's own ISET note below) as its return
+    # path, not the leakage a signal-line choke is normally sized for. A substitution made
+    # on inductance or common-mode impedance alone can be a part that saturates or
+    # overheats on every charge cycle. procurement-check.md recorded the criterion from
+    # Task 7 onward but nothing carried it to the artifact a purchaser reads -- added here
+    # (final whole-branch review, 2026-09-12) so the limit ships with the part, and
+    # exported by hardware/README.md's BOM recipe alongside DCR_max.
     # MPN (Task 7): Wurth Elektronik 744224, WE-SL2 SMT Common Mode Line Filter --
     # the exact series this footprint is named after (Inductor_SMD:L_CommonMode_
     # Wuerth_WE-SL2). Verified against the manufacturer's own datasheet ("WE-SL2 SMT
@@ -906,10 +917,37 @@ def _place_doubler(sch, refs):
     # DOUBLER CONTAINMENT (spec Sec.4.2). L-C between the pump's reservoir and the
     # LDO input. Corner 1/(2*pi*sqrt(100uH*10uF)) = 5.03kHz, so the 80kHz carrier
     # (fOSC typ, FC tied high) sits 15.9x above it -- about 48dB of ideal 2nd-order
-    # attenuation. Z0 = sqrt(L/C) = 3.16ohm against the LDO's negative input
-    # resistance V/I = 5.90V/10mA = 590ohm at the headroom budget's own worst case,
-    # so Middlebrook is satisfied by two and a half decades and no damping network
-    # is needed.
+    # attenuation.
+    #
+    # MIDDLEBROOK, AGAINST THE RIGHT IMPEDANCE (corrected, final whole-branch review
+    # 2026-09-12 -- this block previously compared Z0 to the load and called the
+    # result "two and a half decades"; both halves were wrong). The criterion is
+    # |Z_out,filter| << |Z_in,load| at ALL frequencies, and an undamped LC's OUTPUT
+    # impedance does not sit at Z0 -- it PEAKS at resonance to Q*Z0. So the number to
+    # compare is the peak, not Z0:
+    #
+    #   Z0   = sqrt(L/C) = sqrt(100uH/10uF)        = 3.16ohm
+    #   Q    ~ Z0/DCR    = 3.16 / 0.135            = 23.4      (SRR1210A-101M, DCR max)
+    #   |Z_out|peak ~ Q*Z0 = 23.4 * 3.16           = 74.0ohm   at 5.03kHz
+    #   |Z_in,load| = V/I  = 5.90V / 10mA          = 590ohm    (headroom worst case)
+    #   margin      = 590 / 74.0                   = 8.0x = 18.0dB
+    #
+    # 18dB, not the 45dB the Z0 comparison implied -- and even on its own terms that
+    # comparison was 590/3.16 = 187x = 2.27 decades, not "two and a half". The
+    # CONCLUSION survives: 18dB still satisfies the criterion and no damping network
+    # is added. But it survives with a real number instead of a wrong one, and the
+    # margin is now small enough to be worth re-checking if L, C or the part's DCR
+    # ever moves.
+    #
+    # THE INVERSION WORTH RECORDING, because it is the opposite of the intuition the
+    # DCR budget below builds: for the HEADROOM budget, low DCR is strictly better,
+    # and the <=2.0ohm ceiling is a worst case to stay under. For MIDDLEBROOK it is
+    # exactly backwards -- DCR is this filter's dominant damping term, so the worst-case
+    # 2.0ohm part would be the WELL-damped one (Q ~ 1.6, |Z_out|peak ~ 5ohm, 118x
+    # margin) and the 0.135ohm part actually chosen is the high-Q, least-damped one.
+    # The two criteria pull in opposite directions on the same parameter. Both are
+    # satisfied here; a future substitution must be checked against BOTH, not just
+    # against the DCR ceiling the next paragraph states.
     #
     # DCR IS A BUDGET ITEM, NOT A DETAIL. This inductor sits in series with a rail
     # whose headroom is closed on paper at 174mV (see the +5V5 HEADROOM BUDGET
@@ -1217,7 +1255,8 @@ def _place_annotations(sch):
         "exactly): Legacy-die 50/80mV TYP/MAX @100uA, 380/450mV @100mA (25C); New-die is",
         "always lower. R*I-interpolated (MOSFET pass device) worst case @10mA ~=117mV,",
         "well inside the 291mV headroom (5.90V doubler sag - 5.609V worst-case-high",
-        "target) -- the LDO holds regulation.",
+        "target) -- the LDO holds regulation. MARGIN, SPELLED OUT because the next",
+        "paragraph spends it: 291mV headroom - 117mV worst-case dropout = 174mV.",
         "PHASE 2 (Sec.4.2) inserts a 100uH LC between VDBL_RAW and the LDO input",
         "(VDBL_FILT). Its DCR is specified <= 2.0ohm, costing 10mA*2.0ohm = 20mV of",
         "the 174mV margin above and leaving 154mV. This line exists because the",
