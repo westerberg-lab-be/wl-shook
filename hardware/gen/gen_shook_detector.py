@@ -1033,14 +1033,17 @@ def _place_output_buffer(sch, refs, x: float, y_upper: float, u_sum: str):
     # effective against RF arriving on the cable. The shunt returns to AGND, which
     # is floating, so it creates no path to the rig.
     #
-    # The ferrite's DCR lands on the published 100ohm. CORRECTED (Task 7): <= 0.5ohm
-    # does NOT "stay inside the +-1ohm the resistor's own 1% tolerance already
-    # carries" -- a 1% 100ohm part spans 99-101ohm on its own, and adding a fixed
-    # 0.5ohm in series shifts the worst case to 101.5ohm, outside that band, not
-    # inside it. The defensible statement is narrower: 0.5ohm is 0.5% of 100ohm, HALF
-    # the WIDTH of the 1% tolerance the resistor already carries -- a small addition
-    # relative to that tolerance band's size, not one absorbed by it. The enforced
-    # limit is the DCR_max below, unaffected by this wording fix.
+    # The ferrite's DCR lands on the published 100ohm. CORRECTED (Task 7, wording fixed
+    # again in fix round 1 -- the first correction was itself wrong): <= 0.5ohm does NOT
+    # "stay inside the +-1ohm the resistor's own 1% tolerance already carries" -- a 1%
+    # 100ohm part spans 99-101ohm on its own, and adding a fixed 0.5ohm in series shifts
+    # the worst case to 101.5ohm, outside that band, not inside it. The first fix's own
+    # replacement claim, that 0.5ohm is "half the WIDTH" of the 1% band, was ALSO wrong:
+    # the +-1% band is 2ohm wide (99 to 101), so 0.5ohm is a quarter of that width, not
+    # half. The exactly true statement: 0.5ohm is 0.5% of 100ohm, HALF of the resistor's
+    # own 1% tolerance FIGURE (0.5% vs 1%) -- not half the band's width, and, as already
+    # stated above, not absorbed by the band either. The enforced limit is the DCR_max
+    # below, unaffected by either wording error.
     #
     # MPN (Task 7): Wurth Elektronik 742792040, WE-CBF SMT EMI Suppression Ferrite
     # Bead, 0805. Verified against the manufacturer's own datasheet ("WE-CBF SMT EMI

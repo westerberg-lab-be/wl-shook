@@ -46,10 +46,19 @@ designators moved" below); none of the other twenty were affected.
 
 ### 1. Two diodes are through-hole part numbers on surface-mount footprints
 
+**Ref cells updated 2026-09-12 — see finding 5.** This finding's own designators shifted in the
+same Phase 2 ref-cascade finding 5 records elsewhere in this file; unlike finding 3 (a package
+correction whose historical "1206" framing is harmless to leave as prose), leaving `D1`/`D2`–`D4`
+here would be actively dangerous — `D1` now names the USB-input TVS (a `D_SMA` package, see the
+Semiconductors table), a completely different physical part from the bootstrap Schottky this
+finding is about. Silently misreading this table's `D1` as "the Schottky" and ordering a
+SOD-123 against the TVS's footprint is exactly the class of defect this file exists to prevent,
+so the Ref cells below are corrected in place, not merely footnoted.
+
 | Ref | BOM says | That part is | Footprint on the board | Order instead |
 |---|---|---|---|---|
-| `D1` | `1N5817` | **DO-41, axial through-hole** | `Diode_SMD:D_SOD-123` | **`B5817W`** (Good-Ark Semiconductor) — 20 V, 1 A Schottky, SOD-123 |
-| `D2`–`D4` | `1N4148` | **DO-35, axial through-hole** | `Diode_SMD:D_SOD-123` | **`1N4148W-7-F`** (Diodes Inc) — 100 V switching, SOD-123 |
+| `D2` (was `D1`) | `1N5817` | **DO-41, axial through-hole** | `Diode_SMD:D_SOD-123` | **`B5817W`** (Good-Ark Semiconductor) — 20 V, 1 A Schottky, SOD-123 |
+| `D3`–`D5` (was `D2`–`D4`) | `1N4148` | **DO-35, axial through-hole** | `Diode_SMD:D_SOD-123` | **`1N4148W-7-F`** (Diodes Inc) — 100 V switching, SOD-123 |
 
 Both are the industry-standard *generic* numbers for their function, and both name glass axial
 parts. The SMD versions carry a different suffix — `W` for SOD-123 — and are different order
@@ -57,16 +66,17 @@ codes. Ordering the values in `shook-bom.csv` verbatim delivers parts that physi
 the land pattern. Nothing in this project would have caught it: the footprints are correct, the
 netlist is correct, and ERC/DRC never compare a value string to a package.
 
-**`D1` carries a second layer of history worth stating plainly, not just correcting silently.**
-`B5817W-7-F` (Diodes Inc) — named above until this correction — was this file's own original
-recommendation for fixing the through-hole/SMD mismatch: right on package, wrong on availability.
-It was later found to return zero results at DigiKey, genuinely unstocked, not a live-count
-fluctuation. The part actually verified and committed to the schematic and `shook-bom.csv` is a
-*different manufacturer's* SOD-123 Schottky at the same 20 V/1 A rating: **`B5817W`, Good-Ark
-Semiconductor** — no `-7-F` suffix, not a shortened form of the Diodes Inc code but a genuinely
-different order code from a different maker. The table above and the Semiconductors table below
-both now name the Good-Ark part; a reader going by an older revision of this file, or by memory of
-the first recommendation, would reach for the wrong one.
+**`D2` (the bootstrap Schottky, named `D1` when this history was first written) carries a second
+layer of history worth stating plainly, not just correcting silently.** `B5817W-7-F` (Diodes Inc)
+— named above until this correction — was this file's own original recommendation for fixing the
+through-hole/SMD mismatch: right on package, wrong on availability. It was later found to return
+zero results at DigiKey, genuinely unstocked, not a live-count fluctuation. The part actually
+verified and committed to the schematic and `shook-bom.csv` is a *different manufacturer's*
+SOD-123 Schottky at the same 20 V/1 A rating: **`B5817W`, Good-Ark Semiconductor** — no `-7-F`
+suffix, not a shortened form of the Diodes Inc code but a genuinely different order code from a
+different maker. The table above and the Semiconductors table below both now name the Good-Ark
+part under its current reference, `D2`; a reader going by an older revision of this file, or by
+memory of the first recommendation, would reach for the wrong part number *and* the wrong ref.
 
 ### 2. The two jumpers have no shunts on the BOM at all — CLOSED 2026-08-17
 
@@ -104,11 +114,16 @@ during this project's Phase 2 work; the heading above still reads "1206" because
 finding's original, historical framing of the problem — the Passives table below reflects where
 the part actually landed (a 1210 row, not a 1206 one).
 
-### 4. `D6`–`D9` — `APTL3216SGC` is real and correctly documented, and still not buyable
+### 4. `D7`–`D10` (was `D6`–`D9`) — `APTL3216SGC` is real and correctly documented, and still not buyable
+
+**Ref cells updated 2026-09-12 — see finding 5.** Same reasoning as finding 1 above: `D6` now
+names the `BAT54S-7-F` output clamp pair (see the Semiconductors table), not one of the four
+gauge/charge LEDs this finding is about, so the Ref cells are corrected in place rather than left
+to misdirect a reader who trusts this table over the regenerated BOM.
 
 | Ref | BOM says | That part is | Order instead |
 |---|---|---|---|
-| `D6`–`D9` | `APTL3216SGC` | A genuine Kingbright part with a real datasheet — zero stock at every distributor checked | **`APT3216SGC`** (Kingbright) |
+| `D7`–`D10` (was `D6`–`D9`) | `APTL3216SGC` | A genuine Kingbright part with a real datasheet — zero stock at every distributor checked | **`APT3216SGC`** (Kingbright) |
 
 Findings 1–3 were found by reading — the schematic, a footprint, a datasheet. This one was found
 by querying the DigiKey Product Information V4 API on 2026-08-17 and getting zero hits for
@@ -237,7 +252,12 @@ shared one real winding — a ~0.13 Ω near-short from raw USB power to the boar
 reference on every cable insertion — while VBUS_F would never have been reached from VBUS at
 all. This was not discoverable before a real MPN existed to read a real datasheet from, which is
 this task's job; it is fixed in `gen_shook_power.py`'s CM choke placement, re-verified against
-`kicad-cli sch erc` (0 violations) and the full test suite (106 passed) after the fix.
+`kicad-cli sch erc` (0 violations) and the full test suite (107 passed, after a coordinator fix
+round added `test_cm_choke_real_winding_pairs_carry_the_intended_nets` in `tests/test_netlist.py`
+— it asserts the real {1,4}/{2,3} pin pairing directly, confirmed to fail under the old wiring
+before being accepted passing) after the fix. The real pairing is also called out on-sheet next
+to `L1`'s own placement in `power.kicad_sch` (`gen_shook_power.py`'s `_place_annotations`), not
+left only in a code comment.
 
 ---
 

@@ -1160,6 +1160,15 @@ def _place_annotations(sch):
     Source=VBUS line in place -- Q1's Source moved to VBUS_F (the new CM-choke-filtered
     rail) that one word, not a rewrite; the interlock's own logic (pull-up target, switch
     wiring, Vgs sense) is exactly fix round 1's.
+
+    Task 7 adds one new block, lines_cmchoke: a coordinator fix-round finding that L1's
+    generic schematic symbol draws its two windings paired {1,2}/{3,4}, while the real
+    Wurth WE-SL2 744224 part's real windings are {1,4}/{2,3} (confirmed against its own
+    datasheet and the installed footprint's pad geometry) -- a future reader "correcting"
+    this placement's wiring to match the symbol's own artwork would silently reintroduce
+    the VBUS-to-AGND short this task's fix round closed. Same treatment as the switch-throw
+    risk above: a physical/real-part fact the schematic symbol alone cannot show, flagged
+    on-sheet rather than left only in a code comment nobody reading the rendered page sees.
     """
     lines_interlock = [
         "INTERLOCK: Q1 (P-FET) sits in series with VBUS, upstream of the charger --",
@@ -1241,10 +1250,20 @@ def _place_annotations(sch):
         "prevent. Gated by Task 14 acceptance check 8: with the switch ON and USB in,",
         "charge current must be zero. Do not trust this drawing over that measurement.",
     ]
+    lines_cmchoke = [
+        "L1 (USB CM choke, Wurth WE-SL2 744224): Device:L_Coupled's own drawn artwork",
+        "pairs pins {1,2} and {3,4} into its two windings -- the REAL part does NOT",
+        "wind that way. Confirmed (Task 7) against 744224's own datasheet schematic",
+        "and the installed footprint's pad geometry, which agree with each other: the",
+        "real windings are {1,4} (VBUS<->VBUS_F, the line) and {2,3} (VBUS_RTN<->AGND,",
+        "the return). DO NOT 'correct' this wiring to match the symbol's own drawing --",
+        "that shorts VBUS to AGND through one real winding's DCR. Guarded by",
+        "test_cm_choke_real_winding_pairs_carry_the_intended_nets() in test_netlist.py.",
+    ]
     y = Y_NOTE0
     for block in (
         lines_interlock, lines_residual, lines_headroom, lines_doubler, lines_ref,
-        lines_switchrisk,
+        lines_switchrisk, lines_cmchoke,
     ):
         for line in block:
             sch.text(line, X_NOTE, y)

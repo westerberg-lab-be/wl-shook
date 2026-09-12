@@ -13,9 +13,21 @@ procurement-check.md names a specific MPN for, identical treatment to the
 Q1/Q2/D5 rows this test correctly gates:
 
   - R, C, L: procurement-check.md's own "Passives -- choose a series, not 101
-    individual parts" section. 96 of 129 components are generic R/C (59 R +
-    37 C); L is included for the same series-based policy even though no
-    inductors are placed on this board today.
+    individual parts" section. 104 of 142 components are generic R/C (62 R +
+    42 C -- COUNTS UPDATED at Task 7, see parse_placed_parts()'s own docstring
+    below for the full before/after; this bullet used to say "96 of 129...
+    59 R + 37 C" and had drifted out of agreement with that docstring inside
+    this same file). L is exempt from THIS rule (the prefix-based MPN check)
+    for the series-based policy stated above -- NOT because no inductors are
+    placed here, which was true when this bullet was first written and is
+    false now: Phase 2 placed two, L1 (the USB common-mode choke) and L2 (the
+    doubler filter inductor), and both carry real, datasheet-verified MPNs.
+    The prefix exemption does not mean "no test checks these" -- it means a
+    DIFFERENT, narrower test does:
+    test_parts_chosen_on_a_hidden_parameter_carry_it_to_the_bom (below)
+    asserts MPN presence specifically on the DCR-constrained L/FB parts, so
+    the series-based policy and the "this specific part's identity matters"
+    check both hold at once, on different parts, via different assertions.
   - TP: procurement-check.md's own words for TP1 -- "a bare plated pad.
     Nothing to order." A test point isn't a passive being exempted from
     sourcing; it is a pad with no part to source at all.

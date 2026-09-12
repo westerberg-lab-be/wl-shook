@@ -966,3 +966,45 @@ def test_usb_return_is_isolated_through_the_choke_not_bonded_directly():
         "J2 must have no pin left directly on AGND after this fix round -- the whole "
         "point is that the connector-side return no longer bonds straight to it"
     )
+
+
+def test_cm_choke_real_winding_pairs_carry_the_intended_nets():
+    """Task 7 (Phase 2 procurement) found that L1's schematic symbol, Device:L_Coupled, is a
+    GENERIC 4-pin part whose own drawn artwork pairs pins {1,2} and {3,4} into its two windings
+    -- but the REAL part in that footprint, Wurth WE-SL2 744224, does not wind that way. Its
+    real windings, confirmed both against its own datasheet's "Schematic:" diagram and the
+    installed L_CommonMode_Wuerth_WE-SL2.kicad_mod footprint's own pad geometry (pads 1/4 share
+    one row, pads 2/3 share the other -- the two sources agree), are {1,4} and {2,3}.
+
+    test_usb_return_is_isolated_through_the_choke_not_bonded_directly() above asserts only that
+    SOME pad of L1 carries VBUS_RTN and SOME pad carries AGND -- true under the WRONG pairing as
+    much as the right one, so it caught nothing here. This test asserts the actual PIN PAIRING:
+    real winding {1,4} (the line) must carry {VBUS, VBUS_F}; real winding {2,3} (the return)
+    must carry {VBUS_RTN, AGND}. Wired to the symbol's own {1,2}/{3,4} artwork instead -- the
+    exact regression this guards against -- pin 1 (VBUS) and pin 4 (AGND under that wiring)
+    would share ONE real winding: a near-direct short from raw USB VBUS to the board's own
+    ground reference through that winding's DCR, upstream of Q1's charge interlock entirely.
+    Confirmed this assertion actually distinguishes the two wirings, not just restates the
+    fixture, by temporarily reverting gen_shook_power.py's CM choke pin assignment to the old
+    {1,2}/{3,4}-shaped wiring (pin1=VBUS, pin2=VBUS_F, pin3=VBUS_RTN, pin4=AGND), regenerating,
+    and re-running this test: it failed on the winding-{1,4} assertion below, as expected, before
+    the revert was undone.
+    """
+    pads = parse_netlist(NETLIST)
+    l1 = pads["L1"]
+
+    line_pair = {l1["1"], l1["4"]}
+    assert line_pair == {"VBUS", "VBUS_F"}, (
+        f"L1 pins 1/4 are the real part's LINE winding (Wurth WE-SL2 744224's own datasheet "
+        f"schematic and its footprint's pad geometry both pair them) and must carry VBUS and "
+        f"VBUS_F between them; found {line_pair}. If this now reads {{'VBUS', 'AGND'}}, the "
+        f"choke has been rewired to match Device:L_Coupled's generic {{1,2}}/{{3,4}} symbol "
+        f"artwork instead of the real part's {{1,4}}/{{2,3}} windings -- that shorts VBUS to "
+        f"AGND through this winding's DCR and leaves VBUS_F unreached from VBUS entirely"
+    )
+
+    return_pair = {l1["2"], l1["3"]}
+    assert return_pair == {"VBUS_RTN", "AGND"}, (
+        f"L1 pins 2/3 are the real part's RETURN winding and must carry VBUS_RTN and AGND "
+        f"between them; found {return_pair}"
+    )
