@@ -768,18 +768,23 @@ def test_high_pass_is_two_hertz_and_identical_on_all_three_axes():
 
 
 #: The ADXL354 drives each of XOUT/YOUT/ZOUT through a fixed, on-chip series resistor.
-#: Datasheet, Theory of Operation, "Analog Output" (Rev. A, p. 20 of 42): "The external filter
+#: Datasheet, Theory of Operation, "Analog Output" (Rev. B, 6/2020): "The external filter
 #: uses a fixed, on-chip, 32 kOhm resistance in series with each output in conjunction with the
 #: external capacitors to implement the low-pass filter antialiasing and noise reduction prior
 #: to the external ADC." Also carried in part-selection.md Sec.2.8.
 #: It is IN the RC whether or not anybody writes it down -- the shunt capacitor on ACC_x_F is
 #: driven through it, not around it.
 #:
-#: HOW IT WAS READ: 2026-09-12, via radiolocman.com's page-by-page HTML transcription of the
-#: ADI PDF -- NOT from ADI's own file, which timed out at every URL tried this session, as did
-#: Farnell's and Mouser's mirrors (full attempt log in part-selection.md Sec.2.8). So this
-#: constant is UNVERIFIED against ADI's own document, and the corner assertion below is built
-#: on it: a wrong transcription makes that assertion confidently wrong, not merely unsupported.
+#: HOW IT WAS READ, upgraded 2026-09-12 (second pass): from a real PDF, the Farnell mirror
+#: farnell.com/datasheets/4097455.pdf, Rev. B (6/2020), text extracted with pdftotext; the URL
+#: came from the DigiKey Product Information v4 media endpoint. ADI's own analog.com PDF still
+#: read-timed-out on every attempt, so this is a distributor mirror, not ADI's own file.
+#: That read also corrected an earlier claim: the figure is TABULATED, not prose-only --
+#: Table 1, "OUTPUT AMPLIFIER (XOUT, YOUT, ZOUT, and TEMP pins)", row "Output Series
+#: Resistance ... 32 ... kOhm", in the TYP column with Min and Max BLANK. The datasheet
+#: publishes no bounded spread, so the corner asserted below is NOMINAL. The assertion is
+#: still meaningful: it pins the DESIGNED corner, and the >=1kHz floor it protects is cleared
+#: 16x over, so an unpublished spread in the 32k cannot breach the requirement.
 ADXL354_OUTPUT_R = 32_000.0
 
 #: part-selection.md Sec.3.1, verbatim and mandatory: "input bandwidth >=1 kHz". The whole
