@@ -4,6 +4,10 @@
 signal chain, no MCU, custom LCC footprint, 129 components, 96×66 mm two-layer board,
 generated-from-Python KiCad sources, printed enclosure.
 
+> **Amended 2026-09-12** after the Phase 2 EMC/shielding revision, which added §2a and took the
+> board to 142 components. The 129 above is left as written — it was true of the board this
+> document was learned from. Nothing else in the original text was rewritten.
+
 Written for an agent starting a comparable job: design a custom device, take it from spec to
 schematic to board. Every claim here was paid for. Where a lesson is specific to this board's
 shape, that is marked — **the failure mode of a lessons document is over-generalising, so each
@@ -131,6 +135,74 @@ package outline's **bottom view**, pasted into a top-view land pattern without b
 *Generalises to any part from a vendor with an eval board.* For a small vendor, a house part, or a
 part with no eval hardware, you are back to figures and a sample — and then the physical-sample
 gate is correct rather than lazy.
+
+---
+
+### 2a. The symbol is not the part, and your own specs table is not the datasheet
+
+**Added 2026-09-12, from the Phase 2 EMC revision.** Two defects, one shape. Both survived
+review passes that were rigorous about the artifact they examined, because in each case the
+load-bearing fact lived in a layer nobody was looking at.
+
+**A generic symbol's artwork carries no claim about any real part.** A common-mode choke was
+drawn with `Device:L_Coupled`, whose artwork pairs its windings `{1,2}` and `{3,4}`. The part
+actually selected — Würth `744224`, WE-SL2 — pairs them **`{1,4}` and `{2,3}`**. Wired to the
+symbol, the real part would have put `VBUS` and `AGND` on the *same physical winding*: a
+near-short from raw USB 5 V to the board's own ground reference through tens of milliohms,
+bypassing the charge-inhibit interlock entirely, while the downstream supply node was fed by
+nothing at all. ERC was 0/0 throughout. The review that checked that wiring derived the dot
+convention from mutual-inductance flux linkage and was *correct* — about the symbol.
+
+The arbiter was free and already installed: **the footprint's own pad geometry.**
+`L_CommonMode_Wuerth_WE-SL2.kicad_mod` puts pads 1 and 4 on one row and pads 2 and 3 on the
+other, windings running straight across the body. Symbol and footprint disagreed, and only the
+footprint describes a real object.
+
+**A gap in your own specs table is invisible in exactly the way a wrong number is not.** A shunt
+capacitor was sized against the 1.00 kΩ series resistor beside it on the schematic: stated
+corner 15.92 kHz. The ADXL354 has a fixed on-chip **32 kΩ** in series with each analog output —
+which its datasheet describes as the resistor you are *meant* to pair with an external capacitor
+to set bandwidth. Realized corner: **482 Hz**. Below the sensor's own 1.5 kHz anti-alias cutoff,
+and in breach of this project's own mandatory ">=1 kHz input bandwidth" requirement — the
+requirement the true-RMS converter selection rested on. Fixed by re-sizing 10 nF to 300 pF.
+
+Five task reviews verified that arithmetic as written. None could catch it, because
+`part-selection.md`'s ADXL354 electricals table **had no output-impedance row** — the term was
+never available to reason with. A missing row does not look like a missing row; it looks like a
+complete table.
+
+**Simulation does not close this gap.** Running SPICE afterwards reported the front-end filter at
+530 kHz — the corner of the two discrete parts — reproducing the error's shape exactly. A
+netlist-derived testbench validates the circuit *as drawn*, and an impedance inside a part is not
+drawn. Had it been run before the datasheet was read, it would have agreed with the wrong number
+and been taken as confirmation.
+
+**What to do:**
+
+1. **Before designing against a part's behaviour, put the internal term in your own specs table,
+   with the datasheet passage quoted.** Adding the 32 kΩ row was the durable half of that fix; the
+   capacitor value was the disposable half.
+2. **The moment an MPN exists, check the symbol's pin assignment against the real footprint's pad
+   geometry.** They are two independent descriptions and they can disagree.
+3. **Watch the phase ordering.** This project sized filters and wired topology in one phase and
+   selected parts in the next — which *guarantees* a window where a verified-looking circuit was
+   verified against a generic stand-in. Either select the part first, or make "re-verify topology
+   against the real part's pinout" an explicit gate on part selection.
+4. **Guard the fix with a test that asserts the pin pairing**, not net membership. The test written
+   here asserts winding `{1,4}` carries the line pair and `{2,3}` the return pair, and was proven
+   to fail under the symbol's pairing before being accepted — §0's rule, applied to the thing §0
+   exists for.
+
+*Related to §0, and adding to its tally:* Phase 2 also produced four netlist tests that read a
+stale exported netlist without forcing re-export. A reviewer demonstrated the failure rather than
+argued it — with the choke wiring deliberately broken, the test guarding that exact short reported
+`1 passed`. Four missing lines. §0's count of nineteen predates these; recount it if you want a
+current number.
+
+*Where this stops applying:* a two-terminal passive has no internal structure to hide and no pin
+pairing to get wrong. This bites on multi-winding magnetics, on any part with a defined internal
+impedance in the signal path (sensors with output resistors, references, some converter inputs),
+and anywhere a generic symbol stands in for a family whose members differ.
 
 ---
 
