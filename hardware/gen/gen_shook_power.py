@@ -386,16 +386,33 @@ def _place_cell_and_switch(sch, refs):
     a mechanical DPDT actuator moving both poles together and a resistor holding a defined
     default state when the switch contact isn't overriding it.
 
-    SWITCH THROW PAIRING IS UNVERIFIED against the real CK JS202011CQN part (see the
-    on-sheet annotation, and hardware/README.md's own ADXL354-pin-1 precedent for flagging
-    exactly this class of risk rather than guessing at it): both poles are wired here on the
-    assumption that "throw A" on the generic Switch:SW_DPDT_x2 symbol corresponds to the
-    same physical throw position on both poles of the real part, which is what makes VBAT
-    and the interlock's default-safe state change together on one actuator motion. The C&K
-    datasheet returns HTTP 403 to every automated fetch tried -- this is a physical-sample
-    question, not a documents one. Task 14 acceptance check 8 (charge current with the
-    switch ON must be zero) is what actually gates this before the box is trusted, not this
-    drawing.
+    SWITCH THROW PAIRING IS NOW DOCUMENTED AND CORRECT (2026-09-12). This block used to say
+    the pairing was unverified and that the C&K datasheet 403s on every fetch, making it "a
+    physical-sample question, not a documents one". The 403 was real for ckswitches.com and
+    Littelfuse, but not universal -- the JS Series datasheet was obtained from the Octopart
+    mirror (datasheet.octopart.com/JS202011CQN-ITT-datasheet-13385845.pdf), and its CIRCUIT
+    DIAGRAM answers the question outright:
+
+        commons are terminals 2 and 5; the two shorting bars span 1-2 and 4-5 in position 1,
+        so the co-actuated throw pairs are {1,4} and {3,6}.
+
+    That is exactly what Switch:SW_DPDT_x2 assumes and exactly how this function wires it,
+    so VBAT and the interlock's default-safe state do change together on one actuator
+    motion, as intended:
+        position 1 -> pole1 2-1: VCELL->VBAT (POWER ON);  pole2 5-4: open -> SW_CHG_INH
+                      floats -> pulled up -> Q1 OFF -> NO CHARGING
+        position 2 -> pole1 2-3: open (POWER OFF);        pole2 5-6: AGND -> Q1 ON ->
+                      CHARGING ALLOWED
+
+    WHAT IS STILL OPEN is narrower, and is a FOOTPRINT question rather than a schematic one:
+    the datasheet's PCB hole-layout drawing gives the mechanical pattern (2.5mm x 3.3mm,
+    6 x 0.9mm, matching SW_CK_JS202011CQN_DPDT_Straight exactly) but NUMBERS NO HOLE, so it
+    cannot confirm that KiCad's pad numbering maps to C&K's physical terminal numbering.
+    KiCad puts pad 4 at the bottom row's right and pad 6 at its left; the circuit diagram
+    reads 4->6 left to right. If that is a real mirror rather than a drawing-view
+    difference, the nets land mirrored on the board and the interlock inverts after all.
+    Task 14 acceptance check 8 (switch ON + USB in -> charge current must be zero) tests the
+    ASSEMBLED board and therefore still catches that, which is why it remains the gate.
     """
     refs["cell_conn"] = []
     refs["switch"] = []
@@ -1280,14 +1297,16 @@ def _place_annotations(sch):
         "across the full 3.0-4.2V battery range (see this file's own module docstring).",
     ]
     lines_switchrisk = [
-        "SWITCH THROW PAIRING (unverified): the CK JS202011CQN's real throw-to-pole",
-        "pairing versus the generic Switch:SW_DPDT_x2 symbol drawn here has not been",
-        "independently confirmed -- the C&K datasheet returns HTTP 403 to every",
-        "automated fetch tried, and this is a physical-sample question, not a documents",
-        "one. A wrong pairing silently INVERTS this interlock -- charging enabled",
-        "exactly when the switch is ON -- the one failure this mechanism exists to",
-        "prevent. Gated by Task 14 acceptance check 8: with the switch ON and USB in,",
-        "charge current must be zero. Do not trust this drawing over that measurement.",
+        "SWITCH THROW PAIRING (documented 2026-09-12, and correct): the C&K JS Series",
+        "datasheet's own CIRCUIT DIAGRAM gives commons at terminals 2 and 5, with the",
+        "shorting bars spanning 1-2 and 4-5 -- so the co-actuated throw pairs are {1,4}",
+        "and {3,6}, exactly what Switch:SW_DPDT_x2 assumes and exactly how SW1 is wired",
+        "here. Position 1 = power ON + charging inhibited; position 2 = power OFF +",
+        "charging allowed, as intended. STILL OPEN, and narrower: the datasheet's hole",
+        "layout numbers no hole, so KiCad's pad numbering is not confirmed against C&K's",
+        "terminal numbering -- a mirrored bottom row would invert this after all. Task 14",
+        "check 8 (switch ON + USB in -> charge current zero) tests the assembled board and",
+        "catches that; it remains the gate.",
     ]
     lines_cmchoke = [
         "L1 (USB CM choke, Wurth WE-SL2 744224): Device:L_Coupled's own drawn artwork",

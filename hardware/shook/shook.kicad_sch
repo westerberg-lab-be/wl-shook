@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "ebd84d0a-1460-4000-b68e-ea85412f006c")
+	(uuid "65038bcf-0d6f-4e00-b7f3-2f57603a9682")
 	(paper "A3")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "289fedbd-2d4a-4116-98c0-37027aad88cd")
+		(uuid "e96e5148-68d7-4798-98d8-a28338b43301")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/ebd84d0a-1460-4000-b68e-ea85412f006c"
+				(path "/65038bcf-0d6f-4e00-b7f3-2f57603a9682"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "aeba2531-350f-4f17-872f-63d729fae39a")
+		(uuid "feef5984-39ef-4245-9826-8249f14092ad")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/ebd84d0a-1460-4000-b68e-ea85412f006c"
+				(path "/65038bcf-0d6f-4e00-b7f3-2f57603a9682"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "41095939-a3fe-471c-8ab2-f9784384f994")
+		(uuid "2faa6ae2-b581-4480-bbb9-d4c34415e69f")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/ebd84d0a-1460-4000-b68e-ea85412f006c"
+				(path "/65038bcf-0d6f-4e00-b7f3-2f57603a9682"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "98b7b3b9-a686-41a8-b0eb-92246447cbf6")
+		(uuid "ddb0385c-1bd3-4b41-b8df-eebfdd2fadb4")
 		(property "Sheetname" "indicators"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/ebd84d0a-1460-4000-b68e-ea85412f006c"
+				(path "/65038bcf-0d6f-4e00-b7f3-2f57603a9682"
 					(page "5")
 				)
 			)
