@@ -168,6 +168,11 @@ FOOTPRINT_C_BULK = "Capacitor_SMD:C_1206_3216Metric"        # 10uF/47uF class --
 # from wl-sync's own 0805 bulk-cap choice: this sheet's bulk values run up to 47uF (the
 # doubler's pump/output caps), which is more comfortably realised in ceramic at 1206 than
 # 0805 at this project's stated dielectric/voltage margins.
+#: Doubler reservoir/pump caps. 1210/25V, NOT 1206/16V: spec Sec.3.6 -- a 16V X5R
+#: 1206 at VDBL_RAW's ~8.4V bias loses 50-70% of its marked capacitance, so the 47uF
+#: reservoir Sec.4.2's LC filter is sized against would really be 15-25uF. Derated
+#: on the bias curve, not on the marking. One package size up, still hand-solderable.
+FOOTPRINT_C_BULK_HV = "Capacitor_SMD:C_1210_3225Metric"
 FOOTPRINT_DIODE = "Diode_SMD:D_SOD-123"   # B5817W (Good-Ark Semiconductor) -- SOD-123. The BOM
 # used to read "1N5817", which is the DO-41 AXIAL generic and does not fit this
 # land pattern (procurement-check.md finding 1). Verified against the part's own
@@ -600,8 +605,12 @@ def _place_doubler(sch, refs):
     # Pump cap (CAP+/CAP-) and output reservoir cap (VDBL_RAW/AGND), 47uF each -- matching
     # the datasheet's own Figure 21 worked example (doubler feeding a downstream LDO, the
     # exact same topology used here), not an arbitrarily chosen value.
-    c_pump = two_pin(sch, "Device", "C", "C", "47uF", X_U_DBL - SAT_DX, Y_U_DBL, "PUMP_P", "PUMP_N", footprint=FOOTPRINT_C_BULK)
-    c_out = two_pin(sch, "Device", "C", "C", "47uF", X_U_DBL, Y_U_DBL + SAT_DY, "VDBL_RAW", "AGND", footprint=FOOTPRINT_C_BULK)
+    c_pump = two_pin(sch, "Device", "C", "C", "47uF", X_U_DBL - SAT_DX, Y_U_DBL, "PUMP_P", "PUMP_N",
+                     footprint=FOOTPRINT_C_BULK_HV,
+                     extra_props={"Voltage": "25V", "Tolerance": "20%", "Dielectric": "X5R"})
+    c_out = two_pin(sch, "Device", "C", "C", "47uF", X_U_DBL, Y_U_DBL + SAT_DY, "VDBL_RAW", "AGND",
+                    footprint=FOOTPRINT_C_BULK_HV,
+                    extra_props={"Voltage": "25V", "Tolerance": "20%", "Dielectric": "X5R"})
     refs["dbl_c"] += [c_pump, c_out]
     # This same 47uF output cap also serves as U_LDO's own input cap below (one net,
     # VDBL_RAW, one cap already sitting on it) -- not a third, redundant capacitor, same

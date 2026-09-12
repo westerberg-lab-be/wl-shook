@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "3353e5a3-1194-4db4-a472-a9d90c8e47af")
+	(uuid "994ed50f-32c1-440f-99f5-520c1a6b1ffd")
 	(paper "A3")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "4ae49f3f-1534-45af-9575-f4cfa918146b")
+		(uuid "5f4aa2b8-2359-4766-8837-6cfffc0da0c0")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/3353e5a3-1194-4db4-a472-a9d90c8e47af"
+				(path "/994ed50f-32c1-440f-99f5-520c1a6b1ffd"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "d5fb84be-0d14-43da-a9cb-0172836a7230")
+		(uuid "74c065f6-f479-4a71-8af5-b824ed5c4e44")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/3353e5a3-1194-4db4-a472-a9d90c8e47af"
+				(path "/994ed50f-32c1-440f-99f5-520c1a6b1ffd"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "980855e3-9384-46fc-8528-06ca8897ebd6")
+		(uuid "82f3a14e-39d1-4bf1-b1b2-62d8048c419a")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/3353e5a3-1194-4db4-a472-a9d90c8e47af"
+				(path "/994ed50f-32c1-440f-99f5-520c1a6b1ffd"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "6f674896-ce05-4584-8400-8f56c3e69f4f")
+		(uuid "787dc1ca-8e23-4907-b4c3-2182c36f38e3")
 		(property "Sheetname" "indicators"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/3353e5a3-1194-4db4-a472-a9d90c8e47af"
+				(path "/994ed50f-32c1-440f-99f5-520c1a6b1ffd"
 					(page "5")
 				)
 			)

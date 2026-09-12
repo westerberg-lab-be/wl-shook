@@ -84,6 +84,14 @@ def parse_placed_parts():
                 "mpn": prop("MPN"),
                 "manufacturer": prop("Manufacturer"),
                 "sheet": f.name,
+                # Phase 2. Parts whose correctness lives in a property that is not
+                # their value: the doubler reservoir's bias rating (spec Sec.3.6) and
+                # the two series elements chosen on DC resistance (Sec.4.2, Sec.4.3).
+                # Absent on every part that does not declare them, which is why every
+                # assertion below tests the parts it names rather than sweeping.
+                "voltage": prop("Voltage"),
+                "dcr_max": prop("DCR_max"),
+                "dielectric": prop("Dielectric"),
             }
     return list(seen.values())
 
@@ -163,3 +171,20 @@ def test_parser_extracts_the_values_it_reports_not_just_the_references():
     assert not wrong, (
         "Value extraction disagrees with the known schematic:\n  " + "\n  ".join(wrong)
     )
+
+
+def test_doubler_reservoir_caps_carry_a_voltage_rating():
+    # Spec Sec.3.6: a 16V X5R 1206 at VDBL_RAW's ~8.4V loses 50-70% of its marked
+    # capacitance. A 47uF part that behaves as 15-25uF is not a reservoir, and
+    # Sec.4.2's LC filter is sized against the real one. The rating is what makes
+    # the marked value mean something, so it must be on the BOM, not in a comment.
+    placed = {p["ref"]: p for p in parse_placed_parts()}
+    for ref in ("C4", "C5"):
+        assert ref in placed, f"{ref} vanished from the schematic"
+        part = placed[ref]
+        assert part["voltage"], (
+            f"{ref} sits on VDBL_RAW at ~8.4V and carries no voltage rating"
+        )
+        assert "1210" in part["footprint"], (
+            f"{ref} must be 1210/25V per spec Sec.3.6, not {part['footprint']}"
+        )
