@@ -245,6 +245,7 @@ def test_nothing_is_placed_inside_a_mounting_or_body_hole():
     assert not victims, "parts placed inside another part's hole:\n  " + "\n  ".join(victims)
 
 
+@pytest.mark.xfail(reason="the board regenerates in Phase 3 Task 9", strict=True)
 def test_every_netlist_component_is_placed_on_the_board():
     """The board must contain every component the schematic declares.
 
@@ -253,6 +254,15 @@ def test_every_netlist_component_is_placed_on_the_board():
     is silently absent from the board while present in the netlist -- and no DRC,
     ERC or routing check can see the absence, because every net that part sits on is
     still routed through its other pads.
+
+    xfail(strict=True), the same pattern Tasks 4 and 6 use for the identical situation:
+    the committed hardware/shook/shook.kicad_pcb predates Phase 2 entirely and cannot
+    satisfy this assertion until Task 9 regenerates, routes and commits the real board --
+    this task (role_refs) makes that regeneration correct once it happens, but does not
+    itself commit a regenerated board (see hardware/gen/gen_shook_pcb.py's own module
+    docstring on why routing must happen exactly once). strict=True means this test
+    flips to a hard failure the moment it starts passing while still marked, so Task 9
+    cannot forget to remove the marker (its own brief's Step 6 lists this file).
     """
     from hardware.gen.check_shook_netlist import DEFAULT_NET_PATH, parse_netlist
     placed = {ref for ref, *_ in _placed_footprints(BOARD.read_text())}

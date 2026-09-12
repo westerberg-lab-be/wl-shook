@@ -642,29 +642,41 @@ def main() -> int:
     # the doubler is in the far corner."
     #
     # Phase 2 Task 3's Sec.4.2 output LC (L2, C6) joins this cluster -- floorplan.md places
-    # it "between U2 and U3, not routed across the board and back," and L2 is a Bourns
-    # SRR1210A power inductor, 13.4 x 12.5mm, not a small-signal part. It does not fit beside
-    # the original 4-part row (u_dbl/dbl_c/d1, 24.9 x 5.4mm) within this region's own 34mm
-    # width: a single combined row needs 45.3mm (confirmed empirically before this was
-    # written). The width this cluster actually needs is therefore not a sum to compute by
-    # hand -- it depends on how shelf_fill()'s own tallest-first algorithm wraps six
-    # differently-sized parts, which a hand formula would have to reimplement to get right.
-    # So MEASURE it: run the real packer once, at a throwaway origin, to see what it actually
+    # it "between U2 and U3, not routed across the board and back." L2 was, until Phase 3
+    # Task 1, a Bourns SRR1210A power inductor (13.4 x 12.5mm) that this region genuinely
+    # could not fit alongside its existing content at any packing this file's own tallest-
+    # first algorithm could find -- confirmed empirically (needed roughly 12mm more region
+    # width than any adjacent region had to spare) and left as a documented, open gap rather
+    # than solved by inventing a floorplan change (.superpowers/sdd/2026-09-12-wl-shook-
+    # phase3-4layer-board/task-1-report.md, repo root, carries the full finding). It was
+    # re-selected to Bourns SRN6045TA-101M (7.0 x 6.5mm courtyard) instead -- see
+    # gen_shook_power.py's own FOOTPRINT_L comment for the electrical reasoning; this file
+    # only cares that it is now small enough to actually place.
+    #
+    # The width this cluster needs is still not a sum to compute by hand -- it depends on
+    # how shelf_fill()'s own tallest-first algorithm wraps six differently-sized parts. So
+    # MEASURE it: run the real packer once, at a throwaway origin, to see what it actually
     # produces, then reserve exactly that (this file's own "measures the artifact rather than
     # the arithmetic that produced it" precedent -- see main()'s own re-read of the written
-    # board, below -- applied here before writing rather than after). A hand-split "LC row
-    # plus IC row" was tried first and reserved 25.9 x 20.1mm (520mm^2), enough to starve
-    # power_rest's own packing of room and overflow the board by >10mm; letting shelf_fill()
-    # wrap the combined six itself, at a ceiling equal to the original 4-part row's own
-    # width, reserves 22.1 x 16.9mm (373.5mm^2) instead -- smaller because shelf_fill() mixes
-    # short parts (C4/C5/C6/D2) onto the same rows as the two tall ones (U2, L2) rather than
-    # giving every part in a hand-picked group the group's own single row regardless of fit.
+    # board, below -- applied here before writing rather than after).
+    #
+    # THE CEILING CHOSEN IS NOT THE ONE THAT MINIMISES THE CLUSTER'S OWN AREA. A wider
+    # ceiling (~18mm) lets shelf_fill() mix the six parts into a shorter, wider 16.2 x
+    # 14.4mm shape (233mm^2) -- smaller than what follows -- but that shape's own left edge
+    # then falls inside BOLT_XY_MM[3]'s (H4) own (x, y) footprint, which the ORIGINAL
+    # 4-part-only cluster (5.4mm tall) never reached far enough up to hit. Routing shelf_fill()
+    # around H4 from there costs more height back than the smaller shape saved, AND makes
+    # this reservation's own size depend on an obstacle the measurement pass (a throwaway,
+    # board-position-agnostic call) cannot see -- confirmed empirically, not assumed, before
+    # settling on the ceiling below instead. A narrower ~12mm ceiling ties the six parts into
+    # a taller, narrower 10.5 x 21.9mm shape whose right-aligned placement clears H4
+    # ENTIRELY ON THE X AXIS (no Y-overlap check needed, so no obstacle-routing dependency
+    # either) -- confirmed by direct measurement: stable (identical resulting shape) for any
+    # ceiling from 11.0mm to 13.0mm, so this is not a razor's-edge value.
     dbl_ic_items = [pw["u_dbl"], *pw["dbl_c"], pw["d1"]]
     dbl_items = [*dbl_ic_items, pw["l_dbl"], pw["c_dbl"]]
-    dbl_probe_w = sum(b_[2] - b_[0] + 1.2 for b_ in (bbox_of(r) for r in dbl_ic_items)) - 1.2
-    # ^ the original 4-part row's own single-row width, reused only as a packing ceiling for
-    # the measurement pass below -- confirmed stable (same resulting bbox) for any ceiling
-    # from ~22.5mm up to this one; below that the six parts wrap into more, taller rows.
+    dbl_probe_w = 12.0  # see "THE CEILING CHOSEN," above -- not derived from a formula;
+    # empirically the middle of the stable 11.0-13.0mm plateau that clears H4 by X-position.
     _probe_xy: dict[str, tuple[float, float]] = {}
 
     def _record_probe(ref: str, x: float, y: float) -> None:
@@ -676,8 +688,21 @@ def main() -> int:
         max(_probe_xy[r][0] + bbox_of(r)[2] for r in dbl_items)
         - min(_probe_xy[r][0] + bbox_of(r)[0] for r in dbl_items)
     )
-    dbl_x0, dbl_y0 = px1 - dbl_w - 1.0, py1 - dbl_h - 1.0
-    dbl_reserved = (dbl_x0, dbl_y0, dbl_x0 + dbl_w + 1.0, dbl_y0 + dbl_h + 1.0)
+    # 0.5mm board-edge clearance here, not the 1.0mm used elsewhere in this region: this
+    # corner is genuinely tight with the LC included (confirmed empirically -- 1.0mm left
+    # this cluster's own top edge only 0.1mm above py0, an uncomfortably thin margin for a
+    # bound meant to guarantee two things never overlap). 0.5mm still clears DFM, and
+    # self_check() below verifies every real courtyard regardless of this number.
+    dbl_x0, dbl_y0 = px1 - dbl_w - 0.5, py1 - dbl_h - 0.5
+    dbl_reserved = (dbl_x0, dbl_y0, dbl_x0 + dbl_w + 0.5, dbl_y0 + dbl_h + 0.5)
+    assert dbl_x0 >= hole_bbox(3)[2], (
+        f"doubler cluster's own left edge ({dbl_x0:.2f}) no longer clears H4's right edge "
+        f"({hole_bbox(3)[2]:.2f}) -- the X-only H4 clearance this cluster relies on (see "
+        "\"THE CEILING CHOSEN,\" above) assumed this and did not add H4 as an obstacle to "
+        "either the measurement or the real placement call below; if a future change makes "
+        "this false, both calls need obstacles=[hole_bbox(3)] restored, and the measurement "
+        "pass reworked to account for the resulting detour before it is trustworthy again."
+    )
 
     power_rest = [
         *pw["cell_conn"], pw["q1"], pw["pullup_r"],
@@ -696,22 +721,13 @@ def main() -> int:
         f"doubler cluster at y={dbl_y0:.1f} starts above this region's own top ({py0:.1f}) "
         f"-- REGION_POWER is too short for both power_rest and the doubler"
     )
-    shelf_fill(
-        lay, footprints, dbl_items, dbl_x0, dbl_y0, dbl_probe_w,
-        obstacles=[hole_bbox(3)],  # BOLT_XY_MM[3]==(78,52) (H4) -- the grown cluster (Sec.4.2
-        # LC included) now reaches tall enough to span H4's own Y, which the ORIGINAL 4-part,
-        # 5.4mm-tall cluster never did. NOTE: the measurement pass above does NOT account for
-        # this obstacle (it runs at a throwaway origin with no board-relative meaning), so if
-        # H4 actually forces a detour here, dbl_w/dbl_h/dbl_reserved understate the cluster's
-        # true extent and power_rest's own obstacle list would be wrong too. Confirmed by
-        # direct measurement before this was written that this cluster cannot avoid H4 AND
-        # fit inside REGION_POWER's current bounds regardless (L2 alone, 12.5mm tall, exceeds
-        # the 9.5mm gap between the region's own floor and H4's own top; 13.4mm wide exceeds
-        # the 11mm gap between H4's own right edge and the region's own right wall) -- this is
-        # the SAME region-capacity gap the module-level report on this task documents, seen
-        # from a second angle, not a new, independently-fixable defect. Left correct-but-
-        # unverified rather than silently wrong: revisit once REGION_POWER itself is resized.
-    )  # same item list, same max_w as the measurement pass above.
+    shelf_fill(lay, footprints, dbl_items, dbl_x0, dbl_y0, dbl_probe_w)  # same item list,
+    # same max_w as the measurement pass above -- shelf_fill() is deterministic given both,
+    # so this reproduces exactly the layout that was measured, merely translated onto the
+    # real board at (dbl_x0, dbl_y0) instead of the probe's throwaway (0, 0). No `obstacles`
+    # needed here: the assert just above already confirms this cluster's own left edge
+    # clears H4 on the X axis alone (see "THE CEILING CHOSEN," above), so there is nothing
+    # for this call to route around.
 
     # === Experimenter face (nothing here faces the animal) ==================
     ind = role_refs["indicators"]
@@ -789,7 +805,7 @@ def main() -> int:
     PCB_PATH.write_text(board_text)
     print(f"wrote {PCB_PATH} ({PCB_PATH.stat().st_size} bytes)")
     print(f"{len(b.net_codes) - 1} nets, {len(b.footprints_text)} footprints placed "
-          f"({len(footprints)} components + {len(hole_refs)} mounting holes)")
+          f"({expected} components + {len(hole_refs)} mounting holes)")
 
     self_check(b, footprints, u_sensor, hole_refs)
 

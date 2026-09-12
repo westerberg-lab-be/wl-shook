@@ -24,7 +24,7 @@
 "JP1","RANGE select (+-2g default, +-8g alt)","","","","","","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical","61300311121","Würth","1"
 "JP2","FS select (1.0g default, 0.25g alt)","","","","","","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical","61300311121","Würth","1"
 "L1","CM choke (USB)","","","","","500mA","Inductor_SMD:L_CommonMode_Wuerth_WE-SL2","744224","Wurth Elektronik","1"
-"L2","100uH","20%","","","2.0ohm","","Inductor_SMD:L_Bourns_SRR1210A","SRR1210A-101M","Bourns","1"
+"L2","100uH","20%","","","2.0ohm","","Inductor_SMD:L_Bourns_SRN6045TA","SRN6045TA-101M","Bourns","1"
 "Q1","AO3401A","","","","","","Package_TO_SOT_SMD:SOT-23","AO3401A","Alpha & Omega","1"
 "Q2","MMBT3904-7-F","","","","","","Package_TO_SOT_SMD:SOT-23","MMBT3904-7-F","Diodes Incorporated","1"
 "R1,R2","5.1k","1%","","","","","Resistor_SMD:R_0603_1608Metric","","","2"

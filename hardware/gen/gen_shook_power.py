@@ -184,14 +184,34 @@ FOOTPRINT_C_BULK_HV = "Capacitor_SMD:C_1210_3225Metric"
 #: 3.4ohm, Murata LQH32PN101MN0L 3.24ohm, all read from DigiKey's parametric data,
 #: 2026-09-12), well over the Sec.4.2 budget's 2.0ohm ceiling -- the footprint this
 #: constant named could not have hosted any part meeting the DCR this sheet's own
-#: comment two lines below requires. This is the GENUINE "1210" power-inductor case
-#: (12x10mm, a different, unrelated size that shares the "1210" digits with the small
-#: chip code by coincidence) that the deleted comment's "large enough" language was
-#: actually reaching for. Confirmed directly against the installed KiCad 10.0.5
-#: library, not assumed: Inductor_SMD.pretty contains L_Bourns_SRR1210A.kicad_mod,
-#: matching Bourns's own SRR1210A Series datasheet (Rev. 09/24) Product Dimensions
-#: (12.0 x 12.0 x 10.0mm) exactly. Hand-solderable at that size.
-FOOTPRINT_L = "Inductor_SMD:L_Bourns_SRR1210A"
+#: comment two lines below requires. THAT finding was correct.
+#:
+#: What Task 7 did next was not. Having ruled out the small chip package, it jumped
+#: straight to L_Bourns_SRR1210A (the GENUINE "1210" power-inductor size, 12x12x10mm,
+#: sharing the "1210" digits with the small chip code by coincidence) and picked
+#: SRR1210A-101M at 0.135ohm DCR -- 14x more headroom than the 2.0ohm ceiling asked
+#: for, paid for in board area: a 12x12mm part is a substantial fraction of the
+#: entire Power-corner region (REGION_POWER, gen_shook_pcb.py), and Phase 3 Task 1
+#: found empirically that it does not fit there alongside this sheet's own existing
+#: content without growing that region by roughly 12mm -- a floorplan-level cost
+#: nobody had priced in, because nobody had checked the part against the region it
+#: had to fit in. Task 7 skipped the entire middle ground between "3.2-3.5ohm, too
+#: high" and "0.135ohm, far more margin than the budget asked for."
+#:
+#: Re-selected, Phase 3 Task 1 (2026-09-12): Bourns SRN6045TA-101M, DCR 0.456ohm max
+#: -- still comfortably inside the 2.0ohm ceiling (costs 4.56mV at 10mA, not 20mV;
+#: see the +5V5 HEADROOM BUDGET annotation this sheet already carries) -- in a
+#: 6.0 x 6.0 x 4.5mm package, a quarter the footprint area of the SRR1210A and under
+#: half its height. Irms 920mA (Isat 1.33A), still ~92x this ~10mA rail's own need.
+#: Verified directly, not assumed: against the installed KiCad 10.0.5 library for the
+#: footprint (Inductor_SMD.pretty contains L_Bourns_SRN6045TA.kicad_mod, whose own
+#: descr field cites Bourns's own SRN6045TA datasheet URL directly) and against
+#: DigiKey's own listing for the electrical/lifecycle data (2026-09-12: DCR 456mOhm,
+#: Irms 920mA, Isat 1.33A, 6.00x6.00x4.50mm, Active, 39,634 in stock -- not taken
+#: from a search-result summary). See _place_doubler()'s own MIDDLEBROOK comment,
+#: below, for the damping consequence of this change -- favourable, and not the
+#: reason it was made.
+FOOTPRINT_L = "Inductor_SMD:L_Bourns_SRN6045TA"
 FOOTPRINT_DIODE = "Diode_SMD:D_SOD-123"   # B5817W (Good-Ark Semiconductor) -- SOD-123. The BOM
 # used to read "1N5817", which is the DO-41 AXIAL generic and does not fit this
 # land pattern (procurement-check.md finding 1). Verified against the part's own
@@ -944,27 +964,30 @@ def _place_doubler(sch, refs):
     # compare is the peak, not Z0:
     #
     #   Z0   = sqrt(L/C) = sqrt(100uH/10uF)        = 3.16ohm
-    #   Q    ~ Z0/DCR    = 3.16 / 0.135            = 23.4      (SRR1210A-101M, DCR max)
-    #   |Z_out|peak ~ Q*Z0 = 23.4 * 3.16           = 74.0ohm   at 5.03kHz
+    #   Q    ~ Z0/DCR    = 3.16 / 0.456            = 6.93      (SRN6045TA-101M, DCR max)
+    #   |Z_out|peak ~ Q*Z0 = 6.93 * 3.16           = 21.9ohm   at 5.03kHz
     #   |Z_in,load| = V/I  = 5.90V / 10mA          = 590ohm    (headroom worst case)
-    #   margin      = 590 / 74.0                   = 8.0x = 18.0dB
+    #   margin      = 590 / 21.9                   = 26.9x = 28.6dB
     #
-    # 18dB, not the 45dB the Z0 comparison implied -- and even on its own terms that
+    # 28.6dB, not the 45dB the Z0 comparison implied -- and even on its own terms that
     # comparison was 590/3.16 = 187x = 2.27 decades, not "two and a half". The
-    # CONCLUSION survives: 18dB still satisfies the criterion and no damping network
-    # is added. But it survives with a real number instead of a wrong one, and the
-    # margin is now small enough to be worth re-checking if L, C or the part's DCR
-    # ever moves.
+    # CONCLUSION survives, with more room than it used to: this same calculation gave
+    # 18.0dB (8.0x) for the part this rail carried until Phase 3 Task 1 re-selected it
+    # (SRR1210A-101M, DCR 0.135ohm -- see FOOTPRINT_L's own comment, above, for why:
+    # board area, not this margin). Still worth re-checking if L, C or the part's DCR
+    # ever moves again.
     #
-    # THE INVERSION WORTH RECORDING, because it is the opposite of the intuition the
-    # DCR budget below builds: for the HEADROOM budget, low DCR is strictly better,
-    # and the <=2.0ohm ceiling is a worst case to stay under. For MIDDLEBROOK it is
-    # exactly backwards -- DCR is this filter's dominant damping term, so the worst-case
-    # 2.0ohm part would be the WELL-damped one (Q ~ 1.6, |Z_out|peak ~ 5ohm, 118x
-    # margin) and the 0.135ohm part actually chosen is the high-Q, least-damped one.
-    # The two criteria pull in opposite directions on the same parameter. Both are
-    # satisfied here; a future substitution must be checked against BOTH, not just
-    # against the DCR ceiling the next paragraph states.
+    # THE INVERSION, RECORDED BY THE PHASE 2 REVIEW AND NOT ACTED ON UNTIL NOW: for the
+    # HEADROOM budget, low DCR is strictly better, and the <=2.0ohm ceiling is a worst
+    # case to stay under. For MIDDLEBROOK it is exactly backwards -- DCR is this
+    # filter's dominant damping term, so a LOWER-DCR part is higher-Q and LESS damped.
+    # The two criteria still pull in opposite directions on the same parameter, and a
+    # future substitution must be checked against BOTH, not just the DCR ceiling the
+    # next paragraph states -- but this substitution, made for board area alone, moved
+    # DCR from 0.135ohm to 0.456ohm, which happens to be BETTER on both counts at once
+    # (more headroom margin AND more damping margin, Q 23.4 -> 6.93). Not a targeted
+    # outcome, and not guaranteed to hold for whatever substitution comes after this
+    # one either -- both checks stay required.
     #
     # DCR IS A BUDGET ITEM, NOT A DETAIL. This inductor sits in series with a rail
     # whose headroom is closed on paper at 174mV (see the +5V5 HEADROOM BUDGET
@@ -972,19 +995,19 @@ def _place_doubler(sch, refs):
     # 20mV and leaves 154mV; DCR = 17.4ohm would close the budget to zero. The BOM
     # carries the limit so a substitution cannot quietly spend it.
     #
-    # MPN (Task 7): Bourns SRR1210A-101M. Verified against the manufacturer's own
-    # datasheet ("SRR1210A Series - Shielded Power Inductors", Rev. 09/24, retrieved
-    # via DigiKey this session and read in full, not taken from the search-result
-    # summary field), Electrical Specifications table, row "SRR1210A-101M": L=100uH,
-    # Tol +-20% (matches this call's own Tolerance below, confirmed rather than
-    # coincidental), DCR(ohm) Max = 0.135 -- comfortably inside the <=2.0ohm budget
-    # above (costs 1.35mV at 10mA, not 20mV). Irms=2.5A/Isat=2.2A, both far past
-    # anything this ~10mA rail needs. AEC-Q200 qualified, Active, 1,679 in stock at
-    # DigiKey 2026-09-12 -- Task 7's procurement-check.md row carries price/lead time.
+    # MPN (Phase 3 Task 1, re-selected -- Task 7's original SRR1210A-101M pick and why
+    # it was replaced are FOOTPRINT_L's own comment, above): Bourns SRN6045TA-101M.
+    # Verified against DigiKey's own listing (2026-09-12, read in full, not a
+    # search-result summary): L=100uH, Tol +-20% (matches this call's own Tolerance
+    # below, confirmed rather than coincidental), DCR(ohm) Max = 0.456 -- comfortably
+    # inside the <=2.0ohm budget above (costs 4.56mV at 10mA, not 20mV). Irms=920mA/
+    # Isat=1.33A, ~92x anything this ~10mA rail needs. AEC-Q200 qualified, Active,
+    # 39,634 in stock at DigiKey 2026-09-12 -- hardware/procurement-check.md's
+    # Magnetics row carries price/lead time and the reason for the re-selection.
     l_dbl = two_pin(sch, "Device", "L", "L", "100uH", X_U_DBL + SAT_DX, Y_U_DBL + SAT_DY,
                     "VDBL_RAW", "VDBL_FILT", footprint=FOOTPRINT_L,
                     extra_props={"DCR_max": "2.0ohm", "Tolerance": "20%",
-                                 "MPN": "SRR1210A-101M", "Manufacturer": "Bourns"})
+                                 "MPN": "SRN6045TA-101M", "Manufacturer": "Bourns"})
     c_dbl = two_pin(sch, "Device", "C", "C", "10uF", X_U_DBL + 2 * SAT_DX, Y_U_DBL + SAT_DY,
                     "VDBL_FILT", "AGND", footprint=FOOTPRINT_C_BULK_HV,
                     extra_props={"Voltage": "25V", "Tolerance": "20%", "Dielectric": "X7R"})
