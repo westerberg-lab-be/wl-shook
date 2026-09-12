@@ -142,12 +142,21 @@ def test_parser_actually_sees_the_board():
 #: against parse_placed_parts() output on 2026-08-17; none of these components' Values are
 #: legitimately empty (checked across all 129 placed parts before writing this, per the
 #: "don't assert a blanket rule without checking" discipline this repo's other tests follow).
+#:
+#: D1/D2 RENUMBERED at Phase 2 Task 6 (spec Sec.4.5): the new USB-input TVS is also a
+#: power-sheet "D"-prefixed part, placed (per that task's own brief) before the
+#: pre-existing bootstrap diode's own next_ref("D") call within _place_charger()/
+#: _place_doubler()'s call order, so it takes "D1" and the real, THT-sensitive parts
+#: this test exists to check both shift down by one -- "D1" (bootstrap Schottky) ->
+#: "D2", "D2" (first per-axis clamp) -> "D3". Re-verified directly against
+#: parse_placed_parts() output after Task 6's regeneration, same discipline as the
+#: original 2026-08-17 verification, not assumed from the shift alone.
 KNOWN_VALUES = {
     "U5": "ADXL354C",           # frontend.kicad_sch
-    "D1": "B5817W",             # power.kicad_sch -- THT_ONLY_VALUES-sensitive: must read as
+    "D2": "B5817W",             # power.kicad_sch -- THT_ONLY_VALUES-sensitive: must read as
     # the real value, not "1N5817" (which through_hole/SMD-footprint check would flag) and
     # not "" (which it silently would not)
-    "D2": "1N4148W-7-F",        # detector.kicad_sch -- same reasoning, not "1N4148"
+    "D3": "1N4148W-7-F",        # detector.kicad_sch -- same reasoning, not "1N4148"
     "R9": "1.0",                # power.kicad_sch -- the LP2951 ESR-zero resistor, one of the
     # four non-interchangeable value sets the project's Global Constraints protect
     "SW2": "TEST (momentary)",  # indicators.kicad_sch

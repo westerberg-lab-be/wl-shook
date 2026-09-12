@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "5f78e500-a269-4e0b-862a-02f8b66ca899")
+	(uuid "6a6529a5-a085-4b77-970d-b8b5912e6423")
 	(paper "A3")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "7737520a-5f8c-4bd9-9b3b-f26aafe693d2")
+		(uuid "238dfe5c-7121-46f3-b73c-2f44f147e3d9")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/5f78e500-a269-4e0b-862a-02f8b66ca899"
+				(path "/6a6529a5-a085-4b77-970d-b8b5912e6423"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "491d5de4-5c5f-405a-bcc2-0daf618e9809")
+		(uuid "e32e409f-817e-4508-9965-bee9d17de21d")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/5f78e500-a269-4e0b-862a-02f8b66ca899"
+				(path "/6a6529a5-a085-4b77-970d-b8b5912e6423"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "71c1f048-09a9-4bdf-9aa7-c9d7fc9dfc32")
+		(uuid "166b7ad0-b2ad-4ce5-9b8c-44406627c2cf")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/5f78e500-a269-4e0b-862a-02f8b66ca899"
+				(path "/6a6529a5-a085-4b77-970d-b8b5912e6423"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "274c0fb9-5cf6-4253-a9c9-823f50c0ea04")
+		(uuid "ca824dec-0390-4a25-93f5-c29cb5d71db0")
 		(property "Sheetname" "indicators"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/5f78e500-a269-4e0b-862a-02f8b66ca899"
+				(path "/6a6529a5-a085-4b77-970d-b8b5912e6423"
 					(page "5")
 				)
 			)

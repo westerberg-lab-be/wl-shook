@@ -872,5 +872,29 @@ def test_output_has_rf_ingress_filtering_at_the_connector():
     _cref, farads = _part_between(pads, values, "SHOOK_OUT", "AGND", "C")
     assert farads == pytest.approx(1e-9, rel=0.01), f"shunt must be 1nF, got {farads}"
 
-    # D5's clamp stays at the connector, not behind the ferrite.
-    assert "D5" in _refs_on_net(pads, "SHOOK_OUT", "D"), "D5 must stay on SHOOK_OUT"
+    # The output clamp diode stays at the connector, not behind the ferrite. Identified by
+    # net membership, not a hardcoded ref (Task 6 fix: this test used to hardcode "D5",
+    # which Task 6's own new D-prefixed part on the power sheet -- upstream in generation
+    # order -- shifted to "D6" via the documented find_max_refs() cascade. A ref is not a
+    # stable identity across regenerations (parse_component_values()'s own docstring); "the
+    # one D on SHOOK_OUT" is what this test actually means and survives the next addition).
+    shook_out_diodes = _refs_on_net(pads, "SHOOK_OUT", "D")
+    assert len(shook_out_diodes) == 1, (
+        f"expected exactly one clamp diode directly on SHOOK_OUT, found {shook_out_diodes}"
+    )
+
+
+def test_usb_input_is_filtered_and_clamped():
+    # Spec Sec.4.5. Safe here only because Sec.5.3's interlock makes
+    # charging-while-measuring physically impossible -- this filtering does NOT close
+    # Sec.5.4's residual (the cable bonds ground through the VBUS return whether or
+    # not current flows), which stays open and accepted.
+    pads = parse_netlist(NETLIST)
+    present = nets()
+    assert "VBUS_F" in present, "the filtered VBUS rail must exist as its own net"
+    assert _refs_on_net(pads, "VBUS", "D") or _refs_on_net(pads, "VBUS_F", "D"), (
+        "VBUS needs a TVS clamp"
+    )
+    assert _refs_on_net(pads, "VBUS_F", "L") or _refs_on_net(pads, "VBUS", "L"), (
+        "VBUS needs a common-mode choke"
+    )

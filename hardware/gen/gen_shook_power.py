@@ -202,6 +202,42 @@ FOOTPRINT_SOT23_6 = "Package_TO_SOT_SMD:SOT-23-6"                          # BQ2
 # fp-lib-table edit at all -- only two new sym-lib-table entries (Battery_Management,
 # Transistor_FET), since neither BQ21040DBV nor AO3401A needed a hand-authored symbol.
 
+#: USB-line common-mode choke, 2-line. Device:L_Coupled is 4 pins against this
+#: footprint's 4 pads. NOTE the library spelling: "L_CommonMode_", not
+#: "L_CommonModeChoke_" -- both prefixes exist in Inductor_SMD and only the
+#: WE-SL5 parts use the longer one. Confirmed directly against the installed KiCad
+#: 10.0.5 libraries (Task 6): Inductor_SMD.pretty contains L_CommonMode_Wuerth_WE-SL2
+#: (this footprint) but no L_CommonModeChoke_Wuerth_WE-SL2 at all.
+FOOTPRINT_CMC = "Inductor_SMD:L_CommonMode_Wuerth_WE-SL2"
+#: TVS, SMA -- larger than the signal diodes on purpose; this one takes the surge.
+#: The symbol is Device:D_TVS. There is no D_TVS in the Diode library (confirmed
+#: directly against Diode.kicad_sym, Task 6) -- it lives in Device.kicad_sym instead,
+#: alongside L_Coupled above.
+FOOTPRINT_TVS = "Diode_SMD:D_SMA"
+
+#: TVS standoff and clamp window (Task 6, spec Sec.4.5). STANDOFF must sit above the
+#: USB-C rail's own tolerance so the part never conducts while charging; CLAMP_MAX must
+#: sit below U1's (BQ21040DBVR) absolute-maximum IN voltage. A part chosen on one end of
+#: this window only looks like protection -- Task 7 picks the real TVS MPN and confirms
+#: its own datasheet clamp figure actually falls inside this window.
+#:
+#: STANDOFF: USB Power Delivery Specification (USB-IF) Table 7.4.3 defines "vSafe5V" --
+#: the default, non-negotiated USB VBUS condition this board actually uses (J2's own
+#: CC1/CC2 are 5.1k-to-AGND, i.e. a plain 5V sink advertisement, no PD negotiation --
+#: see _place_charger() below) -- as 4.75-5.5V. 5.5V is therefore the real upper bound
+#: VBUS can sit at without the TVS conducting, not a rounded guess.
+#: CLAMP_MAX: TI SLUSCE2D (bq21040 datasheet, "APRIL 2016 - REVISED JANUARY 2019", the
+#: same document and revision already cited in gen_shook_indicators.py:302 for this same
+#: part), Sec.7.1 "Absolute Maximum Ratings", row "Input voltage / IN (with respect to
+#: VSS)": MIN -0.3V, MAX 30V. Retrieved via DigiKey's datasheet API this session and read
+#: in full. 20V leaves ~33% margin under that 30V figure for the eventually-chosen TVS
+#: part's own clamping-voltage tolerance and any additional rise under peak surge current
+#: (dynamic resistance) -- comfortably above what any real >=5.5V-standoff SMA-class TVS
+#: actually clamps at (commodity 5.0-6.0V-standoff parts in this class clamp in the
+#: 9-13V range), so the window is real, not a hairline fit against 30V.
+TVS_STANDOFF_V = 5.5    # V -- USB-PD vSafe5V upper bound (USB-IF spec Table 7.4.3)
+TVS_CLAMP_MAX_V = 20.0  # V -- margin below U1's 30V abs-max IN (TI SLUSCE2D, Sec.7.1)
+
 # ---------------------------------------------------------------------------
 # Layout grid -- every coordinate an exact multiple of 1.27mm (KiCad's schematic
 # connection grid), same GRID() helper and reasoning as gen_breakout_power.py's own.
@@ -224,6 +260,13 @@ X_SW1, Y_SW1 = GRID(20), GRID(90)          # DPDT power switch (both poles, same
 
 X_J2, Y_J2 = GRID(110), GRID(20)           # USB-C receptacle
 X_CC, Y_CC = GRID(110), GRID(70)           # CC1/CC2 5.1k resistors (stacked)
+X_CMC, Y_CMC = X_J2, Y_CC + 2 * SAT_DY     # Task 6: CM choke, own row below the CC/
+# bypass-cap column -- NOT at X_J2+SAT_DX (the brief's own illustrative coordinate),
+# which lands within 1.27mm of X_Q1 at the same Y and would overlap it. This row (Y_CC
+# + 2*SAT_DY) sits clear of c_vbus_in (Y_CC+SAT_DY) above and VBUS_DET (Y=130) below --
+# confirmed by rendering this sheet to SVG and inspecting it (Task 6 self-review), same
+# discipline Task 4's own satellite-collision fixes used.
+X_TVS, Y_TVS = X_CMC + SAT_DX, Y_CMC       # Task 6: TVS, one column right of the choke
 X_Q1, Y_Q1 = GRID(150), GRID(20)           # Q1 (AO3401A) -- the VBUS interlock P-FET,
 # fix round 1, sitting between the USB-C connector and the charger to match the real
 # current path: connector -> Q1 -> charger, not connector -> charger with Q1 off to one side.
@@ -301,16 +344,19 @@ def _place_cell_and_switch(sch, refs):
     Pole 2 (unit 2) is the interlock (spec Sec 5.3, brief Step 2) -- REWIRED at fix round 1
     for the P-FET interlock (see module docstring and _place_charger() below). SW_CHG_INH
     is now Q1's GATE node, not a charger CE pin, and a P-FET high-side switch needs its
-    gate referenced to ITS OWN source (VBUS), not to the battery-referenced AGND/VCELL
-    swing the old CE-drive scheme used -- so the two throws swap roles from fix round 0:
+    gate referenced to ITS OWN source (VBUS_F as of Task 6/spec Sec.4.5 -- see
+    _place_charger() below; VBUS itself before that), not to the battery-referenced
+    AGND/VCELL swing the old CE-drive scheme used -- so the two throws swap roles from
+    fix round 0:
 
         common=SW_CHG_INH, one throw=AGND (switch OFF position), the other
         throw=open/no_connect (switch ON position).
 
     Switch OFF: common connects to the AGND throw -> SW_CHG_INH is pulled hard to AGND ->
-    Q1's Gate sits far below its Source (VBUS) -> Vgs strongly negative -> Q1 ON -> charging
-    proceeds. Switch ON: common connects to the OPEN throw -> nothing pulls SW_CHG_INH down
-    any more, so _place_charger()'s own 100k pull-up (SW_CHG_INH to VBUS) wins by default ->
+    Q1's Gate sits far below its Source (VBUS_F) -> Vgs strongly negative -> Q1 ON ->
+    charging proceeds. Switch ON: common connects to the OPEN throw -> nothing pulls
+    SW_CHG_INH down any more, so _place_charger()'s own 100k pull-up (SW_CHG_INH to VBUS,
+    unmoved by Task 6 -- see that function's own docstring) wins by default ->
     Vgs~0V -> Q1 OFF -> no power reaches the charger at all. This is the whole interlock,
     built from ordinary switch contacts plus one resistor: no logic, nothing to trust beyond
     a mechanical DPDT actuator moving both poles together and a resistor holding a defined
@@ -388,9 +434,11 @@ def _place_charger(sch, refs):
     Q1 (AO3401A, stock Transistor_FET:AO3401A -- `(extends "TP0610T")`, confirmed via the
     real AOSMD datasheet: SOT-23, Vgs(th) -0.5 to -1.3V, RDS(on) MAX 60mOhm @ Vgs=-4.5V,
     ID -4A continuous, VDS -30V, VGS +-12V -- all comfortable margin over this circuit's
-    worst case: ~500mA charge current, Vgs swinging 0 to ~-5.25V, VDS never exceeding VBUS
-    itself):
-        Source(2) = VBUS      (the permanent, upstream rail)
+    worst case: ~500mA charge current, Vgs swinging 0 to ~-5.25V, VDS never exceeding
+    VBUS_F itself, which is raw VBUS less only the CM choke's own small DC drop, Task 6):
+        Source(2) = VBUS_F    (Task 6/spec Sec.4.5 -- the CM-choke-filtered rail; still
+                                the permanent, upstream-of-Q1 rail, now downstream of that
+                                choke rather than raw VBUS itself)
         Drain(3)  = VBUS_CHG  (the switched, downstream rail -- charger's own VIN)
         Gate(1)   = SW_CHG_INH
 
@@ -399,10 +447,11 @@ def _place_charger(sch, refs):
     tied to Source per standard discrete construction; the body-drain junction is a
     P-type-drain/N-type-body diode, forward-biased when Drain > Source, conducting
     Drain-to-Source -- the opposite of the "always leaks" orientation a reversed placement
-    would give). With Source=VBUS (the higher, supply-side node) and Drain=VBUS_CHG (a node
-    that, in this circuit, can only ever be charged UP TO VBUS through Q1 itself or bleed
-    down through the charger's own input impedance -- nothing here can drive it above VBUS),
-    the body diode is never forward-biased in the direction that would leak charge current
+    would give). With Source=VBUS_F (Task 6 -- the CM-choke-filtered, still-higher supply-
+    side node) and Drain=VBUS_CHG (a node that, in this circuit, can only ever be charged UP
+    TO VBUS_F through Q1 itself or bleed down through the charger's own input impedance --
+    nothing here can drive it above VBUS_F), the body diode is never forward-biased in the
+    direction that would leak charge current
     around Q1 while it is OFF. Reversing Source/Drain would defeat the whole interlock via
     the body diode alone, silently, with ERC saying nothing about it (a MOSFET's body diode
     is baked into its symbol, not a separate component ERC could flag as backwards) --
@@ -410,12 +459,15 @@ def _place_charger(sch, refs):
     avoid, which is why this reasoning is spelled out rather than left as "Source here,
     Drain there."
 
-    R(100k), SW_CHG_INH to VBUS: Q1's gate pull-up. Default-safe: with nothing pulling
+    R(100k), SW_CHG_INH to VBUS (unmoved by Task 6 -- deliberately still VBUS, not VBUS_F;
+    see that task's own hazard note): Q1's gate pull-up. Default-safe: with nothing pulling
     SW_CHG_INH down (switch ON, per _place_cell_and_switch()'s pole 2), this resistor holds
-    Gate~=Source -> Vgs~0V -> Q1 OFF -> VBUS_CHG=0V -> no power reaches the charger at all,
-    which is the stronger guarantee the module docstring describes. When the switch pulls
-    SW_CHG_INH to AGND instead (switch OFF), this resistor's own ~50uA (5V/100k) is
-    negligible next to the charge current Q1's channel itself carries once ON.
+    Gate~=VBUS, and Source (VBUS_F, Task 6) sits within a few mV of VBUS at this resistor's
+    own ~50uA pull-up current across the CM choke's own small DCR -- so Gate~=Source still
+    holds -> Vgs~0V -> Q1 OFF -> VBUS_CHG=0V -> no power reaches the charger at all, which is
+    the stronger guarantee the module docstring describes. When the switch pulls SW_CHG_INH
+    to AGND instead (switch OFF), this resistor's own ~50uA (5V/100k) is negligible next to
+    the charge current Q1's channel itself carries once ON.
 
     CE POLARITY TRAP: GONE. There is no enable pin to wire at all any more -- BQ21040DBV
     charges whenever it sees power on VIN, unconditionally, which is exactly what makes
@@ -457,6 +509,77 @@ def _place_charger(sch, refs):
     c_vbus_in = two_pin(sch, "Device", "C", "C", "1uF", X_CC, Y_CC + SAT_DY, "VBUS", "AGND", footprint=FOOTPRINT_C_SMALL)
     refs["vbus_in_c"] = c_vbus_in
 
+    # USB-C INPUT FILTERING (Task 6, spec Sec.4.5). Safe here specifically because Sec.5.3's
+    # interlock makes charging-while-measuring physically impossible -- the device is not
+    # measuring when this connector is energized.
+    #
+    # This does NOT close Sec.5.4's residual: plugging the cable in bonds ground through the
+    # VBUS return whether or not current flows. That stays open and accepted. Do not let a
+    # later reader mistake this block for the fix.
+    assert TVS_STANDOFF_V and TVS_CLAMP_MAX_V, "Step 3 was skipped -- see FOOTPRINT_TVS"
+
+    # TVS first, right at the connector in parallel with c_vbus_in -- clamps raw VBUS to
+    # AGND before any series impedance, so it sees the full surge rather than one already
+    # softened by the choke.
+    #
+    # KNOWN COSMETIC RENDERING OVERLAP, NOT FIXED (same class as U3's own note in
+    # _place_doubler() above): D_TVS's pin 1 (A1, at local x=-3.81) is a LEFT-side pin, and
+    # kicad_sch.py's own label() always left-justifies text starting exactly at the pin's
+    # tip regardless of which side of the body that pin is on -- correct for a right-side
+    # pin, where the text runs away from the body, backwards for a left-side one, where it
+    # runs back INTO the body instead. This is the exact defect _place_doubler() already
+    # names for U3 (LP2951); Q1's own Gate/pin-1 label ("SW_CHG_INH", pre-existing, fix
+    # round 1) shows the identical overlap for the identical reason -- confirmed by
+    # rendering this sheet to SVG and inspecting it (Task 6 self-review), not new here.
+    # The CM choke's own pin 1 below has the same left-side geometry and the same mild
+    # overlap. Wiring correctness does not depend on this rendering -- confirmed
+    # independently via the exported netlist (task-6-report.md) -- so, matching that same
+    # precedent, this is named rather than worked around: fixing it means either patching
+    # the vendored kicad_sch.py (required to stay byte-identical to wl-sync's copy) or
+    # hand-picking per-symbol label offsets this generator has no mechanism for.
+    d_tvs = two_pin(sch, "Device", "D_TVS", "D", f"TVS {TVS_STANDOFF_V}V",
+                    X_TVS, Y_TVS, "VBUS", "AGND",
+                    footprint=FOOTPRINT_TVS)
+    refs["tvs"] = d_tvs
+
+    cmc_ref = sch.next_ref("L")
+    cmc_pins = sch.place(
+        "Device", "L_Coupled", cmc_ref, "CM choke (USB)",
+        X_CMC, Y_CMC, footprint=FOOTPRINT_CMC,
+    )
+    # Confirmed directly against Device.kicad_sym (KiCad 10.0.5 install), not assumed:
+    # L_Coupled's own polarity dots sit on pins 1 and 3 (both drawn on the symbol's LEFT
+    # side; pins 2/4, on the right, are undotted) -- i.e. winding A = pins 1/2 ("line
+    # in/out"), winding B = pins 3/4 ("return in/out"), exactly the pairing this task's
+    # own brief names.
+    #
+    # Winding A carries VBUS: pin 1 (dot, upstream/connector side) -> pin 2 (downstream,
+    # VBUS_F). Winding B (pins 3/4) is DELIBERATELY left unused rather than threaded onto
+    # AGND: this board has exactly one AGND net, J2's own GND pins (A12/B12/SH, in j2_map
+    # above) already sit on it directly and are untouched by this task, and there is no
+    # second, electrically distinct "cable-side ground" node in scope here to run through
+    # a second winding. Splitting AGND into an upstream/downstream pair the way VBUS/
+    # VBUS_F splits would be a real, separate grounding-architecture change -- not
+    # something this task's own interface ("Produces: new net VBUS_F", nothing else)
+    # authorizes, and not something spec Sec.4.5/Sec.5.4 asks for (Sec.5.4's ground-
+    # through-the-VBUS-return residual is explicitly unchanged by this task). Wiring
+    # winding B in series with winding A on the SAME VBUS/VBUS_F path instead (so that
+    # one physical line threads through both windings) is exactly the "two series
+    # inductors" mistake the brief's own comment warns against -- it would filter
+    # differential-mode current, the current this circuit actually needs to pass, not
+    # common-mode noise, worse than no part at all. Pins 3/4 are marked no_connect()
+    # below instead, matching this sheet's own treatment of every other genuinely-unused
+    # pin (LM2660's OSC, LP2951's SENSE/VTAP/ERROR, above).
+    cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["1"])
+    sch.label("VBUS", cx, cy)
+    cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["2"])
+    sch.label("VBUS_F", cx, cy)
+    cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["3"])
+    sch.no_connect(cx, cy)
+    cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["4"])
+    sch.no_connect(cx, cy)
+    refs["cmc"] = cmc_ref
+
     # Q1: the interlock (module docstring + this function's own docstring above).
     q1_ref = sch.next_ref("Q")
     q1_pins = sch.place(
@@ -465,8 +588,14 @@ def _place_charger(sch, refs):
     )
     qx, qy = pin_pos(X_Q1, Y_Q1, q1_pins["1"])  # G
     sch.label("SW_CHG_INH", qx, qy)
-    qx, qy = pin_pos(X_Q1, Y_Q1, q1_pins["2"])  # S
-    sch.label("VBUS", qx, qy)
+    qx, qy = pin_pos(X_Q1, Y_Q1, q1_pins["2"])  # S -- Task 6: VBUS_F, not raw VBUS (the
+    # CM choke's own output). The SW_CHG_INH pull-up just below stays wired to raw VBUS,
+    # UNCHANGED -- see this function's own docstring, "R(100k)" paragraph, and the task's
+    # own hazard note: moving the pull-up's reference along with the source is not needed
+    # (VBUS_F sits within a few mV of VBUS at the pull-up's own microamp-scale current)
+    # and touching it at all when it does not need to move is exactly the kind of edit
+    # that risks inverting this interlock for no reason.
+    sch.label("VBUS_F", qx, qy)
     qx, qy = pin_pos(X_Q1, Y_Q1, q1_pins["3"])  # D
     sch.label("VBUS_CHG", qx, qy)
     refs["q1"] = q1_ref
@@ -864,17 +993,21 @@ def _place_annotations(sch):
     graph reading -- the two-framing hedge fix round 1 needed (does the LDO hold regulation
     or not) is dropped, since this round confirms it does, with margin to spare. The
     interlock, residual-risk, doubler, reference, and switch-risk blocks are unchanged from
-    fix round 1.
+    fix round 1, except that Task 6 (spec Sec.4.5) touched the interlock block's own
+    Source=VBUS line in place -- Q1's Source moved to VBUS_F (the new CM-choke-filtered
+    rail) that one word, not a rewrite; the interlock's own logic (pull-up target, switch
+    wiring, Vgs sense) is exactly fix round 1's.
     """
     lines_interlock = [
         "INTERLOCK: Q1 (P-FET) sits in series with VBUS, upstream of the charger --",
         "gated by the power switch, so charging while the device is running would bond",
         "the analog reference to mains earth and break wl-sync Sec 5.3's loop-free",
-        "premise. This is the interlock, not a preference. Q1: Source=VBUS,",
+        "premise. This is the interlock, not a preference. Q1: Source=VBUS_F (Task 6 --",
+        "the CM-choke-filtered rail, spec Sec.4.5; was raw VBUS before that choke existed),",
         "Drain=VBUS_CHG (charger VIN), Gate=SW_CHG_INH, pulled to VBUS by R(100k).",
         "Switch ON: SW_CHG_INH floats to VBUS via that pull-up -> Vgs~0V -> Q1 OFF ->",
         "VBUS_CHG=0V, no power reaches the charger at all. Switch OFF: SW_CHG_INH is",
-        "pulled to AGND by the switch -> Vgs~-VBUS -> Q1 fully ON -> charging proceeds.",
+        "pulled to AGND by the switch -> Vgs~-VBUS_F -> Q1 fully ON -> charging proceeds.",
         "No IC enable-pin polarity to get backwards: the FET is either hard off or hard",
         "on by construction (fix round 1 -- see task-4-report.md for why this replaced",
         "a CE-pin interlock).",
@@ -993,18 +1126,29 @@ def build() -> tuple[Sch, dict]:
     # own power_flag() docstring gives). VBAT's only pins are the switch's own passive
     # contact and LM2660's power_in-typed silkscreen-GND pin (doubler mode) -- no power_out
     # anywhere on that net. VBUS's only pins are the USB-C connector's own passive VBUS
-    # contacts and Q1's passive-typed Source pin -- a connector, like a switch or a
-    # discrete MOSFET terminal, never itself "drives" a net in ERC's sense. VBUS_CHG is
-    # fix round 1's own new net: Q1's passive-typed Drain pin and BQ21040DBV's power_in-
-    # typed VIN pin, same story -- it needed a PWR_FLAG of its own the moment the charger's
-    # VIN pin stopped sitting directly on the already-flagged VBUS net. AGND is touched by
-    # many passive/power_in pins and none typed power_out, the same as every other sheet's
-    # ground net in this project. VDBL_FILT is Task 3's own new net (spec Sec.4.2): L1 and
-    # C_dbl are both passive-typed (an inductor and a capacitor), and U3 pin 8 (IN) is
-    # power_in -- confirmed by `kicad-cli sch erc` itself, which reported a genuine new
+    # contacts, the Task 6 TVS/CM-choke's own passive pins, and this sheet's various
+    # pull-up/divider/bypass passives (Q1's own Source pin moved off VBUS onto VBUS_F at
+    # Task 6 -- see _place_charger()) -- a connector, like a switch or a discrete MOSFET
+    # terminal, never itself "drives" a net in ERC's sense. VBUS_CHG is fix round 1's own
+    # new net: Q1's passive-typed Drain pin and BQ21040DBV's power_in-typed VIN pin, same
+    # story -- it needed a PWR_FLAG of its own the moment the charger's VIN pin stopped
+    # sitting directly on the already-flagged VBUS net. AGND is touched by many passive/
+    # power_in pins and none typed power_out, the same as every other sheet's ground net in
+    # this project. VDBL_FILT is Task 3's own new net (spec Sec.4.2): L1 and C_dbl are both
+    # passive-typed (an inductor and a capacitor), and U3 pin 8 (IN) is power_in --
+    # confirmed by `kicad-cli sch erc` itself, which reported a genuine new
     # "power_pin_not_driven" error on U3 pin 8 the moment it moved off VDBL_RAW (driven by
     # LM2660 pin 8, power_out) and onto this net, behind the inductor, where nothing drives
     # it. Same story as VBUS_CHG, one stage further downstream.
+    #
+    # VBUS_F is Task 6's own new net (spec Sec.4.5) and DELIBERATELY has no PWR_FLAG here,
+    # unlike VBUS_CHG/VDBL_FILT above despite the superficial resemblance ("new net behind a
+    # filter element"): VBUS_F's only pins are the CM choke's own pin 2 and Q1's own Source
+    # pin (Transistor_FET:AO3401A pin 2, confirmed passive-typed against the real library
+    # the same way this file's own module docstring already confirms for Q1's other pins) --
+    # BOTH passive, unlike VBUS_CHG's charger VIN or VDBL_FILT's LDO IN, neither of which is
+    # power_in-typed here. `kicad-cli sch erc` confirms this empirically (0 violations with
+    # no VBUS_F flag added), not merely by this reasoning alone -- see task-6-report.md.
     sch.power_flag("VBAT", GRID(X_PWRFLAG0), GRID(Y_PWRFLAG))
     sch.power_flag("VBUS", GRID(X_PWRFLAG0 + PWRFLAG_DX), GRID(Y_PWRFLAG))
     sch.power_flag("VBUS_CHG", GRID(X_PWRFLAG0 + 2 * PWRFLAG_DX), GRID(Y_PWRFLAG))
