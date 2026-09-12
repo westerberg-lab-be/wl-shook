@@ -106,14 +106,19 @@ reading a designator off silkscreen would not expect:
 1. **Close the unsourced hardware.** It accumulated across the enclosure work and now blocks the
    last uncut geometry: the **bushing** (`BUSHING_D_MM` is flagged "unsourced until a real bushing
    is selected"), **captive panel screws** (what blocks the boss counterbores), **cell spring
-   contacts**, **hatch retention**, **light pipes for `D6`–`D9`**, and the **USB-C sealing plug**
+   contacts**, **hatch retention**, **light pipes for `D6`–`D9`** (the board's own designators for
+   these four `APT3216SGC` LEDs, and `enclosure/gen_enclosure.py`'s own penetration-list keys for
+   them too — the schematic/BOM call the same four parts `D7`–`D10`; see the `D1` note above), and
+   the **USB-C sealing plug**
    — without which spec §5.4's mitigation is only two-thirds present. All catalogue work.
 2. **Design-review row 1 — the CK JS202011CQN switch throw-pairing.** Open since Task 9, still
    unverified against any document. KiCad's own footprint cites the datasheet
    (`ckswitches.com/media/1422/js.pdf`). A real electrical question: which pole pairs with which
    throw decides whether the charge-inhibit interlock works in the direction everyone assumes.
    Currently deferred to Task 14 check 8.
-3. **Regroup the gauge LEDs — but only *before* any hand-routing.** `D6` is at x=53.32 while
+3. **Regroup the gauge LEDs — but only *before* any hand-routing.** On the frozen board (these are
+   its own designators, verified directly against `shook.kicad_pcb`, not the schematic/BOM's — the
+   same four LEDs are `D7`–`D10` there; see the `D1` note above) `D6` is at x=53.32 while
    `D7`/`D8`/`D9` sit at 5.28/11.04/16.80, so a three-segment battery gauge has one segment 37 mm
    from the other two with charge-status between them. Nothing is electrically wrong; it is a
    usability defect against `floorplan.md`'s own "one panel cutout, one purpose" reasoning. It
@@ -182,7 +187,9 @@ load the board; they belong in `shook.kicad_pro`. And `min_clearance` there is a
 clearance DRC applies between nets — that comes from the net class.
 
 **`INNER_H_MM` = 21.5 is not a free number.** Three things bound it at once: the 18650 in its floor
-bay (18.5 + clearance), `D10` (19.20 above the cavity floor), and `J3`'s barrel tip (21.30, i.e.
+bay (18.5 + clearance), `D10` (19.20 above the cavity floor — `D10` is the board's and
+`enclosure/gen_enclosure.py`'s own designator for the THT `WP7113ID` USB-CONNECTED indicator; the
+schematic/BOM call this same part `D11`, see the `D1` note above), and `J3`'s barrel tip (21.30, i.e.
 0.20 below the lid). Raising it "to give the BNC room" does not work — a plug cannot reach a barrel
 that ends flush with a lid at *any* cavity height — and it costs battery and board clearance. The
 clamp pillar's entire buckling chain derives from it (`enclosure/README.md`, "Task 12d"), and note
