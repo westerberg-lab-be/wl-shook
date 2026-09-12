@@ -477,11 +477,17 @@ def _place_charger(sch, refs):
     WHAT THE INTERLOCK DOES NOT COVER (spec Sec 5.4, brief Step 2): plugging a USB cable in
     bonds this board's ground to mains earth through the VBUS return the instant the
     connector mates, whether or not Q1 is conducting -- Q1 stops CURRENT, it does not and
-    cannot stop that galvanic path. Nothing on this board catches that. VBUS_DET (see
-    _place_vbus_det() below) taps raw VBUS UPSTREAM of Q1 for exactly this reason -- it must
-    read "cable in" even while Q1 blocks charging -- and drives the USB-CONNECTED indicator
-    on the Task 7 sheet; that indicator is the ONLY defence against a cable left plugged in
-    without charging.
+    cannot stop that galvanic path. Nothing on this board catches that. STILL TRUE, UNCHANGED
+    IN KIND, after Task 6 fix round 1 gave the return its own net (VBUS_RTN, see the CM
+    choke's own placement comment below): the bond now runs through winding B's own DCR (a
+    real but small resistance, tens of milliohms) instead of a dead-short trace, which is a
+    change in DEGREE, not in KIND -- AGND is still directly, resistively committed to
+    whatever the cable's own ground is doing the instant the connector mates, exactly the
+    galvanic path this paragraph describes and exactly what spec Sec.5.4 already accepts as
+    residual. VBUS_DET (see _place_vbus_det() below) taps raw VBUS UPSTREAM of Q1 for exactly
+    this reason -- it must read "cable in" even while Q1 blocks charging -- and drives the
+    USB-CONNECTED indicator on the Task 7 sheet; that indicator is the ONLY defence against a
+    cable left plugged in without charging.
     """
     refs["cc_r"] = []
 
@@ -491,8 +497,18 @@ def _place_charger(sch, refs):
         X_J2, Y_J2, footprint=FOOTPRINT_USB_C,
         extra_props={"MPN": "USB4125-GF-A", "Manufacturer": "GCT"},
     )
+    # FIX ROUND 1 (Task 6 coordinator ruling, post-review): J2's own GND pins (A12/B12) and
+    # shell (SH) moved OFF AGND onto a new net, VBUS_RTN -- the cable-side return conductor,
+    # now electrically distinct from the board's own internal AGND. This is what makes the
+    # CM choke below a REAL common-mode choke rather than a single-winding inductor: a CM
+    # choke needs BOTH conductors of the pair (VBUS and its return) threaded through it, and
+    # before this fix round there was no second, electrically distinct conductor to thread --
+    # see this same function's own "USB-C INPUT FILTERING" comment block, just below, for
+    # the full reasoning and why the original round-1 "leave winding B unused" choice was
+    # wrong, not merely incomplete. VBUS keeps its own identity (still the net at J2's own
+    # VBUS pins, per this task's stated interface); only the RETURN side gets the new name.
     j2_map = {
-        "A9": "VBUS", "B9": "VBUS", "A12": "AGND", "B12": "AGND", "SH": "AGND",
+        "A9": "VBUS", "B9": "VBUS", "A12": "VBUS_RTN", "B12": "VBUS_RTN", "SH": "VBUS_RTN",
         "A5": "CC1", "B5": "CC2",
     }
     for num, net in j2_map.items():
@@ -500,13 +516,30 @@ def _place_charger(sch, refs):
         sch.label(net, x, y)
     refs["j2"] = j2_ref
 
-    # 5.1k sink-advertisement resistors, CC1/CC2 to AGND (brief Step 2, verbatim value).
-    r_cc1 = two_pin(sch, "Device", "R", "R", "5.1k", X_CC, Y_CC, "CC1", "AGND", footprint=FOOTPRINT_R)
-    r_cc2 = two_pin(sch, "Device", "R", "R", "5.1k", X_CC + SAT_DX, Y_CC, "CC2", "AGND", footprint=FOOTPRINT_R)
+    # 5.1k sink-advertisement resistors, CC1/CC2 to VBUS_RTN (fix round 1 -- WAS AGND).
+    # CC1/CC2 are cable-side terminations: a CC pulldown advertises current capability by
+    # presenting 5.1k between the CC pin and the SAME local ground the connector's own GND
+    # pins present to the host, which is now VBUS_RTN, not the board's internal AGND -- the
+    # host reads CC relative to ITS OWN ground, reached via the cable's return conductor
+    # (VBUS_RTN), not through winding B. Referencing AGND instead would put the DC drop
+    # winding B develops under charge current (a few tens of mV at the ~500mA ISET
+    # programs, see the choke's own comment below) directly into the CC measurement,
+    # perturbing exactly the signal a host uses to decide how much current it may supply --
+    # a real, if small, correctness defect, not just a style preference. This is the answer
+    # to the coordinator's own "work it out and say why."
+    r_cc1 = two_pin(sch, "Device", "R", "R", "5.1k", X_CC, Y_CC, "CC1", "VBUS_RTN", footprint=FOOTPRINT_R)
+    r_cc2 = two_pin(sch, "Device", "R", "R", "5.1k", X_CC + SAT_DX, Y_CC, "CC2", "VBUS_RTN", footprint=FOOTPRINT_R)
     refs["cc_r"] += [r_cc1, r_cc2]
 
-    # USB entry bypass, raw VBUS to AGND -- stays upstream of Q1, right at the connector.
-    c_vbus_in = two_pin(sch, "Device", "C", "C", "1uF", X_CC, Y_CC + SAT_DY, "VBUS", "AGND", footprint=FOOTPRINT_C_SMALL)
+    # USB entry bypass, raw VBUS to VBUS_RTN (fix round 1 -- WAS AGND). Stays upstream of Q1
+    # AND upstream of both choke windings, right at the connector. Referencing VBUS_RTN
+    # rather than AGND here for the same reason the TVS below must: a cap from VBUS straight
+    # to the board's internal AGND would bypass BOTH windings in parallel with the choke
+    # itself, shorting out its common-mode impedance at any frequency where 1uF's own
+    # impedance (well under 1ohm above a few hundred kHz) undercuts it -- defeating the part
+    # this task exists to add, silently, the same class of "looks like protection, isn't"
+    # trap the TVS window's own reasoning warns about.
+    c_vbus_in = two_pin(sch, "Device", "C", "C", "1uF", X_CC, Y_CC + SAT_DY, "VBUS", "VBUS_RTN", footprint=FOOTPRINT_C_SMALL)
     refs["vbus_in_c"] = c_vbus_in
 
     # USB-C INPUT FILTERING (Task 6, spec Sec.4.5). Safe here specifically because Sec.5.3's
@@ -516,11 +549,47 @@ def _place_charger(sch, refs):
     # This does NOT close Sec.5.4's residual: plugging the cable in bonds ground through the
     # VBUS return whether or not current flows. That stays open and accepted. Do not let a
     # later reader mistake this block for the fix.
+    #
+    # FIX ROUND 1 (post-review ruling): a common-mode choke needs BOTH conductors of the
+    # pair threaded through it -- one winding on the line, one on its return -- or it is not
+    # actually doing common-mode rejection, regardless of what part sits in the footprint.
+    # The original round used only winding A (VBUS -> VBUS_F) and left winding B unconnected
+    # because AGND was the only ground net in scope and threading it through a second
+    # winding looked like a bigger, unauthorized architecture change. The reviewer's ruling:
+    # do it anyway, correctly scoped -- J2's own GND pins (A12/B12) and shell (SH) move off
+    # AGND onto a new net, VBUS_RTN (see j2_map above), and winding B goes between VBUS_RTN
+    # and AGND. AGND remains the single, unified board reference; VBUS_RTN is not a second
+    # reference, it is the cable-side name for the same node, reached from AGND through
+    # winding B's own small DCR. See that winding's own placement below for the full
+    # before/after electrical argument (DC bonding, dot convention, CC1/CC2, current rating).
     assert TVS_STANDOFF_V and TVS_CLAMP_MAX_V, "Step 3 was skipped -- see FOOTPRINT_TVS"
 
-    # TVS first, right at the connector in parallel with c_vbus_in -- clamps raw VBUS to
-    # AGND before any series impedance, so it sees the full surge rather than one already
-    # softened by the choke.
+    # TVS first, right at the connector, clamping the PAIR (VBUS to VBUS_RTN) ahead of both
+    # windings -- fix round 1: was VBUS-to-AGND. A surge arrives on the pair it was coupled
+    # onto (VBUS and the cable's own return, now VBUS_RTN) and has to be shunted across that
+    # SAME pair; clamping to AGND instead would route the surge current back through winding
+    # B to reach the clamp, adding that winding's own impedance (small at DC, real at the
+    # fast edge rates a surge/ESD event actually has) into the protection path for no
+    # reason, and would present the clamp's own let-through voltage as an ADDITIONAL offset
+    # between VBUS_RTN and AGND on top of whatever winding B itself drops. Clamping directly
+    # across the pair it arrives on avoids both problems -- the TVS sees the full surge
+    # rather than one already softened (or routed the wrong way) by an inductor.
+    #
+    # MPN (fix round 1 -- was deferred to Task 7; added now per the coordinator's ruling
+    # that the suite must end green, i.e. every non-passive needs an orderable part number).
+    # SMAJ6.0A-13-F (Diodes Incorporated), unidirectional SMA TVS. Verified against the real
+    # manufacturer datasheet (Diodes Inc DS19005 Rev. 19-2, October 2021,
+    # https://www.diodes.com/assets/Datasheets/SMAJ5.0CA-SMAJ200CA.pdf, retrieved via
+    # DigiKey this session and read in full, not taken from the search-result summary),
+    # Electrical Characteristics table, SMAJ6.0(C)A row: VRWM (reverse standoff) = 6.0V,
+    # Max. Clamping Voltage VC = 10.3V @ IPP = 38.8A (8/20us), UNI- marking "HG" (Note 8:
+    # the plain "A" suffix with no "C" is the unidirectional version -- this is that one,
+    # not SMAJ6.0CA). 6.0V is the smallest standard standoff step at or above this design's
+    # own 5.5V floor (the next step down, SMAJ5.0A at 5.0V, does not clear it); 10.3V clamp
+    # sits comfortably inside the <=20V ceiling with room to spare. DigiKey part
+    # 768799 / SMAJ6-0A-13-F, 203,874 in stock, Active, not discontinued or EOL at search
+    # time -- Task 7 still owns the full procurement evidence row (price, lead time,
+    # lifecycle re-check at BOM-lock time), this is not a substitute for that.
     #
     # KNOWN COSMETIC RENDERING OVERLAP, NOT FIXED (same class as U3's own note in
     # _place_doubler() above): D_TVS's pin 1 (A1, at local x=-3.81) is a LEFT-side pin, and
@@ -531,15 +600,18 @@ def _place_charger(sch, refs):
     # names for U3 (LP2951); Q1's own Gate/pin-1 label ("SW_CHG_INH", pre-existing, fix
     # round 1) shows the identical overlap for the identical reason -- confirmed by
     # rendering this sheet to SVG and inspecting it (Task 6 self-review), not new here.
-    # The CM choke's own pin 1 below has the same left-side geometry and the same mild
-    # overlap. Wiring correctness does not depend on this rendering -- confirmed
-    # independently via the exported netlist (task-6-report.md) -- so, matching that same
-    # precedent, this is named rather than worked around: fixing it means either patching
-    # the vendored kicad_sch.py (required to stay byte-identical to wl-sync's copy) or
-    # hand-picking per-symbol label offsets this generator has no mechanism for.
+    # The CM choke's own pins 1 and 3 below (both left-side, fix round 1's winding B now
+    # labels pin 3 too, where it used to be a plain no_connect mark) show the same mild
+    # overlap, now against the choke's own "CM choke (USB)" Value text as well. Wiring
+    # correctness does not depend on this rendering -- confirmed independently via the
+    # exported netlist (task-6-report.md) -- so, matching that same precedent, this is named
+    # rather than worked around: fixing it means either patching the vendored kicad_sch.py
+    # (required to stay byte-identical to wl-sync's copy) or hand-picking per-symbol label
+    # offsets this generator has no mechanism for.
     d_tvs = two_pin(sch, "Device", "D_TVS", "D", f"TVS {TVS_STANDOFF_V}V",
-                    X_TVS, Y_TVS, "VBUS", "AGND",
-                    footprint=FOOTPRINT_TVS)
+                    X_TVS, Y_TVS, "VBUS", "VBUS_RTN",
+                    footprint=FOOTPRINT_TVS,
+                    extra_props={"MPN": "SMAJ6.0A-13-F", "Manufacturer": "Diodes Incorporated"})
     refs["tvs"] = d_tvs
 
     cmc_ref = sch.next_ref("L")
@@ -553,31 +625,60 @@ def _place_charger(sch, refs):
     # in/out"), winding B = pins 3/4 ("return in/out"), exactly the pairing this task's
     # own brief names.
     #
-    # Winding A carries VBUS: pin 1 (dot, upstream/connector side) -> pin 2 (downstream,
-    # VBUS_F). Winding B (pins 3/4) is DELIBERATELY left unused rather than threaded onto
-    # AGND: this board has exactly one AGND net, J2's own GND pins (A12/B12/SH, in j2_map
-    # above) already sit on it directly and are untouched by this task, and there is no
-    # second, electrically distinct "cable-side ground" node in scope here to run through
-    # a second winding. Splitting AGND into an upstream/downstream pair the way VBUS/
-    # VBUS_F splits would be a real, separate grounding-architecture change -- not
-    # something this task's own interface ("Produces: new net VBUS_F", nothing else)
-    # authorizes, and not something spec Sec.4.5/Sec.5.4 asks for (Sec.5.4's ground-
-    # through-the-VBUS-return residual is explicitly unchanged by this task). Wiring
-    # winding B in series with winding A on the SAME VBUS/VBUS_F path instead (so that
-    # one physical line threads through both windings) is exactly the "two series
-    # inductors" mistake the brief's own comment warns against -- it would filter
-    # differential-mode current, the current this circuit actually needs to pass, not
-    # common-mode noise, worse than no part at all. Pins 3/4 are marked no_connect()
-    # below instead, matching this sheet's own treatment of every other genuinely-unused
-    # pin (LM2660's OSC, LP2951's SENSE/VTAP/ERROR, above).
+    # FIX ROUND 1 (post-review ruling, replacing round 1's own "leave winding B unused"):
+    # BOTH windings are now used, matching a real common-mode choke's own two-conductor
+    # topology. Winding A: pin 1 (dot, upstream/connector side) = VBUS -> pin 2
+    # (downstream) = VBUS_F, unchanged. Winding B: pin 3 (dot, upstream/connector side) =
+    # VBUS_RTN -> pin 4 (downstream) = AGND.
+    #
+    # DOT ORIENTATION, derived rather than guessed: both dots (pins 1 and 3) sit on the
+    # SAME physical side of the symbol (the connector/upstream side), so for two currents
+    # each defined as "entering its own winding's dot," their fluxes ADD -- that is the
+    # common-mode case (noise current flowing the SAME direction on both conductors, e.g.
+    # both "into the board"), which is exactly what should see HIGH impedance. Normal
+    # charging current does the opposite by construction: it enters winding A's dot (flows
+    # VBUS -> VBUS_F, into the board) and, to complete the circuit, an equal return current
+    # must flow OUT of the board on the other conductor at the same instant -- i.e. AGND
+    # side -> VBUS_RTN side in winding B, which is INTO the non-dot end (pin 4) and OUT of
+    # the dot end (pin 3). One current effectively enters its winding's dot, the other
+    # exits it, so their flux contributions SUBTRACT and (for equal magnitudes, which
+    # charge conservation guarantees) cancel -- LOW impedance to the current this circuit
+    # actually needs to pass. Putting winding B's dot on the connector side (pin 3 =
+    # VBUS_RTN, matching winding A's own pin 1 = VBUS) is what makes this cancellation
+    # happen; putting it the other way around would swap the two cases -- high impedance to
+    # charging current, none to common-mode noise -- which is precisely the "two series
+    # inductors" failure mode the brief's own comment warns is worse than no part at all.
+    #
+    # THE FLOAT DOES NOT CHANGE. AGND is still the single, unified board reference --
+    # VBUS_RTN is not a second one. The two are connected by exactly one path, winding B's
+    # own DCR (a real but small resistance at DC, on the order of tens of milliohms for a
+    # choke in this class), so the board remains DC-bonded to the cable's own ground
+    # whenever the connector mates, exactly as spec Sec.5.4's residual already states and
+    # exactly as before this fix round -- a few tens of mV of ripple/offset under charge
+    # current is not a new galvanic path, it is a small series impedance added to the one
+    # that was already a dead short. Confirmed structurally, not just argued: see
+    # test_usb_return_is_isolated_through_the_choke_not_bonded_directly() in
+    # tests/test_netlist.py, which asserts winding B is the ONLY component bridging
+    # VBUS_RTN and AGND.
+    #
+    # CURRENT RATING, a NEW selection criterion this fix round adds and Task 7 must apply
+    # when it picks the real choke MPN: winding B is no longer a low-current sense/leakage
+    # path. With J2's own GND pins moved off AGND, winding B is now the ONLY route back to
+    # AGND for the full USB charge current (~500mA, this sheet's own ISET programming,
+    # R5/ISET_NODE above) whenever Q1 is on -- not just the pull-up's ~50uA. The chosen
+    # part's rated DC current (not just its impedance-at-frequency spec) must clear that
+    # with margin, on BOTH windings, or the choke saturates or overheats under normal
+    # charging. Task 7's own MPN search for this part must check that figure explicitly.
+    #
+    # Pins 3/4 are no longer no_connect() -- see above.
     cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["1"])
     sch.label("VBUS", cx, cy)
     cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["2"])
     sch.label("VBUS_F", cx, cy)
     cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["3"])
-    sch.no_connect(cx, cy)
+    sch.label("VBUS_RTN", cx, cy)
     cx, cy = pin_pos(X_CMC, Y_CMC, cmc_pins["4"])
-    sch.no_connect(cx, cy)
+    sch.label("AGND", cx, cy)
     refs["cmc"] = cmc_ref
 
     # Q1: the interlock (module docstring + this function's own docstring above).
@@ -1149,6 +1250,16 @@ def build() -> tuple[Sch, dict]:
     # BOTH passive, unlike VBUS_CHG's charger VIN or VDBL_FILT's LDO IN, neither of which is
     # power_in-typed here. `kicad-cli sch erc` confirms this empirically (0 violations with
     # no VBUS_F flag added), not merely by this reasoning alone -- see task-6-report.md.
+    #
+    # VBUS_RTN is Task 6 fix round 1's own new net (the coordinator's ruling that the CM
+    # choke needs both conductors of the pair threaded through it -- see _place_charger()'s
+    # own comment on the choke's placement) and ALSO gets no PWR_FLAG, same reasoning as
+    # VBUS_F: every pin on it (J2's A12/B12/SH, the CC1/CC2 pull-downs' own far pins,
+    # c_vbus_in's own pin, the TVS's own pin, and the CM choke's winding-B pin 3) is
+    # passive-typed -- confirmed directly from the exported netlist's own `pintype` field
+    # for every node on this net, not assumed -- so there is no power_in pin anywhere on it
+    # for ERC's power_pin_not_driven rule to fire against. `kicad-cli sch erc` confirms this
+    # empirically too (0 violations with no VBUS_RTN flag added).
     sch.power_flag("VBAT", GRID(X_PWRFLAG0), GRID(Y_PWRFLAG))
     sch.power_flag("VBUS", GRID(X_PWRFLAG0 + PWRFLAG_DX), GRID(Y_PWRFLAG))
     sch.power_flag("VBUS_CHG", GRID(X_PWRFLAG0 + 2 * PWRFLAG_DX), GRID(Y_PWRFLAG))

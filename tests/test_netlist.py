@@ -898,3 +898,71 @@ def test_usb_input_is_filtered_and_clamped():
     assert _refs_on_net(pads, "VBUS_F", "L") or _refs_on_net(pads, "VBUS", "L"), (
         "VBUS needs a common-mode choke"
     )
+
+
+def test_usb_return_is_isolated_through_the_choke_not_bonded_directly():
+    """Fix round 1 (post-review ruling on Task 6): the first cut of this filter used only
+    one winding of the CM choke and left the second unconnected. That is not a common-mode
+    choke -- CM rejection comes from two conductors of a pair sharing a core, and a single
+    winding is just a series inductor with no CM benefit at all, plus unwanted DC series
+    impedance in the charge path. The fix: J2's own GND pins (A12/B12) and shell move off
+    AGND onto a new net, VBUS_RTN, and the choke's second winding bridges VBUS_RTN back to
+    AGND -- see gen_shook_power.py's own comment on that placement for the full electrical
+    argument (dot convention, why the float does not change, the new DC-current-rating
+    criterion this adds for Task 7's own choke MPN search).
+
+    This test is the "verify explicitly, don't assume" the coordinator's ruling asked for:
+    it does not re-derive the electrical argument, it checks the STRUCTURE that argument
+    depends on actually holding in the generated netlist.
+    """
+    pads = parse_netlist(NETLIST)
+    present = nets()
+    assert "VBUS_RTN" in present, "the USB cable-side return must exist as its own net"
+
+    # Exactly one L-prefixed part (the choke's winding B) bridges VBUS_RTN and AGND. 0 would
+    # mean the return is either bonded directly to AGND again (no choke in the return path)
+    # or floating (broken charging, since charge current has nowhere to return to); 2+ would
+    # mean an extra path defeats the choke's own common-mode impedance.
+    l_bridges = [
+        ref for ref, by_pad in pads.items()
+        if ref.startswith("L") and {"VBUS_RTN", "AGND"} <= set(by_pad.values())
+    ]
+    assert len(l_bridges) == 1, (
+        f"expected exactly one choke winding bridging VBUS_RTN and AGND, found {l_bridges}"
+    )
+
+    # Nothing ELSE bridges VBUS_RTN and AGND directly -- that would bypass winding B and
+    # silently recreate the direct bond this fix round exists to route through the choke.
+    other_bridges = [
+        ref for ref, by_pad in pads.items()
+        if not ref.startswith("L") and {"VBUS_RTN", "AGND"} <= set(by_pad.values())
+    ]
+    assert not other_bridges, (
+        f"components bridging VBUS_RTN and AGND directly, bypassing the choke's own "
+        f"winding: {other_bridges}"
+    )
+
+    # The TVS clamps the pair as it actually arrives (VBUS/VBUS_RTN), not VBUS/AGND --
+    # clamping past the return winding would route surge current around it.
+    tvs_refs = [
+        ref for ref, by_pad in pads.items()
+        if ref.startswith("D") and {"VBUS", "VBUS_RTN"} <= set(by_pad.values())
+    ]
+    assert len(tvs_refs) == 1, (
+        f"expected exactly one TVS bridging VBUS and VBUS_RTN, found {tvs_refs}"
+    )
+
+    # J2's own GND pins and shell actually moved -- the whole point of this fix round.
+    values = parse_component_values(NETLIST)
+    j2_refs = [ref for ref, v in values.items() if v == "USB-C (power only)"]
+    assert len(j2_refs) == 1, f"expected exactly one J2 component, found {j2_refs}"
+    j2_pads = pads[j2_refs[0]]
+    rtn_pins = {pad for pad, net in j2_pads.items() if net == "VBUS_RTN"}
+    assert rtn_pins == {"A12", "B12", "SH"}, (
+        f"J2's GND pins (A12/B12) and shell (SH) must be on VBUS_RTN, found on VBUS_RTN: "
+        f"{rtn_pins}"
+    )
+    assert "AGND" not in j2_pads.values(), (
+        "J2 must have no pin left directly on AGND after this fix round -- the whole "
+        "point is that the connector-side return no longer bonds straight to it"
+    )
