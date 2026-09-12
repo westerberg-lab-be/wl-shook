@@ -19,6 +19,13 @@ Q1/Q2/D5 rows this test correctly gates:
   - TP: procurement-check.md's own words for TP1 -- "a bare plated pad.
     Nothing to order." A test point isn't a passive being exempted from
     sourcing; it is a pad with no part to source at all.
+  - FB: added Phase 2 Task 4 (EMC, spec Sec.4.3's output ferrite). Not in
+    procurement-check.md -- that snapshot predates it -- but the same
+    series-based policy L was pre-included for applies here too: a ferrite
+    bead is ordered by spec (impedance-at-frequency, DCR_max), not
+    individually researched, and task-4-brief.md's own correction is
+    explicit that the real MPN is a later task's job, once a manufacturer
+    part is selected and checked against its datasheet.
 """
 import re
 from pathlib import Path
@@ -38,7 +45,7 @@ THT_ONLY_VALUES = {
 #: Reference prefixes exempt from the MPN requirement (see module docstring).
 #: Compared by EXACT equality against the ref with trailing digits stripped --
 #: NOT startswith, which would let "RV" match "R" and wrongly exempt RV1.
-PASSIVE_PREFIXES = {"R", "C", "L", "TP"}
+PASSIVE_PREFIXES = {"R", "C", "L", "TP", "FB"}
 
 
 def parse_placed_parts():

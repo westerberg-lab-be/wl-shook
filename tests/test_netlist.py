@@ -713,9 +713,13 @@ def test_high_pass_is_two_hertz_and_identical_on_all_three_axes():
 
 
 def test_output_series_resistor_is_the_specified_hundred_ohms():
+    # The resistor's downstream node is OUT_PROT, not SHOOK_OUT, since Sec.4.3 added
+    # a ferrite and a shunt cap between it and the connector (see
+    # test_output_has_rf_ingress_filtering_at_the_connector) -- the resistor itself is
+    # unchanged, still 100ohm, still the first thing off the buffer.
     _ensure_netlist()
     pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)
-    ref, r = _part_between(pads, values, "BUF_OUT", "SHOOK_OUT", "R")
+    ref, r = _part_between(pads, values, "BUF_OUT", "OUT_PROT", "R")
     assert r == 100.0, f"{ref} is {r} ohms, not the specified 100R"
 
 
@@ -739,3 +743,37 @@ def test_doubler_output_is_filtered_before_it_reaches_the_ldo():
     # The reservoir stays at the pump's own pin -- it is the filter's SOURCE, not its
     # shunt, and moving it behind the inductor would starve the LM2660.
     assert _refs_on_net(pads, "VDBL_RAW", "C"), "C5 must stay on VDBL_RAW"
+
+
+def test_output_has_rf_ingress_filtering_at_the_connector():
+    # Spec Sec.4.3. The BNC is the one cable that leaves the box, so it is the one
+    # path for rig RF to arrive. Sec.6's contract fixes output impedance at 100ohm
+    # series with clamps at the connector, so the filter must sit OUTSIDE the 100ohm
+    # and the clamps must stay at J3.
+    _ensure_netlist()
+    pads = parse_netlist(NETLIST)
+    values = parse_component_values(NETLIST)
+    present = nets()
+    assert "OUT_PROT" in present, "the node between the 100ohm and the ferrite must exist"
+
+    _ref, ohms = _part_between(pads, values, "BUF_OUT", "OUT_PROT", "R")
+    assert ohms == pytest.approx(100.0, rel=0.01), (
+        "the published 100ohm output impedance must stay between the buffer and "
+        "everything capacitive -- it is also what keeps the buffer stable into the shunt"
+    )
+
+    # The ferrite's value ("600R@100MHz") is an impedance-at-frequency spec, not a
+    # parseable scalar -- test_si_value_parser_rejects_what_it_cannot_read asserts
+    # _si_value() keeps rejecting it -- so it is reached here by connectivity via
+    # _refs_on_net(), never through a _part_between()-style value assertion, which
+    # would call _si_value() on it and raise.
+    fb_refs = set(_refs_on_net(pads, "OUT_PROT", "FB")) & set(_refs_on_net(pads, "SHOOK_OUT", "FB"))
+    assert len(fb_refs) == 1, (
+        f"expected exactly one ferrite bridging OUT_PROT and SHOOK_OUT, found {fb_refs}"
+    )
+
+    _cref, farads = _part_between(pads, values, "SHOOK_OUT", "AGND", "C")
+    assert farads == pytest.approx(1e-9, rel=0.01), f"shunt must be 1nF, got {farads}"
+
+    # D5's clamp stays at the connector, not behind the ferrite.
+    assert "D5" in _refs_on_net(pads, "SHOOK_OUT", "D"), "D5 must stay on SHOOK_OUT"

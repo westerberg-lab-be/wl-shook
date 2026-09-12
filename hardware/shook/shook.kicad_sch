@@ -2,7 +2,7 @@
 	(version 20231120)
 	(generator "wl-sync-gen")
 	(generator_version "8.0")
-	(uuid "7dad3d7c-0735-4f1a-87da-f836c5b65e97")
+	(uuid "172de813-9e39-4c9e-9258-7eac1c4919b3")
 	(paper "A3")
 	(lib_symbols
 
@@ -21,7 +21,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "b6ec9e92-3b30-4b17-9e88-4a4b2bc905a5")
+		(uuid "60061d47-9f30-43b5-a6ed-449415fadb67")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -32,7 +32,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/7dad3d7c-0735-4f1a-87da-f836c5b65e97"
+				(path "/172de813-9e39-4c9e-9258-7eac1c4919b3"
 					(page "2")
 				)
 			)
@@ -52,7 +52,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "ea09e32c-0ed7-4ee7-8a9a-413f4d656e3f")
+		(uuid "05d116c8-80de-4712-bfd2-fecfcfa669d6")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -63,7 +63,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/7dad3d7c-0735-4f1a-87da-f836c5b65e97"
+				(path "/172de813-9e39-4c9e-9258-7eac1c4919b3"
 					(page "3")
 				)
 			)
@@ -83,7 +83,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "68651d96-1476-40c5-8a0a-f42c8e5e7da7")
+		(uuid "adc7dda5-343a-45d2-a5a9-880b0cb662b5")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -94,7 +94,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/7dad3d7c-0735-4f1a-87da-f836c5b65e97"
+				(path "/172de813-9e39-4c9e-9258-7eac1c4919b3"
 					(page "4")
 				)
 			)
@@ -114,7 +114,7 @@
 		(fill
 			(color 0 0 0 0.0000)
 		)
-		(uuid "753dea93-9f06-43a9-8eef-d193d5d3a1b8")
+		(uuid "b317e466-1ffa-49e4-a9ea-13de431ada1c")
 		(property "Sheetname" "indicators"
 			(at 287.02000000000004 19.05 0)
 			(effects (font (size 1.27 1.27)) (justify left bottom))
@@ -125,7 +125,7 @@
 		)
 		(instances
 			(project "shook"
-				(path "/7dad3d7c-0735-4f1a-87da-f836c5b65e97"
+				(path "/172de813-9e39-4c9e-9258-7eac1c4919b3"
 					(page "5")
 				)
 			)
