@@ -1251,19 +1251,34 @@ remaining 2.0 mm — the dish floor and the dish, exactly as specified.
   slider cap and a captive plunger are the obvious improvements and both need a fastener or
   clip nobody has specified. For a power switch on a device bolted to an animal chair, being
   hard to knock is arguably the right side to err on.
-- **`D6`–`D9` — 15.8 mm down a Ø3.0 hole is not an indicator.** The bore is a press fit for a
-  standard 3 mm light pipe; **the pipe is UNSOURCED**, like the cell contacts and the boss
-  counterbores. Without one these four are barely visible, and `D9` is charge status while
-  `D6`–`D8` are the battery gauge — the only warning this design has, since spec decision 9
-  declined a cutoff.
+- **The four gauge/charge-status LEDs — 15.8 mm down a Ø3.0 hole is not an indicator.** The
+  bore is a press fit for a standard 3 mm light pipe; **the pipe is UNSOURCED**, like the cell
+  contacts and the boss counterbores. Without one these four are barely visible. Three are the
+  battery gauge and one is charge status, but nothing in the footprint distinguishes which is
+  which — all four are the same `LED_SMD:LED_1206_3216Metric` part, which is exactly why
+  `LID_OPENINGS` carries them as one `count=4` entry rather than four named ones, its own
+  purpose string saying so rather than silently losing the distinction (see the BOM). The
+  battery gauge is the only warning this design has that the cell is running low, since spec
+  decision 9 declined a cutoff.
 
-**A floorplan consequence worth flagging back at the board.** The re-pack scattered the gauge
-LEDs: `D6` is now at x=53.32 while `D7`/`D8`/`D9` sit at x=5.28/11.04/16.80. `D6`–`D8` are a
-three-segment battery gauge and should read as a group; one of them is now 37 mm from the
-other two, with the charge-status LED in between. Nothing is electrically wrong and this
+**A floorplan consequence, already fixed upstream of this generator.** The 2026-08-15 re-pack
+that pulled `J2` to the board edge scattered the battery gauge: of its three LED segments, one
+ended up 37 mm from the other two, with the charge-status LED — a separate, fourth LED sharing
+the same footprint — sitting between them in x. Nothing was electrically wrong, and this
 generator does not fix board placement — but a gauge whose segments are not adjacent is a
 usability defect, and `floorplan.md`'s own "one panel cutout, one purpose" reasoning argues
 against it.
+
+**Phase 3 Task 3b fixed it, in the generator that will produce the next board**
+(`hardware/gen/gen_shook_pcb.py`, not this one): the four gauge/charge-status LEDs now get a
+dedicated, reserved placement run of their own rather than falling into the ordinary pack
+around them, landing on one shared row with the outermost two spanning under 25 mm in x —
+`gen_shook_pcb.py` asserts both properties itself at generation time.
+`tests/test_placement.py::test_the_four_gauge_leds_are_contiguous` (`xfail(strict=True)`,
+reason "the board regenerates in Phase 3 Task 9") checks the identical pair against the
+*committed* board, still fails today because that board predates Task 3b, and is expected to
+flip to passing — with `strict=True` turning a forgotten marker into a hard failure — the
+moment Task 9 regenerates and commits the real one.
 
 ### What the BNC still needs
 
@@ -1572,33 +1587,54 @@ recorded here so the next session does not repeat the search.
 
 ### Blocked on Phase 3 — do not pick these yet
 
-- **Light pipes for `D6`–`D9`.** Bivar's **`PLP2`** family is Active and deep in stock (`PLP2-125`,
-  `PLP2-250`, `PLP2-500` — 0.125/0.250/0.500 in, ~$0.69–0.74, 120 k–290 k on hand), so availability
-  is not the problem. Two things are:
-  1. **The LEDs are about to move.** `docs/CHECKPOINT.md` carries the gauge-LED regrouping as an
-     open usability defect — `D6` sits at x = 53.32 while `D7`/`D8`/`D9` sit at 5.28/11.04/16.80,
-     one segment 37 mm from the other two — and says explicitly that it needs a re-place and
-     re-route, so it should happen *before* anyone hand-finishes the board. Phase 3 re-places and
-     re-routes. A light pipe is selected for a position and a length; picking one now sizes
-     hardware to a layout that is deliberately about to change.
-  2. **`D10` is not the same problem as `D6`–`D9`.** It is a 5 mm THT part that stands proud of the
-     board; the other four are flat 1206s. Those need *different pipe types*, not merely different
-     lengths, and the length of either is the board-to-lid-underside gap, which the lid dish
-     geometry sets and which is not yet cut.
-- **Counterbore geometry** — already recorded above as blocked, and still is, for the reason below.
+- **Light pipes for the flat 1206 gauge/charge-status LEDs.** Bivar's **`PLP2`** family is
+  Active and deep in stock (`PLP2-125`, `PLP2-250`, `PLP2-500` — 0.125/0.250/0.500 in,
+  ~$0.69–0.74, 120 k–290 k on hand), so availability is not the problem. What was blocking a
+  pick on 2026-09-12, re-checked against what Task 3b and Task 8b actually did rather than
+  repeated as written:
+  1. **The LEDs were about to move — Phase 3 Task 3b has since re-placed them.**
+     `docs/CHECKPOINT.md` carried the gauge-LED regrouping as an open usability defect: one of
+     the battery gauge's three segments sat 37 mm from the other two, with the charge-status
+     LED between them. `hardware/gen/gen_shook_pcb.py` (Task 3b) closed it — the four
+     gauge/charge-status LEDs now get a dedicated, reserved placement run, one shared row,
+     spanning under 25 mm in x, asserted at generation time and checked against the
+     *committed* board by `tests/test_placement.py::test_the_four_gauge_leds_are_contiguous`
+     (`xfail(strict=True)` until Task 9 regenerates it). Task 3b's own comment records this as
+     having unblocked light-pipe selection. So the position half of the original worry is
+     discharged in the generator that will build the next board; what is not yet discharged is
+     the board itself — Task 8b's `board_xy_all()` still reads the *committed*
+     `shook.kicad_pcb`, which predates Task 3b, so there is still no real, current board to
+     size or count hardware against until Task 9 lands.
+  2. **The proud 5 mm THT indicator is not the same problem as the four flat 1206s.** One
+     stands proud of the board; the other four sit flush. Those need *different pipe types*,
+     not merely different lengths — a package distinction the re-pack does not touch. The
+     length for either is the board-to-lid-underside gap, and for the flat-1206 group that gap
+     is a fixed 15.8 mm below the reachable surface (see "Sizing the lid openings," above),
+     set by `INNER_H_MM` and the LED package height alone, not by X-Y position — so the re-pack
+     was never actually a length risk. It just was not worth locking a purchase to while
+     reason 1, above, was still open.
+- **Counterbore geometry** — recorded above as blocked; that reasoning is superseded, not
+  current. See "The bolted joint, resolved" at the end of this document.
 
 ### Blocked on the chair, which is not ours to choose
 
-- **The brass bushing and the captive panel screws are one decision, not two.** This document's own
-  fastener section settles that: *"Captive panel screws, retained in counterbored bosses, are the
-  fastener class for the four chair-mounting points."* The screw threads into the bushing, and its
-  preload reacts within the base/bushing/chair stack. So thread size, length, head style and the
-  captive-retention feature all follow from how the box meets the chair — and spec §7.3 says
-  **"Attachment points on the chair are provided by the owner."** Until those exist, `BUSHING_D_MM`
-  cannot stop being a guess and the counterbore cannot be cut to a real head.
-  **Neither part is DigiKey stock in any case** — press-fit threaded inserts and captive panel
-  screws are fastener supply (McMaster-Carr, Essentra, Accu), not an electronics distributor. A
-  search for M2 press-fit brass inserts returned no in-stock hits there at all.
+- **The bushing is resolved; the screw and its captive feature are still blocked on the
+  chair.** "The bolted joint, resolved" (below) settles what this section used to get
+  backwards: the screw enters from the *chair* side and threads up into a Tappex **`002M2`**
+  insert bonded at the top of the bore, pulling the box down onto the bracket — not the
+  reverse. That resolves the bushing half of what this bullet used to call one decision, not
+  two: `BUSHING_D_MM` is **3.30 mm**, the `002M2`'s own press-in location-hole diameter
+  (Tappex's own 3.00–3.30 mm range for M2), not a guess — `gen_enclosure.py`'s own comment on
+  that constant carries the correction (it used to be 4.2 mm, which matched no M2-class insert
+  at all).
+  **What is still genuinely blocked on the chair:** the captive feature — a counterbore or
+  retaining washer that stops a backed-out screw dropping into the chair mechanism — lives on
+  the *bracket*, not this part, because that is where the screw's head is (spec §7.3); and the
+  screw's own length is `bracket thickness + 9.0 to 10.6 mm`, so it cannot be picked until the
+  owner's bracket thickness is known. **Neither the insert nor the screw is DigiKey stock in
+  any case** — press-fit threaded inserts and captive panel screws are fastener supply
+  (McMaster-Carr, Essentra, Accu), not an electronics distributor. A search for M2 press-fit
+  brass inserts returned no in-stock hits there at all.
 - **Hatch retention** — same class, and additionally depends on a hatch design that is not fixed.
 
 ### Also not found
