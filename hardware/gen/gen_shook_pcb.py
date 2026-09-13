@@ -618,16 +618,18 @@ def main() -> int:
 
     # === Detector + Output edge (all 57 of detector.kicad_sch's references, was 54 before
     # Phase 2 added FB1/C40/TP2 here -- see floorplan.md's Detector region row) ===
-    # R48 (series), FB1/C40 (Sec.4.3 ferrite/shunt, Phase 2 Task 4), TP2 (Sec.4.1 shield-bond
-    # pad, Phase 2 Task 1), D6 (clamp) and J3 (BNC) -- floorplan.md's own "Output edge" -- are
-    # included in this SAME sorted shelf rather than packed separately: small parts tacked
-    # onto an already-sorted pack cost far less board area than giving them their own region
-    # and paying shelf_fill()'s per-call row-wrap overhead a second time (see that function's
-    # own docstring for the measured effect of fragmenting one pack into several).
-    # "Protection at the connector" (floorplan.md's rationale) is about this group staying
-    # adjacent to each other, not about which call placed them, and tallest-first packing
-    # does not break adjacency within the input list. (R48/D6, not R45/D5: Phase 2 inserted
-    # parts ahead of both in generation order -- see floorplan.md's own renumbering note.)
+    # R48 (series), FB1/C40 (Sec.4.3 ferrite/shunt, Phase 2 Task 4), D6 (clamp) and J3 (BNC)
+    # -- floorplan.md's own "Output edge" -- are included in this SAME sorted shelf rather
+    # than packed separately: small parts tacked onto an already-sorted pack cost far less
+    # board area than giving them their own region and paying shelf_fill()'s per-call
+    # row-wrap overhead a second time (see that function's own docstring for the measured
+    # effect of fragmenting one pack into several). "Protection at the connector"
+    # (floorplan.md's rationale) is about this group staying adjacent to each other, not
+    # about which call placed them, and tallest-first packing does not break adjacency
+    # within the input list. (R48/D6, not R45/D5: Phase 2 inserted parts ahead of both in
+    # generation order -- see floorplan.md's own renumbering note.)
+    #
+    # TP2 is the one exception -- see the reservation right after this shelf_fill() call.
     dt = role_refs["detector"]
     dx0, dy0, dx1, dy1 = REGION_DETECTOR
     detector_items = [
@@ -636,13 +638,68 @@ def main() -> int:
         *dt["r_sum"], *dt["sumv_gain_r"], dt["u_sum"],
         *dt["comb_r"], dt["rv_gain"], dt["r_fs"], dt["jp_fs"],
         *dt["ped_r"], *dt["lpf"], dt["sum_byp_c"],
-        dt["r_series"], dt["fb_out"], dt["c_out_rf"], dt["tp_shield"],
+        dt["r_series"], dt["fb_out"], dt["c_out_rf"],
         dt["d_clamp"], dt["j_bnc"],
-    ]
+    ]  # dt["tp_shield"] (TP2) is NOT in this list -- see below.
+
+    # THE SHIELD-BOND PAD'S OWN SLOT, RESERVED BEFORE THIS SHELF PACKS (spec Sec.4.1;
+    # floorplan.md's "Phase 3 placement constraints"; Phase 3 Task 4). "One tie point...
+    # any second tie point silently recreates the loop" -- TP2 has to sit beside J3, not
+    # merely somewhere in the same region. Folded into detector_items with the other 55
+    # references, shelf_fill()'s tallest-first sort has no adjacency term at all and
+    # measurably put them 31.6mm apart (this task's own before-measurement; reproduced by
+    # putting tp_shield back into the list above and deleting this block).
+    #
+    # WHY THIS IS A RESERVED SLOT, NOT A JOINT CLUSTER LIKE THE DOUBLER'S (below). J3
+    # (11.0mm courtyard) is the SINGLE tallest item in the entire 57-reference detector
+    # list (verified directly: the next tallest, U10/U11, is 9.16mm), so shelf_fill()'s
+    # tallest-first sort places it first, unconditionally, at this region's own top-left
+    # corner -- true whether or not TP2 is in the same list. A first attempt pulled J3 OUT
+    # of detector_items to pack it jointly with TP2 (the same technique the doubler cluster
+    # below uses); that measurably cost 2.86mm of extra region height, not the sub-1mm this
+    # region can spend (floorplan.md's own "~0.6mm spendable" figure) -- because removing
+    # J3 shrank row 1's own height from 11.0mm to 9.16mm (U10/U11 becoming its tallest
+    # members instead), which shifted every later row up by that difference and changed
+    # which row lands on the H3 mounting hole, cascading into a measurably worse pack.
+    # Leaving J3 IN detector_items keeps row 1 at its real 11.0mm height and every row
+    # below it exactly where it already was; only TP2's own reserved slot is new.
+    j3_lib, j3_mod = footprints[dt["j_bnc"]].split(":", 1)
+    j3_x0, j3_y0, j3_x1, _j3_y1 = local_courtyard(j3_lib, j3_mod)
+    j3_x, j3_y = dx0 - j3_x0, dy0 - j3_y0  # derived, not typed -- (57.5, 8.5) today
+
+    tp_lib, tp_mod = footprints[dt["tp_shield"]].split(":", 1)
+    tp_x0, tp_y0, tp_x1, tp_y1 = local_courtyard(tp_lib, tp_mod)
+    # One pad-width past J3's own right edge, top-aligned to the same row -- exactly the
+    # slot shelf_fill() itself would give a second row-1 item placed right after J3.
+    tp_x = (j3_x + j3_x1) + 1.2 - tp_x0
+    tp_y = dy0 - tp_y0
+    tp_reserved = (tp_x + tp_x0, tp_y + tp_y0, tp_x + tp_x1, tp_y + tp_y1)
+
     y_detector_end = shelf_fill(
-        lay, footprints, detector_items, dx0, dy0, dx1 - dx0, obstacles=[hole_bbox(2)],
+        lay, footprints, detector_items, dx0, dy0, dx1 - dx0,
+        obstacles=[hole_bbox(2), tp_reserved],
     )  # BOLT_XY_MM[2] == (78, 18) falls inside this region -- H3.
     assert y_detector_end <= dy1, f"detector region ran to y={y_detector_end:.1f}, region ends {dy1}"
+
+    # J3's REAL landing place, confirmed rather than assumed before TP2 is placed beside
+    # it: if a future footprint substitution ever makes J3 no longer the tallest detector
+    # item, it would land somewhere shelf_fill() chose instead of the corner this
+    # reservation assumed, and tp_reserved above would then guard the wrong square of
+    # board -- this is what catches that rather than silently mis-placing TP2 next to
+    # empty space (or into whatever the obstacle-avoidance routed into it instead).
+    assert b.ref_positions[dt["j_bnc"]][:2] == (round(j3_x, 3), round(j3_y, 3)), (
+        f"J3 landed at {b.ref_positions[dt['j_bnc']][:2]}, not the {(round(j3_x, 3), round(j3_y, 3))} "
+        f"this reservation assumed -- J3 is no longer the tallest item in detector_items, so "
+        f"TP2's reserved slot is no longer beside it"
+    )
+    lay(dt["tp_shield"], round(tp_x, 3), round(tp_y, 3))
+    _tp_j3_d = math.dist(b.ref_positions[dt["tp_shield"]][:2], b.ref_positions[dt["j_bnc"]][:2])
+    assert _tp_j3_d < 15.0, (
+        f"TP2 (shield tie) is {_tp_j3_d:.2f}mm from J3's shell bond -- spec Sec.4.1 wants one "
+        f"co-located tie point, not a second ground reference at the far end of a trace. "
+        f"tests/test_placement_generator.py asserts the same threshold against the written "
+        f"board, independently of how this placement was produced."
+    )
 
     # === Power corner ========================================================
     # Its own y0 is chained off y_detector_end (+ a real gap) rather than a hand-picked
@@ -728,17 +785,52 @@ def main() -> int:
         "pass reworked to account for the resulting detour before it is trustworthy again."
     )
 
+    # THE LDO'S OWN SLOT, RESERVED FOR THE SAME REASON TP2's IS (spec Sec.4.2; floorplan.md's
+    # "Phase 3 placement constraints"). "The Sec.4.2 LC (L2, C6) sits between U2 and U3, not
+    # routed across the board and back" -- but the LC (in the doubler cluster, above) and U3
+    # (left to power_rest's own tallest-first pack) had no term tying them together either.
+    # Measured before this fix: L2-U3 13.75mm, C6-U3 22.08mm -- U3 landing at (71.8, 45.7),
+    # 10.2mm in X from the doubler cluster's own near edge, is what put C6 (the far end of
+    # that cluster, 21.9mm tall) 22mm away. This closes the gap the same way TP2's slot does:
+    # reserve U3's spot BEFORE power_rest packs, so the rest of the region routes around it,
+    # then place U3 there directly rather than leaving it wherever the generic pack put it.
+    #
+    # Position: 0.5mm clear of the doubler cluster's own left edge, and the same 0.5mm clear
+    # of H4's own top -- U3's row-1 courtyard (top-aligned at py0, 5.4mm tall) ends at
+    # 48.4mm regardless, well inside H4's y0=49.55, so this clearance is headroom, not a
+    # tight fit. Both edges DERIVED, not typed: from the doubler cluster's own measured
+    # corner and H4's own hole_bbox(), so a footprint substitution on either follows instead
+    # of silently drifting apart. The 0.5mm itself is real, not merely floating-point safety
+    # (found the hard way: hole_bbox(3)[1] alone, with no margin, put U3's box one float ulp
+    # ABOVE H4's own y0 -- 49.550000000000004 against 49.55 -- which self_check()'s strict
+    # `<` overlap test read as a genuine collision).
+    u3_ref = pw["u_ldo"]
+    u3_lib, u3_mod = footprints[u3_ref].split(":", 1)
+    u3_cx0, u3_cy0, u3_cx1, u3_cy1 = local_courtyard(u3_lib, u3_mod)
+    u3_box_x1 = dbl_x0 - 0.5           # 0.5mm clear of the doubler cluster's own left edge
+    u3_box_y1 = hole_bbox(3)[1] - 0.5  # 0.5mm clear of H4's own top
+    u3_x, u3_y = u3_box_x1 - u3_cx1, u3_box_y1 - u3_cy1
+    u3_reserved = (u3_x + u3_cx0, u3_y + u3_cy0, u3_box_x1, u3_box_y1)
+    assert u3_reserved[0] >= px0, (
+        f"U3's reserved slot starts at x={u3_reserved[0]:.2f}, left of REGION_POWER's own "
+        f"x0={px0} -- the doubler cluster or H4 moved and there is no longer room for it here"
+    )
+
     power_rest = [
         *pw["cell_conn"], pw["q1"], pw["pullup_r"],
         pw["u_chg"], pw["ts_r"], pw["iset_r"], pw["vcell_c"], pw["chgstat_pu_r"], pw["vin_c"],
-        pw["u_ldo"], *pw["ldo_r"], pw["ldo_esr_r"], *pw["ldo_c"],
+        *pw["ldo_r"], pw["ldo_esr_r"], *pw["ldo_c"],
         pw["u_ref"], *pw["ref_c"], *pw["vbusdet_r"],
-    ]  # everything on power.kicad_sch except the doubler cluster (IC + Sec.4.2 LC, above)
-    # and the three parts that physically belong on the Experimenter face instead (SW1, J2,
-    # and the Sec.4.5 CM choke + TVS L1/D1 -- floorplan.md; see exp_items below).
+    ]  # everything on power.kicad_sch except the doubler cluster (IC + Sec.4.2 LC, above),
+    # U3 itself (reserved above, not packed here -- its own passives (ldo_r/ldo_esr_r/ldo_c)
+    # stay in this shelf, unmoved: only U3's own adjacency to the LC is a spec constraint,
+    # not its decoupling network's), and the three parts that physically belong on the
+    # Experimenter face instead (SW1, J2, and the Sec.4.5 CM choke + TVS L1/D1 --
+    # floorplan.md; see exp_items below).
     y_power_end = shelf_fill(
         lay, footprints, power_rest, px0, py0, px1 - px0,
-        obstacles=[hole_bbox(3), dbl_reserved],  # BOLT_XY_MM[3]==(78,52) (H4) + the doubler
+        obstacles=[hole_bbox(3), dbl_reserved, u3_reserved],  # BOLT_XY_MM[3]==(78,52) (H4),
+        # the doubler cluster, and U3's own slot just above.
     )
     assert y_power_end <= py1, f"power region ran to y={y_power_end:.1f}, region ends {py1}"
     assert dbl_y0 >= py0, (
@@ -752,6 +844,24 @@ def main() -> int:
     # needed here: the assert just above already confirms this cluster's own left edge
     # clears H4 on the X axis alone (see "THE CEILING CHOSEN," above), so there is nothing
     # for this call to route around.
+    lay(u3_ref, round(u3_x, 3), round(u3_y, 3))
+
+    _l2_xy = b.ref_positions[pw["l_dbl"]][:2]
+    _c6_xy = b.ref_positions[pw["c_dbl"]][:2]
+    _u3_xy = b.ref_positions[u3_ref][:2]
+    _u2_xy = b.ref_positions[pw["u_dbl"]][:2]
+    _lc_radius = 20.0
+    for _label, _d in (
+        ("L2-U3", math.dist(_l2_xy, _u3_xy)), ("C6-U3", math.dist(_c6_xy, _u3_xy)),
+        ("L2-C6", math.dist(_l2_xy, _c6_xy)), ("L2-U2", math.dist(_l2_xy, _u2_xy)),
+        ("C6-U2", math.dist(_c6_xy, _u2_xy)),
+    ):
+        assert _d < _lc_radius, (
+            f"{_label} is {_d:.2f}mm -- spec Sec.4.2's LC (L2, C6) must sit between the "
+            f"doubler and the LDO, not routed across the board and back. "
+            f"tests/test_placement_generator.py asserts the same threshold against the "
+            f"written board, independently of how this placement was produced."
+        )
 
     # === Experimenter face (nothing here faces the animal) ==================
     ind = role_refs["indicators"]

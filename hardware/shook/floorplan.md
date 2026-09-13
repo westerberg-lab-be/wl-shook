@@ -342,6 +342,30 @@ three checks `docs/CHECKPOINT.md` already lists under "Traps."
 > loop. Each of the three needs an explicit reservation or adjacency rule, the way `J2`, the
 > doubler cluster and the gauge-LED bar already have one.
 
+> **CLOSED 2026-09-13 (Phase 3 Task 4). All three now hold, enforced in two places: an
+> inline assertion in `gen_shook_pcb.py` at the point each is produced (fails the build
+> immediately, with the packer's own numbers to hand — the same duplication pattern the
+> gauge-LED bar already established), and a real (non-`xfail`) test in
+> `tests/test_placement_generator.py` that runs the generator into a temp directory and
+> reads the constraint back from what it wrote. Measured before and after, not assumed:
+>
+> | Constraint | Before | After | Fix |
+> |---|---|---|---|
+> | §4.1 shield tie ↔ `J3` | 31.61 mm | **9.24 mm** | `TP2` gets its own reserved slot one pad-width past `J3`'s own right edge — `J3` stays in `detector_items` (removing it there instead, to pack the pair jointly, cost 2.86 mm of region height by shrinking row 1's own height and cascading into the H3 obstacle; reported and reverted) |
+> | §4.2 pump cap(s) ↔ `U2` | `C4` 5.68 mm, `C5` 7.04 mm | unchanged | none — already inside the 8 mm radius `floorplan.md` guessed it might satisfy |
+> | §4.2 LC ↔ `U3` | `L2`↔`U3` 13.75 mm, `C6`↔`U3` 22.08 mm, `L2`↔`C6` 17.09 mm | `L2`↔`U3` **7.72 mm**, `C6`↔`U3` **18.72 mm**, `L2`↔`C6` 17.09 mm (unchanged) | `U3` gets its own reserved slot beside the doubler cluster's own left edge, above H4, instead of wherever `power_rest`'s generic pack put it (`(71.8, 45.7)`, 10.2 mm in X from the cluster) |
+>
+> Both fixes cost **zero** region height — `y_detector_end` and `y_power_end` are identical
+> to their pre-fix values (40.9 mm, 65.0 mm) — because each reservation sits inside slack the
+> pack already had (row 1's own leftover width in the detector region; row 1's own leftover
+> width in the power region, above H4 and left of the doubler cluster), found by keeping the
+> row-defining tallest item in its own shelf_fill() call rather than pulling it into a joint
+> reservation. `C6`↔`U3`'s 18.72 mm carries the thinnest margin of the five distances this
+> constraint checks (1.28 mm under the 20 mm radius) — real, not a coincidence of rounding,
+> but the number a future change to this corner should re-check first.
+> `.superpowers/sdd/2026-09-12-wl-shook-phase3-4layer-board/task-4-report.md` carries the
+> full measurement method and the alternatives that cost more.
+
 **None of the above can happen until a prerequisite gap closes first: `gen_shook_pcb.py`'s
 own `role_refs` lists do not know these parts exist.** `role_refs["frontend"]` has no entry
 for `R14,R17,R20`/`C16,C19,C22` (the Sec.4.4 axis RF filters, Task 5); `role_refs["detector"]`
