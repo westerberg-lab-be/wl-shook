@@ -422,20 +422,20 @@ absorbed if the annulus could not be made stiff enough.
 
 ### What this pillar is, and is not
 
-As of Task 12b fix round 1, it is sized to land with a **small, deliberate, provisional axial
-interference** (`PILLAR_INTERFERENCE_MM` = 0.05mm, above) rather than zero: the neck's own bottom
-face is printed 0.05mm past the board's computed nominal top-face height, so seating the lid
-elastically compresses the pillar (and, to a much smaller extent, the boss) by that amount,
+As of Task 12c, and unchanged since, it is sized to land with a **small, deliberate, provisional
+axial interference** (`PILLAR_INTERFERENCE_MM` = 0.15mm, above) rather than zero: the neck's own
+bottom face is printed 0.15mm past the board's computed nominal top-face height, so seating the
+lid elastically compresses the pillar (and, to a much smaller extent, the boss) by that amount,
 storing a real, working preload — not just a hard, non-compliant bearing surface at time zero. It
 is still **not** a preloaded structural member sized against fastener *torque* — the chair-mounting
 bolt's own preload reacts entirely within the base/bushing/chair stack (see above) and never bears
 on the pillar or the PCB at this position; the pillar's own preload comes entirely from this
 printed-in interference and the resin's own elastic give over it, not from any fastener tightened
-against it. The figure is provisional pending first-article measurement, and deliberately chosen
-below the controller ruling's own suggested band for a specific, derived reason — see "Sizing the
-interference against the pillar's own buckling capacity," above, for the full reasoning, including
-the residual tension it does not fully close. **Flagged here explicitly, not silently absorbed** —
-the same discipline the rest of this document holds.
+against it. The figure is provisional pending first-article measurement, and sits at the midpoint
+of the controller ruling's own suggested band (0.1–0.2mm) — not below it, the way Task 12b fix
+round 1's original 0.05mm choice did — see "Why 0.15mm, not 0.10 or 0.20" and "Task 12d," both
+below, for the reasoning and its most recent confirmation (`P_cr` = 1667.8781N). **Flagged here
+explicitly, not silently absorbed** — the same discipline the rest of this document holds.
 
 ### Verifying the pillar actually exists in the produced solid
 
