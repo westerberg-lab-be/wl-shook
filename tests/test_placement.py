@@ -269,3 +269,32 @@ def test_every_netlist_component_is_placed_on_the_board():
     declared = set(parse_netlist(DEFAULT_NET_PATH).keys())
     missing = sorted(declared - placed)
     assert not missing, f"in the netlist but not on the board: {missing}"
+
+
+@pytest.mark.xfail(reason="the board regenerates in Phase 3 Task 9", strict=True)
+def test_the_four_gauge_leds_are_contiguous():
+    """floorplan.md's own "one panel cutout, one purpose" reasoning. Resolved by
+    VALUE, not designator: Phase 2's insertions renumbered the D-prefix and the
+    board and schematic disagree about which number these are.
+
+    xfail(strict=True), the same pattern Tasks 1, 4, 5 and 6 use: the committed
+    hardware/shook/shook.kicad_pcb predates this fix. It also predates Phase 2's
+    BOM-closure value-string correction -- the frozen board's four LEDs still carry
+    the stale Value "APTL3216SGC", not "APT3216SGC" (docs/CHECKPOINT.md and
+    gen_shook_indicators.py's own module docstring, "BOM-CLOSURE FIX", carry the full
+    history) --
+    so this assertion fails on `len(leds) == 4` today (0 found), not on the span check,
+    which is still the right RED for the same underlying reason: the board and the
+    current schematic/BOM disagree. Either way, this cannot pass until Task 9
+    regenerates, routes and commits the real board. strict=True means this test flips
+    to a hard failure the moment it starts passing while still marked, so Task 9
+    cannot forget to remove it."""
+    leds = [(ref, x, y) for ref, _libmod, x, y, _rot, value in _placed_footprints(BOARD.read_text())
+            if value == "APT3216SGC"]
+    assert len(leds) == 4, f"expected four gauge LEDs, found {[r for r, _, _ in leds]}"
+    xs = sorted(x for _, x, _ in leds)
+    span = xs[-1] - xs[0]
+    assert span < 25.0, (
+        f"gauge LEDs span {span:.2f}mm in x -- they are meant to read as one bar "
+        f"behind one cutout, not as separate indicators"
+    )

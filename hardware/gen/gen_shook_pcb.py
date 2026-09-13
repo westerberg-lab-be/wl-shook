@@ -775,6 +775,40 @@ def main() -> int:
     j2_reserved = (j2_at_x + j2_x0 - 1.2, j2_at_y + j2_y0 - 1.2,
                    j2_at_x + j2_x1 + 1.2, j2_at_y + j2_y1 + 1.2)
 
+    # The four gauge-group LEDs -- the 3-segment momentary gauge (gauge_led, [D7,D8,D9])
+    # plus the charge-status LED (chg_led, [D10]), all value APT3216SGC -- get their OWN
+    # dedicated shelf_fill() run, chained ahead of exp_items below exactly the way this
+    # whole generator already chains one group off another (REGION_POWER off
+    # y_detector_end, REGION_EXPFACE's own ey0 off y_sensor_end, both above). This is the
+    # fix for the usability defect docs/CHECKPOINT.md carries ("one segment 37mm from the
+    # other three, with the charge-status indicator between them"): floorplan.md's own
+    # "one panel cutout, one purpose" reasoning, and it also unblocked the enclosure's
+    # light-pipe selection (enclosure/README.md, "Blocked on Phase 3").
+    #
+    # WHY A DEDICATED CALL: shelf_fill()'s tallest-first stable sort already keeps these
+    # four adjacent in ITERATION order today (nothing else on this face shares
+    # LED_1206_3216Metric's 2.26mm courtyard height, confirmed directly, so no other item
+    # can sort between them) -- but adjacent in iteration order is not adjacent in PLACED
+    # position. J2's own reservation (just above) sits astride the exact x-range this row
+    # would otherwise use: folding the four back into exp_items below (as they used to be)
+    # places D7, then hits j2_reserved on the very next item, detours past it, and strands
+    # D7 on the near side while D8-D10 land on the far side -- confirmed by reproducing it
+    # against the CURRENT generator, a live defect independent of whatever produced the
+    # frozen board's own (different) 37mm gap.
+    #
+    # ind["gauge_led"] is already [D7, D8, D9] and ind["chg_led"] is [D10], in that order,
+    # because gen_shook_indicators.py's build() calls _place_gauge_comparator() (which
+    # allocates the three gauge LEDs, one per GAUGE_CHANNELS row) before
+    # _place_charge_status() -- so concatenating them is "ascending designator order"
+    # without re-sorting or hard-coding a reference string here. Placing gauge before
+    # charge-status also means the charge-status LED (chg_led) lands at the FAR end of
+    # the run rather than the middle, and the USB-CONNECTED LED (usb_led, a different
+    # value and a different, THT footprint) is not part of this list at all -- both
+    # satisfy the brief's "keep the charge-status and USB indicators out of the middle
+    # of that run" without any extra logic.
+    led_run = [*ind["gauge_led"], *ind["chg_led"]]
+    y_led_end = shelf_fill(lay, footprints, led_run, ex0, ey0, ex1 - ex0, obstacles=[hole_bbox(1)])
+
     exp_items = [
         pw["switch"][0], *pw["cc_r"], pw["vbus_in_c"],                 # SW1 + J2's CC/bypass
         pw["cmc"], pw["tvs"],           # Sec.4.5 CM choke + TVS (L1, D1, Phase 2 Task 6) --
@@ -782,12 +816,49 @@ def main() -> int:
         # corner: "the Sec.4.5 CM choke and TVS (L1, D1... `D1` is this part, not the
         # doubler's rectifier; see the Power corner row above)."
         ind["test_btn"], ind["u_gauge"], *ind["vbat_sense_r"], ind["gauge_byp_c"],  # SW2 + gauge comparator
-        *ind["gauge_led"], *ind["gauge_ref_r"], *ind["gauge_led_r"],   # 3x gauge LED + R
-        ind["chg_r"], *ind["chg_led"],                                  # charge-status LED
+        *ind["gauge_ref_r"], *ind["gauge_led_r"], ind["chg_r"],   # gauge/charge series+ref R --
+        # the LEDs themselves are led_run, above, not this list.
         ind["usb_base_r"], ind["q_usb"], ind["usb_led_r"], *ind["usb_led"],  # USB-CONNECTED LED
-    ]  # J2 itself is placed above, at the edge -- it is no longer packed here.
+    ]  # J2 (above) and the four gauge/charge LEDs (led_run, above) are both placed
+    # before this list, not packed inside it.
+    #
+    # *** KNOWN, MEASURED, NOT-YET-RESOLVED: this chain does not fit. ***
+    # y_led_end + 0.5 (the same tight inter-group gap REGION_EXPFACE's own ey0 derivation
+    # above already uses, "there is no slack here to spend on a bigger safety gap") is
+    # where exp_items starts below. Measured directly, with this exact change, against
+    # the real 4-sheet build: removing the four LEDs from exp_items entirely (no
+    # dedicated run at all) still only relaxes this region's own end from 65.4 to 65.36 --
+    # i.e. REGION_EXPFACE is already within 0.64mm of the ey1=66.0 PHYSICAL BOARD EDGE
+    # regardless of these four LEDs. A dedicated run needs its own 2.26mm (LED_1206's own
+    # courtyard height) plus that same 0.5mm gap = 2.76mm -- a shortfall of about 2.1mm,
+    # and shelf_fill()'s own `bottom <= 66.0` assertion below will therefore fire before
+    # exp_items finishes packing. Confirmed this is not a fixable-by-margin gap (even a
+    # ZERO gap here still overflows by ~1.6mm) and not specific to this exact chain order
+    # (LED-run-first vs. exp_items-first cost the same, ~2.1mm, within rounding) or to a
+    # cheaper margin choice.
+    #
+    # Two alternatives were tried and are WORSE, both because J2's reservation (above)
+    # already consumes most of the only other candidate space (see its own box): (a)
+    # reserving the run at row 1 (ex0, ey0) and packing exp_items around it -- row 1 is
+    # already governed by U12 (SOIC-14, 9.16mm) and already nearly full-width (2.02mm
+    # free of 55mm), so this only pushes row 1's other occupants into an extra row
+    # (measured: overflows by about the same ~2mm, no better); (b) reserving the run at
+    # the start of row 2 instead -- row 2's own left sub-band (before j2_reserved's own
+    # left edge) looks idle at a glance but is NOT: D1, Q2 and three of the six 0603s
+    # already live there in the un-reserved pack, so displacing them costs MORE, not
+    # nothing (measured: overflows to y=70.3, worse than either other option).
+    #
+    # Growing REGION_EXPFACE itself is not a call this task should make unilaterally
+    # (floorplan.md's region table is the stated authority on region membership, and
+    # Task 1's own report already found REGION_POWER -- the region sharing this one's own
+    # Y-band, on the other side of a 1mm gap at x=58/59 -- comparably tight, with only
+    # ~1.0mm of its own slack). ey1=66.0 is the board's own physical edge, not a margin,
+    # so it cannot move at all. This is the same class of finding as that same report's
+    # L2/C6 capacity gap: real, measured, not resolvable by rearranging placement alone,
+    # left here with the exact numbers a floorplan-level decision needs rather than
+    # papered over. See this task's own report for the full investigation.
     y_exp_end = shelf_fill(
-        lay, footprints, exp_items, ex0, ey0, ex1 - ex0,
+        lay, footprints, exp_items, ex0, y_led_end + 0.5, ex1 - ex0,
         obstacles=[hole_bbox(1), j2_reserved],
     )  # BOLT_XY_MM[1] == (24, 52) falls inside this region -- H2.
     assert y_exp_end <= ey1, f"experimenter-face region ran to y={y_exp_end:.1f}, region ends {ey1}"
