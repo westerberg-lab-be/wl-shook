@@ -813,13 +813,13 @@ def sensor_clamp_centre() -> tuple[float, float]:
 def board_xy(ref: str) -> tuple[float, float]:
     """Any placed footprint's `(x, y)` in board millimetres, from the committed `.kicad_pcb`.
 
-    Every panel feature in this generator is positioned through this function, never from a
-    coordinate typed here. That is not caution for its own sake -- this project has been bitten
-    twice. `J3`'s coordinate sat in `enclosure/README.md` at its pre-swap position long enough to
-    be quoted as an input to the panel work, and the 2026-08-15 re-pack that pulled `J2` to the
-    board edge moved SEVEN of the parts this lid cuts openings for: `SW1` (5.25, 54.61) ->
-    (37.53, 44.25), `SW2` -> (13.10, 44.80), and all four of `D6`-`D9`. A lid drawn from the
-    old numbers would have cut its switch opening 32mm away from the switch.
+    Every panel feature in this generator USED TO BE positioned through this function, never
+    from a coordinate typed here. That was not caution for its own sake -- this project has
+    been bitten twice. `J3`'s coordinate sat in `enclosure/README.md` at its pre-swap position
+    long enough to be quoted as an input to the panel work, and the 2026-08-15 re-pack that
+    pulled `J2` to the board edge moved SEVEN of the parts this lid cuts openings for: `SW1`
+    (5.25, 54.61) -> (37.53, 44.25), `SW2` -> (13.10, 44.80), and all four of `D6`-`D9`. A lid
+    drawn from the old numbers would have cut its switch opening 32mm away from the switch.
 
     TASK 8B: no production code calls this anymore -- every panel feature is now positioned
     through `board_xy_all()`, keyed by footprint identity rather than a designator (see that

@@ -32,6 +32,7 @@ from enclosure.gen_enclosure import (  # noqa: E402
     USB_RECESS_H_MM,
     USB_RECESS_W_MM,
     LID_OPENINGS,
+    board_xy,
     board_xy_all,
     build_base,
     build_battery_hatch,
@@ -834,6 +835,32 @@ def test_lid_openings_clear_the_tall_parts_next_to_them():
             f"{fp}'s bore (Ø{bores[fp]}) reaches {bores[fp] / 2:.2f}mm, past its neighbour "
             f"at {d:.2f}mm -- the opening covers a part it is not for"
         )
+
+
+def test_board_xy_agrees_with_board_xy_all():
+    """The cross-check that keeps `board_xy()` worth keeping, now that Task 8b left it with
+    zero callers of its own (`ruff` does not flag an unused top-level function and this repo
+    has no dead-code linter, so a zero-caller parser had no CI signal at all -- it could stop
+    matching this project's own `.kicad_pcb` format and nothing would notice until someone
+    reached for it in exactly the ad hoc diagnostic session its docstring imagines).
+
+    This is not a formality to keep a linter quiet -- `board_xy()` and `board_xy_all()` read
+    the SAME committed file by two genuinely different routes, so their agreement is a real
+    invariant, not a tautology. `board_xy()` locates its block by searching for the quoted
+    REFERENCE DESIGNATOR (`f'"{ref}"'`), walks backward to the nearest preceding `(footprint`
+    marker, and takes the first `(at ...)` in everything from there to the end of the file.
+    `board_xy_all()` locates its block by searching for the quoted FOOTPRINT LIBRARY ID instead
+    (`f'(footprint "{footprint_id}"'`), and bounds the block at BOTH ends -- start and the next
+    `(footprint` marker -- before taking its own first `(at ...)`. Different key, different
+    block-slicing: if the two ever disagree, one of them has drifted from what KiCad actually
+    writes, not merely from each other.
+
+    `J3` (the BNC) is the obvious part to check it against: a single-instance footprint
+    (confirmed by `board_xy_all(..., 1)` elsewhere in this file), so there is exactly one
+    designator and exactly one footprint block for the two routes to agree or disagree about.
+    """
+    bnc = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
+    assert board_xy("J3") == board_xy_all(bnc, 1)[0]
 
 
 _NETLIST_PATH = REPO_ROOT / "hardware/shook/shook.net"
