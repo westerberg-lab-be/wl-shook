@@ -52,14 +52,14 @@ charge pump. Buying fab tolerance the design cannot use cost it ten nets.
 
 | | |
 |---|---|
-| Track segments | 1426 |
-| Total track length | 4142 mm |
-| Vias | 483 |
+| Track segments | 1221 |
+| Total track length | 3706 mm |
+| Vias | 474 |
 | Zones | 2 |
-| &nbsp;&nbsp;on `B.Cu` | 2011 mm (49%) |
-| &nbsp;&nbsp;on `F.Cu` | 2131 mm (51%) |
-| &nbsp;&nbsp;at 0.2 mm | 3599 mm |
-| &nbsp;&nbsp;at 0.4 mm | 543 mm |
+| &nbsp;&nbsp;on `B.Cu` | 1709 mm (46%) |
+| &nbsp;&nbsp;on `F.Cu` | 1998 mm (54%) |
+| &nbsp;&nbsp;at 0.2 mm | 3150 mm |
+| &nbsp;&nbsp;at 0.4 mm | 556 mm |
 
 **The by-layer rows can only ever be `F.Cu` and `B.Cu`, and that is correct.** `In1.Cu`
 and `In2.Cu` are **poured, not routed** — solid ground planes the router never searches
@@ -121,8 +121,8 @@ understanding before repairing.
 
 | Zone net | Layer | Filled polygons | Area (mm²) |
 |---|---|---|---|
-| `AGND` | `In1.Cu` | **1** | 5672.9 |
-| `AGND` | `In2.Cu` | **1** | 5672.9 |
+| `AGND` | `In1.Cu` | **1** | 5677.8 |
+| `AGND` | `In2.Cu` | **1** | 5677.8 |
 
 **Every zone filled as a single polygon.** The planes are continuous; the island stitcher has nothing to do on this board.
 
@@ -152,7 +152,7 @@ file's own `board.design_settings.rules` and default net class, written by
 `write_design_rules()`. **Both ground planes must be filled first** -- see below; an
 unfilled zone makes DRC report every ground connection as missing.
 
-**Blocking: 2.** Nothing here should go to fab.
+**Blocking: 1.** Nothing here should go to fab.
 
 | Type | Count | Status |
 |---|---|---|
@@ -160,7 +160,7 @@ unfilled zone makes DRC report every ground connection as missing.
 | `silk_overlap` | 22 | accepted, see below |
 | `courtyards_overlap` | 1 | accepted, see below |
 | `npth_inside_courtyard` | 1 | accepted, see below |
-| `unconnected_items` | 2 | **must fix** |
+| `unconnected_items` | 1 | **must fix** |
 
 **Accepted, with reasons:**
 
@@ -169,7 +169,7 @@ unfilled zone makes DRC report every ground connection as missing.
 - **`silk_overlap` (22)** — Cosmetic, same reasoning.
 - **`silk_over_copper` (24)** — Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not affect copper, and on a board this dense some reference designators have nowhere clear to sit. Worth a pass by a human before fab if legibility matters.
 
-**Nets with missing connections (2):** `+5V5`, `BIAS_Y`
+**Nets with missing connections (1):** `RMSIN_Y`
 
 These are the router's failures, not the board's: each is a connection that
 exists in the netlist and has no copper, and the placement is not at fault --
@@ -179,7 +179,7 @@ where the op-amps and RMS converters are densest. An interactive router
 which the CLI cannot produce) will finish them far faster than this script
 would. **This paragraph deliberately no longer estimates how long that takes.**
 It used to say "an hour or two in the PCB editor" -- written when this list was
-long, and still printed verbatim at 2 missing connection(s), which is a
+long, and still printed verbatim at 1 missing connection(s), which is a
 figure the report states without deriving it. The count above is the measurement;
 how long it takes a person is not something this file knows.
 

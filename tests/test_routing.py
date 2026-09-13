@@ -422,7 +422,12 @@ def test_an_antipad_needs_more_room_than_a_via():
     """The mask a via is checked against on a 4-layer board must be strictly larger than the
     mask that only accounts for its own routed-layer pad -- the same property
     `test_a_via_needs_more_room_than_a_track` proves for VIA_PAD over a track's width, one
-    size class up."""
+    size class up.
+
+    This tests `forbidden_for()`, the underlying size relation, and is deliberately kept as
+    such: it says ANTIPAD_D really is the bigger radius. WHICH obstacles it is applied to is a
+    separate question, answered by `forbidden_via()` and by the test below.
+    """
     g = R.Grid(12.0, 12.0)
     g.stamp_rect(R.F_CU, 6.03, 6.07, 0.8, 0.95, 7)   # a 0603 pad, off-grid, foreign net
     via = g.forbidden_for(nid=3, width=R.VIA_PAD)
@@ -438,6 +443,142 @@ def test_an_antipad_needs_more_room_than_a_via():
     )
 
 
+def test_forbidden_via_spends_antipad_room_only_on_copper_that_pierces_the_planes():
+    """**Phase 3 Task 9: the anti-pad radius applies to through objects, not to everything.**
+
+    Task 7's argument is exact and is about ONE class of obstacle -- a foreign via or
+    through-hole pad punches its own anti-pad through `In1.Cu`/`In2.Cu`, and
+    `VIA_PAD/2 + CLEARANCE + ANTIPAD_D/2 = ANTIPAD_D` is what leaves the two anti-pad circles
+    tangent rather than overlapping. A foreign TRACK or SMD pad punches nothing through either
+    plane, so it has no anti-pad to stay clear of and the rule against it is ordinary
+    clearance, `CLEARANCE + VIA_PAD/2`.
+
+    Asserted both ways on one geometry, because either half alone is satisfiable by a mistake:
+    a check that always used ANTIPAD_D passes the first assertion, and one that always used
+    VIA_PAD passes the second.
+    """
+    def _mask(pierces: bool):
+        g = R.Grid(12.0, 12.0)
+        g.stamp_rect(R.F_CU, 6.0, 6.0, 0.6, 0.6, 7)      # foreign copper, one via-pad wide
+        if pierces:
+            g.mark_pierce_rect(6.0, 6.0, 0.6, 0.6)       # ...and it is a barrel
+        return g, g.forbidden_via(nid=3)
+
+    g, piercing = _mask(True)
+    _g2, surface = _mask(False)
+
+    assert (piercing | surface == piercing).all(), (
+        "somewhere the piercing mask ALLOWS a via the surface mask forbids -- the two radii "
+        "are the wrong way round"
+    )
+    assert piercing.sum() > surface.sum(), (
+        "forbidden_via() reserves the same room against a bare track as against a via "
+        "barrel. Either `pierces` is never stamped, or both branches use the same radius."
+    )
+
+    # And the GAP between the two radii is the specific one the reasoning names, not merely
+    # positive. Measured as a difference rather than as two absolute distances on purpose:
+    # an absolute distance from the copper's centre also carries `stamp_rect()`'s own
+    # over-cover (it marks every cell the rectangle TOUCHES, so a 0.6mm bar occupies 0.75mm
+    # of grid) plus the dilation disc's rounding up to a whole number of cells. Both of those
+    # are shared by the two masks and cancel in the difference; what is left is exactly the
+    # quantity under test.
+    ix, iy0 = g.cell(6.0, 6.0)
+
+    def _first_free(mask):
+        return next(dy for dy in range(0, 40) if not mask[R.F_CU, iy0 + dy, ix]) * R.GRID
+
+    extra = _first_free(piercing) - _first_free(surface)
+    expected = (R.ANTIPAD_D - R.VIA_PAD) / 2          # 0.15mm of extra radius, by definition
+    assert abs(extra - expected) <= R.GRID, (
+        f"piercing copper reserves {extra:.3f}mm more room than surface copper; Task 7's "
+        f"arithmetic makes that {expected:.3f}mm (to one {R.GRID}mm grid cell). Either the "
+        f"wrong radius is applied to one of the two classes, or ANTIPAD_D has moved without "
+        f"this reasoning being revisited."
+    )
+
+
+def test_the_pierces_mask_is_stamped_at_every_site_that_makes_a_hole():
+    """`forbidden_via()` is only as good as the mask it reads, and that mask is stamped at
+    three separate sites. A missed one does not fail loudly -- it silently downgrades an
+    obstacle to surface copper and the anti-pad spacing quietly stops applying to it.
+
+    The three sites, each asserted here:
+
+    1. `build_grid()`, for a DRILLED pad. Gated on `p.drill > 0`, the same test `mark_hole()`
+       already uses, and deliberately NOT on `p.is_th` or on "stamped to both layers":
+       `build_grid()` also stamps no-net SMD pads to both layers, and they pierce nothing.
+    2. `Router._commit()`, for a via it places.
+    3. `_rebuild()`, replaying the via list after a rip-up. This is the one that would rot
+       unnoticed: `build_grid()` rebuilds `pierces` from the pads only, so without the replay
+       every via placed before a rip-up comes back as ordinary surface copper.
+    """
+    smd = R.Pad("R1", "1", "N", 3.0, 3.0, 0.8, 0.95, "F.Cu", False, drill=0.0)
+    tht = R.Pad("J1", "1", "N", 8.0, 8.0, 1.5, 1.5, "*.Cu", True, drill=0.8)
+    pads = [smd, tht]
+    net_ids = {"N": 1}
+
+    g = R.build_grid(pads, net_ids, 12.0, 12.0)
+    ix_t, iy_t = g.cell(tht.x, tht.y)
+    ix_s, iy_s = g.cell(smd.x, smd.y)
+    assert g.pierces[iy_t, ix_t], "a drilled pad is not marked as piercing (site 1)"
+    assert not g.pierces[iy_s, ix_s], (
+        "an SMD pad is marked as piercing -- it has no drill and punches nothing through "
+        "In1.Cu/In2.Cu, so this would spend anti-pad room on it"
+    )
+
+    # Site 2: a via placed by _commit(), reached through its real caller.
+    router = R.Router(g, net_ids)
+    router._commit("N", [(R.F_CU, 20, 20), (R.B_CU, 20, 20)], R.W_SIGNAL)
+    vx, vy = router.vias[0][0], router.vias[0][1]
+    ix_v, iy_v = g.cell(vx, vy)
+    assert g.pierces[iy_v, ix_v], "a via placed by _commit() is not marked as piercing (site 2)"
+
+    # Site 3: the same via must survive a rebuild.
+    R._rebuild(router, pads, 12.0, 12.0)
+    assert router.g.pierces[iy_v, ix_v], (
+        "a via's barrel was lost from the pierces mask across _rebuild() -- after any rip-up "
+        "it would be treated as surface copper and stop reserving anti-pad room (site 3)"
+    )
+    assert router.g.pierces[iy_t, ix_t], "the drilled pad was lost across _rebuild()"
+
+
+def _sealed_gap(g, cx, cy, offset, length, pierces: bool):
+    """Two foreign bars sealing a corridor on BOTH layers, `offset` mm either side of (cx, cy).
+
+    `pierces` is what Phase 3 Task 9 added and is the whole point of these fixtures now: the
+    same geometry is a hard stop for a via when the bars are through objects and is passable
+    when they are surface copper. Before Task 9 the bars were bare `stamp_rect()` copper --
+    i.e. surface copper -- and the tests below asserted that a via could NOT pass them, which
+    is the behaviour the over-broad model produced and not the behaviour that is correct.
+    """
+    for layer in (R.F_CU, R.B_CU):
+        g.stamp_rect(layer, cx, cy - offset, length, 0.4, 7)
+        g.stamp_rect(layer, cx, cy + offset, length, 0.4, 7)
+    if pierces:
+        g.mark_pierce_rect(cx, cy - offset, length, 0.4)
+        g.mark_pierce_rect(cx, cy + offset, length, 0.4)
+
+
+def _assert_gap_is_at_the_boundary(g, cx, cy, offset, length):
+    """Fixture self-check, both ways: this corridor must admit a via past SURFACE bars and
+    refuse one past PIERCING bars. Fail loudly, not silently, if the window ever moves."""
+    ix, iy = g.cell(cx, cy)
+
+    gp = R.Grid(g.nx * R.GRID - R.GRID, g.ny * R.GRID - R.GRID)
+    _sealed_gap(gp, cx, cy, offset, length, pierces=True)
+    assert gp.forbidden_via(3)[R.F_CU, iy, ix] or gp.forbidden_via(3)[R.B_CU, iy, ix], (
+        "the gap admits a via even past PIERCING bars -- fixture is wrong, narrow the offset"
+    )
+
+    gs = R.Grid(g.nx * R.GRID - R.GRID, g.ny * R.GRID - R.GRID)
+    _sealed_gap(gs, cx, cy, offset, length, pierces=False)
+    assert not (gs.forbidden_via(3)[R.F_CU, iy, ix] or gs.forbidden_via(3)[R.B_CU, iy, ix]), (
+        "the gap refuses a via even past SURFACE bars -- fixture is wrong, widen the offset; "
+        "as written the test below cannot tell the two radii apart"
+    )
+
+
 def test_route_net_reserves_the_antipad_diameter_for_a_via():
     """The constant alone proves nothing if nothing reserves it -- this exercises
     `Router.route_net()` itself, not a hand-built mask, so it only passes once the grid's
@@ -445,29 +586,24 @@ def test_route_net_reserves_the_antipad_diameter_for_a_via():
 
     Same construction as `test_the_router_refuses_a_via_where_only_a_track_fits` (a gap
     sealed on both layers, sized so the ONLY possible connection is a via at the gap's own
-    (x, y)) but measured against the OLD-vs-NEW via clearance boundary instead of the
-    track-vs-via one: at a 0.90mm half-gap, `forbidden_for(nid, VIA_PAD)` admits a via there
-    but `forbidden_for(nid, ANTIPAD_D)` does not (measured: the window is ~0.84-0.94mm).
+    (x, y)) but measured against the VIA_PAD-vs-ANTIPAD_D boundary instead of the
+    track-vs-via one: at a 0.90mm half-gap, a VIA_PAD-sized check admits a via there and an
+    ANTIPAD_D-sized one does not (measured: the window is ~0.84-0.94mm).
+
+    **UPDATED AT PHASE 3 TASK 9, and it is now a two-sided guard.** The bars used to be bare
+    `stamp_rect()` copper, i.e. SURFACE copper, and this test asserted a via could not pass
+    them. That was the over-broad model's behaviour, not the correct one: a track or SMD pad
+    punches no anti-pad through the planes, so there is nothing for the new via's anti-pad to
+    stay tangent to. The bars are now marked as through objects, which is the case Task 7's
+    arithmetic actually governs -- and the surface-copper case is asserted too, in the other
+    direction, so this cannot pass again by reserving ANTIPAD_D against everything.
     """
-    g = R.Grid(12.0, 12.0)
     nid = 3
     gap_y = 6.0
     offset = 0.90
-    for layer in (R.F_CU, R.B_CU):
-        g.stamp_rect(layer, 6.0, gap_y - offset, 14.0, 0.4, 7)
-        g.stamp_rect(layer, 6.0, gap_y + offset, 14.0, 0.4, 7)
-
-    # Fixture self-check, same idiom as the sibling test above: fail loudly, not silently, if
-    # this window ever moves.
-    via = g.forbidden_for(nid, R.VIA_PAD)
-    antipad = g.forbidden_for(nid, R.ANTIPAD_D)
-    ix, iy = g.cell(6.0, gap_y)
-    assert not (via[R.F_CU, iy, ix] or via[R.B_CU, iy, ix]), (
-        "the gap does not admit even a VIA_PAD via -- fixture is wrong, widen the offset"
-    )
-    assert antipad[R.F_CU, iy, ix] or antipad[R.B_CU, iy, ix], (
-        "the gap admits the antipad too -- fixture is wrong, narrow the offset"
-    )
+    g = R.Grid(12.0, 12.0)
+    _sealed_gap(g, 6.0, gap_y, offset, 14.0, pierces=True)
+    _assert_gap_is_at_the_boundary(g, 6.0, gap_y, offset, 14.0)
 
     router = R.Router(g, {"TESTNET": nid})
     pad_top = R.Pad("X1", "1", "TESTNET", 6.0, gap_y, 0.3, 0.3, "F.Cu", False)
@@ -475,8 +611,19 @@ def test_route_net_reserves_the_antipad_diameter_for_a_via():
     router.route_net("TESTNET", [pad_top, pad_bot], R.W_SIGNAL)
 
     assert router.failed, (
-        "route_net() connected two pads across a gap that only clears the OLD VIA_PAD-sized "
-        "check -- ANTIPAD_D is defined but not reserved by the grid's via-placement check"
+        "route_net() dropped a via past PIERCING bars that only clear a VIA_PAD-sized check "
+        "-- ANTIPAD_D is defined but not reserved against through objects"
+    )
+
+    # The other direction: identical geometry, surface copper, and the via must now fit.
+    g2 = R.Grid(12.0, 12.0)
+    _sealed_gap(g2, 6.0, gap_y, offset, 14.0, pierces=False)
+    router2 = R.Router(g2, {"TESTNET": nid})
+    router2.route_net("TESTNET", [pad_top, pad_bot], R.W_SIGNAL)
+    assert not router2.failed, (
+        "route_net() refused a via past SURFACE bars at the same spacing. A track or SMD pad "
+        "has no anti-pad in In1.Cu/In2.Cu, so ANTIPAD_D is not the rule against it -- this "
+        "is the over-constraint Phase 3 Task 9 removed, coming back."
     )
 
 
@@ -486,35 +633,32 @@ def test_drop_to_pour_reserves_the_antipad_diameter_for_a_via():
     all, so a regression in either would have passed the whole suite. This one covers
     `drop_to_pour()`, the call site that places the FIRST via for every AGND pad.
 
-    Same fixture technique as `test_route_net_reserves_the_antipad_diameter_for_a_via`: a gap
-    sealed on both layers at the measured VIA_PAD/ANTIPAD_D boundary (~0.84-0.94mm half-gap;
-    0.90mm used here), so a via can only land at the pad's own (x, y).
+    Same fixture technique as `test_route_net_reserves_the_antipad_diameter_for_a_via`,
+    including its Phase 3 Task 9 update: the sealing bars are through objects, because that is
+    the class Task 7's tangency argument governs, and the surface-copper case is asserted in
+    the other direction so the test cannot pass by over-reserving against everything.
     """
-    g = R.Grid(12.0, 12.0)
     nid = 3
     gap_y = 6.0
     offset = 0.90
-    for layer in (R.F_CU, R.B_CU):
-        g.stamp_rect(layer, 6.0, gap_y - offset, 14.0, 0.4, 7)
-        g.stamp_rect(layer, 6.0, gap_y + offset, 14.0, 0.4, 7)
+    g = R.Grid(12.0, 12.0)
+    _sealed_gap(g, 6.0, gap_y, offset, 14.0, pierces=True)
+    _assert_gap_is_at_the_boundary(g, 6.0, gap_y, offset, 14.0)
 
-    via = g.forbidden_for(nid, R.VIA_PAD)
-    antipad = g.forbidden_for(nid, R.ANTIPAD_D)
-    ix, iy = g.cell(6.0, gap_y)
-    assert not (via[R.F_CU, iy, ix] or via[R.B_CU, iy, ix]), (
-        "the gap does not admit even a VIA_PAD via -- fixture is wrong, widen the offset"
-    )
-    assert antipad[R.F_CU, iy, ix] or antipad[R.B_CU, iy, ix], (
-        "the gap admits the antipad too -- fixture is wrong, narrow the offset"
-    )
-
-    router = R.Router(g, {"AGND": nid})
     pad = R.Pad("J1", "1", "AGND", 6.0, gap_y, 0.3, 0.3, "F.Cu", False)
+    router = R.Router(g, {"AGND": nid})
     stats = router.drop_to_pour("AGND", [pad], reach_mm=3.0)
-
     assert stats["failed"] == ["J1.1"], (
-        "drop_to_pour() placed a via through a gap that only clears the OLD VIA_PAD-sized "
-        f"check -- ANTIPAD_D is defined but not reserved here -- got {stats}"
+        "drop_to_pour() dropped a via past PIERCING bars that only clear a VIA_PAD-sized "
+        f"check -- ANTIPAD_D is not reserved against through objects here -- got {stats}"
+    )
+
+    g2 = R.Grid(12.0, 12.0)
+    _sealed_gap(g2, 6.0, gap_y, offset, 14.0, pierces=False)
+    stats2 = R.Router(g2, {"AGND": nid}).drop_to_pour("AGND", [pad], reach_mm=3.0)
+    assert stats2["failed"] == [], (
+        "drop_to_pour() refused a via past SURFACE bars at the same spacing -- the Phase 3 "
+        f"Task 9 over-constraint is back -- got {stats2}"
     )
 
 
@@ -527,35 +671,37 @@ def test_repair_pour_islands_reserves_the_antipad_diameter_for_a_via():
     call, this net has no routed copper at all, so `repair_pour_islands()` treats the pad as
     trivially stranded (an empty existing-copper set can never satisfy "already reaches
     main") and always attempts a repair -- exactly the code path this test needs to reach.
+
+    Phase 3 Task 9 updated this the same way as its two siblings -- piercing bars for the
+    assertion Task 7's argument supports, surface bars for the complementary one -- and left
+    the function itself reachable here even though `REPAIR_POUR_ISLANDS` now gates its call
+    site off. The method is called directly, so the gate does not hide it: if Task 10 ever
+    re-enables it, this guard is still live.
     """
-    g = R.Grid(14.0, 3.0)
     nid = 3
     gap_y = 1.5
     offset = 0.90
-    for layer in (R.F_CU, R.B_CU):
-        g.stamp_rect(layer, 7.0, gap_y - offset, 20.0, 0.4, 7)
-        g.stamp_rect(layer, 7.0, gap_y + offset, 20.0, 0.4, 7)
-
-    via = g.forbidden_for(nid, R.VIA_PAD)
-    antipad = g.forbidden_for(nid, R.ANTIPAD_D)
-    ix, iy = g.cell(7.0, gap_y)
-    assert not (via[R.F_CU, iy, ix] or via[R.B_CU, iy, ix]), (
-        "the gap does not admit even a VIA_PAD via -- fixture is wrong, widen the offset"
-    )
-    assert antipad[R.F_CU, iy, ix] or antipad[R.B_CU, iy, ix], (
-        "the gap admits the antipad too -- fixture is wrong, narrow the offset"
-    )
-
-    router = R.Router(g, {"AGND": nid})
     pad = R.Pad("J1", "1", "AGND", 7.0, gap_y, 0.3, 0.3, "F.Cu", False)
-    stats = router.repair_pour_islands("AGND", [pad], reach_mm=6.0)
 
+    g = R.Grid(14.0, 3.0)
+    _sealed_gap(g, 7.0, gap_y, offset, 20.0, pierces=True)
+    _assert_gap_is_at_the_boundary(g, 7.0, gap_y, offset, 20.0)
+
+    stats = R.Router(g, {"AGND": nid}).repair_pour_islands("AGND", [pad], reach_mm=6.0)
     assert "J1.1" in stats["stranded"], (
         f"fixture is wrong -- expected a trivial strand (no prior routed copper), got {stats}"
     )
     assert stats["failed"] == ["J1.1"], (
-        "repair_pour_islands() placed a via through a gap that only clears the OLD "
-        f"VIA_PAD-sized check -- ANTIPAD_D is defined but not reserved here -- got {stats}"
+        "repair_pour_islands() dropped a via past PIERCING bars that only clear a "
+        f"VIA_PAD-sized check -- ANTIPAD_D is not reserved here -- got {stats}"
+    )
+
+    g2 = R.Grid(14.0, 3.0)
+    _sealed_gap(g2, 7.0, gap_y, offset, 20.0, pierces=False)
+    stats2 = R.Router(g2, {"AGND": nid}).repair_pour_islands("AGND", [pad], reach_mm=6.0)
+    assert stats2["failed"] == [], (
+        "repair_pour_islands() refused a via past SURFACE bars at the same spacing -- the "
+        f"Phase 3 Task 9 over-constraint is back -- got {stats2}"
     )
 
 

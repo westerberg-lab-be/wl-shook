@@ -105,25 +105,33 @@ VIA_DRILL = 0.3          # via drill diameter, mm
 #   ANTIPAD_D = VIA_PAD + 2*CLEARANCE = 0.6 + 2*0.15 = 0.9mm
 #
 # This is the diameter of that automatic anti-pad -- a description of what KiCad will do, not
-# an instruction to it. What ANTIPAD_D is used for BELOW, in `forb_via`, is a narrower, different
-# thing: distance between a NEW via and OTHER NETS' copper on the ROUTED layers (F.Cu/B.Cu),
-# widened from a VIA_PAD-based spacing to an ANTIPAD_D-based one. A different-net via or
-# through-hole pad also gets an automatic anti-pad on the planes; two such anti-pads overlapping
-# (or merging into a sliver too thin to survive the fill) is a real risk in a dense cluster, even
-# though neither via individually shorts to anything. The algebra makes ANTIPAD_D the exact right
-# number for THIS purpose too: dilating a foreign via's own VIA_PAD-sized stamped copper by
-# `CLEARANCE + ANTIPAD_D/2` (what `forbidden_for(nid, ANTIPAD_D)` does) puts the new via's centre
-# at least `VIA_PAD/2 + CLEARANCE + ANTIPAD_D/2 = ANTIPAD_D` from the foreign via's centre --
-# which is exactly two ANTIPAD_D/2 radii, i.e. the two vias' own anti-pad circles end up tangent,
-# not overlapping. Real and defensible, but it is "keeps anti-pads from colliding in a dense
-# cluster," not "prevents the short" -- the short was already prevented, automatically, by values
-# this router already emitted correctly.
+# an instruction to it. What ANTIPAD_D is used for BELOW, in `Grid.forbidden_via()`, is a
+# narrower, different thing: distance between a NEW via and OTHER NETS' copper on the ROUTED
+# layers (F.Cu/B.Cu). A different-net via or through-hole pad also gets an automatic anti-pad on
+# the planes; two such anti-pads overlapping (or merging into a sliver too thin to survive the
+# fill) is a real risk in a dense cluster, even though neither via individually shorts to
+# anything. The algebra makes ANTIPAD_D the exact right number for THIS purpose too: dilating a
+# foreign via's own VIA_PAD-sized stamped copper by `CLEARANCE + ANTIPAD_D/2` puts the new via's
+# centre at least `VIA_PAD/2 + CLEARANCE + ANTIPAD_D/2 = ANTIPAD_D` from the foreign via's centre
+# -- which is exactly two ANTIPAD_D/2 radii, i.e. the two vias' own anti-pad circles end up
+# tangent, not overlapping. Real and defensible, but it is "keeps anti-pads from colliding in a
+# dense cluster," not "prevents the short" -- the short was already prevented, automatically, by
+# values this router already emitted correctly.
+#
+# NARROWED AT PHASE 3 TASK 9, and this is the important sentence: **that argument is about
+# objects that PIERCE the planes, and it was being applied to everything.** A foreign track or
+# SMD pad lives only on F.Cu/B.Cu, punches nothing through In1.Cu/In2.Cu, and therefore has no
+# anti-pad of its own to keep tangent to -- the only rule against it is ordinary copper-to-copper
+# clearance against the new via's real pad, `CLEARANCE + VIA_PAD/2`. Sizing the whole check to
+# ANTIPAD_D reserved a 0.60mm radius against surface copper where 0.45mm is the actual rule: 33%
+# more room, on a premise that does not hold for it. `forbidden_via()` now applies ANTIPAD_D to
+# piercing copper and VIA_PAD to the rest; the arithmetic above is untouched for the objects it
+# actually governs. Controller ruling, Phase 3 Task 9 -- a correctness fix in its own right,
+# taken independently of what it does or does not do for any particular net.
 #
 # The router does not model In1.Cu/In2.Cu as separate grid layers -- spec Sec.5.1: the A*
 # search space does not change, only F.Cu/B.Cu are searched, the inner layers are poured,
-# not routed (`GRID` above is still a 2-layer grid). `forb_via` (previously sized to VIA_PAD,
-# because a via's real footprint used to BE its routed-layer pad) now reserves ANTIPAD_D
-# instead, everywhere a via might land -- strictly more conservative than before either way.
+# not routed (`GRID` above is still a 2-layer grid).
 ANTIPAD_D = VIA_PAD + 2 * CLEARANCE   # 0.9mm -- see the arithmetic above
 MIN_HOLE_TO_HOLE = 0.25  # minimum edge-to-edge gap between two drilled holes, mm
 EDGE_MARGIN = 0.5        # keep all copper this far inside Edge.Cuts, mm
@@ -220,15 +228,25 @@ SWITCHING_SLACK_MM = 4.0
 #:
 #: **4, and that was measured rather than left at a default.** Phase 3 Task 9 ran twelve
 #: ordering attempts against this board (146 footprints, 89 routable nets) to test whether the
-#: residual unrouted count was an ordering problem. Scores, in order:
+#: residual unrouted count was an ordering problem. Scores, in order, under the clearance model
+#: AS IT THEN WAS (`forbidden_via()` had not yet been narrowed -- see its docstring):
 #:
 #:     attempt   1   2   3   4   5   6   7   8   9  10
 #:     unrouted  5   3   9   7   4  10   8   8   8  10
 #:
-#: **Attempt 2 is the best attempt, and nothing after attempt 4 ever beats it** -- so raising
-#: this buys wall clock and nothing else. The SPREAD (3 to 10) is itself the useful result:
-#: `docs/CHECKPOINT.md`'s "a plateau at a constant number is a signal, not a limit" warns about
-#: several configurations landing on SIMILAR numbers, and this is the opposite of that pattern.
+#: Nothing after attempt 4 ever beat attempt 2, so raising this buys wall clock and nothing
+#: else. The SPREAD (3 to 10) was itself the useful result: `docs/CHECKPOINT.md`'s "a plateau at
+#: a constant number is a signal, not a limit" warns about several configurations landing on
+#: SIMILAR numbers, and that is the opposite of this pattern.
+#:
+#: **Re-measured after `forbidden_via()` was narrowed, same board, same four attempts:**
+#:
+#:     attempt   1   2   3   4
+#:     unrouted  2   2   2   1
+#:
+#: The correct model is not merely better, it is better BEHAVED -- the spread collapses and the
+#: best attempt moves to 4. Both tables are kept because the first is what justifies the value
+#: of this constant (more attempts do not help) and the second would not, on its own, show that.
 #: `route_board()` keeps the best attempt, so a bad ordering cannot be what gets written.
 ROUTE_ATTEMPTS = 4
 
@@ -400,6 +418,17 @@ class Grid:
         # but two same-net vias still have to keep their holes apart, and DRC found a pair of
         # RMS_Y vias 0.2154mm apart against a 0.2495mm hole-to-hole rule.
         self.via_keepout = np.zeros((self.ny, self.nx), dtype=bool)
+        # Which copper is a THROUGH object -- a via barrel or a drilled pad -- and therefore
+        # punches an anti-pad through `In1.Cu`/`In2.Cu`. 2D, not per-layer, because a barrel
+        # pierces the whole stack by definition. See `forbidden_via()` for what it is for.
+        #
+        # NOT derivable from the arrays above. `copper[F_CU] == copper[B_CU]` is the obvious
+        # guess and it is wrong twice over: same-net copper coincides on both layers all the
+        # time with no barrel joining it, and `build_grid()` stamps NO-NET SMD pads onto both
+        # layers too (deliberately -- see its own comment). The only honest discriminator is
+        # whether the object has a DRILL, which is exactly the test `mark_hole()` is already
+        # gated on, so this is stamped beside it.
+        self.pierces = np.zeros((self.ny, self.nx), dtype=bool)
 
     def cell(self, x_mm: float, y_mm: float) -> tuple[int, int]:
         return (int(round(x_mm / GRID)), int(round(y_mm / GRID)))
@@ -437,6 +466,29 @@ class Grid:
                 x0, x1 = max(ix - dx, 0), min(ix + dx, self.nx - 1)
                 if x1 >= x0:
                     self.copper[l, yy, x0:x1 + 1] = value
+
+    def mark_pierce_rect(self, cx, cy, w, h) -> None:
+        """Record that this rectangle belongs to a through object (a drilled pad)."""
+        x0 = max(int(math.floor((cx - w / 2) / GRID)), 0)
+        x1 = min(int(math.ceil((cx + w / 2) / GRID)), self.nx - 1)
+        y0 = max(int(math.floor((cy - h / 2) / GRID)), 0)
+        y1 = min(int(math.ceil((cy + h / 2) / GRID)), self.ny - 1)
+        if x1 < x0 or y1 < y0:
+            return
+        self.pierces[y0:y1 + 1, x0:x1 + 1] = True
+
+    def mark_pierce_disc(self, cx, cy, r_mm: float) -> None:
+        """Record that this disc belongs to a through object (a via barrel's pad)."""
+        r = int(math.ceil(r_mm / GRID))
+        ix, iy = self.cell(cx, cy)
+        for dy in range(-r, r + 1):
+            yy = iy + dy
+            if not (0 <= yy < self.ny):
+                continue
+            dx = int(math.sqrt(max(r * r - dy * dy, 0)))
+            x0, x1 = max(ix - dx, 0), min(ix + dx, self.nx - 1)
+            if x1 >= x0:
+                self.pierces[yy, x0:x1 + 1] = True
 
     def mark_via(self, cx: float, cy: float) -> None:
         """Record a via's hole so no other via -- of any net -- may land too close to it."""
@@ -497,6 +549,56 @@ class Grid:
             out[l] = ndimage.binary_dilation(foreign, structure=disc) | self.hard[l]
         return out
 
+    def _clearance_disc(self, width: float) -> "np.ndarray":
+        """The structuring element `forbidden_for()` uses, factored out for `forbidden_via()`
+        so the two cannot drift apart on the one line that defines the whole model."""
+        r = int(math.ceil((CLEARANCE + width / 2) / GRID))
+        yy, xx = np.ogrid[-r:r + 1, -r:r + 1]
+        return (xx * xx + yy * yy) <= r * r
+
+    def forbidden_via(self, nid: int) -> "np.ndarray":
+        """Cells net `nid` may not put a VIA CENTRE on. **Two radii, by what the obstacle is.**
+
+        Task 7 sized the whole via check to `ANTIPAD_D`, on an argument that is correct and is
+        about ONE class of obstacle: a foreign via or through-hole pad punches its own anti-pad
+        through `In1.Cu`/`In2.Cu`, and two such anti-pads overlapping (or leaving a sliver too
+        thin to survive the fill) is a real risk in a dense cluster. The arithmetic is exact and
+        is preserved here unchanged --
+
+            VIA_PAD/2 + CLEARANCE + ANTIPAD_D/2  =  0.3 + 0.15 + 0.45  =  0.9mm  =  ANTIPAD_D
+
+        -- which puts the two vias' own ANTIPAD_D/2 anti-pad circles exactly tangent rather
+        than overlapping.
+
+        **What that argument does not cover is everything else on the routed layers.** A
+        foreign TRACK, or a foreign SMD pad, lives only on `F.Cu`/`B.Cu`. It punches nothing
+        through either plane, so there is no anti-pad of its own to keep tangent to, and the
+        only constraint against it is ordinary copper-to-copper clearance against the new via's
+        real pad -- `CLEARANCE + VIA_PAD/2`, which is what this check used before Task 7.
+        Dilating surface copper by `ANTIPAD_D` instead reserves a 0.60mm radius where 0.45mm is
+        the actual rule: 33% more room, for a reason that does not apply to it.
+
+        Phase 3 Task 9 measured that this over-constraint is real (it is the difference between
+        `+5V5`/`BIAS_Y` routing and not) and the controller ruled it a correctness fix in its
+        own right, independent of whether it buys those nets back: a model that reserves space
+        on a false premise goes on misleading whoever reads it next.
+
+        So: **`ANTIPAD_D` against copper that pierces the board, `VIA_PAD` against copper that
+        does not.** `self.pierces` is the discriminator and is stamped only where a drill
+        actually exists -- see its definition for why it cannot be derived from `copper`.
+        """
+        from scipy import ndimage  # noqa: PLC0415
+
+        wide = self._clearance_disc(ANTIPAD_D)     # foreign vias and through-hole pads
+        narrow = self._clearance_disc(VIA_PAD)     # foreign tracks and SMD pads
+        out = np.empty_like(self.hard)
+        for l in (F_CU, B_CU):
+            foreign = (self.copper[l] != 0) & (self.copper[l] != nid)
+            out[l] = (ndimage.binary_dilation(foreign & self.pierces, structure=wide)
+                      | ndimage.binary_dilation(foreign & ~self.pierces, structure=narrow)
+                      | self.hard[l])
+        return out
+
 
 def build_grid(pads: list[Pad], net_ids: dict[str, int], width, height) -> Grid:
     g = Grid(width, height)
@@ -526,6 +628,11 @@ def build_grid(pads: list[Pad], net_ids: dict[str, int], width, height) -> Grid:
         # preferred-direction routing moved the vias around and DRC found it.
         if p.drill > 0:
             g.mark_hole(p.x, p.y, p.drill)
+            # A drill is a drill: plated through-hole pad or unplated mounting hole alike,
+            # it goes through In1.Cu/In2.Cu and the zone fill voids around it. The pad's
+            # COPPER extent is what the void is sized from, not the drill, so stamp (w, h).
+            # Same gate as mark_hole() above, deliberately -- one test, both consequences.
+            g.mark_pierce_rect(p.x, p.y, p.w, p.h)
         nid = net_ids.get(p.net, 0) if p.net else 0
         if not nid:
             # No net: an unplated mounting hole, or a pad on a net with nothing to connect
@@ -649,6 +756,7 @@ class Router:
                 self.vias.append((x_mm, y_mm, net))
                 self.g.stamp_disc(None, x_mm, y_mm, VIA_PAD / 2, nid)
                 self.g.mark_via(x_mm, y_mm)
+                self.g.mark_pierce_disc(x_mm, y_mm, VIA_PAD / 2)
                 self.routed[:, run[-1][2], run[-1][1]] = nid
                 run = [cell]
             else:
@@ -693,11 +801,9 @@ class Router:
         # and this net's own new copper is never forbidden to it, so recomputing per connection
         # would give the same answer at ~200x the cost.
         forbidden = self.g.forbidden_for(nid, width)
-        # ANTIPAD_D, not VIA_PAD: keeps this via further from OTHER NETS' F.Cu/B.Cu copper
-        # (vias and through-hole pads especially), so their respective automatic plane
-        # anti-pads are less likely to collide. See ANTIPAD_D's definition (near VIA_PAD,
-        # above) for what actually prevents the short -- it is not this line.
-        forb_via = self.g.forbidden_for(nid, ANTIPAD_D)
+        # Two radii, by what the obstacle is: ANTIPAD_D against foreign copper that pierces
+        # the planes, VIA_PAD against foreign copper that does not. See `forbidden_via()`.
+        forb_via = self.g.forbidden_via(nid)
         narrow = None  # lazily built only if a wide branch fails
         connected = [pads[0]]
         remaining = pads[1:]
@@ -866,11 +972,9 @@ class Router:
         """
         nid = self.net_ids[net]
         forbidden = self.g.forbidden_for(nid, W_SIGNAL)
-        # ANTIPAD_D, not VIA_PAD: keeps this via further from OTHER NETS' F.Cu/B.Cu copper
-        # (vias and through-hole pads especially), so their respective automatic plane
-        # anti-pads are less likely to collide. See ANTIPAD_D's definition (near VIA_PAD,
-        # above) for what actually prevents the short -- it is not this line.
-        forb_via = self.g.forbidden_for(nid, ANTIPAD_D)
+        # Two radii, by what the obstacle is: ANTIPAD_D against foreign copper that pierces
+        # the planes, VIA_PAD against foreign copper that does not. See `forbidden_via()`.
+        forb_via = self.g.forbidden_via(nid)
         stats = {"tht_direct": 0, "vias": 0, "failed": []}
         r_cells = int(reach_mm / GRID)
         for pad in pads:
@@ -975,11 +1079,9 @@ class Router:
 
         nid = self.net_ids[net]
         forbidden = self.g.forbidden_for(nid, W_SIGNAL)
-        # ANTIPAD_D, not VIA_PAD: keeps this via further from OTHER NETS' F.Cu/B.Cu copper
-        # (vias and through-hole pads especially), so their respective automatic plane
-        # anti-pads are less likely to collide. See ANTIPAD_D's definition (near VIA_PAD,
-        # above) for what actually prevents the short -- it is not this line.
-        forb_via = self.g.forbidden_for(nid, ANTIPAD_D)
+        # Two radii, by what the obstacle is: ANTIPAD_D against foreign copper that pierces
+        # the planes, VIA_PAD against foreign copper that does not. See `forbidden_via()`.
+        forb_via = self.g.forbidden_via(nid)
         r_cells = int(reach_mm / GRID)
         for pad in pads:
             if pad.is_th:
@@ -2162,6 +2264,11 @@ def _rebuild(router: "Router", pads: list[Pad], width: float, height: float) -> 
         nid = router.net_ids[net]
         g.stamp_disc(None, vx, vy, VIA_PAD / 2, nid)
         g.mark_via(vx, vy)
+        # Must be replayed with the rest. `build_grid()` above rebuilds `pierces` from the
+        # PADS only, so without this line every via placed before a rip-up would come back
+        # as ordinary surface copper and the anti-pad spacing would silently stop applying
+        # to it -- exactly the class of regression `_rebuild()`'s own docstring is about.
+        g.mark_pierce_disc(vx, vy, VIA_PAD / 2)
         ix, iy = g.cell(vx, vy)
         if 0 <= ix < g.nx and 0 <= iy < g.ny:
             router.routed[:, iy, ix] = nid
