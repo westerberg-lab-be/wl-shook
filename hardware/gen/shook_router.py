@@ -157,6 +157,15 @@ SWITCHING_SLACK_MM = 4.0
 F_CU, B_CU = 0, 1
 LAYER_NAME = {F_CU: "F.Cu", B_CU: "B.Cu"}
 
+# The REAL board's total copper layer count (spec Sec.2.3: Sig/GND/GND/Sig) -- NOT the same
+# thing as F_CU/B_CU above. Those are the router's own internal indices for the two layers
+# it searches, and per spec Sec.5.1 that never changes ("the A* search space does not
+# change"): In1.Cu/In2.Cu are poured (`render_ground_planes()`), not routed. This constant
+# exists so `write_design_rules()` can record, in the one place this project owns end to
+# end, that the rules it wrote were generated for a 4-layer board -- see that function's
+# docstring for why this is NOT also a `shook.kicad_pro` JSON key.
+COPPER_LAYERS = 4
+
 
 # ---------------------------------------------------------------------------
 # Reading the placed board
@@ -1261,6 +1270,29 @@ def write_design_rules(project_path: Path) -> dict:
     `routing.md` claimed the board was verified against these numbers -- a check reporting
     success while checking something else, which is the exact pattern docs/CHECKPOINT.md
     closes on.
+
+    Phase 3 (4 layers, spec Sec.2.3): checked, rather than assumed, whether `shook.kicad_pro`
+    has anywhere of its own to declare a copper layer count. It does not -- confirmed two
+    ways: none of the real committed file's `board.design_settings` keys have that shape (it
+    has ~19, all DRC-rule-floor-shaped like the ones below), and grepping KiCad 10.0.5's own
+    `libkicommon` binary for every JSON path string it embeds (the same technique that found
+    `rules.min_clearance` literally present, confirming the method works) turns up nothing
+    resembling `layer_count` or `stackup` either. Layer count is a `.kicad_pcb`-only concept
+    -- its `(layers ...)` list, which Task 5's `kicad_pcb.py` already writes correctly.
+    Writing a same-shaped but fake key into THIS function's own `rules` dict would be exactly
+    the failure warned about one paragraph up: a value KiCad silently ignores while something
+    claims it was checked. So `COPPER_LAYERS` is recorded in this function's own RETURN VALUE
+    instead -- data this project owns end to end -- not smuggled into a JSON key that looks
+    like a real KiCad setting and is not one.
+
+    Every rule value below is UNCHANGED from the 2-layer board, deliberately: spec Sec.5.1
+    keeps every router constant this function reads -- CLEARANCE, W_SIGNAL, VIA_PAD,
+    VIA_DRILL, EDGE_MARGIN -- untouched ("this is a stackup change wearing a router change's
+    clothes"), and no 4-layer fab has been chosen for this project to source a different
+    process floor from (the same gap Task 5 recorded for dielectric thickness). Task 7's
+    ANTIPAD_D needs no rule of its own here either: when KiCad eventually fills a plane, the
+    anti-pad it cuts around a via comes from the ZONE's own clearance -- already set to
+    CLEARANCE by `render_ground_planes()`'s `connect_pads` -- not from a project-level rule.
     """
     import json
 
@@ -1305,7 +1337,7 @@ def write_design_rules(project_path: Path) -> dict:
         "microvia_drill": 0.1,
     })
     project_path.write_text(json.dumps(data, indent=2) + "\n")
-    return {"rules": ds["rules"], "default_netclass": default}
+    return {"rules": ds["rules"], "default_netclass": default, "copper_layers": COPPER_LAYERS}
 
 
 def inject_copper(pcb_text: str, router: Router, net_codes, width, height) -> str:

@@ -18,6 +18,7 @@ What these guard instead are the two things DRC cannot see:
    shell provides no Faraday cage (spec §7.4). One careless trace undoes that, and **DRC does
    not care where a net goes** — no rule in it is about distance from an unrelated part.
 """
+import json
 import math
 import re
 import sys
@@ -499,3 +500,43 @@ def test_no_track_ends_inside_a_pads_bounding_box_but_off_its_copper(board):
         "pads whose only track endpoints lie between the bounding box and the real copper:\n  "
         + "\n  ".join(sorted(set(stranded)))
     )
+
+
+# ---------------------------------------------------------------------------
+# Task 8 (Phase 3, 4 layers): design rules.
+#
+# `write_design_rules()` writes into `shook.kicad_pro`, not the board -- tested here against
+# a temp project file, never the committed one.
+# ---------------------------------------------------------------------------
+
+
+def test_write_design_rules_declares_four_layers_and_keeps_the_net_class_clearance(tmp_path):
+    """The two assertions this task's brief states in prose: the project file declares a
+    4-layer copper count, and the net-class clearance is still CLEARANCE.
+
+    The first is asserted against `write_design_rules()`'s own return value, not a
+    `shook.kicad_pro` JSON key -- investigated first (see that function's docstring):
+    `board.design_settings` has no field for copper layer count anywhere in KiCad's own
+    schema, checked against both the real committed project file and KiCad 10.0.5's own
+    libkicommon binary. Layer count is a `.kicad_pcb`-only concept (Task 5's `kicad_pcb.py`
+    already writes it correctly); inventing a same-shaped JSON key here that KiCad would
+    silently ignore is exactly the failure this function's own docstring already warns
+    about, one paragraph up: a value that looks checked and is not.
+
+    The second -- both `min_clearance` (the rule-checker's floor) and the Default net
+    class's own `clearance` (what DRC actually applies between two nets) -- reflects the
+    docstring's second recorded lesson: setting only one of them left DRC reporting a
+    violation against KiCad's own default net class while the file claimed the board was
+    designed to 0.15mm.
+    """
+    project = tmp_path / "test.kicad_pro"
+    result = R.write_design_rules(project)
+
+    assert result["copper_layers"] == 4
+
+    written = json.loads(project.read_text())
+    rules = written["board"]["design_settings"]["rules"]
+    default = next(c for c in written["net_settings"]["classes"] if c["name"] == "Default")
+
+    assert rules["min_clearance"] == R.CLEARANCE
+    assert default["clearance"] == R.CLEARANCE
