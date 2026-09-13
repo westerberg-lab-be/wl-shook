@@ -32,7 +32,7 @@ from enclosure.gen_enclosure import (  # noqa: E402
     USB_RECESS_H_MM,
     USB_RECESS_W_MM,
     LID_OPENINGS,
-    board_xy,
+    board_xy_all,
     build_base,
     build_battery_hatch,
     build_lid,
@@ -518,20 +518,28 @@ def test_fat_neck_step_clears_u5s_real_package_height():
 
 
 def _j2_board_xy() -> tuple[float, float]:
-    """`J2`'s placed origin, read out of the committed board.
+    """`J2`'s placed origin, read out of the committed board by its own footprint id.
 
     Read rather than typed for the same reason `boss_centres()` returns `BOLT_XY_MM`
     verbatim: a second, locally-typed copy of a coordinate the board owns is exactly how
     the two drift apart with nothing saying so. `J2` has already moved once (design-review
     row 14), and `enclosure/README.md` carried `J3`'s pre-move coordinate for a while
     without anything noticing.
+
+    Keyed on the USB-C receptacle's own footprint id, not the string `"J2"`, for the same
+    reason `board_xy_all()` replaced every other by-designator lookup in this generator
+    (Task 8b -- see that function's own docstring). Deliberately independent of
+    `board_xy_all()`/`usb_port_board_x()` rather than calling either: this helper re-derives
+    the position from the raw board text so a bug shared between the test and the code under
+    test would not cancel out, the same discipline `board_xy()` vs. the production resolver
+    already kept before this task.
     """
     text = (REPO_ROOT / "hardware/shook/shook.kicad_pcb").read_text()
-    i = text.find('"J2"')
-    assert i != -1, "no J2 in the board -- this test cannot locate the USB-C port"
-    block = text[text.rfind("(footprint", 0, i):]
-    m = re.search(r"\(at ([-\d.]+) ([-\d.]+)", block)
-    assert m, "J2 has no (at ...) -- PARSER failure, not an unplaced part"
+    marker = '(footprint "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"'
+    i = text.find(marker)
+    assert i != -1, "no USB-C receptacle footprint in the board -- cannot locate the USB-C port"
+    m = re.search(r"\(at ([-\d.]+) ([-\d.]+)", text[i:])
+    assert m, "USB-C receptacle has no (at ...) -- PARSER failure, not an unplaced part"
     return float(m.group(1)), float(m.group(2))
 
 
@@ -767,28 +775,34 @@ def test_every_lid_opening_is_cut_through_at_its_own_part():
     """Each panel penetration must be OPEN, and open above the part it serves.
 
     Reads the produced lid and the live board independently: the probe is positioned from
-    `board_xy()`'s own source (the committed `.kicad_pcb`), so a lid drawn from stale
+    `board_xy_all()`'s own source (the committed `.kicad_pcb`), so a lid drawn from stale
     coordinates fails here rather than being discovered against a printed part. That is not
     a hypothetical -- the 2026-08-15 re-pack moved `SW1` 32mm and scattered `D6`-`D9`.
+
+    Probes EVERY instance of a multi-instance footprint (all four light-pipe bores), not
+    just one -- a lid that cuts three of the four gauge/status bores and silently skips the
+    fourth is exactly the shape of defect a single-sample probe cannot see.
     """
     lid = build_lid()
     w, h = BOARD_OUTLINE_MM
 
     blocked = []
-    for ref, bore_d, _dish_d, purpose in LID_OPENINGS:
-        bx, by = board_xy(ref)
-        px, py = bx - w / 2, by - h / 2
-        # A rod of the bore's own diameter, spanning the lid's full thickness.
-        with build123d.BuildPart() as rod:
-            with build123d.Locations((px, py, -1.0)):
-                build123d.Cylinder(
-                    bore_d / 2, WALL_MM + 2.0,
-                    align=(build123d.Align.CENTER, build123d.Align.CENTER,
-                           build123d.Align.MIN),
+    for footprint_id, count, bore_d, _dish_d, purpose in LID_OPENINGS:
+        for idx, (bx, by) in enumerate(board_xy_all(footprint_id, count)):
+            px, py = bx - w / 2, by - h / 2
+            # A rod of the bore's own diameter, spanning the lid's full thickness.
+            with build123d.BuildPart() as rod:
+                with build123d.Locations((px, py, -1.0)):
+                    build123d.Cylinder(
+                        bore_d / 2, WALL_MM + 2.0,
+                        align=(build123d.Align.CENTER, build123d.Align.CENTER,
+                               build123d.Align.MIN),
+                    )
+            left = shape_volume(lid.intersect(rod.part))
+            if left > 1e-6:
+                blocked.append(
+                    f"{footprint_id}[{idx}] ({purpose}): {left:.3f}mm^3 of lid still in the way"
                 )
-        left = shape_volume(lid.intersect(rod.part))
-        if left > 1e-6:
-            blocked.append(f"{ref} ({purpose}): {left:.3f}mm^3 of lid still in the way")
     assert not blocked, "lid openings not cut through:\n  " + "\n  ".join(blocked)
 
 
@@ -796,20 +810,83 @@ def test_lid_openings_clear_the_tall_parts_next_to_them():
     """A dish is cut in the lid's OUTER face, so it cannot foul anything -- but a bore can
     expose a neighbour, and an oversized one would sit over a part that is not its own.
 
-    The binding pairs, surveyed against the live board: `RV1` (11.1mm tall) is 9.6mm from
-    `J3`'s centre, and `D10` (11.6mm) is 8.3mm from `SW1`'s. Both bores must stay inside
-    those distances, or the opening stops being an opening for one part and becomes a hole
-    over two.
+    The binding pairs, surveyed against the live board: the gain trim (11.1mm tall) is
+    9.6mm from the BNC's centre, and the USB-CONNECTED indicator (11.6mm) is 8.3mm from the
+    power switch's. Both bores must stay inside those distances, or the opening stops being
+    an opening for one part and becomes a hole over two.
+
+    Expressed through footprint ids, like every opening in this table as of Task 8b, rather
+    than through `"J3"`/`"RV1"`/`"SW1"`/`"D10"` -- each of the four footprints below is a
+    single-instance part on this board (verified: `board_xy_all(..., 1)`), so resolving them
+    this way is exactly as unambiguous as a designator and does not go stale the way `D10`
+    would the moment Task 9 regenerates the board.
     """
-    bores = {ref: bore_d for ref, bore_d, _d, _p in LID_OPENINGS}
-    for ref, neighbour in (("J3", "RV1"), ("SW1", "D10")):
-        ax, ay = board_xy(ref)
-        bx, by = board_xy(neighbour)
+    bores = {fp: bore_d for fp, _count, bore_d, _d, _p in LID_OPENINGS}
+    bnc = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
+    trimpot = "Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical"
+    power_switch = "Button_Switch_THT:SW_CK_JS202011CQN_DPDT_Straight"
+    usb_connected_led = "LED_THT:LED_D5.0mm"
+    for fp, neighbour in ((bnc, trimpot), (power_switch, usb_connected_led)):
+        (ax, ay), = board_xy_all(fp, 1)
+        (bx, by), = board_xy_all(neighbour, 1)
         d = math.hypot(bx - ax, by - ay)
-        assert bores[ref] / 2 < d, (
-            f"{ref}'s bore (Ø{bores[ref]}) reaches {bores[ref] / 2:.2f}mm, past {neighbour} "
+        assert bores[fp] / 2 < d, (
+            f"{fp}'s bore (Ø{bores[fp]}) reaches {bores[fp] / 2:.2f}mm, past its neighbour "
             f"at {d:.2f}mm -- the opening covers a part it is not for"
         )
+
+
+_NETLIST_PATH = REPO_ROOT / "hardware/shook/shook.net"
+#: `(ref ...)(value ...)(footprint ...)`, `\s+`-tolerant between tokens for the same reason
+#: `hardware/gen/check_shook_netlist.py`'s own `_COMP_REF_VALUE_RE` is (KiCad 10.0.5
+#: pretty-prints a netlist's `(comp ...)` blocks across many lines) -- confirmed against
+#: THIS file, not assumed: matches all 142 `(comp ...)` blocks in `hardware/shook/shook.net`
+#: with none left over. Not imported from that module or from `tests/test_placement.py`
+#: because neither already returns a footprint per reference: `check_shook_netlist.py`'s
+#: `parse_netlist()` is net-keyed pad connectivity and `parse_component_values()` stops at
+#: `(value ...)`; `test_placement.py`'s own `_placed_footprints()` parses the same shape out
+#: of the BOARD, not the netlist. This is one field further than the nearest existing parser,
+#: not a second copy of one that already does this job.
+_NETLIST_COMP_RE = re.compile(
+    r'\(comp\s*\(ref\s+"([^"]+)"\)\s*\(value\s+"[^"]*"\)\s*\(footprint\s+"([^"]+)"\)'
+)
+
+
+def _netlist_footprint_designators(footprint_id: str) -> list[str]:
+    """Every designator in the CURRENT `hardware/shook/shook.net` whose own `(footprint
+    ...)` is `footprint_id` -- the board Task 9 is about to build, not the frozen one
+    committed today.
+    """
+    text = _NETLIST_PATH.read_text()
+    return [ref for ref, fp in _NETLIST_COMP_RE.findall(text) if fp == footprint_id]
+
+
+def test_lid_openings_resolve_correctly_against_the_current_netlist():
+    """The actual guard this task exists to install.
+
+    Every other check in this file probes the FROZEN, deliberately stale committed board --
+    which is exactly what let `D6`-`D10` look fine right up until someone diffed them against
+    a regeneration (`hardware/shook/floorplan.md`'s "same warning one level worse" note).
+    `LID_OPENINGS` must also resolve correctly against `hardware/shook/shook.net`, the
+    netlist Task 9 will actually build the next board from -- that is the property that
+    makes this table's footprint choice correct for the board about to exist, not only for
+    the one sitting in git today, and it is exactly what a designator-keyed table could not
+    promise (`D6`, `D10` both "exist" in both files and resolve to the wrong part in one of
+    them).
+    """
+    bad = []
+    for footprint_id, count, _bore_d, _dish_d, purpose in LID_OPENINGS:
+        refs = _netlist_footprint_designators(footprint_id)
+        if len(refs) != count:
+            bad.append(
+                f"{footprint_id} ({purpose}): expected {count} in the current netlist, "
+                f"found {len(refs)} ({', '.join(refs) or 'none'})"
+            )
+    assert not bad, (
+        "LID_OPENINGS entries that do not resolve correctly against the CURRENT netlist "
+        "(hardware/shook/shook.net), i.e. the board Task 9 is about to produce:\n  "
+        + "\n  ".join(bad)
+    )
 
 
 def test_liner_keepout_clears_the_bolt_boss():

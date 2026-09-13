@@ -393,28 +393,43 @@ HATCH_LIP_MM = 2.0
 #: nowhere near any of these.
 LID_DISH_FLOOR_MM = 1.0
 
-#: `(reference, bore diameter, dish diameter, what it is for)`, millimetres. Positions come
-#: from board_xy() at build time; nothing here is a coordinate.
+#: `(footprint lib id, instance count, bore diameter, dish diameter, what it is for)`,
+#: millimetres. Positions come from `board_xy_all()` at build time, resolved by FOOTPRINT
+#: identity, not by designator and not by value -- `board_xy_all()`'s own docstring carries
+#: the full argument (TASK 8B: `D6`-`D10` stopped naming these parts the moment Phase 2
+#: renumbered the whole `D` prefix upstream, and the value string itself changes in this
+#: same regeneration -- `APTL3216SGC` on the committed board, `APT3216SGC` in the current
+#: netlist -- so neither is a stable key for PRODUCTION geometry to hang off, only something
+#: a test may `xfail(strict=True)` against). Nothing here is a coordinate.
 LID_OPENINGS = (
     # J3: sized for a BNC coupling nut (~14.5mm OD) to pass, NOT for fingers -- fingers
-    # would need ~Ø26 and RV1 is 9.6mm away. See README.md: mating is MARGINAL and is a
-    # first-article check, not a solved problem.
-    ("J3",  16.0, 24.0, "BNC -- coupling-nut clearance"),
-    # SW1: Ø12 clears D10 at 8.3mm by 2.3mm. A finger reaches a slide switch through this;
-    # it does not need a full grip.
-    ("SW1", 12.0, 16.0, "power switch -- finger access to the slide actuator"),
-    ("SW2", 10.0, 14.0, "TEST button -- finger access"),
-    # RV1 is the gain trim Task 14's spin calibration turns. It falls INSIDE J3's own dish,
-    # so its bore starts from that dish floor rather than the full lid face.
-    ("RV1",  4.0,  0.0, "gain trim -- screwdriver access at bring-up"),
-    ("D10",  5.4,  9.0, "USB-CONNECTED indicator (a Sec.5.4 mitigation) -- 5mm THT LED"),
-    # D6-D9 are 1206 SMD parts ~12.8mm below the lid: a bare hole that deep is a bad
-    # indicator. Ø3.0 is a press fit for a standard 3mm light pipe -- UNSOURCED, like the
-    # cell contacts and the boss counterbores. The hole is defined; the pipe is not.
-    ("D6",   3.0,  0.0, "battery gauge -- light pipe"),
-    ("D7",   3.0,  0.0, "battery gauge -- light pipe"),
-    ("D8",   3.0,  0.0, "battery gauge -- light pipe"),
-    ("D9",   3.0,  0.0, "charge status -- light pipe"),
+    # would need ~Ø26 and the gain trim is 9.6mm away. See README.md: mating is MARGINAL and
+    # is a first-article check, not a solved problem.
+    ("Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical", 1,
+     16.0, 24.0, "BNC -- coupling-nut clearance"),
+    # The power switch: Ø12 clears the USB-CONNECTED indicator at 8.3mm by 2.3mm. A finger
+    # reaches a slide switch through this; it does not need a full grip.
+    ("Button_Switch_THT:SW_CK_JS202011CQN_DPDT_Straight", 1,
+     12.0, 16.0, "power switch -- finger access to the slide actuator"),
+    ("Button_Switch_THT:SW_PUSH_6mm", 1,
+     10.0, 14.0, "TEST button -- finger access"),
+    # The gain trim Task 14's spin calibration turns. It falls INSIDE the BNC's own dish, so
+    # its bore starts from that dish floor rather than the full lid face.
+    ("Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical", 1,
+     4.0, 0.0, "gain trim -- screwdriver access at bring-up"),
+    ("LED_THT:LED_D5.0mm", 1,
+     5.4, 9.0, "USB-CONNECTED indicator (a Sec.5.4 mitigation) -- 5mm THT LED"),
+    # The four 1206 SMD indicator LEDs (battery gauge x3, charge status x1) share this one
+    # footprint and sit ~12.8mm below the lid: a bare hole that deep is a bad indicator
+    # either way. Ø3.0 is a press fit for a standard 3mm light pipe -- UNSOURCED, like the
+    # cell contacts and the boss counterbores. The hole is defined; the pipe is not. ONE
+    # entry with count=4, not four separate ones, because nothing about the FOOTPRINT
+    # distinguishes gauge from status -- the lid could not make that distinction before this
+    # task either (it read it off a designator that Phase 2 has since made unreliable), so
+    # say it in the purpose string instead of silently losing it.
+    ("LED_SMD:LED_1206_3216Metric", 4,
+     3.0, 0.0, "battery gauge (x3) + charge status (x1) -- light pipe; footprint does not "
+     "distinguish which is which, see the BOM"),
 )
 
 #: Which side the bay is on is NOT free. +Y is the Experimenter face, and J2's recessed
@@ -805,6 +820,13 @@ def board_xy(ref: str) -> tuple[float, float]:
     board edge moved SEVEN of the parts this lid cuts openings for: `SW1` (5.25, 54.61) ->
     (37.53, 44.25), `SW2` -> (13.10, 44.80), and all four of `D6`-`D9`. A lid drawn from the
     old numbers would have cut its switch opening 32mm away from the switch.
+
+    TASK 8B: no production code calls this anymore -- every panel feature is now positioned
+    through `board_xy_all()`, keyed by footprint identity rather than a designator (see that
+    function's own docstring for why a THIRD incident, worse than the two above, made a
+    reference designator untenable as this generator's resolution key). Kept, and not
+    deleted, as a by-REFERENCE probe for tests and one-off diagnostics -- callers for whom
+    "which designator" is the actual question being asked, not something to route around.
     """
     text = BOARD_PATH.read_text()
     i = text.find(f'"{ref}"')
@@ -815,8 +837,93 @@ def board_xy(ref: str) -> tuple[float, float]:
     return float(m.group(1)), float(m.group(2))
 
 
+def board_xy_all(footprint_id: str, expect: int) -> list[tuple[float, float]]:
+    """Every placed instance of one footprint, as `(x, y)` in board millimetres.
+
+    THE THIRD INCIDENT `board_xy()`'s own docstring did not yet know about when it called
+    itself "bitten twice": `LID_OPENINGS` named `D6`-`D10`, and Phase 2 inserted parts
+    upstream of the indicator LEDs and renumbered the whole `D` prefix. `board_xy()` only
+    ever asserted that a reference *exists* -- `D6` always does -- not that it still names
+    the same part, so nothing caught it. Checked against the regenerated netlist (this
+    task's own report carries the full table): the `D6` Ø3.0 light-pipe bore would land on
+    the `BAT54S-7-F` output clamp diode on the far side of the board; the `D10` Ø5.4 x 9.0
+    bore, sized for a 5mm THT LED, would land on a flat 1206 SMD LED in the middle of the
+    gauge bar; and the real USB-CONNECTED indicator would get no opening at all. Three wrong
+    holes in a printed part. See `hardware/shook/floorplan.md`'s "same warning one level
+    worse" note for the incident as it was actually found.
+
+    THE KEY IS THE FOOTPRINT, DELIBERATELY NOT THE VALUE -- the obvious alternative, and the
+    one `floorplan.md` used to recommend, is "resolve by value, the way `tests/
+    test_placement.py` already does for this same group of LEDs." That fails here for a
+    reason specific to this file: the VALUE is not stable across this very regeneration --
+    the frozen board spells the gauge LED `APTL3216SGC`, the current netlist spells it
+    `APT3216SGC` (Phase 2's BOM-closure correction, `gen_shook_indicators.py`'s own module
+    docstring) -- so a value key that matches nothing on the committed board would take this
+    whole production module down until Task 9 lands, which a `xfail(strict=True)` test can
+    absorb and a function twenty other tests call cannot. The footprint has no such gap (the
+    counts below are identical on both sides of the regeneration, which is what lets this
+    land before Task 9 rather than after it breaks), and it is the stronger argument anyway:
+    a lid bore's diameter is a function of the PACKAGE, not the part number. Re-sourcing to a
+    different green 1206 LED changes the value and must not change the hole; moving 1206 to
+    0805 changes the footprint and must.
+
+    Verified instance counts, board vs. current netlist (both read directly, both identical):
+    `Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical` 1/1,
+    `Button_Switch_THT:SW_CK_JS202011CQN_DPDT_Straight` 1/1, `Button_Switch_THT:SW_PUSH_6mm`
+    1/1, `Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical` 1/1, `LED_THT:LED_D5.0mm`
+    1/1, `LED_SMD:LED_1206_3216Metric` 4/4,
+    `Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal` 1/1.
+
+    PARSING follows `board_xy()`'s own shape -- a plain `str.find` for the block-opening
+    marker and a regex for its first `(at ...)`, not the balanced-paren scanner
+    `hardware/gen/kicad_pcb.py` uses for the same job elsewhere in this project. That is
+    correct here because a footprint's own placement `(at ...)` always appears before any of
+    its PADS' own `(at ...)` entries (confirmed against this board: `(layer ...)`, `(uuid
+    ...)`, `(at ...)`, then `(descr ...)`/`(tags ...)`/`(property ...)`, and only much later
+    the pads) -- so the first `(at ...)` after a `(footprint "<footprint_id>"` marker is
+    always that instance's own placement, never a pad's.
+
+    `expect` is asserted, not trusted: a future renumbering, or a sixth indicator inserted
+    upstream, must fail loudly with the diagnosis in the message -- which designators were
+    actually found -- rather than silently drill n-1 holes, the same failure mode `board_xy()`'s
+    bare existence check let through here.
+    """
+    text = BOARD_PATH.read_text()
+    marker = f'(footprint "{footprint_id}"'
+    found: list[tuple[float, float, str]] = []
+    i = 0
+    while True:
+        i = text.find(marker, i)
+        if i == -1:
+            break
+        j = text.find("(footprint", i + 1)
+        block = text[i:j if j != -1 else len(text)]
+        m_at = re.search(r"\(at ([-\d.]+) ([-\d.]+)", block)
+        assert m_at, (
+            f"{footprint_id} instance in {BOARD_PATH} has no (at ...) -- PARSER failure, "
+            f"not an unplaced part"
+        )
+        m_ref = re.search(r'\(property "Reference" "([^"]*)"', block)
+        found.append((float(m_at.group(1)), float(m_at.group(2)), m_ref.group(1) if m_ref else "?"))
+        i = j if j != -1 else len(text)
+    assert len(found) == expect, (
+        f"{footprint_id}: expected {expect} placed instance(s) in {BOARD_PATH}, found "
+        f"{len(found)} ({', '.join(ref for _x, _y, ref in found) or 'none'})"
+    )
+    return sorted((x, y) for x, y, _ref in found)
+
+
 def usb_port_board_x() -> float:
-    """`J2`'s placed X in board millimetres, read out of the committed `.kicad_pcb`.
+    """`J2`'s placed X in board millimetres, resolved through its own footprint id.
+
+    Same defect class `board_xy_all()` exists to close, applied here too, for two lines'
+    worth of fix: `J2` happens to be the correct designator for this footprint on both the
+    committed board and the current netlist today (see `board_xy_all()`'s own verified-count
+    list), but "happens to be correct today" is exactly the state `LID_OPENINGS` was in for
+    `D6`-`D10` right up until Phase 2 renumbered the `D` prefix out from under it. This
+    function's own docstring used to claim an invariant -- no panel feature is positioned
+    from anything a renumbering can move -- that was never actually true of this function.
+    It is now.
 
     Read, not typed, for the reason `boss_centres()` returns `BOLT_XY_MM` verbatim rather
     than restating it: a second copy of a coordinate the board owns is exactly how the two
@@ -829,16 +936,10 @@ def usb_port_board_x() -> float:
     `J2`'s footprint origin is the port's own centreline in X (its pads and shell are
     symmetric about it -- local X -4.47..+4.47), so no offset is applied.
     """
-    text = (BOARD_PATH).read_text()
-    i = text.find('"J2"')
-    assert i != -1, (
-        f"no J2 in {BOARD_PATH} -- the USB-C port cannot be located. If the reference was "
-        f"renamed, fix it here rather than typing a coordinate."
+    [(x, _y)] = board_xy_all(
+        "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal", 1
     )
-    block = text[text.rfind("(footprint", 0, i):]
-    m = re.search(r"\(at ([-\d.]+) ([-\d.]+)", block)
-    assert m, f"J2 in {BOARD_PATH} has no (at ...) -- PARSER failure, not an unplaced part"
-    return float(m.group(1))
+    return x
 
 
 def build_base():
@@ -1084,31 +1185,40 @@ def build_lid():
             )
 
         # --- Panel penetrations ------------------------------------------------------
-        # Dish first, then bore, so a bore inside another feature's dish (RV1 sits inside
-        # J3's) is cut through whatever material is actually left rather than through a
-        # nominal WALL_MM this function assumed. Positions come from board_xy() -- the
-        # committed board -- never from a coordinate typed here; the 2026-08-15 re-pack
+        # Dish first, then bore, so a bore inside another feature's dish (the gain trim's
+        # sits inside the BNC's) is cut through whatever material is actually left rather
+        # than through a nominal WALL_MM this function assumed -- true per INSTANCE too, not
+        # just per entry: LID_OPENINGS is iterated in table order and, within an entry,
+        # board_xy_all()'s own sorted order, so the BNC's dish is fully cut (both loops of
+        # its own single instance) before the gain trim's entry is reached at all, exactly
+        # as before this task, and a multi-instance entry (the four gauge/status LEDs) still
+        # gets its own dish-then-bore per instance rather than every dish across every
+        # instance first. Positions come from board_xy_all() -- the committed board,
+        # resolved by FOOTPRINT rather than by designator (TASK 8B: D6-D10 do not name the
+        # same parts once Task 9 regenerates the board; the footprint does -- see
+        # board_xy_all()'s own docstring and hardware/shook/floorplan.md's "same warning one
+        # level worse" note) -- never from a coordinate typed here; the 2026-08-15 re-pack
         # moved SW1 by 32mm and a lid drawn from the old numbers would have missed it.
-        for ref, bore_d, dish_d, _purpose in LID_OPENINGS:
-            bx, by = board_xy(ref)
-            px, py = bx - w / 2, by - h / 2
-            if dish_d > 0.0:
-                # A pocket in the OUTER face (this part's local +Z), thinning the lid
-                # locally so the part below is that much less far down.
-                with Locations((px, py, WALL_MM)):
+        for footprint_id, count, bore_d, dish_d, _purpose in LID_OPENINGS:
+            for bx, by in board_xy_all(footprint_id, count):
+                px, py = bx - w / 2, by - h / 2
+                if dish_d > 0.0:
+                    # A pocket in the OUTER face (this part's local +Z), thinning the lid
+                    # locally so the part below is that much less far down.
+                    with Locations((px, py, WALL_MM)):
+                        Cylinder(
+                            dish_d / 2,
+                            WALL_MM - LID_DISH_FLOOR_MM,
+                            align=(Align.CENTER, Align.CENTER, Align.MAX),
+                            mode=Mode.SUBTRACT,
+                        )
+                with Locations((px, py, -1.0)):
                     Cylinder(
-                        dish_d / 2,
-                        WALL_MM - LID_DISH_FLOOR_MM,
-                        align=(Align.CENTER, Align.CENTER, Align.MAX),
+                        bore_d / 2,
+                        WALL_MM + 2.0,
+                        align=(Align.CENTER, Align.CENTER, Align.MIN),
                         mode=Mode.SUBTRACT,
                     )
-            with Locations((px, py, -1.0)):
-                Cylinder(
-                    bore_d / 2,
-                    WALL_MM + 2.0,
-                    align=(Align.CENTER, Align.CENTER, Align.MIN),
-                    mode=Mode.SUBTRACT,
-                )
     return lid.part
 
 
