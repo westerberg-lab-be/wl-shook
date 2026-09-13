@@ -47,7 +47,7 @@ than incidental.
 > lie within ±3.17 mm of its origin. Full account in `design-review.md` row 13;
 > `tests/test_placement.py` asserts the general case.
 | Power corner | Cell connector (`J1`), charge-inhibit interlock (`Q1`, `R3`), charger (`U1` and its passives), the LM2660 doubler (`U2`, `C4`, `C5`, `D2` -- **not** `D1`, which Phase 2 Task 6 made the USB-input TVS; see the Experimenter face row) plus its Sec.4.2 output LC (`L2`, `C6`, Phase 2 Task 3, values TBD-by-analysis closed -- see "Phase 3 placement constraints," below), the LP2951 LDO (`U3` and its passives) and the REF3030 precision reference (`U4` and its passives) | **The doubler sits as far from the sensor corner as the outline allows** -- see "Why the doubler is in the far corner," below; `L2`/`C6` carry their own placement constraint below -- between `U2` and `U3`, not routed across the board and back |
-| Experimenter face | Main power switch (`SW1`), USB-C receptacle (`J2`) with its CC pull-downs (`R1`, `R2`) and entry bypass (`C1`), the Sec.4.5 CM choke and TVS (`L1`, `D1`, Phase 2 Task 6 -- `D1` is this part, not the doubler's rectifier; see the Power corner row above), TEST button (`SW2`), the comparator (`U12`) that drives the momentary gauge, and all five indicator LEDs (`D7`-`D9` gauge, `D10` charge-status, `D11` USB-CONNECTED -- was `D6`-`D8`/`D9`/`D10` before Phase 2) with their series/reference resistors. The four `APT3216SGC` LEDs (`D7`-`D10`: the gauge plus charge-status, which share one value and are meant to read as one bar behind one panel cutout -- `tests/test_placement.py::test_the_four_gauge_leds_are_contiguous`) are **not yet** a contiguous run: Phase 3 Task 3 gave them their own dedicated packing call, placed correctly (span 17.3mm, common y, ascending designator order, confirmed by a diagnostic regeneration), but the call cannot run to completion on this region's own budget -- REGION_EXPFACE sits within 0.64mm of `ey1=66.0` (the physical board edge) even with the four LEDs excluded entirely, and a dedicated run needs 2.76mm, a ~2.1mm shortfall this task could not close by repacking alone (see `.superpowers/sdd/2026-09-12-wl-shook-phase3-4layer-board/task-3-report.md` for the two other arrangements tried, both worse). `gen_shook_pcb.py` documents the exact numbers at the point it currently fails. | **Global constraint: nothing faces the animal** -- see "Why every indicator faces the experimenter," below |
+| Experimenter face | Main power switch (`SW1`), USB-C receptacle (`J2`) with its CC pull-downs (`R1`, `R2`) and entry bypass (`C1`), the Sec.4.5 CM choke and TVS (`L1`, `D1`, Phase 2 Task 6 -- `D1` is this part, not the doubler's rectifier; see the Power corner row above), TEST button (`SW2`), the comparator (`U12`) that drives the momentary gauge, and all five indicator LEDs (`D7`-`D9` gauge, `D10` charge-status, `D11` USB-CONNECTED -- was `D6`-`D8`/`D9`/`D10` before Phase 2) with their series/reference resistors. The four `APT3216SGC` LEDs (`D7`-`D10`: the gauge plus charge-status, which share one value and are meant to read as one bar behind one panel cutout -- `tests/test_placement.py::test_the_four_gauge_leds_are_contiguous`) **are** a contiguous run as of Phase 3 Task 3b: span 17.28mm, common y=58.18, ascending designator order, read back out of a regenerated board rather than asserted from the packing arithmetic. Task 3 had already placed them correctly and been unable to finish the region (a ~2.1mm shortfall it declined to close by inventing a floorplan change); Task 3b closed it by **reshaping this region rather than resizing it** -- see "Why the Experimenter face was reshaped," below. | **Global constraint: nothing faces the animal** -- see "Why every indicator faces the experimenter," below. Within that, this face is laid out left-to-right as **[gauge bar] … [TEST/POWER] … [USB]**: the two things the enclosure has to reach at a fixed place -- the port that must be ON the `y = 66` wall, and the four LEDs that must read as one bar -- are reserved at opposite ends of one band before the rest of the face is packed around them |
 
 > **`J2` is pinned to the `y = 66` edge, and that is a constraint rather than a preference.**
 > Corrected 2026-08-15. Everything else on this face mates or actuates *upward* -- the slide
@@ -59,8 +59,41 @@ than incidental.
 > the PCB must stop (a `Dwgs.User` line at local Y +3.4). Packed as an ordinary part it landed
 > **14.95 mm inside the outline**, which no ERC, DRC or test could see and which no cutout
 > geometry could have recovered. It is now reserved at the edge before this region is packed, at
-> `(32.37, 62.6)`, with its Y derived from that marker rather than typed. `design-review.md`
-> row 14; `tests/test_placement.py` asserts the general case.
+> **`(53.13, 62.6)`** (was `(32.37, 62.6)` until Phase 3 Task 3b moved it *along* the same wall --
+> see "Why the Experimenter face was reshaped," below), with its Y derived from that marker rather
+> than typed and its X now derived from the region's own right edge rather than typed either.
+> `design-review.md` row 14; `tests/test_placement.py` asserts the general case.
+>
+> **The sentence this note opens with is load-bearing and was re-checked, not assumed, before
+> Task 3b moved anything.** "Everything else on this face mates or actuates upward ... its setback
+> from the edge does not matter" is what makes the rest of this region's contents free to be
+> arranged for packing rather than for reach -- including putting the four-LED bar at `y = 58.18`
+> rather than hard against the outline. `enclosure/README.md` states the same thing independently
+> and `enclosure/gen_enclosure.py` implements it: every panel feature except the USB port is a
+> **lid** penetration, positioned through `board_xy()` reading the written board, so it follows a
+> part wherever that part goes. The USB port is the exception in that generator too
+> (`usb_port_board_x()`, cutting the `+Y` wall), which is exactly the asymmetry this note records.
+>
+> **Stale-coordinate warning for Task 9.** `design-review.md` row 10 and row 14, and
+> `enclosure/README.md`'s own parts list, all quote `J2` at `(32.37, 62.6)` and the four gauge LEDs
+> at their Phase 1 positions. Those are still **true of the committed `shook.kicad_pcb`**, which
+> Task 3b deliberately did not regenerate -- they become wrong the moment Task 9 does, and are
+> listed here so that regeneration refreshes them rather than leaving three more of exactly the
+> kind of stale coordinate this project has already been bitten by twice (`J3` in
+> `enclosure/README.md`, and row 10's own numbers on 2026-09-12).
+>
+> **And the same warning one level worse, for Task 9: `enclosure/gen_enclosure.py`'s own
+> `LID_PENETRATIONS` names `D6`-`D10`, and three of those five resolve to the wrong part once the
+> board is regenerated.** Checked against a real Task-3b regeneration, not inferred: the `D6`
+> Ø3.0 "battery gauge -- light pipe" lands on the **`BAT54S-7-F` output clamp diode** at
+> `(90.21, 23.43)`, on the far side of the board; the `D10` Ø5.4 x 9.0 bore, sized for a 5 mm THT
+> LED, lands on a **1206 `APT3216SGC`** in the middle of the gauge bar at `(22.56, 58.18)`; and
+> `D11`, the actual `WP7113ID` THT USB-CONNECTED indicator at `(40.79, 49.39)`, gets **no opening
+> at all**. `D7`-`D9` still resolve correctly, by luck. Nothing has caught this because all five
+> were right on the COMMITTED board (they were the five indicators before Phase 2 renumbered the
+> `D` prefix) and `board_xy()` asserts only that a reference exists -- `D6` does. These openings
+> should be resolved by **value**, the way `tests/test_placement.py` already resolves this same
+> group of LEDs, not by designator.
 
 ## As-built region extents
 
@@ -70,21 +103,39 @@ generator to find them. Each is `(x0, y0, x1, y1)` in board mm, and each is size
 clear a `WALL_MM = 3.0` margin from the 96 x 66 outline on every side that isn't holding an
 external connector:
 
-| Region | Box (x0, y0, x1, y1) | Real content extent |
-|---|---|---|
-| Sensor corner | (3, 3, 49, 45) | to y=43.0 |
-| Detector (+ Output edge) | (52, 3, 93, 45) | to y=40.1 |
-| Power corner | (59, 43, 93, 66) | to y=60.4 (doubler cluster reserved at this region's own far corner, `(px1, py1)`, ahead of the rest so the rest packs around it rather than under it) |
-| Experimenter face | (3, 43.3, 58, 66) | to y=64.2 |
+**Re-measured 2026-09-13 (Phase 3 Task 3b) against a real regeneration of all 142 parts.** Every
+"real content extent" below is what `gen_shook_pcb.py` printed and what reading the written
+`.kicad_pcb` back confirms -- not what the boxes allow. The previous version of this table was
+written when the board had 129 parts and was stale in every row: it gave the Sensor corner's box
+as `(3, 3, 49, 45)` when the constant had already been `47`, and its content as `y=43.0` when
+Phase 2's six axis RF filters had taken it to `45.68`.
 
-Two of these are not simple non-overlapping rectangles in X: the Experimenter face region is
-wider (58mm) than the Sensor corner above it (49mm) because it shares its own Y-band with the
+| Region | Box (x0, y0, x1, y1) | Real content extent | Slack |
+|---|---|---|---|
+| Sensor corner | (3, 3, 49, **47**) | shelf runs y=25.0 → **45.68** | 1.32mm to its own ceiling -- but see below: its *end*, not its ceiling, is what the Experimenter face gets |
+| Detector (+ Output edge) | (52, 3, 93, 45) | to y=**40.87** | 4.13mm nominal, of which only ~0.6mm is spendable before the Power corner's own start moves |
+| Power corner | (**60**, 43, 93, 66) | to y=**65.02** (doubler cluster reserved at this region's own far corner, `(px1, py1)`, ahead of the rest so the rest packs around it rather than under it -- measured 10.50 x 21.90mm at `(82.0, 43.6)`) | 0.98mm |
+| Experimenter face | (3, 43.3, **59**, 66) | starts y=**46.18** (not 43.3 -- see below), runs to y=**65.36** | **0.64mm, against a physical board edge** |
+
+Two numbers in that table are derived at generation time rather than read from the box, and both
+matter more than the box does. The Power corner's `y0` is `max(43.0, detector_end + 2.0)`, and the
+Experimenter face's is `max(43.3, sensor_end + 0.5)` -- so **the Experimenter face's nominal 43.3
+has not been the binding number since Phase 2**: the sensor shelf ends at 45.68, so the face
+really starts at 46.18 and is 19.82mm tall, not the 22.7mm its box implies. That chain is the
+whole reason this floorplan needed re-balancing at all: Phase 2 added six parts to the Sensor
+corner, the Sensor corner's end moved down 2.68mm, and every millimetre of that was charged
+silently to the region below it.
+
+Three of these are not simple non-overlapping rectangles in X: the Experimenter face region is
+wider (59mm) than the Sensor corner above it (49mm) because it shares its own Y-band with the
 Power corner, not the Detector region, which has already finished by the Y the Experimenter face
-starts at -- and the Power corner is correspondingly narrower (34mm) than the Detector region
-above it, for the same reason in reverse. Both are genuinely free of collisions (confirmed by
-`gen_shook_pcb.py`'s own `self_check()`, not just by these boxes not literally overlapping on
-paper) because each pair that DOES share a Y-band is also given the matching, non-overlapping X
-range at generation time, not because rectangles alone rule it out.
+starts at -- and the Power corner is correspondingly narrower (33mm) than the Detector region
+above it, for the same reason in reverse. The third pair is the Experimenter face and the Detector
+region, whose boxes overlap outright in `x 52..59, y 43.3..45`; nothing lands there because the
+detector's content stops at 40.87 and the face's starts at 46.18. All three are genuinely free of
+collisions (confirmed by `gen_shook_pcb.py`'s own `self_check()`, not just by these boxes not
+literally overlapping on paper) because each pair that DOES share a Y-band is also given the
+matching, non-overlapping X range at generation time, not because rectangles alone rule it out.
 
 Three of the four mounting holes (`BOLT_XY_MM[1]`, `[2]`, `[3]` -- the ones NOT coincident with
 the sensor) land inside a populated region rather than a gap between them: `(24, 52)` in the
@@ -150,6 +201,88 @@ animal -- is unaffected by the correction. **Renumbered again, 2026-09-12**: thi
 `D7`-`D11` as a group, uniformly, because they were the last `D`-prefixed parts in generation
 order and nothing was inserted between them.)
 
+## Why the Experimenter face was reshaped (2026-09-13, Phase 3 Task 3b)
+
+Two earlier Phase 3 tasks each hit a local symptom of one structural fact: **these four regions
+were sized when the board had 129 components, Phase 2 added thirteen more, and nobody
+re-balanced.** Task 1 found the doubler inductor could not fit the Power corner and resolved it by
+re-selecting a smaller part. Task 3 found the Experimenter face ~2.1mm short of holding its own
+contents and correctly refused to invent a floorplan change. This section is that change, and the
+measurements it rests on.
+
+**What was measured.** With all 142 parts built from the four sheet generators and packed by
+`gen_shook_pcb.py`'s own `shelf_fill()`:
+
+* Total placed courtyard is **2144.9 mm² on a 6336 mm² board -- 33.9%**. (At 129 parts it was
+  1946.8 mm², 30.7%. Any figure near "22%" or "1369 mm²" is not this board; it was checked.)
+* Every region is nonetheless within ~1mm of its own ceiling except the Experimenter face, which
+  was 2.10mm past the **physical board edge** -- not past a margin.
+* The shortfall is **exactly one shelf row**. The four gauge LEDs had their own dedicated
+  full-width row: 21.84mm of parts on a 55mm shelf, so 34mm of that row was dead, and the
+  2.26 + 0.5 = 2.76mm it cost is the whole of the overflow.
+
+**Why the region boxes alone could not fix it.** An exhaustive sweep of all four `REGION_*` boxes'
+X boundaries -- 3399 combinations, Sensor `x1` 44.0–54.0, Detector `x0`, Experimenter face `x1`
+50.0–64.0, Power `x0`, at every inter-region gap from 0.5 to 3.0mm -- produced **zero** that fit
+with every other region's own assertion still holding. The reason is a chain, not a shortage:
+
+* The Experimenter face needs its start `y` at ~43.5 or lower to fit comfortably. Its start is
+  `sensor_end + 0.5`, so the sensor shelf must end by ~43.0.
+* The sensor shelf ends at 45.68 at any width below 50mm and at 43.02 at 50mm -- a real cliff,
+  worth 2.66mm, caused by the same one-nearly-empty-trailing-row effect.
+* A 50mm sensor shelf reaches `x = 52.42`, so the Detector region must start at ~53.5 rather than
+  52.0, which narrows it to 39.5mm, which moves its own end from 40.87 to **44.63**.
+* The Power corner's start is `detector_end + 2.0`, so that becomes 46.63 -- and the Power corner
+  does not pack at any start above **43.6** (measured). It overflows.
+
+Growing the outline is not available (`enclosure/gen_enclosure.py` builds its cavity, battery bay,
+clamp pillar and USB port against `BOARD_OUTLINE_MM`), and `y = 66` is the board edge.
+
+**What changed instead -- shape, not area.**
+
+1. **`J2` moved along the wall, from `x = 32.37` to `x = 53.13`, flush to the Experimenter face's
+   own right edge.** Only its *`y`* was ever a constraint (the `Dwgs.User` board-edge marker its
+   footprint draws; it is still exactly on `y = 66`). Its `x` was arbitrary -- and the middle of
+   the region is the worst place for it, because its reservation spans `y 57.05..67.70` and so
+   lies across the band the face's second, third and fourth rows occupy, costing each of them a
+   13.14mm detour. Measured: the face packs to `y = 65.36` with that reservation absent and
+   `y = 68.12` with it mid-region. Right rather than left was checked both ways: it puts VBUS's
+   entry beside the Power corner where the charger it feeds lives, and it keeps the enclosure's
+   19.0mm-wide USB surround clear of both shell corners (at the left end that surround would
+   reach board `x = -1.13`, 1.87mm from the outside corner).
+2. **The four-LED bar became a reservation instead of a row**, at the opposite end of the same
+   band, its position derived from `J2`'s own reserved box rather than typed. A reservation costs
+   only the rows it actually crosses, and this one crosses space the pack was already leaving
+   idle: the face ends at `y = 65.36` with the bar and at `y = 65.36` without it. **The four LEDs
+   are now free.** This position only exists once `J2` is out of the middle -- with `J2` where it
+   was, no position for this run fits at all. The two changes are one fix.
+3. **`REGION_EXPFACE.x1` 58.0 → 59.0 and `REGION_POWER.x0` 59.0 → 60.0.** Stated precisely,
+   because it was measured both ways and the honest answer is less flattering than the tidy one:
+   **this millimetre does not close the shortfall, and the fix works without it.** Reverted to
+   58.0/59.0 with everything else in place, the generator still succeeds, to the identical
+   `y = 65.36`, and the LED bar keeps the identical 56.55–57.75 window it has at 59.0. What the
+   millimetre buys is room *around* the shipped point: over one search grid, 737 of the bar's
+   candidate positions fit at `x1 = 59.0` against 661 at 58.0. It is kept because it is free and
+   because it puts the width where the pressure is -- the Power corner's own packed extent is
+   21.24mm inside a 33mm allowance, since the doubler reservation and not its left edge is what
+   bounds it, and re-measured at `x0 = 60.0` it still ends at `y = 65.02` and still tolerates a
+   start of up to 43.6, both identical to `x0 = 59.0`. It is **not** free to go further:
+   `x0 = 61.0` does not pack at any start.
+
+**What did not change, and is worth a future reader knowing.** The Experimenter face still ends
+0.64mm from the board edge, and that 0.64mm is not a number this task chose -- with both
+reservations removed entirely the face still ends at 65.36, because the binding fact is that its
+fourth row exists at all. **The next part added to this face does not fit.** The space to take it
+from exists but is not this generator's to take: the Sensor corner's lower band (`x 3..49`,
+`y 3..25`) is 1012 mm² holding `U5`'s 70.6 mm² and nothing else, and it is reserved by
+`SENSOR_SHELF_Y0_MM` clearing not only the captive-bolt boss (`BOSS_D_MM` 11.5 at `ACC_XY_MM`) but
+the lid's clamp pillar, whose fat stage (`PILLAR_FAT_D_MM` 8.0, on an axis `PILLAR_CENTRE_R_MM`
+below the sensor's centre) reaches down to `y = 9.625`. Reclaiming any of it means reasoning about
+that pillar's Z-profile against per-part heights this generator does not model, and getting it
+wrong crushes the one clamped joint spec Sec.7.2's whole load path depends on. Deliberately not
+attempted; recorded here so the next task that needs board area knows where the area is and what
+guards it.
+
 ## Why the bolt sits where the sensor is
 
 Restated briefly because it is the reason `ACC_XY_MM` and `BOLT_XY_MM[0]` are the same tuple in
@@ -189,6 +322,25 @@ cost function over its own grid; it has no term for radiated emission, and a rou
 cheap by `VIA_COST` can enclose a large loop. This is a placement constraint, enforced by
 placement, and a clean DRC will not report its violation — the same class of gap as the
 three checks `docs/CHECKPOINT.md` already lists under "Traps."
+
+> **CLOSED 2026-09-13 (Phase 3 Tasks 2 and 3b). The paragraph below is kept as the record of
+> what the gap was, not as a live statement.** `role_refs` now carries every one of the
+> thirteen parts, `main()`'s count assertion is derived from the netlist (`expected =
+> len(nets)`) instead of the literal 129, and `gen_shook_power.py` exposes `l_dbl`/`c_dbl`.
+> Verified by regenerating, not by reading the diff: **146 footprints written -- 142 netlist
+> components plus the four mounting holes -- with every netlist reference present and no
+> reference on the board that the netlist does not name.** The three placement constraints in
+> the table above are still open: they are `gen_shook_pcb.py`'s to enforce and Task 9's to
+> assert, and nothing in Task 3b's re-balance addresses them. **None of the three is
+> *enforced*** -- `shelf_fill()` sorts tallest-first, so any adjacency it produces is a
+> coincidence of courtyard height -- and measured on Task 3b's own regeneration two of them
+> are plainly not met while the third may be: `TP2`↔`J3` is **31.61 mm** (spec §4.1 asks for
+> one co-located tie point); `L2`↔`U3` is **13.75 mm**, `C6`↔`U3` **22.08 mm** and `L2`↔`C6`
+> **17.09 mm** (spec §4.2 asks for mutually adjacent, "not routed across the board and back")
+> -- `C6` in particular ends up on the far side of `U2` from `U3`; but `C4`↔`U2` is **5.68 mm**
+> and `C5`↔`U2` **7.04 mm**, which may well satisfy whatever radius Task 9 states for the pump
+> loop. Each of the three needs an explicit reservation or adjacency rule, the way `J2`, the
+> doubler cluster and the gauge-LED bar already have one.
 
 **None of the above can happen until a prerequisite gap closes first: `gen_shook_pcb.py`'s
 own `role_refs` lists do not know these parts exist.** `role_refs["frontend"]` has no entry
