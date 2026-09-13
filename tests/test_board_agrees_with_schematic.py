@@ -12,8 +12,6 @@ reconciles every value and still leaves a 1206 land pattern under a 1210 part.
 import sys
 from pathlib import Path
 
-import pytest
-
 REPO_ROOT = Path(__file__).parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -56,3 +54,15 @@ def test_a_designator_on_only_one_side_is_reported_not_skipped():
     sch   = {"TP2": ("SHIELD tie (foil liner)", "TestPoint:TestPoint_Pad_D2.5mm")}
     assert compare(board, sch) == [Disagreement("TP2", "missing-from-board", None,
                                                 "SHIELD tie (foil liner)")]
+
+
+def test_a_designator_on_only_the_board_is_reported_too():
+    """The mirror of the missing-from-board case, and not hypothetical: a footprint
+    the board still carries after the netlist dropped it is an orphan, and Task 9
+    asserts on this helper's output against the real board. An untested branch here
+    would let Task 9 report a board clean while it carries a stale part."""
+    board = {"L9": ("100uH", "Inductor_SMD:L_Bourns_SRN6045TA")}
+    sch   = {}
+    assert compare(board, sch) == [
+        Disagreement("L9", "missing-from-schematic", "100uH", None)
+    ]
