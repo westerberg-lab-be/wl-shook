@@ -132,6 +132,30 @@ def test_every_track_belongs_to_a_real_net(board):
 
 
 # ---------------------------------------------------------------------------
+# Task 6 (Phase 3, 4 layers): ground planes on the inner layers.
+#
+# The committed board is not regenerated until Task 9 (still 2-layer, still routed against
+# `render_ground_zone()`'s single B.Cu pour), so the `board` fixture above cannot see this
+# change yet -- this tests what the function EMITS, the same way the tests below test the
+# router's model on synthetic input rather than the board.
+# ---------------------------------------------------------------------------
+from hardware.gen.shook_router import render_ground_planes  # noqa: E402
+
+
+def test_render_ground_planes_emits_one_zone_per_inner_layer():
+    """Spec Sec.2.3: In1.Cu references F.Cu and In2.Cu references B.Cu. One plane would leave
+    one signal layer without a reference, which is SU-001 -- the finding the 4-layer move
+    exists to clear (spec Sec.5.4: "GP-001 (x41) and SU-001 clear structurally -- every signal
+    on either outer layer references an unbroken plane"). B.Cu is a routed signal layer now,
+    not a pour.
+    """
+    txt = render_ground_planes(96.0, 66.0, {"AGND": 13})
+    assert txt.count("(zone") == 2
+    assert '"In1.Cu"' in txt and '"In2.Cu"' in txt
+    assert '"B.Cu"' not in txt, "B.Cu is a routed signal layer now, not a pour"
+
+
+# ---------------------------------------------------------------------------
 # The router's own model, tested on synthetic input
 #
 # The board-level tests above and `kicad-cli pcb drc` both check the OUTPUT. These check the

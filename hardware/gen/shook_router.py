@@ -911,44 +911,61 @@ def render_vias(vias, net_codes) -> str:
     return "\n".join(out)
 
 
-def render_ground_zone(width, height, net_codes, net="AGND") -> str:
-    """A single AGND pour on B.Cu, covering the board inside the edge margin.
+def render_ground_planes(width, height, net_codes, net="AGND") -> str:
+    """AGND ground planes on In1.Cu and In2.Cu, covering the board inside the edge margin.
 
-    ONE pour, not two domains: this board has a single ground (spec's floating,
-    battery-only scheme), and `gen_shook_power.py` calls the AGND/DGND split `wl-sync` runs
-    explicitly unnecessary here. Splitting it would invent a return-path discontinuity under
-    the one high-impedance analog node this design cares about.
+    Spec Sec.2.3's stackup is Sig/GND/GND/Sig (established by Task 5): `F.Cu` and `B.Cu` are
+    both routed signal layers now, and the two inner layers are ground. TWO zones, not one,
+    because each signal layer needs its own adjacent reference plane -- `In1.Cu` is F.Cu's,
+    `In2.Cu` is B.Cu's -- and pouring only one would leave the other signal layer
+    unreferenced, which is SU-001, the finding this 4-layer move exists to clear (spec
+    Sec.5.4: "GP-001 (x41) and SU-001 clear structurally -- every signal on either outer
+    layer references an unbroken plane at a known distance").
 
-    **Emitted UNFILLED.** KiCad computes fill polygons when the board is opened (or on
-    `Edit > Fill All Zones`), and this generator does not attempt to reproduce that
-    computation -- a hand-rolled polygon boolean is exactly the kind of thing that silently
-    produces slightly-wrong copper. That is safe here for one specific reason, and it is
-    worth being explicit about it: **every net on this board, AGND included, is routed with
-    real tracks**, so board connectivity does not depend on the pour existing at all. The
-    pour is shielding and return-path improvement on top of a board that is already complete
-    without it. A DRC run on the unfilled board therefore checks the real connectivity.
+    ONE net, not two domains, on BOTH planes: this board has a single ground (spec's
+    floating, battery-only scheme), and `gen_shook_power.py` calls the AGND/DGND split
+    `wl-sync` runs explicitly unnecessary here. Splitting it would invent a return-path
+    discontinuity under the one high-impedance analog node this design cares about.
+
+    **Emitted UNFILLED, same as the 2-layer board's single pour.** KiCad computes fill
+    polygons when the board is opened (or on `Edit > Fill All Zones`), and this generator
+    does not attempt to reproduce that computation -- a hand-rolled polygon boolean is
+    exactly the kind of thing that silently produces slightly-wrong copper. That is safe
+    here for one specific reason, and it is worth being explicit about it: **every net on
+    this board, AGND included, is routed with real tracks**, so board connectivity does not
+    depend on either pour existing at all. The planes are shielding and return-path
+    improvement on top of a board that is already complete without them. A DRC run on the
+    unfilled board therefore checks the real connectivity.
     """
     m = EDGE_MARGIN
     pts = [(m, m), (width - m, m), (width - m, height - m), (m, height - m)]
     xy = "\n".join(f"\t\t\t\t\t(xy {_f(x)} {_f(y)})" for x, y in pts)
-    return (
-        f"\t(zone\n"
-        f"\t\t(net {net_codes[net]})\n"
-        f'\t\t(net_name "{net}")\n'
-        f'\t\t(layers "B.Cu")\n'
-        f'\t\t(uuid "{uid()}")\n'
-        f'\t\t(name "AGND pour")\n'
-        f"\t\t(hatch edge 0.5)\n"
-        f"\t\t(connect_pads\n\t\t\t(clearance {_f(CLEARANCE)})\n\t\t)\n"
-        f"\t\t(min_thickness 0.25)\n"
-        f"\t\t(filled_areas_thickness no)\n"
-        f"\t\t(fill\n"
-        f"\t\t\t(thermal_gap 0.5)\n"
-        f"\t\t\t(thermal_bridge_width 0.5)\n"
-        f"\t\t)\n"
-        f"\t\t(polygon\n\t\t\t(pts\n{xy}\n\t\t\t)\n\t\t)\n"
-        f"\t)"
-    )
+
+    def _zone(layer: str) -> str:
+        return (
+            f"\t(zone\n"
+            f"\t\t(net {net_codes[net]})\n"
+            f'\t\t(net_name "{net}")\n'
+            f'\t\t(layers "{layer}")\n'
+            f'\t\t(uuid "{uid()}")\n'
+            f'\t\t(name "AGND pour ({layer})")\n'
+            f"\t\t(hatch edge 0.5)\n"
+            f"\t\t(connect_pads\n\t\t\t(clearance {_f(CLEARANCE)})\n\t\t)\n"
+            f"\t\t(min_thickness 0.25)\n"
+            f"\t\t(filled_areas_thickness no)\n"
+            f"\t\t(fill\n"
+            f"\t\t\t(thermal_gap 0.5)\n"
+            f"\t\t\t(thermal_bridge_width 0.5)\n"
+            f"\t\t)\n"
+            f"\t\t(polygon\n\t\t\t(pts\n{xy}\n\t\t\t)\n\t\t)\n"
+            f"\t)"
+        )
+
+    # Same fill parameters (hatch, connect_pads clearance, min_thickness, thermal_gap,
+    # thermal_bridge_width) and the same EDGE_MARGIN inset as the 2-layer board's single
+    # pour, on both inner layers -- so each plane matches the pour this board's copper was
+    # originally verified against.
+    return "\n".join(_zone(layer) for layer in ("In1.Cu", "In2.Cu"))
 
 
 # ---------------------------------------------------------------------------
@@ -1041,7 +1058,7 @@ def net_order(pads_by_net: dict[str, list[Pad]], priority: frozenset = frozenset
        reason rather than a packing one.
     2. **Power next.** Widest tracks, so they are the hardest to fit; giving them an
        uncongested board is the standard heuristic. AGND is deliberately routed here too
-       rather than left to the pour -- see `render_ground_zone()` for why connectivity must
+       rather than left to the pour -- see `render_ground_planes()` for why connectivity must
        not depend on a zone this generator does not fill.
     3. **Everything else shortest-first.** A short net that fails is usually a real
        obstruction; a long net that fails is usually just late. Doing the short ones first
@@ -1268,7 +1285,7 @@ def write_design_rules(project_path: Path) -> dict:
 
 
 def inject_copper(pcb_text: str, router: Router, net_codes, width, height) -> str:
-    """Insert segments/vias/zone just before the file's closing `(embedded_fonts no)`.
+    """Insert segments/vias/zones just before the file's closing `(embedded_fonts no)`.
 
     Done as a text insertion rather than by extending `kicad_pcb.py`'s `Board` class: that
     file is VENDORED from wl-sync and this project's own constraint is that it stays
@@ -1279,7 +1296,7 @@ def inject_copper(pcb_text: str, router: Router, net_codes, width, height) -> st
     body = "\n".join(x for x in (
         render_segments(router.segments, net_codes),
         render_vias(router.vias, net_codes),
-        render_ground_zone(width, height, net_codes),
+        render_ground_planes(width, height, net_codes),
     ) if x)
     marker = "\t(embedded_fonts no)"
     assert marker in pcb_text, "board file has no (embedded_fonts no) to insert before"
