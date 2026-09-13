@@ -290,6 +290,15 @@ change wearing a router change's clothes.
 | `stitch_ground_islands.py` | Largely obsoleted — solid planes have no islands to stitch |
 | `write_design_rules()` | 4-layer process rules |
 
+> **File-reference correction, 2026-09-13 (Phase 3 Task 5).** The `gen_shook_pcb.py` row above
+> names the wrong file. The `(layers ...)` block and the `(stackup ...)` (layer list, stackup
+> definition, and board thickness) are all in **`hardware/gen/kicad_pcb.py`**'s board header
+> template (`Board.render()`), not in `gen_shook_pcb.py` — `gen_shook_pcb.py` calls into that
+> template (via `Board(...)`) but does not itself define any layer, stackup or thickness content.
+> An implementer following this table as written would open a file that contains none of the
+> three things the row says changed. The row's substance is otherwise correct and unchanged —
+> layer list, stackup definition and board thickness do all change together, in that one file.
+
 Routing regenerates deterministically (`_strip_existing_copper` → `inject_copper`), so there is no
 migration of existing tracks to manage.
 

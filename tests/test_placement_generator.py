@@ -36,6 +36,7 @@ committed board's bytes are untouched across the run, rather than assuming the r
 was complete.
 """
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -434,4 +435,46 @@ def test_the_doubler_lc_sits_between_the_doubler_and_the_ldo(generated):
         f"the Sec.4.2 LC is not between the doubler and the LDO -- distances (mm) over the "
         f"{radius}mm radius: {offenders}. A filter reached by a long trace filters the trace "
         f"too."
+    )
+
+
+# ---------------------------------------------------------------------------
+# Phase 3 Task 5 -- the 4-layer stackup (spec Sec.2.3: Sig / GND / GND / Sig). Real pass,
+# not xfail: the plan originally scoped this xfail-until-Task-9, on the assumption that
+# nothing could exercise the board header before the board was regenerated. That assumption
+# stopped being true once Task 3b's fix made this file's `generated` fixture run the real
+# generator -- the header is emitted by Board.render() during that same main() call, so this
+# test sees the 4-layer stack immediately, the same reasoning already applied to Task 4's
+# placement constraints above.
+# ---------------------------------------------------------------------------
+
+def test_the_board_declares_four_copper_layers(generated):
+    """Spec Sec.2.3: F.Cu / In1.Cu / In2.Cu / B.Cu -- two ground planes, no power plane.
+    Rejected on technical grounds, not cost: with five-plus low-current rails a power plane
+    would have to be split into islands, and a split plane under a high-impedance analog
+    front end reintroduces exactly the reference-gap pathology GP-001 exists to flag.
+
+    Checks the ORDINALS, not just that the four names appear in order. The 2-layer template
+    this replaced emitted `(0 "F.Cu" signal)` / `(2 "B.Cu" signal)`, and KiCad's numbering for
+    the two NEW inner layers is not derivable from that pair -- confirmed by inspection, no
+    4-layer example ships with KiCad 10.0.5 (every board and template under
+    /Applications/KiCad/KiCad.app/Contents/SharedSupport/template/ is 2-layer). The ordinals
+    asserted below were read from a real KiCad-10.0.5-saved board, not guessed: a throwaway
+    board built with pcbnew's own Python API (`CreateEmptyBoard()` + `SetCopperLayerCount(4)`)
+    and written with `pcbnew.SaveBoard()` -- the same board-serialization code the GUI's own
+    Save uses -- emits `(0 "F.Cu")(4 "In1.Cu")(6 "In2.Cu")(2 "B.Cu")`. See task-5-report.md for
+    the full transcript. A wrong ordinal here is the QUIET failure this test exists to catch:
+    KiCad loads a mis-numbered board without complaint and silently assigns copper to a layer
+    nobody intended -- unlike a rules block in the wrong file, which `write_design_rules()`'s
+    own docstring records KiCad refusing to load at all."""
+    copper = re.findall(r'\((\d+) "((?:F|In\d+|B)\.Cu)" (\w+)\)', generated["text"])
+    kinds = [(name, kind) for _ordinal, name, kind in copper]
+    assert kinds == [
+        ("F.Cu", "signal"), ("In1.Cu", "signal"), ("In2.Cu", "signal"), ("B.Cu", "signal"),
+    ], f"expected Sig/GND/GND/Sig in that order, found {kinds}"
+
+    ordinals = {name: int(ordinal) for ordinal, name, _kind in copper}
+    assert ordinals == {"F.Cu": 0, "In1.Cu": 4, "In2.Cu": 6, "B.Cu": 2}, (
+        f"copper layer ordinals {ordinals} do not match KiCad 10.0.5's own numbering "
+        f"-- see this test's docstring for how that numbering was established"
     )

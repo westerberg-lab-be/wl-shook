@@ -702,6 +702,49 @@ class Board:
     # -- assembly ----------------------------------------------------------
 
     def render(self) -> str:
+        # Phase 3 Task 5 -- 4-layer stackup, spec Sec.2.3: Sig / GND / GND / Sig (F.Cu /
+        # In1.Cu / In2.Cu / B.Cu), two ground planes and deliberately no power plane -- with
+        # five-plus low-current rails a power plane would have to be split into islands, and a
+        # split plane under a high-impedance analog front end reintroduces exactly the
+        # reference-gap pathology GP-001 exists to flag (spec Sec.2.3's own words).
+        #
+        # LAYER ORDINALS (the "(N ...)" numbers below): NOT derivable from this file's own
+        # prior 2-layer pair, (0 "F.Cu")/(2 "B.Cu") -- and no 4-layer example ships with KiCad
+        # 10.0.5 to read them off of (checked: every *.kicad_pcb under
+        # /Applications/KiCad/KiCad.app/Contents/SharedSupport/template/, 19 boards, is
+        # 2-layer). Established from KiCad itself instead of guessed: a throwaway board built
+        # with KiCad 10.0.5's own `pcbnew` Python module (`pcbnew.CreateEmptyBoard()` then
+        # `.SetCopperLayerCount(4)`), written with `pcbnew.SaveBoard()` -- the same
+        # board-serialization code the GUI's own Save runs -- emits exactly
+        # `(0 "F.Cu")(4 "In1.Cu")(6 "In2.Cu")(2 "B.Cu")`. Full transcript in
+        # .superpowers/sdd/2026-09-12-wl-shook-phase3-4layer-board/task-5-report.md. Getting
+        # this wrong is the quiet failure mode: KiCad loads a mis-numbered board without
+        # complaint and silently assigns copper to a layer nobody intended, unlike a rules
+        # block in the wrong file, which write_design_rules()'s own docstring records KiCad
+        # refusing to load at all.
+        #
+        # STACKUP THICKNESSES: total held at 1.6mm, unchanged -- wl_shook/geometry.py's
+        # BOARD_THICKNESS_MM (1.6) is cross-checked against this board's own
+        # `(general (thickness ...))` by tests/test_enclosure.py and feeds the enclosure's
+        # clamp-pillar length, so drifting it moves a physical, printed part. Copper is 0.035mm
+        # (1oz) on all four layers, including the two inner planes -- uniform with the existing
+        # F.Cu/B.Cu choice below and with no controlled-impedance or high-current requirement
+        # (rails here are battery-powered and low-current, per spec Sec.2.3) to justify
+        # splitting inner from outer copper weight. The three dielectrics split 0.20 / 1.04 /
+        # 0.20mm (prepreg / core / prepreg -- a "core" is the pre-existing double-sided
+        # laminate that gets etched into In1.Cu/In2.Cu, bonded to the outer F.Cu/B.Cu foils by
+        # prepreg in one lamination cycle, which is why the type alternates prepreg-core-prepreg
+        # rather than being uniform): 2*0.20 + 1.04 = 1.44mm of dielectric, plus 4*0.035mm
+        # copper and 2*0.01mm soldermask (unchanged from the 2-layer template), sums to exactly
+        # 1.6mm -- 2*0.01 [masks] + 4*0.035 [four copper layers] + 1.44 [dielectric] =
+        # 0.02 + 0.14 + 1.44 = 1.6. This is a generic, round-number
+        # FR4 split, not a specific fab's quoted stock stackup (none is named anywhere in this
+        # project yet, so there is nothing to read one from -- spec Sec.5.2's own file-reference
+        # correction, added by this same task, notes the same gap); epsilon_r/loss_tangent
+        # (4.5/0.02) are carried over unchanged from the 2-layer template's own single
+        # dielectric rather than inventing new per-layer values. If a real fab's stock 4-layer
+        # stackup is chosen later and it disagrees with 1.6mm or this split, update both this
+        # comment and wl_shook/geometry.py's BOARD_THICKNESS_MM together.
         net_lines = "\n".join(
             f'\t(net {code} "{_escape(name)}")'
             for name, code in sorted(self.net_codes.items(), key=lambda kv: kv[1])
@@ -717,6 +760,8 @@ class Board:
 \t(paper "A3")
 \t(layers
 \t\t(0 "F.Cu" signal)
+\t\t(4 "In1.Cu" signal)
+\t\t(6 "In2.Cu" signal)
 \t\t(2 "B.Cu" signal)
 \t\t(9 "F.Adhes" user "F.Adhesive")
 \t\t(11 "B.Adhes" user "B.Adhesive")
@@ -743,7 +788,11 @@ class Board:
 \t\t\t(layer "F.Paste" (type "Top Solder Paste"))
 \t\t\t(layer "F.Mask" (type "Top Solder Mask") (color "Green") (thickness 0.01))
 \t\t\t(layer "F.Cu" (type "copper") (thickness 0.035))
-\t\t\t(layer "dielectric 1" (type "core") (thickness 1.51) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
+\t\t\t(layer "dielectric 1" (type "prepreg") (thickness 0.2) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
+\t\t\t(layer "In1.Cu" (type "copper") (thickness 0.035))
+\t\t\t(layer "dielectric 2" (type "core") (thickness 1.04) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
+\t\t\t(layer "In2.Cu" (type "copper") (thickness 0.035))
+\t\t\t(layer "dielectric 3" (type "prepreg") (thickness 0.2) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
 \t\t\t(layer "B.Cu" (type "copper") (thickness 0.035))
 \t\t\t(layer "B.Mask" (type "Bottom Solder Mask") (color "Green") (thickness 0.01))
 \t\t\t(layer "B.Paste" (type "Bottom Solder Paste"))
