@@ -192,11 +192,38 @@ POUR_NETS = frozenset({"AGND"})
 #: `AGND`'s connectivity, and every firing spends a real via, a real track and real board area
 #: for no electrical benefit.
 #:
-#: NOT TAKEN ON FAITH. Task 9 was instructed to make the route itself the test rather than
-#: disable the function on analysis: route once with this gate off and require the route to
-#: come back clean -- all nets routed, DRC 0 violations, 0 unconnected. If it had not, the
-#: instruction was to re-enable and route again and report both runs side by side.
-#: `hardware/shook/routing.md` and the Task 9 report carry the measured result.
+#: NOT TAKEN ON FAITH, AND THE COMPARISON WAS RUN. Task 9 was instructed to make the route
+#: itself the test rather than disable the function on analysis. Two routes, same baseline
+#: placement, same clearance model, this constant the ONLY difference:
+#:
+#:                          gate OFF (this default)   gate ON
+#:     unrouted nets        1 (RMSIN_Y)               1 (RMSIN_Y)
+#:     unrouted conns       1                         1
+#:     vias                 474                       475
+#:     segments             1221                      1222
+#:     total track          3706.0mm                  3706.9mm
+#:     AGND pads unreachable  0                       0
+#:     strands "repaired"   -- (skipped)              1
+#:
+#: **It fires, it spends a via and 0.9mm of track, and it changes nothing.** Identical
+#: connectivity, identical failing net, zero unreachable ground pads either way.
+#:
+#: A SECOND FINDING, instrumented on a single attempt because the table above hides it. On
+#: identical input, with signal routing necessarily identical (this pass runs AFTER it):
+#:
+#:                            gate OFF    gate ON
+#:     signal-failed nets     2 (HP_Y, HP_Z)   2 (HP_Y, HP_Z)  -- identical
+#:     pour failures          0           1  (U9.1)
+#:     n_bad                  2           3
+#:     vias                   460         468   (+8)
+#:     segments               1177        1225  (+48)
+#:
+#: `U9.1` is a ground pad `drop_to_pour()` had already connected. This function folds any
+#: strand it cannot re-drop into the SAME `failed` list `main()` treats as "a ground pad with
+#: no plane", so on a 4-layer board it can report a FALSE OPEN CIRCUIT on a connected pad --
+#: and because that list feeds `n_bad`, it can also change which attempt the retry loop keeps
+#: as best. So it is not merely inert here: it costs copper, it can report a false open, and
+#: it can bias attempt selection. That is the evidence Task 10 retires it on.
 #:
 #: `drop_to_pour()`'s own ordering (ground vias BEFORE the signals) is untouched by this and
 #: stays: its justification is independent -- a ground via needs a free spot on BOTH layers,
