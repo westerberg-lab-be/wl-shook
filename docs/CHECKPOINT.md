@@ -1,4 +1,4 @@
-# wl-shook — handoff, 2026-08-16
+# wl-shook — handoff, 2026-09-13
 
 **Read this first, then `hardware/README.md` for how to run things.** Branch `main` (renamed from
 `feat/wl-shook-v1` on 2026-08-18 — older commit messages and notes still use the old name).
@@ -16,10 +16,11 @@ What follows is only what a fresh session needs in order to act.
 |---|---|
 | Schematic | 4 sheets, ERC **0/0** |
 | BOM | 65 data rows (66 lines with header), 142 components, Tolerance/Voltage/Dielectric columns populated — **not locked**: Phase 2 (2026-09-12) added 13 parts across 4 sheets; was "locked — 56 lines, 129 components" through Phase 1 |
-| Board | **unchanged since Phase 1** — `hardware/shook/shook.kicad_pcb` is still placed and **fully routed: 82 of 82 nets, 0 unconnected items, DRC-clean**, but does not contain any of Phase 2's 13 new parts. This is by design, not an oversight — see "Do this next" |
-| | 1360 segments, 464 vias, filled `AGND` pour on `B.Cu` |
-| Enclosure | base + lid + battery hatch; all penetrations cut |
-| Tests | **107 passing** |
+| Board | **4 layers as of Phase 3 Task 9 (2026-09-13)** — `F.Cu` signal / `In1.Cu` ground / `In2.Cu` ground / `B.Cu` signal. Regenerated from the netlist, so it now carries all 142 components (146 footprints, including the four mounting holes). **88 of 89 nets, 1 unconnected item, 0 blocking DRC.** |
+| | 1221 segments, 3706 mm of track, 474 vias, two `AGND` plane zones. `F.Cu` 1998 mm (54%) / `B.Cu` 1709 mm (46%); the inner planes carry no track length **by design** — they are poured, not routed |
+| | The one unrouted connection is `RMSIN_Y` (`U8.2` ↔ `C29.2`), in the densest part of the detector region. It is congestion, not a router ceiling — established by four probes, the decisive one being that **all 89 nets route alone on an empty board**, which was false in both incidents this file records below as ceilings-that-were-bugs |
+| Enclosure | base + lid + battery hatch; all penetrations cut. Every penetration now resolves by **footprint library id with an asserted instance count**, never by designator (Phase 3 Task 8b) |
+| Tests | **144 passing**, 0 xfailed, 0 skipped |
 
 Plan tasks 1–10, 11 (Steps 3, 3b, 4), 12, 12b, 12c and 15 are complete, and as of 2026-09-12 so is
 the Phase 2 EMC/shielding plan (`docs/superpowers/plans/2026-09-12-wl-shook-phase2-emc-shielding.md`,
@@ -38,6 +39,70 @@ Design record (renders, decisions, rulings, open gates):
 ---
 
 ## Do this next
+
+**Phase 3 Task 9 is implemented but NOT yet reviewed.** That is the single most important
+thing on this page. Commits `bd7347e`, `f60a889`, `aef9309`, `ecc06ff` on branch
+`phase3-4layer-board` regenerated the board, fixed the router's clearance model and recorded two
+measurements — the suite is green and the tree is clean, but no reviewer has looked at any of it.
+**Dispatch the Task 9 review before Task 10.** Every other task in this phase went through one,
+and three of them caught real defects in work that reported itself finished.
+
+Then, in order:
+
+1. **Task 10 — retire the island stitcher.** The evidence it needs is already measured and sitting
+   in `hardware/shook/routing.md` under *"Ground planes as filled"*: **one filled polygon per
+   plane**, 5672.9 mm² each. There is nothing to stitch on this stackup, and
+   `stitch_ground_islands.py` is worse than redundant here — its `filled_islands()` discards the
+   captured layer, so on a two-zone board it pools both planes and calls the smaller one a
+   fragment of the larger. Task 9 left the file untouched on purpose; it is Task 10's.
+   `repair_pour_islands()` is the same question inside the router and now has a **measured**
+   answer rather than an argued one — see design-review row 16 and `## 11` below.
+2. **Task 11 — fab outputs.** `hardware/shook/fab/` still does not exist. Read the
+   superseded-not-skipped note further down before generating anything.
+3. **The final whole-branch review**, then `superpowers:finishing-a-development-branch`.
+
+**Carried, not blocking, for whoever does the next documentation pass:**
+`enclosure/README.md:1255` and `:1260` still state live clearance constraints keyed to the
+designators `J3`, `SW1`, `SW2`. Nothing in that file documents those three ever drifting identity
+— unlike the `D` prefix, which drifted twice — so they are the general fragility rather than a
+proven-imminent failure. Phase 3 Tasks 8b–8d retired every other instance.
+
+**Then, in rough order of value:**
+
+1. **Close the unsourced hardware.** It accumulated across the enclosure work and is the last
+   thing standing between this design and a parts order: the **captive panel screws** (blocked on
+   the chair bracket, which spec §7.3 assigns to the owner — the *bushing* half of this is now
+   closed, `BUSHING_D_MM` = 3.30 mm, the Tappex `002M2` location hole), **cell spring contacts**
+   (Keystone `5207` identified, one compressed-height check outstanding against
+   `CELL_SPRING_ALLOWANCE_MM = 3.0`), **hatch retention**, **light pipes** for the four flat 1206
+   gauge/charge-status LEDs and, separately, for the proud 5 mm THT indicator — those need
+   different pipe *types*, not merely different lengths — and the **USB-C sealing plug**, without
+   which spec §5.4's mitigation is only two-thirds present. See `enclosure/README.md`'s
+   "Sourcing pass on the unselected hardware" for what was already searched and what blocks each.
+   Note that the light pipes were blocked on the LEDs moving; **they have now moved**, so that
+   half of the blocker is discharged and the parts are sizeable against a real board.
+2. **Procurement columns** — stock, price, lead time, lifecycle on all 65 lines (was 56 through
+   Phase 1; `shook-bom.csv` has no Stock/Price/Lead-time field at all yet, on the original lines
+   or Phase 2's). Left until near ordering on purpose; the data is volatile.
+
+**Two items that used to sit in this list are closed, recorded here so nobody re-opens them:**
+the **CK JS202011CQN throw-pairing** (design-review row 1, open since Phase 1 Task 9) resolved
+against the manufacturer datasheet — commons at pins 2 and 5, pairs {1,4} and {3,6}, so the
+charge-inhibit interlock works in the direction the design assumes; and the **gauge-LED
+regrouping**, which Phase 3 Task 3b fixed in `gen_shook_pcb.py` and Task 9's regeneration
+realised on the board — the four now share one row and span under 25 mm, asserted both at
+generation time and by `tests/test_placement.py::test_the_four_gauge_leds_are_contiguous`.
+
+---
+
+### Discharged: the Phase 3 entry criteria
+
+**Everything from here to the end of this section is history, kept because the reasoning was
+sound and a reader needs to know these gates were closed rather than forgotten.** All three
+staleness criteria below closed on 2026-09-13 when Task 9 regenerated the board: it now contains
+all 142 components, and `tests/test_board_agrees_with_schematic.py` asserts board-vs-schematic
+agreement on every value and footprint on every suite run, which is the durable form of what
+these three criteria checked by hand.
 
 **Phase 2 is complete; Phase 3 is the 4-layer board.** Read
 `docs/superpowers/specs/2026-08-17-wl-shook-4layer-emc-design.md` §5 and the Phase 2 plan's
@@ -124,32 +189,6 @@ reading a designator off silkscreen would not expect:
    how §5.3's count of 15 became 67 without anyone noticing. The absence of any such test is the
    reason items 1–3 went unnoticed rather than a detail of them.
 
-**Then, in rough order of value:**
-
-1. **Close the unsourced hardware.** It accumulated across the enclosure work and now blocks the
-   last uncut geometry: the **bushing** (`BUSHING_D_MM` is flagged "unsourced until a real bushing
-   is selected"), **captive panel screws** (what blocks the boss counterbores), **cell spring
-   contacts**, **hatch retention**, **light pipes for `D6`–`D9`** (the board's own designators for
-   these four `APTL3216SGC` LEDs, and `enclosure/gen_enclosure.py`'s own penetration-list keys for
-   them too — the schematic/BOM call the same four parts `D7`–`D10`, value `APT3216SGC` (no `L`,
-   procurement-check.md's own dual form); see the `D1` note above), and the **USB-C sealing plug**
-   — without which spec §5.4's mitigation is only two-thirds present. All catalogue work.
-2. **Design-review row 1 — the CK JS202011CQN switch throw-pairing.** Open since Task 9, still
-   unverified against any document. KiCad's own footprint cites the datasheet
-   (`ckswitches.com/media/1422/js.pdf`). A real electrical question: which pole pairs with which
-   throw decides whether the charge-inhibit interlock works in the direction everyone assumes.
-   Currently deferred to Task 14 check 8.
-3. **Regroup the gauge LEDs — but only *before* any hand-routing.** On the frozen board (these are
-   its own designators, verified directly against `shook.kicad_pcb`, not the schematic/BOM's — the
-   same four LEDs are `D7`–`D10` there; see the `D1` note above) `D6` is at x=53.32 while
-   `D7`/`D8`/`D9` sit at 5.28/11.04/16.80, so a three-segment battery gauge has one segment 37 mm
-   from the other two with charge-status between them. Nothing is electrically wrong; it is a
-   usability defect against `floorplan.md`'s own "one panel cutout, one purpose" reasoning. It
-   needs a re-place and re-route, so doing it *after* someone hand-finishes the board wastes that.
-4. **Procurement columns** — stock, price, lead time, lifecycle on all 65 lines (was 56 through
-   Phase 1; `shook-bom.csv` has no Stock/Price/Lead-time field at all yet, on the original lines
-   or Phase 2's). Left until near ordering on purpose; the data is volatile.
-
 ---
 
 ## Still open, and why
@@ -183,15 +222,34 @@ reading a designator off silkscreen would not expect:
 
 ## Traps that will bite you specifically
 
-**The routing workflow is five steps and the order is load-bearing** — `route → fill → stitch →
-fill → drc`, commands in `hardware/README.md`. Skipping either fill makes the DRC report
-structurally incapable of telling a good board from a bad one, because `AGND` is carried by a pour
-rather than by tracks.
+**The routing workflow is now four steps, not five** — `route → fill → fill → drc`, commands in
+`hardware/README.md`. **Skipping either fill still makes the DRC report structurally incapable of
+telling a good board from a bad one**, and that has not changed. What changed is the *stitch* step
+between them; see the next trap.
 
-**A pour is not a plane.** Bottom-layer tracks cut it — here into 8 islands. A ground via left on a
-10 mm² island is an **open circuit that every rendering hides**. That is what
-`stitch_ground_islands.py` exists for, and it reads the polygons KiCad *actually filled* rather
-than predicting them, which is why it has to run after a fill and be followed by another.
+**A pour is not a plane — ON TWO LAYERS.** That was true of this board through Phase 2 and is the
+reason `stitch_ground_islands.py` and the router's own `repair_pour_islands()` both exist: bottom-
+layer tracks cut the `B.Cu` pour into 8 islands, and a ground via left on a 10 mm² island is an
+**open circuit that every rendering hides**.
+
+**On four layers the premise is void, and it was measured rather than argued.** `In1.Cu` and
+`In2.Cu` are poured and never routed, so nothing can cut them; a through via reaches both planes
+the instant it exists, and `B.Cu` copper has no planar adjacency to inner-plane copper. Measured on
+the regenerated board: **one filled polygon per plane**, 5672.9 mm² each (`routing.md`,
+*"Ground planes as filled"*; asserted every run by
+`test_each_ground_plane_filled_as_exactly_one_polygon`). The same parser pointed at the Phase 1
+board still reports **7** polygons, which is what makes that "1" a measurement and not a parser
+that can only say one thing.
+
+**So do not run `stitch_ground_islands.py` on this board.** Beyond being redundant it is now
+*wrong* here: its `filled_islands()` regex-matches every `filled_polygon` from the first `(zone` to
+end-of-file and **discards the captured layer**, so on a two-zone board it pools both planes and
+treats the smaller as a fragment of the larger — stitching two layers that are the same net and
+were never disconnected. Task 10 owns retiring it. `repair_pour_islands()` is worse than inert: it
+folds unrepairable strands into the same `failed` list `main()` reads as "ground pad with no
+plane", so it can **raise a false open and change which routing attempt the loop keeps** (measured:
++8 vias, +48 segments, and a false failure reported on `U9.1`, a pad `drop_to_pour()` had already
+connected). Design-review row 16.
 
 **Appending copper to a filled board must use net NAMES, not codes.** `render_segments()` writes
 `(net 66)`; pcbnew writes `(net "SUMV_AVG")`, and a pcbnew-re-saved board has **zero** top-level
@@ -199,6 +257,16 @@ than predicting them, which is why it has to run after a fill and be followed by
 split an unrelated net in half and produced dangling vias. Same file, same class: `inject_copper()`
 anchors on `(embedded_fonts no)`, of which a re-saved board has **134** rather than 1, and it
 *strips* existing copper — so it is wrong for any additive pass.
+
+**An assert whose anchor is a SUBSTRING of a longer form passes while the thing it guards is
+silently wrong.** This one cost a full route on 2026-09-13 and every check in the pipeline missed
+it. `inject_copper()` anchored on `(embedded_fonts no)`; a footprint's own two-tab
+`\t\t(embedded_fonts no)` *contains* the board-level one-tab form, so on a board that had been
+through `kicad-cli pcb upgrade` the anchor matched **inside the first footprint** — and 1402
+segments, 450 vias and both ground planes were written one level deep inside it. The assert meant
+to catch exactly this passed, because it too was a substring test. The board opened, filled and
+DRC'd without complaint. Two assertions and four tests now guard it; the general form is **anchor
+on a parse, or on a line-anchored pattern, never on a bare `in` against text you did not write**.
 
 **Regenerating the root schematic sheet silently orphans every child sheet.** `gen_shook.py` mints
 a new UUID each run and the children embed it. ERC, netlist export, PCB generation and the whole
