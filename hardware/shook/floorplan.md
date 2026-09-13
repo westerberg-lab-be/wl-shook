@@ -82,18 +82,33 @@ than incidental.
 > kind of stale coordinate this project has already been bitten by twice (`J3` in
 > `enclosure/README.md`, and row 10's own numbers on 2026-09-12).
 >
-> **And the same warning one level worse, for Task 9: `enclosure/gen_enclosure.py`'s own
-> `LID_PENETRATIONS` names `D6`-`D10`, and three of those five resolve to the wrong part once the
-> board is regenerated.** Checked against a real Task-3b regeneration, not inferred: the `D6`
-> Ø3.0 "battery gauge -- light pipe" lands on the **`BAT54S-7-F` output clamp diode** at
-> `(90.21, 23.43)`, on the far side of the board; the `D10` Ø5.4 x 9.0 bore, sized for a 5 mm THT
-> LED, lands on a **1206 `APT3216SGC`** in the middle of the gauge bar at `(22.56, 58.18)`; and
-> `D11`, the actual `WP7113ID` THT USB-CONNECTED indicator at `(40.79, 49.39)`, gets **no opening
-> at all**. `D7`-`D9` still resolve correctly, by luck. Nothing has caught this because all five
+> **And the same warning one level worse, for Task 9 -- FIXED at Task 8b, before Task 9 could
+> land it.** `enclosure/gen_enclosure.py`'s own `LID_OPENINGS` used to name `D6`-`D10`, and three
+> of those five would have resolved to the wrong part the moment the board regenerated. Checked
+> against a real Task-3b regeneration, not inferred: the `D6` Ø3.0 "battery gauge -- light pipe"
+> would have landed on the **`BAT54S-7-F` output clamp diode** at `(90.21, 23.43)`, on the far
+> side of the board; the `D10` Ø5.4 x 9.0 bore, sized for a 5 mm THT LED, would have landed on a
+> 1206 **`APT3216SGC`** in the middle of the gauge bar at `(22.56, 58.18)`; and `D11`, the actual
+> `WP7113ID` THT USB-CONNECTED indicator at `(40.79, 49.39)`, would have gotten **no opening at
+> all**. `D7`-`D9` still resolved correctly, by luck. Nothing had caught this because all five
 > were right on the COMMITTED board (they were the five indicators before Phase 2 renumbered the
-> `D` prefix) and `board_xy()` asserts only that a reference exists -- `D6` does. These openings
-> should be resolved by **value**, the way `tests/test_placement.py` already resolves this same
-> group of LEDs, not by designator.
+> `D` prefix) and `board_xy()` asserted only that a reference exists -- `D6` does.
+>
+> This note originally ended by recommending resolution by **value**, the way `tests/
+> test_placement.py` resolves this same group of LEDs. Task 8b did NOT do that: the value is not
+> stable across this very regeneration either -- the frozen board spells the gauge LED
+> `APTL3216SGC`, the current netlist spells it `APT3216SGC` (Phase 2's BOM-closure correction,
+> `gen_shook_indicators.py`'s own module docstring) -- so a value key would have matched nothing
+> on the committed board and taken the whole enclosure test suite down until Task 9 landed, which
+> a single `xfail(strict=True)` test can absorb and `build_lid()` (production geometry ~20 other
+> tests call) cannot. `LID_OPENINGS` now resolves by **footprint library id** instead, with an
+> asserted instance count (`enclosure/gen_enclosure.py`'s `board_xy_all()`) -- stable across this
+> regeneration precisely because it is what an opening's SIZE is actually a function of, the
+> package rather than the part number, not merely a key that happens not to have moved yet.
+> Verified: every footprint id `LID_OPENINGS` and `usb_port_board_x()` use has an IDENTICAL
+> instance count on the committed board and in the current `shook.net` (`board_xy_all()`'s own
+> docstring carries the list) -- which is what lets this fix land before Task 9 regenerates the
+> board rather than after it breaks.
 
 ## As-built region extents
 

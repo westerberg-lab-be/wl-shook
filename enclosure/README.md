@@ -1220,11 +1220,20 @@ and the two openings **merge by about 0.4 mm** at the edge. Cosmetic, not functi
 BNC bore is still ≥Ø16 everywhere a coupling nut passes — but worth knowing before someone
 reads it as a modelling error.
 
-**Every position comes from `board_xy()`, reading the committed board.** That is load-bearing
-here rather than merely tidy: the 2026-08-15 re-pack that pulled `J2` to the board edge moved
-**seven** of these nine parts — `SW1` went from (5.25, 54.61) to (37.53, 44.25), 32 mm away,
-and all four of `D6`–`D9` scattered. A lid drawn from the coordinates that were in this
-document a day earlier would have cut its switch opening into bare plate.
+**Every position comes from `board_xy_all()`, reading the committed board by FOOTPRINT, not by
+designator.** That is load-bearing here rather than merely tidy, twice over. First, positions
+themselves: the 2026-08-15 re-pack that pulled `J2` to the board edge moved **seven** of these
+nine parts — `SW1` went from (5.25, 54.61) to (37.53, 44.25), 32 mm away, and all four of
+`D6`–`D9` scattered. A lid drawn from the coordinates that were in this document a day earlier
+would have cut its switch opening into bare plate. Second, and found later (Task 8b): WHICH
+part a position belongs to. Phase 2 renumbered the whole `D` prefix upstream of these LEDs, so
+`D6` stopped meaning the same physical part between the committed board and the current
+netlist — the predecessor `board_xy()`, resolving by designator, could not see that, because a
+designator that still *exists* is not the same as one that still names the same part.
+`board_xy_all()` resolves every opening by the footprint's own library id instead, with an
+asserted instance count — see that function's own docstring for the full argument (including
+why by VALUE, the obvious alternative, fails here too), and `hardware/shook/floorplan.md`'s
+"same warning one level worse" note for the incident this closed.
 
 **Verified against the produced solid.** A point-sampled section through `J3` shows material
 only outside Ø16 for the first 1.0 mm above the underside, then only outside Ø24 for the
@@ -1450,12 +1459,19 @@ USB-C cutout" and silently dropped a third of the mitigation.
 | Recess pocket | `14.0 × 9.0mm`, **5.0mm** deep | Sized to swallow the front of a typical USB-C plug's overmoulded grip (~12.5 × 6.5mm) rather than merely clear it. **This is the volume §5.4's sealing plug fills** |
 | Through-aperture | `9.54 × 3.76mm`, through the remaining **1.5mm** | The plug's *shell* only (8.34 × 2.56mm + `USB_APERTURE_CLEARANCE_MM` per side). Narrowing here is what makes the pocket a recess with a floor to seat against, instead of a pocket-sized hole straight through |
 
-**`J2`'s X is read from the committed board, never typed here** (`usb_port_board_x()`). That is not
-defensive habit: `J3`'s coordinate sat in this very document at its *pre-swap* position long enough
-to be quoted as an input to this task, and `J2` itself moved on 2026-08-15 when design-review row
-14 pulled it to the board edge. A local copy would have aimed this pocket at bare wall. The port's
-height comes from `USB_PORT_CENTRE_Z_MM` = 1.70mm, measured off the stock footprint's own 3D model
-by sampling its front-face cross-section (cavity spans z = 0.50–2.90 above the board).
+**`J2`'s X is read from the committed board, never typed here** (`usb_port_board_x()`, which as
+of Task 8b resolves the USB-C receptacle by its own footprint id through `board_xy_all()`, not
+by the string `"J2"` — the same fix, and the same reasoning, as every lid opening above). That is
+not defensive habit: `J3`'s coordinate sat in this very document at its *pre-swap* position long
+enough to be quoted as an input to this task, and `J2` itself moved on 2026-08-15 when
+design-review row 14 pulled it to the board edge. A local copy would have aimed this pocket at
+bare wall. `J2` happens to still be the correct designator for this footprint today, on both the
+committed board and the current netlist — but "happens to be correct today" was exactly
+`LID_OPENINGS`' own state for `D6`–`D10` right up until Task 8b, so this reads by footprint now
+too, not because `J2` has drifted yet but because nothing here should depend on it not doing so.
+The port's height comes from `USB_PORT_CENTRE_Z_MM` = 1.70mm, measured off the stock footprint's
+own 3D model by sampling its front-face cross-section (cavity spans z = 0.50–2.90 above the
+board).
 
 **Only the port's position comes from that model — its width does not.** The shipped STEP reads
 6.5mm across the port where a real USB-C receptacle is 8.34mm, so it is a simplified
