@@ -362,21 +362,34 @@ lock files, the footprint-info cache — not fab outputs.
 
 ## Routing (Task 11 Step 4)
 
-Four steps, and **the order matters** — each one's output is the next one's input, and
-skipping the fill makes the DRC report meaningless rather than merely incomplete.
+**The order matters** — each step's output is the next one's input, and skipping a fill makes
+the DRC report meaningless rather than merely incomplete.
+
+> **Do NOT run `kicad-cli pcb upgrade` between placement and routing.** The "Regenerating"
+> section above and `gen_shook_pcb.py`'s own prerequisite list both end with an upgrade, and
+> both are right about a **placement-only** workflow. Concatenating them with this sequence is
+> not, and it cost Phase 3 Task 9 a complete route. An upgrade (like a pcbnew re-save) deletes
+> the board's numeric `(net <code> "<name>")` table — measured: 97 rows before, 0 after — and
+> gives every footprint its own `(embedded_fonts no)` line. The router writes net references as
+> *codes* and injects copper before that same marker, so on an upgraded board it would write
+> invented codes and inject the copper **inside the first footprint**. Both are now asserted
+> against (`assert_freshly_generated()` before the route; `inject_copper()`'s line-anchored,
+> uniqueness-checked marker), so this fails loudly instead of producing a plausible wrong board
+> — but the fix is to route the file `gen_shook_pcb.py` writes. `fill_zones.py` brings the board
+> to the current format afterwards anyway.
 
 ```bash
 python3 hardware/gen/gen_shook_pcb.py          # placement (wipes any existing copper)
-python3 -u hardware/gen/shook_router.py        # tracks, vias, the AGND zone outline. ~30-45 min
+python3 -u hardware/gen/shook_router.py        # tracks, vias, the two AGND plane outlines
 #            ^^ -u matters: without it Python buffers stdout when redirected to a log,
-#               so a 40-minute run shows nothing at all until it finishes
+#               so the whole run shows nothing at all until it finishes
 
-# fill the pour with KiCad's OWN filler -- note the interpreter
+# fill both planes with KiCad's OWN filler -- note the interpreter
 /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/3.9/bin/python3 \
     hardware/gen/fill_zones.py
 
-# reconnect any ground drop the signal routing stranded on a pour fragment, then RE-FILL
-python3 hardware/gen/stitch_ground_islands.py
+# NO STITCH PASS on the 4-layer board -- see below. The second fill still runs: it keeps the
+# documented order, it is cheap, and a no-op fill proves the board is stable under one.
 /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/3.9/bin/python3 \
     hardware/gen/fill_zones.py
 
@@ -386,23 +399,39 @@ python3 -c "import sys; sys.path.insert(0,'hardware/gen'); \
   print(r.write_routing_report(drc_json=Path('/tmp/drc.json')))"
 ```
 
-**Why the stitch pass, and why it needs the fill before it.** A pour on a two-layer board is not
-a plane — it is whatever copper survives between the bottom-layer tracks, and those tracks cut
-it. Here they cut it into eight pieces: one body of ~4656 mm² and seven fragments of
-0.6–24.6 mm². Ground vias are dropped **before** the signals (a via needs its own spot on both
-layers; five AGND pads had no path to the plane when drops went last), which means they are
-dropped onto an empty `B.Cu` — and the signals routed afterwards slice the plane out from under
-vias that were perfectly placed at the time. A drop left on a 10 mm² island is an **open
-circuit on a ground pad**, and the pour makes it invisible: the board looks connected in every
-rendering. `stitch_ground_islands.py` reads the polygons KiCad *actually* filled — not a
-prediction — which is why it has to run after a fill, and why a second fill has to follow it.
+**Why there is no stitch pass any more, and what replaced believing it.** On the two-layer board
+a pour was not a plane — it was whatever copper survived between the bottom-layer tracks, and
+those tracks cut it into eight pieces: one body of ~4656 mm² and seven fragments of 0.6–24.6 mm².
+A ground via left on a 10 mm² island was an **open circuit on a ground pad** that every rendering
+showed as connected, and `stitch_ground_islands.py` repaired it from the polygons KiCad *actually*
+filled. *(Pointing the new `zone_fill_summary()` at the committed Phase 1 board reports **7**
+polygons — one body of 4678.9 mm² and six fragments of 0.6–24.6 mm² — because that board is the
+POST-stitch state. The eight-piece count above is what the pass was handed. Recorded because it
+is also the proof that the new parser can see fragmentation at all: a "1 polygon per plane" result
+below is a measurement, not a function that can only ever answer one.)*
 
-**Why the fill is not optional.** `AGND` is carried by a pour, not by tracks — 22% of every
-connection on this board. `shook_router.py` emits the zone as an outline with no fill polygons
-on purpose: computing a fill is a polygon boolean against every pad, track and via on the
-layer, and a hand-rolled version silently produces almost-right copper, which is the worst
-possible outcome for a ground plane. KiCad ships `pcbnew` as an importable module, so
-`fill_zones.py` runs the same filler the GUI's *Edit ▸ Fill All Zones* does.
+Task 6 moved the planes to `In1.Cu`/`In2.Cu`, which the router never routes on (spec §5.1), so
+nothing cuts them. Two things follow. First, the stitcher has nothing to repair. Second — and
+this is why it is skipped rather than merely redundant — **it is layer-blind**: its
+`filled_islands()` pools every `filled_polygon` from the first `(zone` to end-of-file and
+discards the layer, so with two zones it calls the smaller *plane* a fragment of the larger one
+and tries to stitch two layers that were never disconnected. The same applies to the router's own
+`repair_pour_islands()`, now gated off behind `REPAIR_POUR_ISLANDS = False`.
+
+**Neither was taken on trust.** `routing.md`'s *"Ground planes as filled"* table is generated on
+every routing change by `zone_fill_summary()` — layer-aware, per zone — and states how many
+polygons each plane filled as. One polygon per plane means continuous copper and nothing to
+stitch; more than one would falsify the argument above and is a stop-and-investigate, not a
+thing to run a layer-blind tool at. Read that table rather than this paragraph.
+
+**Why the fills are not optional.** They are no longer load-bearing for *connectivity*: every net
+on this board, `AGND` included, is routed with real tracks, so the planes are shielding and
+return-path improvement on top of a board that is already complete without them. They are still
+load-bearing for *verification*. `shook_router.py` emits both zones as outlines with no fill
+polygons on purpose — computing a fill is a polygon boolean against every pad, track and via on
+the layer, and a hand-rolled version silently produces almost-right copper, the worst possible
+outcome for a ground plane. KiCad ships `pcbnew` as an importable module, so `fill_zones.py`
+runs the same filler the GUI's *Edit ▸ Fill All Zones* does.
 
 `kicad-cli pcb drc` does **not** fill zones. Run it on an unfilled board and it reports every
 ground via as dangling and every ground pad as unconnected — a report structurally incapable of

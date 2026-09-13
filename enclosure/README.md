@@ -1386,11 +1386,15 @@ expected to matter, but it has not been measured against a specific tape product
 
 Stated plainly rather than left to be discovered by a missing feature:
 
-- **Panel penetrations for the BNC, USB-C, power switch, TEST button and indicators are not cut.**
-  `build_lid()` is otherwise still a flat plate (Task 12b added the sensor-boss clamp pillar, not
-  any panel cutouts). Their board-side coordinates exist only in the committed, unrouted
-  `hardware/shook/shook.kicad_pcb` — not in `wl_shook/geometry.py` — so this generator has no
-  shared, tested source for them and does not invent one:
+- **~~Panel penetrations for the BNC, USB-C, power switch, TEST button and indicators are not
+  cut.~~ Cut since Task 12d; resolved by FOOTPRINT identity since Task 8b.** This bullet kept its
+  original "not cut" wording long after `build_lid()` started cutting them, while a bullet forty
+  lines below already said *"done, Task 12d"* — the two contradicted each other in the same
+  section. `LID_OPENINGS` + `board_xy_all()` now drive every opening. What stays true, and is why
+  this bullet is kept rather than deleted: their board-side coordinates exist only in
+  `hardware/shook/shook.kicad_pcb` — not in `wl_shook/geometry.py` — so this generator still has
+  no shared, tested source for them and still does not invent one. **Coordinates below re-read
+  from the board Phase 3 Task 9 regenerated and routed**; every one of them moved except `J3`:
   - `J3` (BNC, `Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`) at board **`(57.5, 8.5)`**,
     vertical mount. **Footprint changed 2026-08-15** from `BNC_PanelMountable_Vertical`, whose
     9.65 mm body hole sat 12.7 mm off-centre and landed on `U10`/`U11` — see design-review row 13.
@@ -1402,16 +1406,20 @@ Stated plainly rather than left to be discovered by a missing feature:
     side wall. *(This entry read `(73.95, 7.5)` until 2026-08-15 — the pre-swap position. The part
     moved when the footprint changed and this list did not follow, so the one coordinate the panel
     work would have consumed was 16 mm wrong. Re-extracted from the committed board, not retyped.)*
-  - `J2` (USB-C, `..._TopMnt_Horizontal`) at board **`(32.37, 62.6)`**, horizontal mount, exiting
+  - `J2` (USB-C, `..._TopMnt_Horizontal`) at board **`(53.13, 62.6)`**, horizontal mount, exiting
     the **`y = 66` wall** — the Experimenter face. Its mating axis is parallel to the PCB, so its
     mouth has to be *on* the outline: it is, now, and pinned there by the footprint's own
     `Dwgs.User` board-edge marker rather than by a number in this file. *(It sat at
     `(33.02, 47.65)` until 2026-08-15 — **14.95 mm inside the outline**, where no plug could have
-    reached it through any opening this generator cut. design-review row 14.)*
-  - `SW1` (power switch) at board **`(37.53, 44.25)`**, `SW2` (TEST) at **`(13.10, 44.80)`**, and the
-    five indicators — `D6` **`(53.32, 44.43)`**, `D7` **`(5.28, 54.79)`**, `D8` **`(11.04, 54.79)`**,
-    `D9` **`(16.80, 54.79)`**, `D10` **`(29.59, 46.51)`**, the last a THT 5 mm LED that stands proud
-    of the board while `D6`–`D9` are flat 1206s.
+    reached it through any opening this generator cut. design-review row 14.)* *(It moved again at
+    Phase 3 Task 3b, along the same wall, `x = 32.37` → `53.13`; `y` and the wall are unchanged,
+    and it is still pinned to the outline by the footprint's own marker rather than by this
+    number. `floorplan.md` predicted this move and Task 9's regeneration is what made it real.)*
+  - `SW1` (power switch) at board **`(48.73, 47.13)`**, `SW2` (TEST) at **`(13.10, 47.68)`**, and the
+    five indicators — the four flat 1206 gauge LEDs `D7` **`(5.28, 58.18)`**, `D8`
+    **`(11.04, 58.18)`**, `D9` **`(16.80, 58.18)`**, `D10` **`(22.56, 58.18)`**, all on one row
+    (`y = 58.18`, spanning 17.28 mm, which is what "one bar behind one cutout" means), plus `D11`
+    **`(40.79, 49.39)`**, the THT 5 mm LED that stands proud of the board.
     **CORRECTED 2026-09-12. Every one of these seven was wrong, and the sentence that used to close
     this bullet — "All re-extracted from the committed board" — was false when written.** The values
     here were the placement as of `3dbb4f8`; they were superseded hours later by `17563ef` ("the
@@ -1426,8 +1434,21 @@ Stated plainly rather than left to be discovered by a missing feature:
     placed from pre-move numbers.** Re-extracted 2026-09-12 by walking the committed
     `shook.kicad_pcb` and cross-checked against `git show` of five historical revisions to establish
     exactly when they drifted. The same stale set had also propagated into `design-review.md` row 10,
-    corrected the same day. *(Board designators, frozen at Phase 1: the schematic and BOM now call
-    the four gauge LEDs `D7`–`D10` and the THT indicator `D11`.)*
+    corrected the same day.
+    **RE-EXTRACTED AGAIN 2026-09-13 (Phase 3 Task 9), and this time the note that used to close
+    this bullet is DISCHARGED rather than restated.** It read: *"Board designators, frozen at Phase
+    1: the schematic and BOM now call the four gauge LEDs `D7`–`D10` and the THT indicator `D11`."*
+    That divergence existed only because the board was frozen at Phase 1 while the schematic moved
+    on. Task 9 regenerated the board from the current netlist, so **the board's own designators are
+    now `D7`–`D10` and `D11` too** — the two files agree, and
+    `tests/test_board_agrees_with_schematic.py` asserts that on every run across all 142 shared
+    references, value and footprint both. There is no longer a "board designator" and a "schematic
+    designator" for these parts. None of the seven coordinates above survived the regeneration
+    except `J3`'s, which is why this bullet is re-read rather than trusted each time.
+    **What none of this changes: `build_lid()` does not consume any coordinate in this list.**
+    Task 8b moved production geometry onto `board_xy_all()`, keyed by footprint library id with an
+    asserted instance count, precisely so that a renumbering — or this refresh being forgotten —
+    cannot aim a hole at the wrong part. These numbers are for a reader; the lid reads the board.
   **Which wall each penetration exits is now settled, and it is not the open question this list
   used to record.** Every part above except `J2` mates or actuates *perpendicular* to the PCB —
   the BNC upward, the C-suffix straight slide switch upward, the 6 mm tactile button upward, all

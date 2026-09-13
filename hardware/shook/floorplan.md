@@ -74,13 +74,23 @@ than incidental.
 > part wherever that part goes. The USB port is the exception in that generator too
 > (`usb_port_board_x()`, cutting the `+Y` wall), which is exactly the asymmetry this note records.
 >
-> **Stale-coordinate warning for Task 9.** `design-review.md` row 10 and row 14, and
-> `enclosure/README.md`'s own parts list, all quote `J2` at `(32.37, 62.6)` and the four gauge LEDs
-> at their Phase 1 positions. Those are still **true of the committed `shook.kicad_pcb`**, which
-> Task 3b deliberately did not regenerate -- they become wrong the moment Task 9 does, and are
-> listed here so that regeneration refreshes them rather than leaving three more of exactly the
-> kind of stale coordinate this project has already been bitten by twice (`J3` in
-> `enclosure/README.md`, and row 10's own numbers on 2026-09-12).
+> **~~Stale-coordinate warning for Task 9.~~ DISCHARGED 2026-09-13, by Task 9 itself.** This
+> warning read: *"`design-review.md` row 10 and row 14, and `enclosure/README.md`'s own parts list,
+> all quote `J2` at `(32.37, 62.6)` and the four gauge LEDs at their Phase 1 positions. Those are
+> still true of the committed `shook.kicad_pcb`, which Task 3b deliberately did not regenerate --
+> they become wrong the moment Task 9 does."* Task 9 did, and all three were refreshed from the
+> regenerated board in the same commit: `J2` is `(53.13, 62.6)`, the gauge LEDs are `D7`-`D10` at
+> `y = 58.18` (`x` = 5.28, 11.04, 16.80, 22.56), and `design-review.md` row 10 additionally lost
+> its *"five in, five out"* symmetry -- the `D` prefix renumbered again, and `D1` is now a TVS
+> sitting inside the Experimenter-face region, which the constraint permits because the constraint
+> is about light-emitting parts only. Row 10 states that rather than hiding it.
+>
+> **What actually kept this from being a fourth incident was not this warning.** It was Task 8b
+> moving `enclosure/gen_enclosure.py`'s production geometry off designators and onto footprint
+> library ids with asserted instance counts (`board_xy_all()`). Every coordinate refreshed above
+> is read by a human, not by the lid: Task 9's regeneration ran `board_xy_all()` against a board
+> it was not written against, and all seven instance-count assertions passed. A prose warning asks
+> someone to remember; the assertion does not.
 >
 > **And the same warning one level worse, for Task 9 -- FIXED at Task 8b, before Task 9 could
 > land it.** `enclosure/gen_enclosure.py`'s own `LID_OPENINGS` used to name `D6`-`D10`, and three
