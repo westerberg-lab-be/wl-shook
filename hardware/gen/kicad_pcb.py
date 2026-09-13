@@ -3,6 +3,30 @@
 # is the failure mode this note exists to make visible.
 #
 #   diff hardware/gen/kicad_pcb.py ../wl-sync/hardware/gen/kicad_pcb.py
+#
+# DIVERGENCE, 2026-09-13 (Phase 3 Task 5): this copy now emits a 4-layer Sig/GND/GND/Sig
+# stackup; the vendored revision above (wl-sync @ 5d9c16a) did not -- that revision's own
+# Board.render() declared two copper layers only. Stated only as a fact about THIS copy
+# against the vendored revision: wl-sync's current state has not been read from here, so
+# nothing above or below claims to know what it now contains.
+#
+# Where the `diff` above lands: Board.render() (~line 728), specifically the
+# `(layers ...)` block (~line 785 -- inserts `In1.Cu` (ordinal 4) and `In2.Cu`
+# (ordinal 6) between the existing `F.Cu` (0) and `B.Cu` (2) entries, which keep their
+# original ordinals -- so the four read 0, 4, 6, 2 in file order, not the ascending
+# 0, 2, 4, 6 the two new numbers alone might suggest) and the `(setup (stackup ...))`
+# block (~line 810 -- gains the two inner copper layers and their two additional
+# dielectric boundaries). Line numbers are as of this note's own commit and will drift
+# as the file is edited further; the function and block names above will not.
+#
+# Back-port candidate, not resolved here: a general N-layer stackup emitter
+# (parameterized copper-layer count with matching dielectrics) plausibly belongs
+# upstream, since nothing about that mechanism is specific to this board. What this
+# file actually contains is not that -- still a hardcoded emission, exactly like the
+# vendored copy's own hardcoded 2-layer text, just hardcoded to four instead. The
+# choice of four layers, the Sig/GND/GND/Sig role assignment and this dielectric split
+# are wl-shook's own (spec Sec.2.3), not part of any back-port. Left for whoever next
+# holds both trees to judge.
 
 """Reusable helpers for generating KiCad 10 .kicad_pcb files programmatically.
 
