@@ -319,3 +319,119 @@ def test_the_regions_that_share_a_y_band_do_not_share_an_x_range(generated):
     )
     assert sx0 >= 3.0 and ex0 >= 3.0, "left-hand regions breach the WALL_MM=3.0 margin"
     assert dx1 <= 93.0 and px1 <= 93.0, "right-hand regions breach the WALL_MM=3.0 margin"
+
+
+# ---------------------------------------------------------------------------
+# Phase 3 Task 4 -- the three spec Sec.4 placement constraints (floorplan.md's own "Phase 3
+# placement constraints" table). These live in PLACEMENT, not connectivity -- Phase 2 could
+# not implement them because it never regenerates the board -- and they cannot be delegated
+# to the router: shook_router.py minimizes a cost function over its own grid with no term
+# for radiated emission, so a route that is cheap by VIA_COST can still enclose a large
+# loop, and a clean DRC will not report it. Real assertions against `generated`, not
+# xfail(strict=True) markers: Task 3b's fix to this same file (the `generated` fixture,
+# running the real generator into a temp dir) made that possible before Task 9 regenerates
+# the committed board, so these are enforced now rather than merely recorded.
+#
+# Two of the three were measurably UNMET on the placement this file's other tests already
+# cover (floorplan.md's own numbers, reproduced independently while building these tests):
+# the shield pad 31.6mm from J3, and the Sec.4.2 capacitor 22.1mm from the LDO. Both are
+# fixed in gen_shook_pcb.py (the shield pad's own reserved slot beside J3; the LDO's own
+# reserved slot beside the doubler cluster) -- see that file's own comments at each site for
+# the measurements and the alternatives that did not work. The pump-capacitor constraint
+# needed no fix: measured already inside its own radius before this task touched anything.
+# ---------------------------------------------------------------------------
+
+def _pos_of_value(placed, value):
+    """The (x, y) of the ONE placed footprint carrying this Value string. Resolves by
+    VALUE, never designator: floorplan.md says outright not to trust a designator in prose
+    without checking it against the BOM, because Phase 2's insertions renumbered the D and R
+    prefixes -- `D1` no longer names the doubler's own rectifier. Asserts uniqueness rather
+    than returning the first match, so a caller relying on there being exactly one part with
+    this value is not silently handed the wrong one of two that happen to share it."""
+    matches = [(x, y) for _ref, _lm, x, y, _rot, v in placed if v == value]
+    assert len(matches) == 1, (
+        f"expected exactly one placed footprint with value {value!r}, found {len(matches)}: "
+        f"{matches}"
+    )
+    return matches[0]
+
+
+def _nearest_value_to(placed, value, pos):
+    """The (x, y) of whichever placed footprint carrying this Value string sits closest to
+    `pos`. For values this board legitimately repeats: "10uF" alone names three different
+    capacitors (the doubler's own Sec.4.2 filter cap, the LDO's output cap, and the
+    charger's OUT-pin bypass cap -- gen_shook_power.py), so proximity to a known anchor is
+    the only value-based way to single one out. Confirmed safe for that specific case before
+    use below: the anchor is the doubler (`U2`), not the inductor -- nearest-to-the-inductor
+    resolves to the WRONG 10uF cap here, because the charger's bypass cap happens to land
+    closer to the inductor's own end of the doubler cluster than the filter's own capacitor
+    does."""
+    matches = [(x, y) for _ref, _lm, x, y, _rot, v in placed if v == value]
+    assert matches, f"no placed footprint with value {value!r}"
+    return min(matches, key=lambda p: math.dist(p, pos))
+
+
+def test_the_shield_tie_pad_is_co_located_with_j3s_shell_bond(generated):
+    """spec Sec.4.1: the copper-foil liner gets ONE tie point, and it shares the BNC's own
+    single-point bond -- "any second tie point silently recreates the loop." A pad merely
+    somewhere in the same region as J3, rather than beside it, is a second ground reference
+    in all but name: the loop this design exists to avoid. Measured at 31.6mm before this
+    task's fix (shelf_fill()'s tallest-first sort has no adjacency term at all); this test
+    is the durable guard, not that one measurement."""
+    tp = _pos_of_value(generated["placed"], "SHIELD tie (foil liner)")
+    j3 = _pos_of_value(generated["placed"], "SHOOK_OUT (BNC)")
+    d = math.dist(tp, j3)
+    assert d < 15.0, (
+        f"the shield-bond pad is {d:.2f}mm from J3's shell bond -- spec Sec.4.1 wants one "
+        f"co-located tie point, not a second ground reference at the far end of a trace"
+    )
+
+
+def test_the_pump_capacitor_sits_hard_against_the_doubler(generated):
+    """spec Sec.4.2: "minimize the PUMP_P/PUMP_N loop area" -- loop area is a placement
+    fact, and shook_router.py has no cost term for it (floorplan.md's own "why the loop-area
+    one cannot be delegated to the router"). "47uF" is not a unique value on this board:
+    gen_shook_power.py's _place_doubler() gives the SAME value to the flying cap
+    (PUMP_P/PUMP_N, the actual switching loop) and the output reservoir cap (VDBL_RAW/AGND),
+    so this checks every 47uF-valued part against the radius rather than picking one match
+    and hoping it is the electrically-relevant one."""
+    u2 = _pos_of_value(generated["placed"], "LM2660 (doubler)")
+    caps = [(x, y) for _ref, _lm, x, y, _rot, v in generated["placed"] if v == "47uF"]
+    assert caps, "no 47uF-valued footprint found on the board"
+    offenders = [(p, math.dist(p, u2)) for p in caps if math.dist(p, u2) >= 8.0]
+    assert not offenders, (
+        f"a 47uF capacitor sits {offenders[0][1]:.2f}mm from the doubler at {offenders[0][0]} "
+        f"-- spec Sec.4.2's PUMP_P/PUMP_N loop is set by placement, and this distance is that "
+        f"loop's own area"
+    )
+
+
+def test_the_doubler_lc_sits_between_the_doubler_and_the_ldo(generated):
+    """spec Sec.4.2: "the LC (L2, C6) sits between U2 and U3, not routed across the board
+    and back" (floorplan.md's own "Phase 3 placement constraints" table -- its test-to-write
+    column names L2 AND C6 mutually within a radius of U3, not the inductor alone). Checked
+    as five mutual distances rather than only the inductor's: on the placement this task
+    started from, the inductor was already close to both the doubler (7.15mm) and the LDO
+    (13.75mm) while the capacitor was not (22.08mm from the LDO -- floorplan.md's own words,
+    "C6 in particular ends up on the far side of U2 from U3"). An inductor-only check would
+    have missed that. "10uF" is not unique on this board (see _nearest_value_to()'s own
+    docstring), so the capacitor is resolved by proximity to the doubler, which the Sec.4.2
+    filter cap is placed beside by construction (gen_shook_power.py's dbl_items) and the
+    other two 10uF caps on this board are not."""
+    u2 = _pos_of_value(generated["placed"], "LM2660 (doubler)")
+    u3 = _pos_of_value(generated["placed"], "LP2951ACM/NOPB")
+    ind = _pos_of_value(generated["placed"], "100uH")
+    cap = _nearest_value_to(generated["placed"], "10uF", u2)
+
+    radius = 20.0
+    pairs = {
+        "inductor-doubler": math.dist(ind, u2), "inductor-LDO": math.dist(ind, u3),
+        "capacitor-doubler": math.dist(cap, u2), "capacitor-LDO": math.dist(cap, u3),
+        "inductor-capacitor": math.dist(ind, cap),
+    }
+    offenders = {k: round(v, 2) for k, v in pairs.items() if v >= radius}
+    assert not offenders, (
+        f"the Sec.4.2 LC is not between the doubler and the LDO -- distances (mm) over the "
+        f"{radius}mm radius: {offenders}. A filter reached by a long trace filters the trace "
+        f"too."
+    )
