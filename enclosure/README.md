@@ -70,7 +70,8 @@ Yes, cleanly, for a reason worth stating rather than assuming: **this board is s
 Every one of the 133 footprints in the committed `hardware/shook/shook.kicad_pcb` — all 129
 components and all 4 mounting holes, U5 included — is placed on `F.Cu` (confirmed by grepping the
 written file, not inferred from the schematic); nothing is ever placed on `B.Cu`. The boss
-(`BOSS_D_MM = 11.5mm` as of Task 12c, was 10.0mm) and its bushing bore (`BUSHING_D_MM = 4.2mm`) live entirely inside the
+(`BOSS_D_MM = 11.5mm` as of Task 12c, was 10.0mm) and its bushing bore (`BUSHING_D_MM = 3.30mm`
+as of 2026-09-12, was 4.2mm — see "Bushing and boss dimensions," below) live entirely inside the
 base, below the PCB, contacting only its bare bottom face — the board's own 1.6mm thickness
 (`hardware/shook/shook.kicad_pcb`'s `(general (thickness 1.6))`) separates that contact from U5's
 body and solder joints on the opposite face. There is no shared-face collision at any of the four
@@ -192,6 +193,15 @@ board coordinate `(24.0, 14.0)`.
 > numbers and the fat stage's own (separately-tested) clearance.
 
 ### Is a slender post stiff enough? No — so it isn't one
+
+> **Superseded by Task 12d, kept as history, not current fact.** `INNER_H_MM` (21.5, was 30.0),
+> `PILLAR_NECK_D_MM` (derived from `BOSS_D_MM`, now 2.25mm, was a 1.5mm literal) and
+> `PILLAR_FAT_D_MM` (8.0mm, was 3.0mm) have all changed since this section, "Bending stiffness"
+> and "Sizing the interference against the pillar's own buckling capacity" (both below) were
+> written, so every buckling, bending and interference figure across all three — including the
+> ~22.4mm pillar length itself — describes a pillar this generator no longer builds. See "Task
+> 12d: the cell is chosen, the box shrinks, and the pillar margin gets *worse*," below
+> (`P_cr` = 1667.8781N, closed-form and finite-element agree), for the current numbers.
 
 A uniform round post filling the ~2mm annulus (radial margin `PILLAR_CLEARANCE_MM` = 0.25mm to
 both U5's body edge and the boss edge, leaving `PILLAR_NECK_D_MM` = 1.5mm diameter) spans the
@@ -1210,15 +1220,16 @@ pillar, nowhere near any of these).
 | TEST button | 11.90 | 9.60 | Ø14 | Ø10 | **10.60** |
 | Battery gauge (x3) + charge status (x1) | 8.70 | 12.80 | — | Ø3.0 | **15.80** |
 
-**Diameters are bounded by real neighbours, surveyed against the live board.** The two
-binding pairs: `RV1` (11.1 mm tall) sits **9.58 mm** from `J3`'s centre, and `D10` (11.6 mm)
-sits **8.3 mm** from `SW1`'s. `test_lid_openings_clear_the_tall_parts_next_to_them` asserts
-both, so an oversized bore that turned one part's opening into a hole over two fails.
+**Diameters are bounded by real neighbours, surveyed against the live board.** The two binding
+pairs: the gain trim (11.1 mm tall) sits **9.58 mm** from the BNC's centre, and the
+USB-CONNECTED indicator (11.6 mm) sits **8.3 mm** from the power switch's.
+`test_lid_openings_clear_the_tall_parts_next_to_them` asserts both, so an oversized bore that
+turned one part's opening into a hole over two fails.
 
-`RV1` falls inside `J3`'s dish, so its bore is cut through 1.0 mm rather than the full wall,
-and the two openings **merge by about 0.4 mm** at the edge. Cosmetic, not functional — the
-BNC bore is still ≥Ø16 everywhere a coupling nut passes — but worth knowing before someone
-reads it as a modelling error.
+The gain trim falls inside the BNC's dish, so its bore is cut through 1.0 mm rather than the
+full wall, and the two openings **merge by about 0.4 mm** at the edge. Cosmetic, not
+functional — the BNC bore is still ≥Ø16 everywhere a coupling nut passes — but worth knowing
+before someone reads it as a modelling error.
 
 **Every position comes from `board_xy_all()`, reading the committed board by FOOTPRINT, not by
 designator.** That is load-bearing here rather than merely tidy, twice over. First, positions
@@ -1235,7 +1246,7 @@ asserted instance count — see that function's own docstring for the full argum
 why by VALUE, the obvious alternative, fails here too), and `hardware/shook/floorplan.md`'s
 "same warning one level worse" note for the incident this closed.
 
-**Verified against the produced solid.** A point-sampled section through `J3` shows material
+**Verified against the produced solid.** A point-sampled section through the BNC shows material
 only outside Ø16 for the first 1.0 mm above the underside, then only outside Ø24 for the
 remaining 2.0 mm — the dish floor and the dish, exactly as specified.
 
@@ -1446,9 +1457,9 @@ Stated plainly rather than left to be discovered by a missing feature:
   would be inventing a dimension for unselected hardware, which is the mistake this project keeps
   having to undo. It is a small job once a screw and bushing are picked, and it needs both.
 - ~~Component height clearance under the lid has not been checked~~ — **heights are now sourced
-  (2026-08-15), and they say the cavity is ~8.7mm TALLER than anything in it.** See "Component
-  heights, and what they say about `INNER_H_MM`" immediately below; this stopped being a
-  clearance question and became a *reach* question.
+  (2026-08-15), and they say the cavity clears the tallest part in it — the BNC — by just
+  0.20mm.** See "Component heights, and what they say about `INNER_H_MM`" immediately below;
+  this stopped being a clearance question and became a *reach* question.
 - ~~The enclosure has no battery accommodation of any kind~~ — **done, 2026-08-15**: a protected
   18650 in its own floor-level bay with a separate cover plate. See "Task 12d," below, which also
   closes spec §12 item 9 (*"exact enclosure dimensions, pending cell and board outline"*). Still
