@@ -191,20 +191,36 @@ def test_the_accelerometer_has_a_3d_body_and_its_path_resolves():
 
 
 def test_the_only_footprints_without_a_3d_body_are_ones_that_have_no_body():
-    """Guards the whole board, not just U5. Six footprints had no model; five of them
-    legitimately have nothing to draw. Naming the legitimate five explicitly means a SIXTH
-    appearing later -- a real part placed without a body -- fails here instead of being
-    absorbed into a count nobody re-checks.
+    """Guards the whole board, not just U5. Naming the legitimate exceptions explicitly means
+    ONE MORE appearing later -- a real part placed without a body -- fails here instead of
+    being absorbed into a count nobody re-checks.
+
+    `TP2` JOINED THIS SET AT PHASE 3 TASK 9, and the mechanism is worth recording because it
+    is exactly what this test is for. `TP2` (`SHIELD tie (foil liner)`,
+    `TestPoint:TestPoint_Pad_D2.5mm`) is one of the thirteen components Phase 2 added to the
+    schematic. Phase 2 is schematic-only by design, so the frozen board never contained it and
+    this assertion's five-name set stayed true for as long as the board stayed frozen. Task 9's
+    regeneration placed it, and this test went red on the same run -- the guard firing on its
+    first real opportunity, not a test that had quietly stopped meaning anything.
+
+    It is added to the exempt set rather than given a model because it genuinely has no body:
+    a `TestPoint_Pad_D2.5mm` is one bare 2.5 mm SMD land that a foil tab is soldered to (spec
+    Sec.7.4's liner, promoted to a designed-in bond pad by the 4-layer/EMC spec Sec.4.1). There
+    is no component sitting on it to render or to clear in CAD -- the same reason `TP1` (a bare
+    through-hole test pad) and `H1`-`H4` (drilled holes) are here. Verified by reading the
+    regenerated board directly: these six are the complete set of the 146 placed footprints
+    with no `(model ...)` record.
     """
     missing = {
         ref for ref, children in _placed_footprints(BOARD.read_text())
         if not any(c.startswith("(model ") for c in children)
     }
-    # H1-H4 are mounting holes (a drilled hole has no body); TP1 is a bare test-point pad.
-    assert missing == {"H1", "H2", "H3", "H4", "TP1"}, (
+    # H1-H4 are mounting holes (a drilled hole has no body); TP1 is a bare through-hole test
+    # pad and TP2 a bare SMD shield-bond land. None of the six is a component.
+    assert missing == {"H1", "H2", "H3", "H4", "TP1", "TP2"}, (
         f"footprints without a 3D body are {sorted(missing)}, expected exactly the four "
-        f"mounting holes and the test point. A real component in this set will be invisible "
-        f"in every render and absent from any mechanical clearance check done in CAD."
+        f"mounting holes and the two bare test pads. A real component in this set will be "
+        f"invisible in every render and absent from any mechanical clearance check done in CAD."
     )
 
 

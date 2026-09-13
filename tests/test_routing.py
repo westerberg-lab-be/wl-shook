@@ -54,37 +54,98 @@ def test_the_board_actually_has_copper_on_it(board):
     segments = _segments(board)
     vias = len(re.findall(r"^\t\(via\b", board, re.M))
     assert len(segments) > 500, (
-        f"only {len(segments)} track segments on a board with 82 routable nets -- the router "
+        f"only {len(segments)} track segments on a board with 89 routable nets -- the router "
         f"reported success and produced nothing, which is exactly how this failed before"
     )
-    assert vias > 50, f"only {vias} vias on a two-layer board -- suspiciously few"
+    assert vias > 50, (
+        f"only {vias} vias -- suspiciously few. Every SMD ground pad reaches the inner planes "
+        f"through one, so this count cannot be small on a filled 4-layer board"
+    )
     total = sum(math.dist((a, b), (c, d)) for a, b, c, d, _w, _l, _n in segments)
     assert total > 1000, f"total track length is {total:.0f}mm, which cannot route this board"
 
 
-def test_both_layers_are_used(board):
-    """A two-layer board routed entirely on one layer means the router never found the
-    second, which is a silent capability loss rather than an error."""
-    layers = {s[5] for s in _segments(board)}
-    assert layers == {"F.Cu", "B.Cu"}, f"copper only on {layers}"
+def test_both_routed_layers_are_used_and_only_those(board):
+    """Exactly `F.Cu` and `B.Cu` carry tracks -- no fewer, and no more.
 
-
-def test_the_ground_pour_exists_and_is_filled(board):
-    """`AGND` is carried by the pour, not by tracks, so an unfilled pour is an open circuit
-    across most of the board -- and it looks completely normal in the file.
-
-    `hardware/gen/fill_zones.py` fills it with KiCad's own filler; this asserts that step was
-    not skipped. `filled_polygon` blocks are what fill actually produces; a zone with only a
-    `polygon` outline is an empty one.
+    Two assertions in one equality, and on a 4-layer board they guard opposite mistakes.
+    *No fewer*: a board routed entirely on one layer means the router never found the second,
+    which is a silent capability loss rather than an error (the original reason for this test).
+    *No more*: a track on `In1.Cu` or `In2.Cu` would mean the router had started cutting a
+    ground plane -- spec Sec.5.1 is explicit that the inner layers are poured, not searched,
+    and it is the premise the whole 4-layer move rests on. Zero track length on them is the
+    designed result, which `routing.md`'s own by-layer table says in prose.
     """
-    zones = re.findall(r"^\t\(zone\b", board, re.M)
-    assert len(zones) == 1, f"expected exactly one zone (the AGND pour), found {len(zones)}"
-    # `(net_name "AGND")` as the router writes it, or `(net "AGND")` once pcbnew re-saves it.
-    assert re.search(r'\(net(?:_name)? "AGND"\)', board), "the zone is not on AGND"
-    assert "filled_polygon" in board, (
-        "the AGND pour has no filled_polygon -- it was never filled. Run:\n"
-        "  /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/"
-        "3.9/bin/python3 hardware/gen/fill_zones.py"
+    layers = {s[5] for s in _segments(board)}
+    assert layers == {"F.Cu", "B.Cu"}, (
+        f"tracks are on {sorted(layers)}. Missing one of F.Cu/B.Cu means half the routing "
+        f"space went unused; an In1.Cu or In2.Cu track means a signal was routed across a "
+        f"ground plane, which is the thing this stackup exists to make impossible."
+    )
+
+
+def test_the_two_ground_planes_exist_and_are_filled(board):
+    """TWO zones now, one per inner layer, and this test used to assert exactly one.
+
+    It was not `xfail`-marked, because it passed on the frozen 2-layer board right up until
+    Phase 3 Task 9 regenerated it -- `len(zones) == 1` was true of the artifact and false of
+    the design from Task 6 onward. Updated here, at the regeneration, rather than relaxed:
+    the count is still exact, it is just 2, and the layers are named.
+
+    `hardware/gen/fill_zones.py` fills both with KiCad's own filler; this asserts that step
+    was not skipped. `filled_polygon` blocks are what a fill actually produces; a zone with
+    only a `polygon` outline is an empty one.
+    """
+    summary = R.zone_fill_summary(board)
+    assert len(summary) == 2, (
+        f"expected exactly two zones (the In1.Cu and In2.Cu ground planes), found "
+        f"{len(summary)}: {[(z['net'], z['layer']) for z in summary]}"
+    )
+    assert {z["layer"] for z in summary} == {"In1.Cu", "In2.Cu"}, (
+        f"the ground planes are on {sorted(z['layer'] for z in summary)}, not the two inner "
+        f"layers. B.Cu is a routed signal layer now (spec Sec.2.3)."
+    )
+    assert {z["net"] for z in summary} == {"AGND"}, (
+        f"a ground plane is on {sorted(z['net'] for z in summary)} -- one ground, not two "
+        f"domains (spec's floating, battery-only scheme)"
+    )
+    for z in summary:
+        assert z["polygons"] >= 1 and z["area_mm2"] > 0, (
+            f"the {z['layer']} plane has no filled_polygon -- it was never filled. Run:\n"
+            "  /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/"
+            "3.9/bin/python3 hardware/gen/fill_zones.py"
+        )
+
+
+def test_each_ground_plane_filled_as_exactly_one_polygon(board):
+    """THE PHASE 3 TASK 9 EXPERIMENT, kept as a guard instead of left as a one-off run.
+
+    Task 9 skipped `stitch_ground_islands.py` on a structural argument -- the planes are inner
+    layers the router never routes on (spec Sec.5.1), so no track cuts them and there are no
+    islands to stitch -- and was instructed to falsify that argument rather than believe it.
+    One filled polygon per plane is the falsifiable form of it. More than one means something
+    genuinely fragments an inner plane, which nothing in the current model predicts, and it is
+    a stop-and-investigate rather than a thing to run a layer-blind stitcher at.
+
+    The check is LAYER-AWARE, which is the whole point: `stitch_ground_islands.py`'s own
+    `filled_islands()` pools every filled polygon from the first `(zone` to end-of-file and
+    discards the layer, so on a two-zone board it declares the smaller PLANE a fragment of the
+    larger one. `zone_fill_summary()` keeps them apart.
+
+    That this can FAIL is not assumed either: run `zone_fill_summary()` against the Phase 1
+    board (`git show <phase-1-sha>:hardware/shook/shook.kicad_pcb`) and it reports 7 polygons
+    for that board's single B.Cu pour -- one body of 4678.9 mm² and six fragments of
+    0.6-24.6 mm². The parser can see fragmentation; it is this board that has none.
+    """
+    offenders = [z for z in R.zone_fill_summary(board) if z["polygons"] != 1]
+    assert not offenders, (
+        "a ground plane filled as more than one polygon:\n  "
+        + "\n  ".join(f"{z['layer']} ({z['net']}): {z['polygons']} polygons, areas "
+                      f"{[round(a, 1) for a in z['areas_mm2']]} mm²" for z in offenders)
+        + "\n\nSTOP. This falsifies the argument Phase 3 Task 9 skipped the island stitcher "
+          "on. Understand what fragments an inner plane before repairing it, and do not run "
+          "stitch_ground_islands.py at it -- that pass is layer-blind and would treat the "
+          "other plane as the fragment."
     )
 
 
@@ -135,10 +196,13 @@ def test_every_track_belongs_to_a_real_net(board):
 # ---------------------------------------------------------------------------
 # Task 6 (Phase 3, 4 layers): ground planes on the inner layers.
 #
-# The committed board is not regenerated until Task 9 (still 2-layer, still routed against
-# `render_ground_zone()`'s single B.Cu pour), so the `board` fixture above cannot see this
-# change yet -- this tests what the function EMITS, the same way the tests below test the
-# router's model on synthetic input rather than the board.
+# This tests what the function EMITS, the same way the tests below test the router's model on
+# synthetic input rather than the board. It was written that way because the committed board
+# was frozen at its 2-layer state until Task 9; Task 9 has now regenerated it, and the
+# board-level counterpart lives above
+# (`test_the_two_ground_planes_exist_and_are_filled`). Both are kept: this one fails if the
+# generator regresses even before anyone re-routes, that one fails if the committed artifact
+# stops matching the generator.
 # ---------------------------------------------------------------------------
 from hardware.gen.shook_router import render_ground_planes  # noqa: E402
 
@@ -619,3 +683,107 @@ def test_write_design_rules_declares_four_layers_and_keeps_the_net_class_clearan
 
     assert rules["min_clearance"] == R.CLEARANCE
     assert default["clearance"] == R.CLEARANCE
+
+
+# ---------------------------------------------------------------------------
+# Task 9 (Phase 3): the injection anchor.
+#
+# A regression test for a defect that cost this task a complete route and produced a board
+# that looked entirely normal. Tested against synthetic board text, never the committed
+# board: the committed board is the ONE state where the bug cannot be observed, because a
+# correctly injected board and a correctly-hardened injector agree on it.
+# ---------------------------------------------------------------------------
+
+
+class _FakeRouter:
+    """Enough of `Router` for `inject_copper()`: it only reads `.segments` and `.vias`."""
+    #          x1,  y1,   x2,  y2,  layer,   width, net -- render_segments()'s own order
+    segments = [(1.0, 2.0, 3.0, 2.0, R.F_CU, 0.2, "AGND")]
+    vias = [(4.0, 5.0, "AGND")]
+
+
+def _board_text(footprint_embedded_fonts: int, net_table: bool = True) -> str:
+    """A minimal board in one of the three states the real file is ever in.
+
+    `footprint_embedded_fonts=0, net_table=True` is what `gen_shook_pcb.py` writes. One
+    `(embedded_fonts no)` per footprint plus no net table is what BOTH `kicad-cli pcb upgrade`
+    and a pcbnew re-save produce -- measured on the real board, see
+    `assert_freshly_generated()`'s own table.
+    """
+    fps = "".join(
+        '\t(footprint "Test:FP"\n\t\t(layer "F.Cu")\n\t\t(embedded_fonts no)\n\t)\n'
+        for _ in range(footprint_embedded_fonts)
+    )
+    table = '\t(net 0 "")\n\t(net 13 "AGND")\n' if net_table else ""
+    return ('(kicad_pcb\n\t(version 20241229)\n' + table + fps
+            + "\t(embedded_fonts no)\n)\n")
+
+
+def test_inject_copper_puts_copper_at_the_top_level_of_a_freshly_generated_board():
+    """The good case, asserted on STRUCTURE rather than on "it did not crash".
+
+    The bug this guards did not crash, did not unbalance the file and did not change the
+    summary line. The only observable was indentation: the copper went in at two tabs,
+    inside a footprint, instead of at one tab beside them.
+    """
+    out = R.inject_copper(_board_text(0), _FakeRouter(), {"AGND": 13}, 96.0, 66.0)
+    assert "\n\t(segment\n" in out, "no top-level `(segment` -- copper was not injected at all"
+    assert "\n\t\t(segment\n" not in out, (
+        "a `(segment` is indented two tabs, i.e. nested inside a footprint. That is the "
+        "Task 9 defect: paren-balanced, plausible-looking, and structurally wrong."
+    )
+    assert "\n\t(zone\n" in out and "\n\t\t(zone\n" not in out
+    # ...and the anchor itself survives exactly once, still at the top level.
+    assert len(re.findall(r"^\t\(embedded_fonts no\)$", out, re.M)) == 1
+
+
+def test_inject_copper_still_finds_the_right_line_on_a_resaved_board():
+    """The anchor alone does NOT reject a re-saved board, and that is deliberate.
+
+    A re-saved board has one top-level `(embedded_fonts no)` and 133 footprint-level ones, so
+    the line-anchored pattern resolves it correctly and unambiguously. Asserting refusal here
+    would be asserting a side effect of the OLD bug rather than a property worth having --
+    what makes a re-saved board unroutable is the missing net table, which
+    `assert_freshly_generated()` is responsible for and which the next test covers.
+    """
+    out = R.inject_copper(_board_text(3), _FakeRouter(), {"AGND": 13}, 96.0, 66.0)
+    assert "\n\t(segment\n" in out and "\n\t\t(segment\n" not in out
+
+
+def test_inject_copper_refuses_a_board_with_no_anchor_at_all():
+    """Zero matches is a serialisation change, and the message must send the reader at the
+    anchor rather than at the workflow -- a different fix from the re-save case."""
+    with pytest.raises(AssertionError, match="exactly ONE board-level"):
+        R.inject_copper("(kicad_pcb\n\t(version 20241229)\n)\n",
+                        _FakeRouter(), {"AGND": 13}, 96.0, 66.0)
+
+
+def test_a_resaved_or_upgraded_board_is_refused_before_the_route_starts():
+    """`assert_freshly_generated()`: the guard that says "do not route this file".
+
+    The hazard is the numeric net table, not the indentation. Both `kicad-cli pcb upgrade` and
+    `fill_zones.py`'s pcbnew re-save delete it; `read_board_nets()` then invents a fresh code
+    assignment from pad names, and the router writes those invented codes into the file as
+    `(net N)`. `docs/CHECKPOINT.md` records that exact mechanism silently splitting an
+    unrelated net. Checked before the route because a route costs minutes and the answer does
+    not change during one.
+    """
+    assert R.assert_freshly_generated(_board_text(0, net_table=True)) == 2
+    with pytest.raises(AssertionError, match="no numeric"):
+        R.assert_freshly_generated(_board_text(146, net_table=False))
+
+
+def test_the_committed_board_carries_its_copper_at_the_top_level(board):
+    """The same property, asserted on the artifact that gets fabricated.
+
+    The synthetic tests above prove the injector is right; this proves the committed file
+    actually came out of it. They are not redundant -- the board could have been produced by
+    an older injector, or hand-edited, and this is the one that would notice.
+    """
+    assert re.search(r"^\t\(segment\b", board, re.M), "no top-level track segments"
+    assert not re.search(r"^\t\t\(segment\b", board, re.M), (
+        "the committed board carries track segments nested two levels deep -- they are "
+        "inside a footprint. Re-run the router on a freshly generated placement; do not "
+        "upgrade a board between placement and routing."
+    )
+    assert not re.search(r"^\t\t\(zone\b", board, re.M), "a zone is nested inside a footprint"

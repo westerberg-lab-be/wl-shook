@@ -11,24 +11,38 @@ autorouter and its CLI has no Specctra DSN export, so the usual freerouting roun
 is not reachable from a script; the alternative was leaving the board unrouted.
 
 **Read this as a PARTIAL first pass that a person finishes and then improves — not as
-a finished layout for a precision analog instrument, and not as a complete one.** The
-copper that exists is electrically correct (see DRC below: zero clearance violations,
-zero shorts, zero dangling vias); what is missing is missing, and is listed by net.
+a finished layout for a precision analog instrument, and not as a complete one.** What
+is missing is missing, and is listed by net in the DRC section below. **Whether the
+copper that DOES exist is electrically correct is that section's verdict, not a claim
+made here** — this paragraph used to assert "zero clearance violations, zero shorts,
+zero dangling vias" in prose, which is a report stating a result it did not read.
 What it does not do: no length
 matching, no impedance control, no thermal relief, no teardrops, no copper balancing,
-and no understanding of what any signal means. Net-class widths, the ground pour, and
-the doubler ordering constraint are the only electrical knowledge in it.
+and no understanding of what any signal means. Net-class widths, the two inner ground
+planes, and the doubler ordering constraint are the only electrical knowledge in it.
 
 ## Design rules
 
 | Rule | Value | Note |
 |---|---|---|
-| Clearance | 0.15 mm | JLCPCB/PCBWay 2-layer floor is 0.127 mm |
+| Clearance | 0.15 mm | See the note below this table |
 | Track width, signal | 0.2 mm | |
 | Track width, power | 0.4 mm | +3V0REF, +5V5, LDO_OUT_ESR, VBAT, VBUS, VBUS_CHG, VPUMP |
 | Via | 0.6 mm pad / 0.3 mm drill | |
 | Edge clearance | 0.5 mm | |
 | Routing grid | 0.125 mm | |
+
+**On the clearance figure, and what this repository can and cannot vouch for.** This
+line used to read *"JLCPCB/PCBWay 2-layer floor is 0.127 mm"* — a **2-layer** process
+figure, cited on a board that is now 4-layer, and carrying no record of where it came
+from. Both halves are corrected by removal rather than by swapping the digit: nobody
+here has retrieved a 4-layer figure from either fab, so 0.15 mm is stated as
+**this design's own choice**, not as a margin against a vendor limit. What justifies it
+is internal and checkable: the board carries 6–10 mA, its fastest edge is the 80 kHz
+charge pump, and `write_design_rules()` writes this same number into `shook.kicad_pro`
+so `kicad-cli pcb drc` checks what was designed to. Confirm it against the chosen fab's
+own published capability before ordering, and record the retrieval channel beside it the
+way `hardware/part-selection.md` does for every sourced number.
 
 These were 0.2 / 0.25 / 0.5 mm at first and left 10 of 82 nets unroutable. Nothing
 required those numbers — the board carries 6–10 mA and its fastest edge is the 80 kHz
@@ -38,48 +52,94 @@ charge pump. Buying fab tolerance the design cannot use cost it ten nets.
 
 | | |
 |---|---|
-| Track segments | 1360 |
-| Total track length | 3885 mm |
-| Vias | 464 |
-| Zones | 1 |
-| &nbsp;&nbsp;on `B.Cu` | 1724 mm (44%) |
-| &nbsp;&nbsp;on `F.Cu` | 2161 mm (56%) |
-| &nbsp;&nbsp;at 0.2 mm | 3324 mm |
-| &nbsp;&nbsp;at 0.4 mm | 561 mm |
+| Track segments | 1426 |
+| Total track length | 4142 mm |
+| Vias | 483 |
+| Zones | 2 |
+| &nbsp;&nbsp;on `B.Cu` | 2011 mm (49%) |
+| &nbsp;&nbsp;on `F.Cu` | 2131 mm (51%) |
+| &nbsp;&nbsp;at 0.2 mm | 3599 mm |
+| &nbsp;&nbsp;at 0.4 mm | 543 mm |
+
+**The by-layer rows can only ever be `F.Cu` and `B.Cu`, and that is correct.** `In1.Cu`
+and `In2.Cu` are **poured, not routed** — solid ground planes the router never searches
+(spec §5.1) — so zero track length on them is the designed result, not two missing rows.
+Their copper is measured as filled area, below, not as track length.
 
 ## Ground
 
-`AGND` is **not** tracked. It is a single pour on `B.Cu`; every surface-mount ground
-pad gets a short stub and a via down to it, and every through-hole ground pad already
-reaches it. One pour, not two domains — this board has a single ground (spec's
-floating, battery-only scheme), and splitting it would invent a return-path
+`AGND` is **not** tracked. It is carried by **two solid ground planes, on `In1.Cu` and
+`In2.Cu`** — one per signal layer, so each outer layer references an unbroken plane at a
+known distance (spec §2.3's `Sig / GND / GND / Sig` stackup; `render_ground_planes()`).
+`B.Cu` is an ordinary routed signal layer, not a pour. Every surface-mount ground pad
+gets a short stub and a via down to the planes, and every through-hole ground pad
+already reaches them. One ground, not two domains — this board has a single ground
+(spec's floating, battery-only scheme), and splitting it would invent a return-path
 discontinuity under the one high-impedance analog node this design cares about.
 
-**The pour is emitted unfilled.** KiCad computes fill polygons on open, and this
+**Both zones are emitted unfilled.** KiCad computes fill polygons on open, and this
 generator does not attempt to reproduce that — a hand-rolled polygon boolean is exactly
 the kind of thing that silently produces slightly-wrong copper. Open the board in
 KiCad and `Edit ▸ Fill All Zones` before plotting fab output.
 
-## A caveat about the ground plane, stated rather than left implicit
+## What the planes cost, stated rather than left implicit
 
-The router treats `B.Cu` as ordinary routing space, so signal tracks run across it and
-the pour fills around them. That is normal two-layer practice and it is what makes the
-board route at all — but it means **the ground plane is not continuous**. Every
-bottom-layer trace is a slot in the return path, and a slot under a high-impedance
-analog node is exactly the thing a ground plane exists to prevent.
+**This section used to say the opposite, and the inversion is the point.** On two layers
+the pour lived on `B.Cu`, the router treated `B.Cu` as ordinary routing space, and every
+bottom-layer trace was therefore a slot in the return path — a real, DRC-invisible cost,
+worst exactly where it mattered most, under `U5`. That section recommended keeping `B.Cu`
+solid beneath the sensor as the highest-value hand revision available. The 4-layer
+stackup did structurally better than that recommendation: the planes are **inner** layers
+this router never routes on (spec §5.1 — the A* search space is unchanged, only `F.Cu`
+and `B.Cu` are searched), so no track on either outer layer cuts either plane, and the
+return path under the sensor corner is continuous **by construction** rather than by
+careful routing.
 
-This board is forgiving about it: everything except the 80 kHz pump is sub-10 Hz, and
-return currents at those frequencies spread rather than hug the trace above them. It is
-recorded because it is a real cost of routing on both layers, it is invisible in any
-DRC report, and **the sensor corner is where it would matter** — if this layout is ever
-revised by hand, keeping `B.Cu` solid beneath `U5` and its bias network is the single
-highest-value change available.
+What remains is smaller and worth naming rather than replacing with silence: **the
+anti-pad voids.** Every foreign-net via and every through-hole pad crosses both planes,
+and KiCad's fill clears a void around each one — `VIA_PAD + 2 × CLEARANCE = 0.9 mm` for a via — so each plane is a solid sheet perforated
+at every such crossing. That is the normal and accepted geometry of a 4-layer board, not
+a defect, but it is not literally unbroken copper: a return current whose path crosses a
+dense via cluster detours around those voids. It is invisible in any DRC report, the same
+way the two-layer slots were. Where it would matter most is the same place as before —
+the sensor corner — and the mitigation is the same shape: a hand revision that thins the
+foreign-net via population under `U5` and its bias network, rather than one that repairs
+a plane. The polygon counts below (`## Ground planes as filled`) are what says whether
+the perforation ever went so far as to split a plane; on this board it did not.
+
+## Ground planes as filled
+
+Read back from the filled board by `zone_fill_summary()` — **per zone, on that zone's
+own layer.** The layer matters: pooling both planes' polygons into one list and calling
+the largest "the main body" declares the smaller PLANE a fragment of the larger one,
+which is what `stitch_ground_islands.py` does and why Phase 3 does not run it.
+
+**A plane that fills as exactly one polygon is a continuous sheet** — nothing is
+stranded on it and there is nothing to stitch. More than one would mean something
+fragments an inner plane, which nothing in this design predicts and which is worth
+understanding before repairing.
+
+| Zone net | Layer | Filled polygons | Area (mm²) |
+|---|---|---|---|
+| `AGND` | `In1.Cu` | **1** | 5672.9 |
+| `AGND` | `In2.Cu` | **1** | 5672.9 |
+
+**Every zone filled as a single polygon.** The planes are continuous; the island stitcher has nothing to do on this board.
 
 ## The one electrical constraint the router enforces
 
 `floorplan.md` puts the LM2660 doubler as far from the sensor corner as the outline
-allows: it is the only switcher in the box and the printed shell provides no Faraday
-cage (spec §7.4). Routing can undo that in one careless trace, and nothing else here
+allows: it is the only switcher in the box, and the printed shell is not itself a
+Faraday cage. **Correcting an earlier version of this line:** it used to end there, and
+read as though nothing shielded the box. Phase 2 changed that — spec §7.4's copper-foil
+liner was promoted from a prose mitigation to a designed-in feature (4-layer/EMC spec
+§4.1): a single shield-bond pad, `TP2` (`SHIELD tie (foil liner)`), co-located with the
+BNC shell bond so the liner has exactly one tie point and no loop can form inside the
+box, plus the liner's own keep-out geometry in `enclosure/gen_enclosure.py`. The shield
+is real, and it is an ENCLOSURE feature bonded to board ground at one pad — it is not
+board copper and it does nothing about a switching node routed across the board to the
+sensor corner. So the conclusion is unchanged. Routing can undo the placement in one
+careless trace, and nothing else here
 would notice — DRC does not care where a net goes. So `PUMP_P`/`PUMP_N` are routed
 first, and `assert_switching_nets_stayed_local()` then **measures** the finished copper
 and fails the build if either spans more than 4.0 mm beyond its own
@@ -89,34 +149,54 @@ pad cluster.
 
 Run with `kicad-cli pcb drc --severity-all` against the rules in the project
 file's own `board.design_settings.rules` and default net class, written by
-`write_design_rules()`. **The pour must be filled first** -- see below; an unfilled
-zone makes DRC report every ground connection as missing.
+`write_design_rules()`. **Both ground planes must be filled first** -- see below; an
+unfilled zone makes DRC report every ground connection as missing.
 
-**Blocking: 0.** The board is DRC-clean.
+**Blocking: 2.** Nothing here should go to fab.
 
 | Type | Count | Status |
 |---|---|---|
-| `silk_over_copper` | 25 | accepted, see below |
+| `silk_over_copper` | 24 | accepted, see below |
 | `silk_overlap` | 22 | accepted, see below |
-| `starved_thermal` | 2 | accepted, see below |
 | `courtyards_overlap` | 1 | accepted, see below |
 | `npth_inside_courtyard` | 1 | accepted, see below |
-| `unconnected_items` | 0 | none |
+| `unconnected_items` | 2 | **must fix** |
 
 **Accepted, with reasons:**
 
 - **`courtyards_overlap` (1)** — H1 and U5 overlap ON PURPOSE -- the mounting bolt sits directly under the accelerometer to close the mechanical load path (spec 7.2). tests/test_geometry.py asserts this coincidence; it is a design decision, not a collision.
 - **`npth_inside_courtyard` (1)** — Same H1/U5 pair, stated the other way round by DRC.
-- **`starved_thermal` (2)** — One pad (J2's USB-C shield) reaches the pour through a single thermal spoke instead of two. It IS connected; the concern is solderability -- one spoke sinks less heat away, which if anything makes hand-soldering easier. A human placing the final pour may want to give it a solid connection instead.
 - **`silk_overlap` (22)** — Cosmetic, same reasoning.
-- **`silk_over_copper` (25)** — Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not affect copper, and on a board this dense some reference designators have nowhere clear to sit. Worth a pass by a human before fab if legibility matters.
+- **`silk_over_copper` (24)** — Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not affect copper, and on a board this dense some reference designators have nowhere clear to sit. Worth a pass by a human before fab if legibility matters.
+
+**Nets with missing connections (2):** `+5V5`, `BIAS_Y`
+
+These are the router's failures, not the board's: each is a connection that
+exists in the netlist and has no copper, and the placement is not at fault --
+`tests/test_placement.py` passes. Every one of them is in the detector region,
+where the op-amps and RMS converters are densest. An interactive router
+(KiCad's own push-and-shove, or freerouting via a DSN export from the GUI,
+which the CLI cannot produce) will finish them far faster than this script
+would. **This paragraph deliberately no longer estimates how long that takes.**
+It used to say "an hour or two in the PCB editor" -- written when this list was
+long, and still printed verbatim at 2 missing connection(s), which is a
+figure the report states without deriving it. The count above is the measurement;
+how long it takes a person is not something this file knows.
 
 ## Cost, so nobody is surprised
 
-A full route is **30-45 minutes** on a laptop: up to 14 ordering attempts, each
-A*-searching a 769x529 two-layer grid for ~280 connections. That is slow for what it
-produces, and it is why the retry loop keeps the BEST attempt rather than iterating to
-convergence. If this needs to be re-run often, the first thing to attack is the grid
+A full route is **under four minutes** (3 min 51 s measured, Phase 3 Task 9, on an
+Apple-silicon laptop): up to 4 ordering attempts followed by a rip-up-and-reroute pass, each
+A*-searching a 769x529 two-layer grid for ~306 connections. **This line said
+"30-45 minutes" until it was timed** — that figure predated the preferred-axis
+discipline and was never re-measured after it. **Two-layer is correct on a
+4-layer board and is not a leftover:** `In1.Cu`/`In2.Cu` are poured, not routed, so the
+search space is `F.Cu` and `B.Cu` only and is identical to the 2-layer board's (spec
+§5.1 — "this is a stackup change wearing a router change's clothes"). The retry loop
+keeps the BEST attempt rather than iterating to convergence, which is what makes the
+cost bounded and predictable rather than open-ended.
+
+If this ever does need to be faster, the first thing to attack is the grid
 resolution (0.125 mm is finer than the 0.65 mm minimum pad pitch needs), not the
 search.
 

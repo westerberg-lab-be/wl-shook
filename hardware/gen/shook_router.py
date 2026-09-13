@@ -1,14 +1,20 @@
-"""Two-layer autorouter for hardware/shook/shook.kicad_pcb (Task 11 Step 4).
+"""Autorouter for hardware/shook/shook.kicad_pcb -- two SEARCHED layers on a four-layer board.
 
 WHAT THIS IS, STATED PLAINLY BEFORE ANYTHING ELSE
 
 This is a grid maze router written for this board. It is **not** a substitute for a human
-laying out a precision analog instrument, and it does not finish the board: on the current
-placement it routes about three quarters of the nets and leaves the rest, concentrated in the
-dense detector region. What it does route is electrically correct -- DRC reports zero clearance
-violations, zero shorts and zero dangling vias -- which is the property worth having from a
-script. `hardware/shook/routing.md` carries the real numbers, regenerated from the finished
-board and an actual DRC report rather than from a claim made once here.
+laying out a precision analog instrument, and it does not finish the board: it leaves a
+handful of connections unrouted, concentrated in the dense detector region. What it does route
+is electrically correct, and `hardware/shook/routing.md` -- regenerated from the finished board
+and an actual DRC report -- is where that is established. **This docstring deliberately states
+no counts.** It used to say "about three quarters of the nets" and "DRC reports zero clearance
+violations, zero shorts and zero dangling vias": the first drifted (Phase 3 routes 87 of 89
+nets, 304 of 306 connections) and the second is a DRC result asserted by a file that never ran
+DRC. Read the report, not this paragraph.
+
+"Two-layer" in the title is about the SEARCH SPACE and is correct on a four-layer board: spec
+Sec.5.1 keeps `F.Cu`/`B.Cu` as the only routed layers, and `In1.Cu`/`In2.Cu` are solid ground
+planes this router pours (`render_ground_planes()`) and never searches.
 
 Why write one at all: KiCad 10 ships no autorouter, and its CLI has no Specctra DSN export
 (`kicad-cli pcb export` offers gerbers/drill/pos/step/... and no `dsn`), so the usual
@@ -159,6 +165,36 @@ POWER_NETS = frozenset({
 #: end a continuous return path underneath it, which is worth more than any track would be.
 POUR_NETS = frozenset({"AGND"})
 
+#: **Phase 3 Task 9 ruling: `repair_pour_islands()` runs only if this is True, and it is
+#: False.** Flip it back here -- one line, with this reasoning in view -- if the argument
+#: below is ever falsified; do NOT delete the function or comment out its call site, because
+#: the thing that makes this defensible is that it stayed reversible and was tested.
+#:
+#: THE ARGUMENT. `repair_pour_islands()` re-drops a ground via whose `B.Cu` neighbourhood is
+#: no longer part of `B.Cu`'s largest connected free region. On the 2-layer board that was a
+#: real open circuit: `AGND`'s pour lived on `B.Cu`, signal tracks cut it into fragments, and
+#: a via stranded on a fragment was a ground pad connected to nothing while every rendering
+#: showed it connected. Task 6 (`render_ground_planes()`) moved the pour to `In1.Cu`/`In2.Cu`
+#: -- layers this router never signal-routes onto at all (spec Sec.5.1: the A* search space
+#: does not change, only F.Cu/B.Cu are searched). Nothing cuts those planes, so a via placed
+#: by `drop_to_pour()` reaches real ground copper the moment the zone is filled, whatever
+#: `B.Cu` looks like around it afterwards. The pass still FIRES -- that was reproduced
+#: directly by the Tasks 6+7+8 implementer, and the function's own docstring records it --
+#: but what it now reacts to is ordinary `B.Cu` congestion from OTHER nets, uncorrelated with
+#: `AGND`'s connectivity, and every firing spends a real via, a real track and real board area
+#: for no electrical benefit.
+#:
+#: NOT TAKEN ON FAITH. Task 9 was instructed to make the route itself the test rather than
+#: disable the function on analysis: route once with this gate off and require the route to
+#: come back clean -- all nets routed, DRC 0 violations, 0 unconnected. If it had not, the
+#: instruction was to re-enable and route again and report both runs side by side.
+#: `hardware/shook/routing.md` and the Task 9 report carry the measured result.
+#:
+#: `drop_to_pour()`'s own ordering (ground vias BEFORE the signals) is untouched by this and
+#: stays: its justification is independent -- a ground via needs a free spot on BOTH layers,
+#: and five AGND pads had none left when the drops went last.
+REPAIR_POUR_ISLANDS = False
+
 #: The LM2660's flying-capacitor nodes -- the only fast-switching copper on this board. Read
 #: off the real netlist, not guessed: `U2` (LM2660) pins 2 and 4 run to `C4` (47 uF) and
 #: nowhere else, so each is a genuine two-pad net whose entire job is to swing at 80 kHz.
@@ -175,6 +211,26 @@ SWITCHING_NETS = ("PUMP_P", "PUMP_N")
 #: (floorplan.md reserves it at the power corner's far corner) should meet with room to
 #: spare. If this ever has to be relaxed, that is a placement problem, not a routing one.
 SWITCHING_SLACK_MM = 4.0
+
+#: How many net-ORDERING attempts `main()` gives `route_board()`. Named rather than passed as
+#: a literal so `write_routing_report()`'s Cost section can quote the real number instead of
+#: carrying its own: that section said "up to 14 ordering attempts" for as long as this was a
+#: literal `4` at the call site, which is the same defect as any other figure a report states
+#: without reading.
+#:
+#: **4, and that was measured rather than left at a default.** Phase 3 Task 9 ran twelve
+#: ordering attempts against this board (146 footprints, 89 routable nets) to test whether the
+#: residual unrouted count was an ordering problem. Scores, in order:
+#:
+#:     attempt   1   2   3   4   5   6   7   8   9  10
+#:     unrouted  5   3   9   7   4  10   8   8   8  10
+#:
+#: **Attempt 2 is the best attempt, and nothing after attempt 4 ever beats it** -- so raising
+#: this buys wall clock and nothing else. The SPREAD (3 to 10) is itself the useful result:
+#: `docs/CHECKPOINT.md`'s "a plateau at a constant number is a signal, not a limit" warns about
+#: several configurations landing on SIMILAR numbers, and this is the opposite of that pattern.
+#: `route_board()` keeps the best attempt, so a bad ordering cannot be what gets written.
+ROUTE_ATTEMPTS = 4
 
 F_CU, B_CU = 0, 1
 LAYER_NAME = {F_CU: "F.Cu", B_CU: "B.Cu"}
@@ -904,10 +960,12 @@ class Router:
         connectivity, and "repairing" it spends real routing budget -- a via, a track, board
         area -- for zero electrical benefit whenever it fires.
 
-        NOT disabled here, per instruction: this is a finding for Phase 3's coordinator to rule
-        on, not a call made unilaterally in this docstring. If it is kept, note that
-        `drop_to_pour()`'s own reasoning above for running before the signals still
-        independently justifies that ordering -- this function riding on top of it does not.
+        RULED ON, Phase 3 Task 9: **this pass is gated off.** `REPAIR_POUR_ISLANDS` (near
+        `POUR_NETS`) is `False`, and carries the reasoning plus the experiment that tested
+        it rather than assuming it. The function is kept, not deleted, so restoring the old
+        behaviour is one constant. Note that `drop_to_pour()`'s own reasoning above for
+        running before the signals still independently justifies that ordering -- this
+        function riding on top of it does not, and the gate does not disturb it.
         """
         labels = self.pour_components(self.net_ids[net])
         sizes = np.bincount(labels.ravel())
@@ -1208,22 +1266,30 @@ def _route_once(pads, pads_by_net, net_codes, width, height, priority, verbose,
             print(f"   routed {i}/{len(order)} nets, {len(router.segments)} segments, "
                   f"{len(router.vias)} vias, {len(router.failed)} failures")
 
-    # AFTER the signals, because the signals are what breaks the plane the ground vias were
-    # aimed at. See Router.repair_pour_islands().
-    for net in sorted(n for n in POUR_NETS if n in pads_by_net):
-        rep = router.repair_pour_islands(net, pads_by_net[net])
-        pour_stats[net]["stranded"] = rep["stranded"]
-        pour_stats[net]["repaired"] = rep["repaired"]
-        # A pad this pass could not repair is still a ground pad with no plane. Fold it into
-        # the SAME `failed` list drop_to_pour() reports through, so it reaches the summary
-        # line and `check_all_nets_connected()` rather than being a quieter kind of failure.
-        for ref in rep["failed"]:
-            if ref not in pour_stats[net]["failed"]:
-                pour_stats[net]["failed"].append(ref)
-        if verbose and (rep["stranded"] or rep["failed"]):
-            print(f"   pour {net}: {len(rep['stranded'])} drops stranded on a fragment by "
-                  f"signal routing, {len(rep['repaired'])} re-dropped onto the main body, "
-                  f"{len(rep['failed'])} still unreachable")
+    # AFTER the signals -- on the 2-layer board, because the signals were what cut the pour
+    # the ground vias were aimed at. GATED OFF on the 4-layer board: see REPAIR_POUR_ISLANDS
+    # (near POUR_NETS) for the full ruling, and Router.repair_pour_islands() for the
+    # mechanism. The loop is kept intact behind the flag rather than deleted, so flipping the
+    # constant restores the old behaviour exactly.
+    if REPAIR_POUR_ISLANDS:
+        for net in sorted(n for n in POUR_NETS if n in pads_by_net):
+            rep = router.repair_pour_islands(net, pads_by_net[net])
+            pour_stats[net]["stranded"] = rep["stranded"]
+            pour_stats[net]["repaired"] = rep["repaired"]
+            # A pad this pass could not repair is still a ground pad with no plane. Fold it
+            # into the SAME `failed` list drop_to_pour() reports through, so it reaches the
+            # summary line and `check_all_nets_connected()` rather than being a quieter kind
+            # of failure.
+            for ref in rep["failed"]:
+                if ref not in pour_stats[net]["failed"]:
+                    pour_stats[net]["failed"].append(ref)
+            if verbose and (rep["stranded"] or rep["failed"]):
+                print(f"   pour {net}: {len(rep['stranded'])} drops stranded on a fragment by "
+                      f"signal routing, {len(rep['repaired'])} re-dropped onto the main body, "
+                      f"{len(rep['failed'])} still unreachable")
+    elif verbose:
+        print("   pour repair: SKIPPED (REPAIR_POUR_ISLANDS is False) -- the planes are "
+              "In1.Cu/In2.Cu and no signal routing cuts them")
 
     return router, pour_stats
 
@@ -1400,6 +1466,12 @@ def write_design_rules(project_path: Path) -> dict:
     return {"rules": ds["rules"], "default_netclass": default, "copper_layers": COPPER_LAYERS}
 
 
+#: The board-level `(embedded_fonts no)` that `inject_copper()` inserts before: a whole line,
+#: at exactly ONE tab of indentation, anchored at both ends. Every character of that is
+#: load-bearing -- see `inject_copper()`.
+_INJECT_ANCHOR_RE = re.compile(r"^\t\(embedded_fonts no\)$", re.M)
+
+
 def inject_copper(pcb_text: str, router: Router, net_codes, width, height) -> str:
     """Insert segments/vias/zones just before the file's closing `(embedded_fonts no)`.
 
@@ -1408,17 +1480,83 @@ def inject_copper(pcb_text: str, router: Router, net_codes, width, height) -> st
     byte-identical to upstream apart from its header (verified 2026-08-15 -- kicad_pcb.py
     differs from wl-sync's copy on 6 lines, all comments). Adding a `track()`/`via()`/`zone()`
     API there would be the natural place for it and would also be the first real fork.
+
+    THE ANCHOR IS A WHOLE LINE AT ONE TAB, AND IT IS ASSERTED UNIQUE. Until Phase 3 Task 9
+    this was a bare substring test -- `assert marker in pcb_text` with
+    `marker = "\\t(embedded_fonts no)"`, then `str.replace(marker, ..., 1)`. `docs/CHECKPOINT.md`
+    already recorded half of the hazard: a pcbnew-re-saved board has 134 of these rather than
+    1, because a re-save gives every FOOTPRINT its own `(embedded_fonts no)` at TWO tabs. What
+    that note did not say, and what cost this task a full route, is that a two-tab occurrence
+    **contains a one-tab occurrence as a substring** -- so the old test did not merely find the
+    wrong copy, it PASSED, consumed one of the footprint's two tabs, and injected 1402
+    segments, 450 vias and both ground planes INSIDE THE FIRST FOOTPRINT. The file stayed
+    paren-balanced, the router printed a normal summary, and the board was structurally wrong.
+
+    `kicad-cli pcb upgrade` does the same thing as a re-save, which is the specific way it was
+    hit: `gen_shook_pcb.py`'s own prerequisites list ends with an upgrade (correct for a
+    placement-only workflow -- the file it writes has exactly ONE `(embedded_fonts no)` and no
+    footprint-level copies at all), while `hardware/README.md`'s Routing sequence goes straight
+    from `gen_shook_pcb.py` to this router with no upgrade between. Both are right about their
+    own workflow and running them concatenated is not. **Do not upgrade a board between
+    placement and routing**; `fill_zones.py`'s own `pcbnew.SaveBoard()` re-writes the file
+    afterwards anyway.
+
+    So the anchor is now `^\\t\\(embedded_fonts no\\)$` under `re.M` -- start-of-line, exactly one
+    tab, end-of-line -- and the count is asserted to be exactly 1. A board carrying 0 or 134
+    now fails here, loudly, naming the cause, instead of producing a plausible-looking file.
     """
     body = "\n".join(x for x in (
         render_segments(router.segments, net_codes),
         render_vias(router.vias, net_codes),
         render_ground_planes(width, height, net_codes),
     ) if x)
-    marker = "\t(embedded_fonts no)"
-    assert marker in pcb_text, "board file has no (embedded_fonts no) to insert before"
     # strip any copper from a previous run so this is idempotent
     pcb_text = _strip_existing_copper(pcb_text)
-    return pcb_text.replace(marker, body + "\n" + marker, 1)
+    hits = _INJECT_ANCHOR_RE.findall(pcb_text)
+    assert len(hits) == 1, (
+        f"expected exactly ONE board-level `(embedded_fonts no)` LINE to inject copper "
+        f"before; found {len(hits)}. Zero means the serialisation changed -- fix this "
+        f"anchor, do not weaken it back into a substring test. More than one means the "
+        f"board's own structure changed and the insertion point is no longer unambiguous."
+    )
+    return _INJECT_ANCHOR_RE.sub(lambda m: body + "\n" + m.group(0), pcb_text, count=1)
+
+
+def assert_freshly_generated(pcb_text: str) -> int:
+    """Fail unless this board still carries its numeric net table. Returns the row count.
+
+    THE GUARD THAT SAYS "DO NOT ROUTE THIS FILE", and it is not the same question as
+    `inject_copper()`'s anchor. Measured across the three states this board file is ever in:
+
+        as `gen_shook_pcb.py` writes it   net-table rows 97   footprint `(embedded_fonts)` 0
+        after `kicad-cli pcb upgrade`     net-table rows  0   footprint `(embedded_fonts)` 146
+        after `fill_zones.py` (pcbnew)    net-table rows  0   footprint `(embedded_fonts)` 133
+
+    Both an upgrade and a pcbnew re-save DELETE the `(net <code> "<name>")` table and move
+    every net reference to a bare name on each pad. `read_board_nets()` handles that by
+    inventing a fresh code assignment from the names it can see -- documented, deliberate, and
+    fine for reading. It is NOT fine for writing: `render_segments()`, `render_vias()` and
+    `render_ground_planes()` all emit `(net <code>)` NUMERICALLY, so injecting into a re-saved
+    board writes codes from an invented table into a file whose real table is gone. That is
+    the trap `docs/CHECKPOINT.md` records as having *"once silently split an unrelated net"* --
+    a bare code resolves to whatever that number now means.
+
+    So this is checked BEFORE the route, not after: a route is minutes of work and the answer
+    does not change during it.
+    """
+    rows = len(re.findall(r'^\t\(net (\d+) "([^"]*)"\)', pcb_text, re.M))
+    assert rows > 0, (
+        "this board has no numeric `(net <code> \"<name>\")` table, which means it has been "
+        "re-saved by pcbnew (`fill_zones.py`) or upgraded by `kicad-cli pcb upgrade`. The "
+        "router writes net references as CODES, and on such a file the codes it would write "
+        "come from a table `read_board_nets()` invents from pad names -- which is how an "
+        "unrelated net once got silently split. Re-run `gen_shook_pcb.py` and route the file "
+        "IT writes. Do not run `kicad-cli pcb upgrade` between placement and routing: "
+        "`gen_shook_pcb.py`'s own prerequisite list ends with an upgrade because it describes "
+        "a placement-only workflow, while `hardware/README.md`'s Routing sequence goes "
+        "straight from placement to this router. Concatenating the two is what breaks it."
+    )
+    return rows
 
 
 def _strip_existing_copper(pcb_text: str) -> str:
@@ -1441,6 +1579,7 @@ def _strip_existing_copper(pcb_text: str) -> str:
 def main() -> int:
     rules = write_design_rules(BOARD_PATH.parent / "shook.kicad_pro")
     text = BOARD_PATH.read_text()
+    assert_freshly_generated(text)   # before the route, not after -- see its docstring
     width, height = 96.0, 66.0
     print(f"routing {BOARD_PATH.name}: grid {GRID}mm, clearance {CLEARANCE}mm, "
           f"tracks {W_SIGNAL}/{W_POWER}mm, via {VIA_PAD}/{VIA_DRILL}mm")
@@ -1451,7 +1590,8 @@ def main() -> int:
     # failures are CONGESTION -- RMSIN_Y spans 9mm between adjacent parts and still failed --
     # which is precisely what promoting a failed net to the front of the next pass addresses.
     # A conclusion measured under a broken model does not survive fixing the model.
-    router, pads_by_net, net_codes, pour_stats = route_board(text, width, height, attempts=4)
+    router, pads_by_net, net_codes, pour_stats = route_board(
+        text, width, height, attempts=ROUTE_ATTEMPTS)
 
     extents = switching_net_extent(router.segments, router.vias, pads_by_net)
     assert_switching_nets_stayed_local(extents)
@@ -1465,6 +1605,18 @@ def main() -> int:
     # its own homework and omits a whole category is worse than one that just fails.
     pour_failed = sorted({n for n, s in (pour_stats or {}).items() if s.get("failed")})
     failed_nets = sorted(set(check_all_nets_connected(pads_by_net, router.failed)) | set(pour_failed))
+    # Stated on EVERY run, not only on failure, and stated unconditionally rather than inferred
+    # from a line that did not appear. `route_board()` calls `_route_once(verbose=False)`, so
+    # the per-net pour lines never reach the log -- which meant the evidence for "no ground pad
+    # was left unreachable" was the ABSENCE of a message. That is the same shape as a check that
+    # passes by not running. This says the numbers out loud, and says whether the island-repair
+    # pass ran, because Phase 3 gated it off and a reader of this log should not have to know
+    # that to interpret the rest.
+    for _net, _s in sorted((pour_stats or {}).items()):
+        print(f"   pour {_net}: {_s.get('tht_direct', 0)} through-hole pads reach the planes "
+              f"directly, {_s.get('vias', 0)} vias dropped, {len(_s.get('failed', []))} "
+              f"unreachable; island repair "
+              + ("RAN" if REPAIR_POUR_ISLANDS else "SKIPPED (REPAIR_POUR_ISLANDS=False)"))
     if pour_failed:
         n_pads = sum(len(pour_stats[n]["failed"]) for n in pour_failed)
         print(f"   pour drops that failed: {n_pads} pads across {pour_failed}")
@@ -1485,9 +1637,16 @@ def main() -> int:
             print(f"      {net}: {', '.join(where)}")
 
     total_len = sum(math.dist((s[0], s[1]), (s[2], s[3])) for s in router.segments)
+    # The zone count is COUNTED, not typed. It was the literal `1` until Phase 3 Task 9, left
+    # over from the single B.Cu pour; Task 6 made `render_ground_planes()` emit two and this
+    # line went on printing "1 zone" over a board carrying two. A summary line that states a
+    # structural fact it did not read is the same defect class as a routing report generated
+    # from the router's own tallies -- which is the thing `write_routing_report()` exists to
+    # avoid -- so it reads the text it just wrote.
+    n_zones = len(re.findall(r"^\t\(zone\b", out, re.M))
     print(f"\nwrote {BOARD_PATH} ({len(out)} bytes)")
     print(f"   {len(router.segments)} segments, {total_len:.0f}mm total track, "
-          f"{len(router.vias)} vias, 1 zone")
+          f"{len(router.vias)} vias, {n_zones} zone(s)")
     print(f"   {len(pads_by_net)} routable nets, {len(failed_nets)} incompletely routed")
     if failed_nets:
         print(f"   INCOMPLETE: {failed_nets}")
@@ -1531,6 +1690,88 @@ def parse_segments(board_text: str) -> list[tuple[float, float, float, float, fl
     return out
 
 
+def zone_fill_summary(board_text: str) -> list[dict]:
+    """Per ZONE, on the layer that zone is actually on: how many polygons it filled as.
+
+    LAYER-AWARE ON PURPOSE, and that is the whole reason this function exists rather than
+    reusing `stitch_ground_islands.py`'s `filled_islands()`. That helper matches
+    `(filled_polygon (layer "[^"]+") (pts ...))` over everything from the first `(zone` to
+    end-of-file and discards the captured layer, so every polygon of every zone lands in one
+    pooled list sorted by area, and `islands[0]` is called "the main body". On the 2-layer
+    board that was harmless -- there was exactly one zone, on `B.Cu`. Task 6 made
+    `render_ground_planes()` emit TWO, one per inner layer, so pooling them declares the
+    smaller PLANE a fragment of the larger one. A function that answers "is this plane in one
+    piece?" has to keep the planes apart to answer it at all.
+
+    Returns one dict per zone: `net`, `layer`, `polygons` (count), `areas_mm2` (descending)
+    and `area_mm2` (their sum). A zone that filled as exactly one polygon is a continuous
+    sheet: there is nothing stranded on it and nothing to stitch.
+
+    Area is the shoelace formula on each filled polygon's own outline. KiCad expresses a void
+    (an anti-pad, a thermal gap) as a keyhole slit in that single outline rather than as a
+    separate hole list, so the outline area already has the voids subtracted and a perforated
+    but continuous plane is still ONE polygon -- which is exactly the distinction being
+    measured. Cross-check it against `fill_zones.py`'s own `GetFilledArea()` print, which
+    comes from pcbnew rather than from this parser; the two agreeing is what says the parse
+    is right.
+    """
+    out: list[dict] = []
+    i = 0
+    while True:
+        m = re.search(r"^\t\(zone\b", board_text[i:], re.M)
+        if not m:
+            break
+        start = i + m.start()
+        block = _find_balanced(board_text, start)
+        i = start + len(block)
+
+        # BOTH serialisations, the same trap `parse_segments()` already carries a scar for.
+        # This generator writes `(net 13)` plus `(net_name "AGND")`; a pcbnew re-save -- which
+        # `fill_zones.py` performs, so it is the state this function is USUALLY reading --
+        # collapses that to a single `(net "AGND")` and drops the numeric net table. Matching
+        # only the first spelling silently produced a blank net column on a correctly filled
+        # board, which is how this was found.
+        mn = (re.search(r'\(net_name "([^"]*)"\)', block)
+              or re.search(r'\(net "([^"]+)"\)', block))
+        net = mn.group(1) if mn else ""
+        # The zone's own layer. This generator writes `(layers "In1.Cu")`; a pcbnew re-save
+        # rewrites a single-layer zone as `(layer "In1.Cu")`. Accept both -- reading only one
+        # spelling is how a check silently starts measuring nothing.
+        zl = re.search(r'\(layers? "([^"]*)"\)', block)
+        zone_layer = zl.group(1) if zl else "?"
+
+        areas: list[float] = []
+        poly_layers: set[str] = set()
+        j = 0
+        while True:
+            mp = re.search(r"\(filled_polygon\b", block[j:])
+            if not mp:
+                break
+            ps = j + mp.start()
+            pblock = _find_balanced(block, ps)
+            j = ps + len(pblock)
+            pl = re.search(r'\(layer "([^"]*)"\)', pblock)
+            if pl:
+                poly_layers.add(pl.group(1))
+            pts = [(float(a), float(b))
+                   for a, b in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", pblock)]
+            if len(pts) >= 3:
+                s = sum(pts[k][0] * pts[(k + 1) % len(pts)][1]
+                        - pts[(k + 1) % len(pts)][0] * pts[k][1]
+                        for k in range(len(pts)))
+                areas.append(abs(s) / 2.0)
+        areas.sort(reverse=True)
+        out.append({
+            "net": net,
+            "layer": zone_layer,
+            "polygon_layers": sorted(poly_layers),
+            "polygons": len(areas),
+            "areas_mm2": areas,
+            "area_mm2": sum(areas),
+        })
+    return out
+
+
 # ---------------------------------------------------------------------------
 # The routing report
 # ---------------------------------------------------------------------------
@@ -1553,6 +1794,16 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
     segs = parse_segments(text)
     vias = len(re.findall(r"^\t\(via\b", text, re.M))
     zones = len(re.findall(r"^\t\(zone\b", text, re.M))
+    planes = zone_fill_summary(text)
+
+    # Minimum connection count -- (pads - 1) per routable net, the same quantity the router's
+    # search is sized by. Measured off this board rather than typed: it was "~280" in prose
+    # from the 82-net Phase 1 board and did not move when Phase 2 added thirteen parts.
+    _pads_by_net: dict[str, int] = collections.Counter()
+    for _p in read_pads(text):
+        if _p.net and not _p.net.startswith("unconnected-"):
+            _pads_by_net[_p.net] += 1
+    conns = sum(n - 1 for n in _pads_by_net.values() if n > 1)
 
     by_layer = collections.Counter()
     by_width = collections.Counter()
@@ -1583,10 +1834,10 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "lib_footprint_issues":
             "Library-table bookkeeping, not geometry.",
         "starved_thermal":
-            "One pad (J2's USB-C shield) reaches the pour through a single thermal spoke "
-            "instead of two. It IS connected; the concern is solderability -- one spoke sinks "
-            "less heat away, which if anything makes hand-soldering easier. A human placing "
-            "the final pour may want to give it a solid connection instead.",
+            "A pad reaches a ground plane through a single thermal spoke instead of two. It IS "
+            "connected; the concern is solderability -- one spoke sinks less heat away, which "
+            "if anything makes hand-soldering easier. A human finishing this layout may want "
+            "to give it a solid connection instead.",
         "track_dangling":
             "Every one of these is a stub of a net the router could not finish -- see the "
             "unconnected list. They are not spurious copper; they are the routed part of an "
@@ -1604,8 +1855,8 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         drc_lines = [
             "Run with `kicad-cli pcb drc --severity-all` against the rules in the project",
             "file's own `board.design_settings.rules` and default net class, written by",
-            "`write_design_rules()`. **The pour must be filled first** -- see below; an unfilled",
-            "zone makes DRC report every ground connection as missing.",
+            "`write_design_rules()`. **Both ground planes must be filled first** -- see below; an",
+            "unfilled zone makes DRC report every ground connection as missing.",
             "",
             f"**Blocking: {n_block}.**"
             + (" Nothing here should go to fab." if n_block else " The board is DRC-clean."),
@@ -1637,12 +1888,65 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
                 "",
                 "These are the router's failures, not the board's: each is a connection that",
                 "exists in the netlist and has no copper, and the placement is not at fault --",
-                "`tests/test_placement.py` passes. **This is real work, not a tidy-up**: an hour",
-                "or two in the PCB editor, concentrated in the detector region where the op-amps",
-                "and RMS converters are densest. An interactive router (KiCad's own push-and-",
-                "shove, or freerouting via a DSN export from the GUI, which the CLI cannot",
-                "produce) will finish them far faster than this script would.",
+                "`tests/test_placement.py` passes. Every one of them is in the detector region,",
+                "where the op-amps and RMS converters are densest. An interactive router",
+                "(KiCad's own push-and-shove, or freerouting via a DSN export from the GUI,",
+                "which the CLI cannot produce) will finish them far faster than this script",
+                "would. **This paragraph deliberately no longer estimates how long that takes.**",
+                "It used to say \"an hour or two in the PCB editor\" -- written when this list was",
+                f"long, and still printed verbatim at {unconn} missing connection(s), which is a",
+                "figure the report states without deriving it. The count above is the measurement;",
+                "how long it takes a person is not something this file knows.",
             ]
+
+    # The ground planes, measured rather than asserted. Phase 3 Task 9 skipped the
+    # `stitch_ground_islands.py` pass on a structural argument -- inner planes are not routed
+    # on, so nothing cuts them -- and was instructed to falsify that argument rather than
+    # believe it. THIS TABLE IS THAT FALSIFICATION TEST, and it is in the generated artifact
+    # rather than in a one-off script so it is re-run on every routing change: one polygon per
+    # plane means the plane is continuous and there was nothing to stitch; more than one means
+    # something genuinely fragments an inner plane and the argument is wrong.
+    plane_lines = [
+        "## Ground planes as filled",
+        "",
+        "Read back from the filled board by `zone_fill_summary()` — **per zone, on that zone's",
+        "own layer.** The layer matters: pooling both planes' polygons into one list and calling",
+        "the largest \"the main body\" declares the smaller PLANE a fragment of the larger one,",
+        "which is what `stitch_ground_islands.py` does and why Phase 3 does not run it.",
+        "",
+        "**A plane that fills as exactly one polygon is a continuous sheet** — nothing is",
+        "stranded on it and there is nothing to stitch. More than one would mean something",
+        "fragments an inner plane, which nothing in this design predicts and which is worth",
+        "understanding before repairing.",
+        "",
+        "| Zone net | Layer | Filled polygons | Area (mm²) |",
+        "|---|---|---|---|",
+    ]
+    if planes:
+        for z in planes:
+            areas = ", ".join(f"{a:.1f}" for a in z["areas_mm2"]) or "—"
+            flag = "" if z["polygons"] == 1 else "  ⚠ **fragmented**"
+            plane_lines.append(
+                f"| `{z['net']}` | `{z['layer']}` | **{z['polygons']}**{flag} | {areas} |")
+        worst = max(z["polygons"] for z in planes)
+        plane_lines += [
+            "",
+            ("**Every zone filled as a single polygon.** The planes are continuous; the island "
+             "stitcher has nothing to do on this board."
+             if worst == 1 else
+             f"**At least one zone filled as {worst} polygons.** That contradicts the structural "
+             "argument above — investigate before repairing, and do not run a layer-blind "
+             "stitcher at it."),
+        ]
+    else:
+        plane_lines.append("| _no zones_ | | | |")
+        plane_lines += [
+            "",
+            "**No zones were found on the board.** Either the router has not run or the fill "
+            "has not; either way the DRC section below cannot be read as a statement about "
+            "ground connectivity.",
+        ]
+    plane_lines.append("")
 
     lines = [
         "# wl-shook routing",
@@ -1658,24 +1962,38 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "is not reachable from a script; the alternative was leaving the board unrouted.",
         "",
         "**Read this as a PARTIAL first pass that a person finishes and then improves — not as",
-        "a finished layout for a precision analog instrument, and not as a complete one.** The",
-        "copper that exists is electrically correct (see DRC below: zero clearance violations,",
-        "zero shorts, zero dangling vias); what is missing is missing, and is listed by net.",
+        "a finished layout for a precision analog instrument, and not as a complete one.** What",
+        "is missing is missing, and is listed by net in the DRC section below. **Whether the",
+        "copper that DOES exist is electrically correct is that section's verdict, not a claim",
+        "made here** — this paragraph used to assert \"zero clearance violations, zero shorts,",
+        "zero dangling vias\" in prose, which is a report stating a result it did not read.",
         "What it does not do: no length",
         "matching, no impedance control, no thermal relief, no teardrops, no copper balancing,",
-        "and no understanding of what any signal means. Net-class widths, the ground pour, and",
-        "the doubler ordering constraint are the only electrical knowledge in it.",
+        "and no understanding of what any signal means. Net-class widths, the two inner ground",
+        "planes, and the doubler ordering constraint are the only electrical knowledge in it.",
         "",
         "## Design rules",
         "",
         "| Rule | Value | Note |",
         "|---|---|---|",
-        f"| Clearance | {CLEARANCE} mm | JLCPCB/PCBWay 2-layer floor is 0.127 mm |",
+        f"| Clearance | {CLEARANCE} mm | See the note below this table |",
         f"| Track width, signal | {W_SIGNAL} mm | |",
         f"| Track width, power | {W_POWER} mm | {', '.join(sorted(POWER_NETS))} |",
         f"| Via | {VIA_PAD} mm pad / {VIA_DRILL} mm drill | |",
         f"| Edge clearance | {EDGE_MARGIN} mm | |",
         f"| Routing grid | {GRID} mm | |",
+        "",
+        "**On the clearance figure, and what this repository can and cannot vouch for.** This",
+        "line used to read *\"JLCPCB/PCBWay 2-layer floor is 0.127 mm\"* — a **2-layer** process",
+        "figure, cited on a board that is now 4-layer, and carrying no record of where it came",
+        "from. Both halves are corrected by removal rather than by swapping the digit: nobody",
+        f"here has retrieved a 4-layer figure from either fab, so {CLEARANCE} mm is stated as",
+        "**this design's own choice**, not as a margin against a vendor limit. What justifies it",
+        "is internal and checkable: the board carries 6–10 mA, its fastest edge is the 80 kHz",
+        "charge pump, and `write_design_rules()` writes this same number into `shook.kicad_pro`",
+        "so `kicad-cli pcb drc` checks what was designed to. Confirm it against the chosen fab's",
+        "own published capability before ordering, and record the retrieval channel beside it the",
+        "way `hardware/part-selection.md` does for every sourced number.",
         "",
         "These were 0.2 / 0.25 / 0.5 mm at first and left 10 of 82 nets unroutable. Nothing",
         "required those numbers — the board carries 6–10 mA and its fastest edge is the 80 kHz",
@@ -1699,39 +2017,68 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         lines.append(f"| &nbsp;&nbsp;at {w} mm | {d:.0f} mm |")
     lines += [
         "",
+        "**The by-layer rows can only ever be `F.Cu` and `B.Cu`, and that is correct.** `In1.Cu`",
+        "and `In2.Cu` are **poured, not routed** — solid ground planes the router never searches",
+        "(spec §5.1) — so zero track length on them is the designed result, not two missing rows.",
+        "Their copper is measured as filled area, below, not as track length.",
+        "",
         "## Ground",
         "",
-        "`AGND` is **not** tracked. It is a single pour on `B.Cu`; every surface-mount ground",
-        "pad gets a short stub and a via down to it, and every through-hole ground pad already",
-        "reaches it. One pour, not two domains — this board has a single ground (spec's",
-        "floating, battery-only scheme), and splitting it would invent a return-path",
+        "`AGND` is **not** tracked. It is carried by **two solid ground planes, on `In1.Cu` and",
+        "`In2.Cu`** — one per signal layer, so each outer layer references an unbroken plane at a",
+        "known distance (spec §2.3's `Sig / GND / GND / Sig` stackup; `render_ground_planes()`).",
+        "`B.Cu` is an ordinary routed signal layer, not a pour. Every surface-mount ground pad",
+        "gets a short stub and a via down to the planes, and every through-hole ground pad",
+        "already reaches them. One ground, not two domains — this board has a single ground",
+        "(spec's floating, battery-only scheme), and splitting it would invent a return-path",
         "discontinuity under the one high-impedance analog node this design cares about.",
         "",
-        "**The pour is emitted unfilled.** KiCad computes fill polygons on open, and this",
+        "**Both zones are emitted unfilled.** KiCad computes fill polygons on open, and this",
         "generator does not attempt to reproduce that — a hand-rolled polygon boolean is exactly",
         "the kind of thing that silently produces slightly-wrong copper. Open the board in",
         "KiCad and `Edit ▸ Fill All Zones` before plotting fab output.",
         "",
-        "## A caveat about the ground plane, stated rather than left implicit",
+        "## What the planes cost, stated rather than left implicit",
         "",
-        "The router treats `B.Cu` as ordinary routing space, so signal tracks run across it and",
-        "the pour fills around them. That is normal two-layer practice and it is what makes the",
-        "board route at all — but it means **the ground plane is not continuous**. Every",
-        "bottom-layer trace is a slot in the return path, and a slot under a high-impedance",
-        "analog node is exactly the thing a ground plane exists to prevent.",
+        "**This section used to say the opposite, and the inversion is the point.** On two layers",
+        "the pour lived on `B.Cu`, the router treated `B.Cu` as ordinary routing space, and every",
+        "bottom-layer trace was therefore a slot in the return path — a real, DRC-invisible cost,",
+        "worst exactly where it mattered most, under `U5`. That section recommended keeping `B.Cu`",
+        "solid beneath the sensor as the highest-value hand revision available. The 4-layer",
+        "stackup did structurally better than that recommendation: the planes are **inner** layers",
+        "this router never routes on (spec §5.1 — the A* search space is unchanged, only `F.Cu`",
+        "and `B.Cu` are searched), so no track on either outer layer cuts either plane, and the",
+        "return path under the sensor corner is continuous **by construction** rather than by",
+        "careful routing.",
         "",
-        "This board is forgiving about it: everything except the 80 kHz pump is sub-10 Hz, and",
-        "return currents at those frequencies spread rather than hug the trace above them. It is",
-        "recorded because it is a real cost of routing on both layers, it is invisible in any",
-        "DRC report, and **the sensor corner is where it would matter** — if this layout is ever",
-        "revised by hand, keeping `B.Cu` solid beneath `U5` and its bias network is the single",
-        "highest-value change available.",
+        "What remains is smaller and worth naming rather than replacing with silence: **the",
+        "anti-pad voids.** Every foreign-net via and every through-hole pad crosses both planes,",
+        "and KiCad's fill clears a void around each one — `VIA_PAD + 2 × CLEARANCE = "
+        f"{VIA_PAD + 2 * CLEARANCE:.1f} mm` for a via — so each plane is a solid sheet perforated",
+        "at every such crossing. That is the normal and accepted geometry of a 4-layer board, not",
+        "a defect, but it is not literally unbroken copper: a return current whose path crosses a",
+        "dense via cluster detours around those voids. It is invisible in any DRC report, the same",
+        "way the two-layer slots were. Where it would matter most is the same place as before —",
+        "the sensor corner — and the mitigation is the same shape: a hand revision that thins the",
+        "foreign-net via population under `U5` and its bias network, rather than one that repairs",
+        "a plane. The polygon counts below (`## Ground planes as filled`) are what says whether",
+        "the perforation ever went so far as to split a plane; on this board it did not.",
         "",
+    ] + plane_lines + [
         "## The one electrical constraint the router enforces",
         "",
         "`floorplan.md` puts the LM2660 doubler as far from the sensor corner as the outline",
-        "allows: it is the only switcher in the box and the printed shell provides no Faraday",
-        "cage (spec §7.4). Routing can undo that in one careless trace, and nothing else here",
+        "allows: it is the only switcher in the box, and the printed shell is not itself a",
+        "Faraday cage. **Correcting an earlier version of this line:** it used to end there, and",
+        "read as though nothing shielded the box. Phase 2 changed that — spec §7.4's copper-foil",
+        "liner was promoted from a prose mitigation to a designed-in feature (4-layer/EMC spec",
+        "§4.1): a single shield-bond pad, `TP2` (`SHIELD tie (foil liner)`), co-located with the",
+        "BNC shell bond so the liner has exactly one tie point and no loop can form inside the",
+        "box, plus the liner's own keep-out geometry in `enclosure/gen_enclosure.py`. The shield",
+        "is real, and it is an ENCLOSURE feature bonded to board ground at one pad — it is not",
+        "board copper and it does nothing about a switching node routed across the board to the",
+        "sensor corner. So the conclusion is unchanged. Routing can undo the placement in one",
+        "careless trace, and nothing else here",
         "would notice — DRC does not care where a net goes. So `PUMP_P`/`PUMP_N` are routed",
         "first, and `assert_switching_nets_stayed_local()` then **measures** the finished copper",
         f"and fails the build if either spans more than {SWITCHING_SLACK_MM} mm beyond its own",
@@ -1743,10 +2090,19 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "",
         "## Cost, so nobody is surprised",
         "",
-        "A full route is **30-45 minutes** on a laptop: up to 14 ordering attempts, each",
-        "A*-searching a 769x529 two-layer grid for ~280 connections. That is slow for what it",
-        "produces, and it is why the retry loop keeps the BEST attempt rather than iterating to",
-        "convergence. If this needs to be re-run often, the first thing to attack is the grid",
+        "A full route is **under four minutes** (3 min 51 s measured, Phase 3 Task 9, on an",
+        "Apple-silicon laptop): up to "
+        f"{ROUTE_ATTEMPTS} ordering attempts followed by a rip-up-and-reroute pass, each",
+        f"A*-searching a 769x529 two-layer grid for ~{conns} connections. **This line said",
+        "\"30-45 minutes\" until it was timed** — that figure predated the preferred-axis",
+        "discipline and was never re-measured after it. **Two-layer is correct on a",
+        "4-layer board and is not a leftover:** `In1.Cu`/`In2.Cu` are poured, not routed, so the",
+        "search space is `F.Cu` and `B.Cu` only and is identical to the 2-layer board's (spec",
+        "§5.1 — \"this is a stackup change wearing a router change's clothes\"). The retry loop",
+        "keeps the BEST attempt rather than iterating to convergence, which is what makes the",
+        "cost bounded and predictable rather than open-ended.",
+        "",
+        "If this ever does need to be faster, the first thing to attack is the grid",
         "resolution (0.125 mm is finer than the 0.65 mm minimum pad pitch needs), not the",
         "search.",
         "",

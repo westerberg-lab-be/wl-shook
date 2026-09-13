@@ -4,9 +4,10 @@ WHY THIS FILE EXISTS, AND WHY IT IS NOT PART OF test_placement.py
 
 `tests/test_placement.py` reads `hardware/shook/shook.kicad_pcb` -- the committed board.
 That is the right thing for it to do: it exists to catch defects in the artifact that gets
-fabricated. But it means every assertion in it is about a file that Phase 3 regenerates
-exactly once, in Task 9, and which today still predates Phase 2 entirely. Four of its tests
-are `xfail(strict=True)` for precisely that reason.
+fabricated. But it meant every assertion in it was about a file that Phase 3 regenerates
+exactly once, in Task 9, and which for the whole of Phase 2 and most of Phase 3 still
+predated Phase 2 entirely. Two of its tests carried `xfail(strict=True)` for precisely that
+reason; Task 9 regenerated the board and removed both markers.
 
 The consequence, found at Phase 3 Task 3b's review: **nothing in this repository exercised
 the placement generator at all.** Task 3b re-balanced the floorplan regions, verified the
@@ -21,9 +22,9 @@ That is this repository's own documented failure shape -- verification that happ
 did not become a guard -- so this file closes it. Every test here runs the real
 `gen_shook_pcb.main()` into a **temporary directory** and asserts against the board it writes.
 None of them reads or writes `hardware/shook/shook.kicad_pcb`, so they say nothing about the
-committed board and cannot be satisfied by it; equally, they do not go stale when Task 9
-finally replaces it. They are real passes, not xfails, because the generator is correct today
-even though the committed artifact is not.
+committed board and cannot be satisfied by it; equally, they did not go stale when Task 9
+replaced it -- which is the property this file was built for, and it held: Task 9's
+regeneration changed the committed artifact and not one assertion here.
 
 HOW THE REDIRECTION WORKS, AND WHY THE GENERATOR DID NOT NEED CHANGING
 

@@ -35,8 +35,6 @@ import re
 import sys
 from pathlib import Path
 
-import pytest
-
 REPO_ROOT = Path(__file__).parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -245,7 +243,6 @@ def test_nothing_is_placed_inside_a_mounting_or_body_hole():
     assert not victims, "parts placed inside another part's hole:\n  " + "\n  ".join(victims)
 
 
-@pytest.mark.xfail(reason="the board regenerates in Phase 3 Task 9", strict=True)
 def test_every_netlist_component_is_placed_on_the_board():
     """The board must contain every component the schematic declares.
 
@@ -255,14 +252,12 @@ def test_every_netlist_component_is_placed_on_the_board():
     ERC or routing check can see the absence, because every net that part sits on is
     still routed through its other pads.
 
-    xfail(strict=True), the same pattern Tasks 4 and 6 use for the identical situation:
-    the committed hardware/shook/shook.kicad_pcb predates Phase 2 entirely and cannot
-    satisfy this assertion until Task 9 regenerates, routes and commits the real board --
-    this task (role_refs) makes that regeneration correct once it happens, but does not
-    itself commit a regenerated board (see hardware/gen/gen_shook_pcb.py's own module
-    docstring on why routing must happen exactly once). strict=True means this test
-    flips to a hard failure the moment it starts passing while still marked, so Task 9
-    cannot forget to remove the marker (its own brief's Step 6 lists this file).
+    MARKER REMOVED AT PHASE 3 TASK 9, which regenerated the board. This was
+    `xfail(strict=True)` while the committed hardware/shook/shook.kicad_pcb predated
+    Phase 2 entirely: the fix (role_refs) landed in an earlier task, the artifact it
+    corrects could not follow until the one task that routes the board. It is a real
+    pass now -- 142 components declared, 142 placed (plus four mechanical mounting
+    holes the schematic does not declare).
     """
     from hardware.gen.check_shook_netlist import DEFAULT_NET_PATH, parse_netlist
     placed = {ref for ref, *_ in _placed_footprints(BOARD.read_text())}
@@ -271,24 +266,26 @@ def test_every_netlist_component_is_placed_on_the_board():
     assert not missing, f"in the netlist but not on the board: {missing}"
 
 
-@pytest.mark.xfail(reason="the board regenerates in Phase 3 Task 9", strict=True)
 def test_the_four_gauge_leds_are_contiguous():
     """floorplan.md's own "one panel cutout, one purpose" reasoning. Resolved by
     VALUE, not designator: Phase 2's insertions renumbered the D-prefix and the
     board and schematic disagree about which number these are.
 
-    xfail(strict=True), the same pattern Tasks 1, 4, 5 and 6 use: the committed
-    hardware/shook/shook.kicad_pcb predates this fix. It also predates Phase 2's
-    BOM-closure value-string correction -- the frozen board's four LEDs still carry
-    the stale Value "APTL3216SGC", not "APT3216SGC" (docs/CHECKPOINT.md and
-    gen_shook_indicators.py's own module docstring, "BOM-CLOSURE FIX", carry the full
-    history) --
-    so this assertion fails on `len(leds) == 4` today (0 found), not on the span check,
-    which is still the right RED for the same underlying reason: the board and the
-    current schematic/BOM disagree. Either way, this cannot pass until Task 9
-    regenerates, routes and commits the real board. strict=True means this test flips
-    to a hard failure the moment it starts passing while still marked, so Task 9
-    cannot forget to remove it."""
+    MARKER REMOVED AT PHASE 3 TASK 9. This was `xfail(strict=True)` for two reasons at
+    once, and the regeneration cleared both: the frozen board predated the contiguity
+    fix, AND it predated Phase 2's BOM-closure value-string correction, so its four
+    LEDs still carried the stale Value "APTL3216SGC" and this test failed on
+    `len(leds) == 4` with zero found rather than on the span check
+    (docs/CHECKPOINT.md and gen_shook_indicators.py's own module docstring,
+    "BOM-CLOSURE FIX", carry that history). The regenerated board spells them
+    "APT3216SGC" and places them as one bar, so both halves of the assertion now mean
+    what they say.
+
+    Note what this test does NOT resolve by, and why the enclosure does it differently:
+    `enclosure/gen_enclosure.py`'s `LID_OPENINGS` keys on the FOOTPRINT library id, not
+    on this value, because the value is precisely what moved across this regeneration.
+    Resolving by value is right here -- a test may go red for one task -- and was wrong
+    there, where production geometry twenty other tests call cannot."""
     leds = [(ref, x, y) for ref, _libmod, x, y, _rot, value in _placed_footprints(BOARD.read_text())
             if value == "APT3216SGC"]
     assert len(leds) == 4, f"expected four gauge LEDs, found {[r for r, _, _ in leds]}"
