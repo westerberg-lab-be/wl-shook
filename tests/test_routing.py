@@ -336,6 +336,85 @@ def test_the_router_refuses_a_via_where_only_a_track_fits():
     )
 
 
+# ---------------------------------------------------------------------------
+# Task 7 (Phase 3, 4 layers): via anti-pads in the clearance model.
+#
+# On two layers a via passed through nothing. On four it passes through both ground planes
+# (Task 6), and each needs a clearance void around the barrel -- an anti-pad -- or the via
+# shorts to the plane. Because the planes are emitted UNFILLED, a DRC run on the unfilled
+# board cannot see an undersized one: the clearance model tested here is the only gate.
+# ---------------------------------------------------------------------------
+
+
+def test_a_via_gets_an_antipad_in_both_ground_planes():
+    """On four layers a via passes through both planes. Without an anti-pad it shorts to
+    ground -- and because the planes are emitted unfilled, DRC on the unfilled board cannot
+    see it. The clearance model is the only gate."""
+    assert R.ANTIPAD_D >= R.VIA_PAD + 2 * R.CLEARANCE
+
+
+def test_an_antipad_needs_more_room_than_a_via():
+    """The mask a via is checked against on a 4-layer board must be strictly larger than the
+    mask that only accounts for its own routed-layer pad -- the same property
+    `test_a_via_needs_more_room_than_a_track` proves for VIA_PAD over a track's width, one
+    size class up."""
+    g = R.Grid(12.0, 12.0)
+    g.stamp_rect(R.F_CU, 6.03, 6.07, 0.8, 0.95, 7)   # a 0603 pad, off-grid, foreign net
+    via = g.forbidden_for(nid=3, width=R.VIA_PAD)
+    antipad = g.forbidden_for(nid=3, width=R.ANTIPAD_D)
+
+    assert (antipad | via == antipad).all(), (
+        "somewhere an antipad-sized via is allowed where a VIA_PAD-sized one is not, which "
+        "is geometrically impossible"
+    )
+    assert antipad.sum() > via.sum(), (
+        "the antipad mask is no larger than the plain via mask -- ANTIPAD_D is not actually "
+        "bigger than VIA_PAD in the clearance model"
+    )
+
+
+def test_route_net_reserves_the_antipad_diameter_for_a_via():
+    """The constant alone proves nothing if nothing reserves it -- this exercises
+    `Router.route_net()` itself, not a hand-built mask, so it only passes once the grid's
+    real via-placement check uses ANTIPAD_D.
+
+    Same construction as `test_the_router_refuses_a_via_where_only_a_track_fits` (a gap
+    sealed on both layers, sized so the ONLY possible connection is a via at the gap's own
+    (x, y)) but measured against the OLD-vs-NEW via clearance boundary instead of the
+    track-vs-via one: at a 0.90mm half-gap, `forbidden_for(nid, VIA_PAD)` admits a via there
+    but `forbidden_for(nid, ANTIPAD_D)` does not (measured: the window is ~0.84-0.94mm).
+    """
+    g = R.Grid(12.0, 12.0)
+    nid = 3
+    gap_y = 6.0
+    offset = 0.90
+    for layer in (R.F_CU, R.B_CU):
+        g.stamp_rect(layer, 6.0, gap_y - offset, 14.0, 0.4, 7)
+        g.stamp_rect(layer, 6.0, gap_y + offset, 14.0, 0.4, 7)
+
+    # Fixture self-check, same idiom as the sibling test above: fail loudly, not silently, if
+    # this window ever moves.
+    via = g.forbidden_for(nid, R.VIA_PAD)
+    antipad = g.forbidden_for(nid, R.ANTIPAD_D)
+    ix, iy = g.cell(6.0, gap_y)
+    assert not (via[R.F_CU, iy, ix] or via[R.B_CU, iy, ix]), (
+        "the gap does not admit even a VIA_PAD via -- fixture is wrong, widen the offset"
+    )
+    assert antipad[R.F_CU, iy, ix] or antipad[R.B_CU, iy, ix], (
+        "the gap admits the antipad too -- fixture is wrong, narrow the offset"
+    )
+
+    router = R.Router(g, {"TESTNET": nid})
+    pad_top = R.Pad("X1", "1", "TESTNET", 6.0, gap_y, 0.3, 0.3, "F.Cu", False)
+    pad_bot = R.Pad("X2", "1", "TESTNET", 6.0, gap_y, 0.3, 0.3, "B.Cu", False)
+    router.route_net("TESTNET", [pad_top, pad_bot], R.W_SIGNAL)
+
+    assert router.failed, (
+        "route_net() connected two pads across a gap that only clears the OLD VIA_PAD-sized "
+        "check -- ANTIPAD_D is defined but not reserved by the grid's via-placement check"
+    )
+
+
 # ---------------------------------------------------------------------------------------
 # Pad SHAPE. `size` is a bounding box, not the copper -- see Pad.contains().
 # ---------------------------------------------------------------------------------------

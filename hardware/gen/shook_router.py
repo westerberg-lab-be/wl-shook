@@ -79,6 +79,24 @@ W_POWER = 0.4            # track width for the nets in POWER_NETS, mm
 # `kicad-cli pcb drc` checks what was actually designed to, not KiCad's defaults.
 VIA_PAD = 0.6            # via annular pad diameter, mm
 VIA_DRILL = 0.3          # via drill diameter, mm
+# Phase 3 (4 layers, spec Sec.2.3): on two layers a via's barrel passed through nothing
+# between F.Cu and B.Cu. On four it also passes through both inner GROUND PLANES (In1.Cu,
+# In2.Cu -- see `render_ground_planes()`), and each needs a clearance void around the barrel
+# -- an anti-pad -- or the via shorts to the plane. Sized so CLEARANCE of bare board
+# separates the via's own copper from the surrounding plane copper on EVERY side: half of
+# VIA_PAD to the barrel's edge, plus one CLEARANCE, on each side of the circle.
+#   ANTIPAD_D = VIA_PAD + 2*CLEARANCE = 0.6 + 2*0.15 = 0.9mm
+# This is dangerous in the quiet direction if wrong: too small, and it shorts a signal via
+# to ground -- invisibly, because the planes are emitted UNFILLED (Task 6), so a DRC run on
+# the unfilled board cannot see it.
+#
+# The router does not model In1.Cu/In2.Cu as separate grid layers -- spec Sec.5.1: the A*
+# search space does not change, only F.Cu/B.Cu are searched, the inner layers are poured,
+# not routed (`GRID` above is still a 2-layer grid). So this is wired in the only place the
+# model can enforce it: the SAME via-placement check that already gates every layer change
+# (`forb_via`, previously sized to VIA_PAD because a via's real footprint used to BE its
+# routed-layer pad) now reserves ANTIPAD_D instead, everywhere a via might land.
+ANTIPAD_D = VIA_PAD + 2 * CLEARANCE   # 0.9mm -- see the arithmetic above
 MIN_HOLE_TO_HOLE = 0.25  # minimum edge-to-edge gap between two drilled holes, mm
 EDGE_MARGIN = 0.5        # keep all copper this far inside Edge.Cuts, mm
 #: Cost of a grid step that runs AGAINST a layer's preferred direction. F.Cu prefers
@@ -588,7 +606,9 @@ class Router:
         # and this net's own new copper is never forbidden to it, so recomputing per connection
         # would give the same answer at ~200x the cost.
         forbidden = self.g.forbidden_for(nid, width)
-        forb_via = self.g.forbidden_for(nid, VIA_PAD)
+        # ANTIPAD_D, not VIA_PAD: on four layers this via also needs room for its anti-pad
+        # in both ground planes (see ANTIPAD_D's definition, above the constants block).
+        forb_via = self.g.forbidden_for(nid, ANTIPAD_D)
         narrow = None  # lazily built only if a wide branch fails
         connected = [pads[0]]
         remaining = pads[1:]
@@ -746,7 +766,9 @@ class Router:
         """
         nid = self.net_ids[net]
         forbidden = self.g.forbidden_for(nid, W_SIGNAL)
-        forb_via = self.g.forbidden_for(nid, VIA_PAD)
+        # ANTIPAD_D, not VIA_PAD: on four layers this via also needs room for its anti-pad
+        # in both ground planes (see ANTIPAD_D's definition, above the constants block).
+        forb_via = self.g.forbidden_for(nid, ANTIPAD_D)
         stats = {"tht_direct": 0, "vias": 0, "failed": []}
         r_cells = int(reach_mm / GRID)
         for pad in pads:
@@ -829,7 +851,9 @@ class Router:
 
         nid = self.net_ids[net]
         forbidden = self.g.forbidden_for(nid, W_SIGNAL)
-        forb_via = self.g.forbidden_for(nid, VIA_PAD)
+        # ANTIPAD_D, not VIA_PAD: on four layers this via also needs room for its anti-pad
+        # in both ground planes (see ANTIPAD_D's definition, above the constants block).
+        forb_via = self.g.forbidden_for(nid, ANTIPAD_D)
         r_cells = int(reach_mm / GRID)
         for pad in pads:
             if pad.is_th:
