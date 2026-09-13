@@ -416,6 +416,85 @@ def test_route_net_reserves_the_antipad_diameter_for_a_via():
     )
 
 
+def test_drop_to_pour_reserves_the_antipad_diameter_for_a_via():
+    """Review finding: `route_net()`'s own wiring was tested, but `drop_to_pour()` and
+    `repair_pour_islands()` -- the other two call sites Task 7 changed -- had no coverage at
+    all, so a regression in either would have passed the whole suite. This one covers
+    `drop_to_pour()`, the call site that places the FIRST via for every AGND pad.
+
+    Same fixture technique as `test_route_net_reserves_the_antipad_diameter_for_a_via`: a gap
+    sealed on both layers at the measured VIA_PAD/ANTIPAD_D boundary (~0.84-0.94mm half-gap;
+    0.90mm used here), so a via can only land at the pad's own (x, y).
+    """
+    g = R.Grid(12.0, 12.0)
+    nid = 3
+    gap_y = 6.0
+    offset = 0.90
+    for layer in (R.F_CU, R.B_CU):
+        g.stamp_rect(layer, 6.0, gap_y - offset, 14.0, 0.4, 7)
+        g.stamp_rect(layer, 6.0, gap_y + offset, 14.0, 0.4, 7)
+
+    via = g.forbidden_for(nid, R.VIA_PAD)
+    antipad = g.forbidden_for(nid, R.ANTIPAD_D)
+    ix, iy = g.cell(6.0, gap_y)
+    assert not (via[R.F_CU, iy, ix] or via[R.B_CU, iy, ix]), (
+        "the gap does not admit even a VIA_PAD via -- fixture is wrong, widen the offset"
+    )
+    assert antipad[R.F_CU, iy, ix] or antipad[R.B_CU, iy, ix], (
+        "the gap admits the antipad too -- fixture is wrong, narrow the offset"
+    )
+
+    router = R.Router(g, {"AGND": nid})
+    pad = R.Pad("J1", "1", "AGND", 6.0, gap_y, 0.3, 0.3, "F.Cu", False)
+    stats = router.drop_to_pour("AGND", [pad], reach_mm=3.0)
+
+    assert stats["failed"] == ["J1.1"], (
+        "drop_to_pour() placed a via through a gap that only clears the OLD VIA_PAD-sized "
+        f"check -- ANTIPAD_D is defined but not reserved here -- got {stats}"
+    )
+
+
+def test_repair_pour_islands_reserves_the_antipad_diameter_for_a_via():
+    """The same wiring gap, through the third and last call site Task 7 changed.
+
+    A small board (14mm x 3mm) so the gap corridor itself is B.Cu's only sizeable free
+    region -- `pour_components()` calls it 'main' without needing extra foreign copper
+    stamped elsewhere just to make the corridor dominate. With no prior `drop_to_pour()`
+    call, this net has no routed copper at all, so `repair_pour_islands()` treats the pad as
+    trivially stranded (an empty existing-copper set can never satisfy "already reaches
+    main") and always attempts a repair -- exactly the code path this test needs to reach.
+    """
+    g = R.Grid(14.0, 3.0)
+    nid = 3
+    gap_y = 1.5
+    offset = 0.90
+    for layer in (R.F_CU, R.B_CU):
+        g.stamp_rect(layer, 7.0, gap_y - offset, 20.0, 0.4, 7)
+        g.stamp_rect(layer, 7.0, gap_y + offset, 20.0, 0.4, 7)
+
+    via = g.forbidden_for(nid, R.VIA_PAD)
+    antipad = g.forbidden_for(nid, R.ANTIPAD_D)
+    ix, iy = g.cell(7.0, gap_y)
+    assert not (via[R.F_CU, iy, ix] or via[R.B_CU, iy, ix]), (
+        "the gap does not admit even a VIA_PAD via -- fixture is wrong, widen the offset"
+    )
+    assert antipad[R.F_CU, iy, ix] or antipad[R.B_CU, iy, ix], (
+        "the gap admits the antipad too -- fixture is wrong, narrow the offset"
+    )
+
+    router = R.Router(g, {"AGND": nid})
+    pad = R.Pad("J1", "1", "AGND", 7.0, gap_y, 0.3, 0.3, "F.Cu", False)
+    stats = router.repair_pour_islands("AGND", [pad], reach_mm=6.0)
+
+    assert "J1.1" in stats["stranded"], (
+        f"fixture is wrong -- expected a trivial strand (no prior routed copper), got {stats}"
+    )
+    assert stats["failed"] == ["J1.1"], (
+        "repair_pour_islands() placed a via through a gap that only clears the OLD "
+        f"VIA_PAD-sized check -- ANTIPAD_D is defined but not reserved here -- got {stats}"
+    )
+
+
 # ---------------------------------------------------------------------------------------
 # Pad SHAPE. `size` is a bounding box, not the copper -- see Pad.contains().
 # ---------------------------------------------------------------------------------------

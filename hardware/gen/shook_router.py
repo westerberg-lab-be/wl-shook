@@ -82,20 +82,42 @@ VIA_DRILL = 0.3          # via drill diameter, mm
 # Phase 3 (4 layers, spec Sec.2.3): on two layers a via's barrel passed through nothing
 # between F.Cu and B.Cu. On four it also passes through both inner GROUND PLANES (In1.Cu,
 # In2.Cu -- see `render_ground_planes()`), and each needs a clearance void around the barrel
-# -- an anti-pad -- or the via shorts to the plane. Sized so CLEARANCE of bare board
-# separates the via's own copper from the surrounding plane copper on EVERY side: half of
-# VIA_PAD to the barrel's edge, plus one CLEARANCE, on each side of the circle.
+# -- an anti-pad -- or a foreign-net via shorts to the plane.
+#
+# CORRECTION (post-Task-7 review): an earlier version of this comment said the grid's
+# via-placement check below "reserves" that void on the plane layers. IT CANNOT: `Grid.copper`
+# is shape (2, ny, nx) -- F_CU/B_CU only, and nothing in this router's model touches
+# In1.Cu/In2.Cu at all (by design -- spec Sec.5.1, below). What actually PREVENTS the short is
+# KiCad's own zone fill: wherever a foreign-net via crosses a zone, KiCad automatically clears
+# a void around it, sized from the ZONE's own clearance -- `render_ground_planes()`'s
+# `connect_pads (clearance CLEARANCE)`, confirmed by round-tripping a `ZONE.SetLocalClearance()`
+# call through `pcbnew.SaveBoard()` and reading back exactly that field -- and the via's real
+# copper diameter, VIA_PAD. Both of those were already correct before this task touched
+# anything: Task 6 set the zone's clearance, and this router has always stamped/emitted a
+# via's copper at VIA_PAD (`_commit()`, `render_vias()`), never touched here.
+#
 #   ANTIPAD_D = VIA_PAD + 2*CLEARANCE = 0.6 + 2*0.15 = 0.9mm
-# This is dangerous in the quiet direction if wrong: too small, and it shorts a signal via
-# to ground -- invisibly, because the planes are emitted UNFILLED (Task 6), so a DRC run on
-# the unfilled board cannot see it.
+#
+# This is the diameter of that automatic anti-pad -- a description of what KiCad will do, not
+# an instruction to it. What ANTIPAD_D is used for BELOW, in `forb_via`, is a narrower, different
+# thing: distance between a NEW via and OTHER NETS' copper on the ROUTED layers (F.Cu/B.Cu),
+# widened from a VIA_PAD-based spacing to an ANTIPAD_D-based one. A different-net via or
+# through-hole pad also gets an automatic anti-pad on the planes; two such anti-pads overlapping
+# (or merging into a sliver too thin to survive the fill) is a real risk in a dense cluster, even
+# though neither via individually shorts to anything. The algebra makes ANTIPAD_D the exact right
+# number for THIS purpose too: dilating a foreign via's own VIA_PAD-sized stamped copper by
+# `CLEARANCE + ANTIPAD_D/2` (what `forbidden_for(nid, ANTIPAD_D)` does) puts the new via's centre
+# at least `VIA_PAD/2 + CLEARANCE + ANTIPAD_D/2 = ANTIPAD_D` from the foreign via's centre --
+# which is exactly two ANTIPAD_D/2 radii, i.e. the two vias' own anti-pad circles end up tangent,
+# not overlapping. Real and defensible, but it is "keeps anti-pads from colliding in a dense
+# cluster," not "prevents the short" -- the short was already prevented, automatically, by values
+# this router already emitted correctly.
 #
 # The router does not model In1.Cu/In2.Cu as separate grid layers -- spec Sec.5.1: the A*
 # search space does not change, only F.Cu/B.Cu are searched, the inner layers are poured,
-# not routed (`GRID` above is still a 2-layer grid). So this is wired in the only place the
-# model can enforce it: the SAME via-placement check that already gates every layer change
-# (`forb_via`, previously sized to VIA_PAD because a via's real footprint used to BE its
-# routed-layer pad) now reserves ANTIPAD_D instead, everywhere a via might land.
+# not routed (`GRID` above is still a 2-layer grid). `forb_via` (previously sized to VIA_PAD,
+# because a via's real footprint used to BE its routed-layer pad) now reserves ANTIPAD_D
+# instead, everywhere a via might land -- strictly more conservative than before either way.
 ANTIPAD_D = VIA_PAD + 2 * CLEARANCE   # 0.9mm -- see the arithmetic above
 MIN_HOLE_TO_HOLE = 0.25  # minimum edge-to-edge gap between two drilled holes, mm
 EDGE_MARGIN = 0.5        # keep all copper this far inside Edge.Cuts, mm
@@ -615,8 +637,10 @@ class Router:
         # and this net's own new copper is never forbidden to it, so recomputing per connection
         # would give the same answer at ~200x the cost.
         forbidden = self.g.forbidden_for(nid, width)
-        # ANTIPAD_D, not VIA_PAD: on four layers this via also needs room for its anti-pad
-        # in both ground planes (see ANTIPAD_D's definition, above the constants block).
+        # ANTIPAD_D, not VIA_PAD: keeps this via further from OTHER NETS' F.Cu/B.Cu copper
+        # (vias and through-hole pads especially), so their respective automatic plane
+        # anti-pads are less likely to collide. See ANTIPAD_D's definition (near VIA_PAD,
+        # above) for what actually prevents the short -- it is not this line.
         forb_via = self.g.forbidden_for(nid, ANTIPAD_D)
         narrow = None  # lazily built only if a wide branch fails
         connected = [pads[0]]
@@ -763,20 +787,33 @@ class Router:
 
     # -- pour nets ---------------------------------------------------------
     def drop_to_pour(self, net: str, pads: list[Pad], reach_mm: float = 3.0) -> dict:
-        """Connect every pad of a poured net down to the pour layer.
+        """Connect every pad of a poured net down to a via that reaches the ground planes.
 
-        Through-hole pads already have copper on B.Cu, so the pour reaches them with no via
-        and nothing is emitted. Surface-mount pads on F.Cu each get a short stub and one via.
+        Through-hole pads already have copper on every layer they pass through, `In1.Cu` and
+        `In2.Cu` included, so nothing is emitted for them. Surface-mount pads on F.Cu each get
+        a short stub and one via down to B.Cu.
+
+        CORRECTED (post-Task-6/7 review): this used to say "B.Cu ... so the pour reaches
+        them" -- true on two layers, false on four. Task 6 moved the pour to `In1.Cu`/
+        `In2.Cu`; `B.Cu` is now an ordinary routed signal layer. This still works, though:
+        this router's grid only ever models `F_CU`/`B_CU` (spec Sec.5.1 -- the inner planes
+        are poured, not searched), and every via it places is a through via
+        (`render_vias()`: `(layers "F.Cu" "B.Cu")`, spanning everything between). So
+        targeting `B.Cu` as this via's landing layer is just this model's way of forcing
+        exactly one layer change -- the resulting via reaches both real ground planes the
+        moment it exists, regardless of which layer the search called its goal.
 
         `reach_mm` bounds how far a stub may wander looking for room for a via; a pad that
         cannot place one within that radius is reported rather than quietly skipped, because
-        a ground pad with no path to the plane is a real open circuit and is exactly the kind
+        a ground pad with no via to the planes is a real open circuit and is exactly the kind
         of thing a pour makes invisible -- the board LOOKS connected in every rendering.
         """
         nid = self.net_ids[net]
         forbidden = self.g.forbidden_for(nid, W_SIGNAL)
-        # ANTIPAD_D, not VIA_PAD: on four layers this via also needs room for its anti-pad
-        # in both ground planes (see ANTIPAD_D's definition, above the constants block).
+        # ANTIPAD_D, not VIA_PAD: keeps this via further from OTHER NETS' F.Cu/B.Cu copper
+        # (vias and through-hole pads especially), so their respective automatic plane
+        # anti-pads are less likely to collide. See ANTIPAD_D's definition (near VIA_PAD,
+        # above) for what actually prevents the short -- it is not this line.
         forb_via = self.g.forbidden_for(nid, ANTIPAD_D)
         stats = {"tht_direct": 0, "vias": 0, "failed": []}
         r_cells = int(reach_mm / GRID)
@@ -821,11 +858,15 @@ class Router:
         return stats
 
     def pour_components(self, nid: int) -> "np.ndarray":
-        """Label the regions of `B.Cu` the pour can actually reach, after routing.
+        """Label the connected free regions of `B.Cu` specifically. See `repair_pour_islands()`,
+        its only caller, for what that now means and does not mean.
 
-        A pour is not a plane on a two-layer board -- it is whatever copper is left between
-        the bottom-layer tracks, and those tracks CUT it. On this board they cut it into
-        eight pieces: one body of 4656 mm^2 and seven fragments of 0.6-24.6 mm^2.
+        CORRECTED (post-Task-6/7 review): this used to call `B.Cu` "the pour" and this method
+        the thing that labels the fragments it is cut into. Task 6 moved the pour to
+        `In1.Cu`/`In2.Cu`, which this router never models (spec Sec.5.1). `B.Cu` is now an
+        ordinary routed signal layer, so what this labels is how fragmented B.Cu's OTHER
+        signal routing happens to leave it -- a fact about that congestion, not about AGND's
+        own connectivity.
         """
         from scipy import ndimage
 
@@ -834,23 +875,39 @@ class Router:
         return labels
 
     def repair_pour_islands(self, net: str, pads: list[Pad], reach_mm: float = 6.0) -> dict:
-        """Re-drop any ground via that signal routing has since stranded on a fragment.
+        """Re-drop any ground via whose B.Cu neighbourhood is no longer part of B.Cu's
+        largest connected free region, per `pour_components()`.
 
-        THE ORDERING THAT CAUSES THIS IS DELIBERATE AND STAYS. `drop_to_pour()` runs BEFORE
-        the signals, because a ground via needs its own spot on both layers and by the time
-        every signal is routed the bottom layer under a fine-pitch pin is spoken for -- five
-        AGND pads had no path to the plane when drops went last. But dropping first means
-        dropping onto an EMPTY B.Cu, and the signals then routed over it slice the plane into
-        islands underneath vias that were fine when they were placed.
+        THE ORDERING THAT CAUSES `drop_to_pour()` TO RUN BEFORE THE SIGNALS IS DELIBERATE AND
+        STAYS, for a reason unrelated to this function: a ground via needs its own spot on
+        BOTH layers, and by the time every signal is routed the bottom layer under a
+        fine-pitch pin is already spoken for -- five AGND pads had no path to place a via at
+        all when drops went last, on the 2-layer board. Dropping first avoids that failure.
+        This function's own job is different: it reacts to whatever the signal routing that
+        follows does to B.Cu's free space.
 
-        So the two passes are not alternatives, they are a before and an after: drop early to
-        get the layer space, then check afterwards whether the plane those drops aimed at
-        still exists, and re-drop the ones it no longer does.
+        INVESTIGATED, NOT JUST RE-WORDED (post-Task-6/7 review). On two layers that reaction
+        was protecting something real: AGND's own pour lived on B.Cu, and signal tracks
+        routed across B.Cu genuinely cut it into disconnected fragments, stranding a via that
+        was fine when it was placed (this docstring used to describe exactly that). On four
+        layers AGND's pour is `In1.Cu`/`In2.Cu` (Task 6) -- planes this router never
+        signal-routes onto at all (spec Sec.5.1). Nothing ever cuts THOSE, so a via
+        `drop_to_pour()` places reaches the real ground planes UNCONDITIONALLY the moment it
+        exists, regardless of what B.Cu looks like afterward.
 
-        Left unrepaired this is a **real open circuit on a ground pad**, and it is exactly the
-        failure `drop_to_pour()`'s own docstring warns a pour makes invisible: the board looks
-        connected in every rendering, DRC reports it only as an unconnected item among many,
-        and nothing else notices at all.
+        This function still FIRES, though -- reproduced directly: place a via, then stamp
+        foreign copper on B.Cu around it (simulating later signal routing); `pour_components()`
+        correctly reports it stranded from B.Cu's main free region, and this function spends a
+        second via and track re-dropping it, exactly as designed. What has changed is that
+        "designed to do" no longer means "fixes a real open circuit": what it now reacts to is
+        ordinary B.Cu signal-routing congestion from OTHER nets, uncorrelated with AGND's actual
+        connectivity, and "repairing" it spends real routing budget -- a via, a track, board
+        area -- for zero electrical benefit whenever it fires.
+
+        NOT disabled here, per instruction: this is a finding for Phase 3's coordinator to rule
+        on, not a call made unilaterally in this docstring. If it is kept, note that
+        `drop_to_pour()`'s own reasoning above for running before the signals still
+        independently justifies that ordering -- this function riding on top of it does not.
         """
         labels = self.pour_components(self.net_ids[net])
         sizes = np.bincount(labels.ravel())
@@ -860,8 +917,10 @@ class Router:
 
         nid = self.net_ids[net]
         forbidden = self.g.forbidden_for(nid, W_SIGNAL)
-        # ANTIPAD_D, not VIA_PAD: on four layers this via also needs room for its anti-pad
-        # in both ground planes (see ANTIPAD_D's definition, above the constants block).
+        # ANTIPAD_D, not VIA_PAD: keeps this via further from OTHER NETS' F.Cu/B.Cu copper
+        # (vias and through-hole pads especially), so their respective automatic plane
+        # anti-pads are less likely to collide. See ANTIPAD_D's definition (near VIA_PAD,
+        # above) for what actually prevents the short -- it is not this line.
         forb_via = self.g.forbidden_for(nid, ANTIPAD_D)
         r_cells = int(reach_mm / GRID)
         for pad in pads:
@@ -1273,12 +1332,13 @@ def write_design_rules(project_path: Path) -> dict:
 
     Phase 3 (4 layers, spec Sec.2.3): checked, rather than assumed, whether `shook.kicad_pro`
     has anywhere of its own to declare a copper layer count. It does not -- confirmed two
-    ways: none of the real committed file's `board.design_settings` keys have that shape (it
-    has ~19, all DRC-rule-floor-shaped like the ones below), and grepping KiCad 10.0.5's own
-    `libkicommon` binary for every JSON path string it embeds (the same technique that found
-    `rules.min_clearance` literally present, confirming the method works) turns up nothing
-    resembling `layer_count` or `stackup` either. Layer count is a `.kicad_pcb`-only concept
-    -- its `(layers ...)` list, which Task 5's `kicad_pcb.py` already writes correctly.
+    ways: none of the real committed file's `board.design_settings`'s 12 keys have that shape
+    (`rules`, `defaults`, `rule_severities`, ... -- and `rules` ITSELF, the sub-dict below,
+    has 19, all DRC-rule-floor-shaped), and grepping KiCad 10.0.5's own `libkicommon` binary
+    for every JSON path string it embeds (the same technique that found `rules.min_clearance`
+    literally present, confirming the method works) turns up nothing resembling `layer_count`
+    or `stackup` either. Layer count is a `.kicad_pcb`-only concept -- its `(layers ...)` list,
+    which Task 5's `kicad_pcb.py` already writes correctly.
     Writing a same-shaped but fake key into THIS function's own `rules` dict would be exactly
     the failure warned about one paragraph up: a value KiCad silently ignores while something
     claims it was checked. So `COPPER_LAYERS` is recorded in this function's own RETURN VALUE
