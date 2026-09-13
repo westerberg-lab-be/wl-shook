@@ -1203,12 +1203,12 @@ pillar, nowhere near any of these).
 
 | Part | Top above floor | Below lid underside | Dish | Bore | Below the reachable surface |
 |---|---|---|---|---|---|
-| `J3` BNC | 21.30 | 0.20 | Ø24 | Ø16 | **1.20** |
-| `RV1` gain trim | 18.65 | 2.85 | *(inside `J3`'s)* | Ø4 | **1.85** |
-| `D10` USB-CONNECTED | 19.20 | 2.30 | Ø9 | Ø5.4 | **3.30** |
-| `SW1` power | 13.10 | 8.40 | Ø16 | Ø12 | **9.40** |
-| `SW2` TEST | 11.90 | 9.60 | Ø14 | Ø10 | **10.60** |
-| `D6`–`D9` gauge/charge | 8.70 | 12.80 | — | Ø3.0 | **15.80** |
+| BNC | 21.30 | 0.20 | Ø24 | Ø16 | **1.20** |
+| Gain trim | 18.65 | 2.85 | *(inside the BNC's)* | Ø4 | **1.85** |
+| USB-CONNECTED indicator | 19.20 | 2.30 | Ø9 | Ø5.4 | **3.30** |
+| Power switch | 13.10 | 8.40 | Ø16 | Ø12 | **9.40** |
+| TEST button | 11.90 | 9.60 | Ø14 | Ø10 | **10.60** |
+| Battery gauge (x3) + charge status (x1) | 8.70 | 12.80 | — | Ø3.0 | **15.80** |
 
 **Diameters are bounded by real neighbours, surveyed against the live board.** The two
 binding pairs: `RV1` (11.1 mm tall) sits **9.58 mm** from `J3`'s centre, and `D10` (11.6 mm)
@@ -1424,8 +1424,10 @@ Stated plainly rather than left to be discovered by a missing feature:
   PCB's rotation inside the shell does not affect them. `J2` alone needs a side wall, and which
   one is fixed by the board: it faces +Y, so it exits the `y = 66` wall.
 - ~~The USB-C opening must be RECESSED and must take a SEALING PLUG~~ — **done, 2026-08-15**:
-  `build_base()` now cuts it. See "The recessed USB-C charge port," below. The lid penetrations
-  are still not cut, and are blocked — see the cavity-height entry below.
+  `build_base()` now cuts it. See "The recessed USB-C charge port," below. ~~The lid penetrations
+  are still not cut, and are blocked — see the cavity-height entry below~~ — **done, Task 12d**:
+  the cavity height is settled (`INNER_H_MM = 21.5`) and the penetrations are cut. See "Sizing the
+  lid openings," above.
 - ~~The lid-side PCB retention feature near the sensor boss~~ — **done, Task 12b**: see "The
   sensor-boss clamp pillar," above.
 - **Counterbore geometry for the captive panel screws** at all four bosses — **RESOLVED 2026-09-12:
@@ -1438,9 +1440,11 @@ Stated plainly rather than left to be discovered by a missing feature:
   specific screw head and a specific captive-screw retention feature, and neither exists: the
   fastener is not on the BOM, and `BUSHING_D_MM` itself is flagged in this document as *"a
   plausible size … not sourced against a specific catalogue part — treat as unsourced until a real
-  bushing is selected."* Cutting a pocket to fit an imagined head would be inventing a dimension
-  for unselected hardware, which is the mistake this project keeps having to undo. It is a small
-  job once a screw and bushing are picked, and it needs both.
+  bushing is selected."* *(That flag is itself stale now: `BUSHING_D_MM` was sourced
+  2026-09-12 — it is 3.30mm, the Tappex `002M2`'s own press-in location-hole diameter, not a
+  guess. See "Bushing and boss dimensions," above.)* Cutting a pocket to fit an imagined head
+  would be inventing a dimension for unselected hardware, which is the mistake this project keeps
+  having to undo. It is a small job once a screw and bushing are picked, and it needs both.
 - ~~Component height clearance under the lid has not been checked~~ — **heights are now sourced
   (2026-08-15), and they say the cavity is ~8.7mm TALLER than anything in it.** See "Component
   heights, and what they say about `INNER_H_MM`" immediately below; this stopped being a
@@ -1522,28 +1526,41 @@ from TE's own customer drawing (`C-1478204` Rev C, "BNC STRAIGHT PCB SOCKET 50 O
 mm, nominal for reference).
 
 The board's top face sits `BOSS_H_MM + BOARD_THICKNESS_MM` = 7.6mm above the floor, so the cavity
-above the board is `INNER_H_MM − 7.6` = **22.4mm**, and the lid's outer surface is 25.4mm above
+above the board is `INNER_H_MM − 7.6` = **13.9mm**, and the lid's outer surface is 16.9mm above
 the board.
 
-| Part | Height above board | Source | Below lid underside (22.4) | Below lid outer face (25.4) |
-|---|---|---|---|---|
-| `J3` vertical BNC | **13.70mm** | TE `C-1478204` Rev C: 18.2 overall − 4.5 pin protrusion, sharing one extension line | 8.70mm | 11.70mm |
-| `D10` LED 5mm THT | **11.60mm** | measured, `LED_D5.0mm.step` | 10.80mm | 13.80mm |
-| `C15`–`C20` box film | **9.00mm** | measured, `C_Rect_L7.2mm_W4.5mm_P5.00mm_...step` | 13.40mm | — |
-| `SW1` slide switch | **5.50mm** | measured, `SW_CK_JS202011CQN_DPDT_Straight.step` | 16.90mm | 19.90mm |
-| `SW2` tactile 6mm | **4.30mm** | measured, `SW_PUSH_6mm.step` | 18.10mm | 21.10mm |
-| `J2` USB-C horizontal | **3.26mm** | measured, `USB_C_Receptacle_GCT_...step` | n/a — exits a side wall | — |
+| Part | Height above board | Source |
+|---|---|---|
+| `J3` vertical BNC | **13.70mm** | TE `C-1478204` Rev C: 18.2 overall − 4.5 pin protrusion, sharing one extension line |
+| `D10` LED 5mm THT | **11.60mm** | measured, `LED_D5.0mm.step` |
+| `C15`–`C20` box film | **9.00mm** | measured, `C_Rect_L7.2mm_W4.5mm_P5.00mm_...step` |
+| `SW1` slide switch | **5.50mm** | measured, `SW_CK_JS202011CQN_DPDT_Straight.step` |
+| `SW2` tactile 6mm | **4.30mm** | measured, `SW_PUSH_6mm.step` |
+| `J2` USB-C horizontal | **3.26mm** | measured, `USB_C_Receptacle_GCT_...step` |
+
+The below-lid-underside and below-lid-outer-face figures used to be tabulated here too. They are
+not, any more: for the four of these six with a lid penetration — `J3`, `D10`, `SW1`, `SW2` — they
+only ever duplicated "Sizing the lid openings," above, and a second, hand-kept copy of a number
+derived from `INNER_H_MM` is exactly how the ones that were here went stale. That table carries
+the current figures, computed at `INNER_H_MM = 21.5`. `C15`–`C20` and `J2` are not in it because
+neither reaches through the lid: the film caps are not user-actuated, and `J2` exits a side wall.
 
 **The clearance question is answered and was never the real one.** Nothing collides: the tallest
-object in the cavity is the BNC at 13.70mm against 22.4mm of room. `INNER_H_MM = 30.0` is
-comfortable by 8.7mm.
+object in the cavity is the BNC at 13.70mm against 13.9mm of room — 0.20mm to spare.
+`INNER_H_MM = 21.5` was chosen to clear it, deliberately just barely; see "Task 12d," above, for
+why more room was rejected (a plug still cannot reach a barrel that ends flush with the lid, so
+raising the constant buys nothing and costs battery and board clearance).
 
-**The reach question is the real one, and it is not answered.** Every part above except `J2`
-mates or actuates *upward*, through the lid — and every one of them is stranded well below it. A
-BNC bayonet coupling nut 11.70mm inside a close-fitting bore cannot be gripped and twisted; a
-slide switch 19.90mm below the outer face cannot be thumbed; a tactile button 21.10mm down cannot
-be pressed. Only the four indicator LEDs are indifferent, because they need line of sight rather
-than contact (`D10` included — it is 13.80mm down, which a hole or light pipe still serves).
+**The reach question was the real one.** Every part above except `J2` mates or actuates *upward*,
+through the lid, so what matters for each is not whether it collides but how far below the lid's
+reachable surface it sits — and at `INNER_H_MM = 21.5` plus a flat `WALL_MM` of lid material, the
+BNC's coupling nut, the slide switch and the TEST button would all sit too far below a plain lid
+to be gripped, thumbed or pressed. "Sizing the lid openings," above, is where that gets fixed: a
+dish thins the lid locally and a bore cuts through what is left, bringing each of those three down
+to a small, checked remainder below the now-reachable surface — see that table for the current
+per-part numbers. The five indicator LEDs (`D10` included) are indifferent to all of this, because
+they need line of sight rather than contact and a hole or light pipe serves them at any depth;
+`C15`–`C20` and `J2` do not actuate through the lid at all.
 
 This is the same shape as the `J2` defect (design-review row 14): a part whose mating axis nobody
 checked against the geometry it has to mate *through*. It is recorded here rather than fixed
@@ -1552,7 +1569,9 @@ to `13.70 + 7.6 = 21.3mm` would put the lid on the BNC and let every control thr
 nobody has chosen may need more height than that, and `INNER_H_MM` is also the basis of the clamp
 pillar's whole buckling chain (shortening it is the *safe* direction — `P_cr ∝ 1/L²`, so
 22.55 → ~13.9mm is roughly 2.6× more capacity — but every published figure in "Task 12c" above
-would need re-deriving). **Do not cut lid penetrations until the cavity height is settled.**
+would need re-deriving). ~~Do not cut lid penetrations until the cavity height is settled.~~ —
+**done, Task 12d**: `INNER_H_MM = 21.5` settled it, and the penetrations are cut — see "Sizing
+the lid openings," above.
 
 ## Regenerating and testing
 
@@ -1572,9 +1591,10 @@ clean while silently producing the wrong artifact.
 
 Six items have been carried as "unsourced hardware" since the enclosure work. They were searched
 against the DigiKey Product Information v4 API (live, in-stock, non-marketplace) and against this
-repository's own geometry. **One is sourceable today. Three are blocked on Phase 3 and should not be
-picked yet. Two are blocked on the chair, which spec §7.3 assigns to the owner.** The blocks are
-recorded here so the next session does not repeat the search.
+repository's own geometry. **One is sourceable today. Two are blocked on Phase 3 and should not be
+picked yet. One — the counterbore geometry — is resolved: it was never this part's feature to cut.
+Two are blocked on the chair, which spec §7.3 assigns to the owner.** The blocks are recorded here
+so the next session does not repeat the search.
 
 ### Sourceable now
 
