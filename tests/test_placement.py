@@ -292,6 +292,20 @@ def test_the_four_gauge_leds_are_contiguous():
     leds = [(ref, x, y) for ref, _libmod, x, y, _rot, value in _placed_footprints(BOARD.read_text())
             if value == "APT3216SGC"]
     assert len(leds) == 4, f"expected four gauge LEDs, found {[r for r, _, _ in leds]}"
+    # A COMMON ROW, checked before the span. Added 2026-09-13 (Phase 3 Task 3b review): the
+    # span check alone does not test contiguity, and saying so is the point -- four LEDs at
+    # (5,10), (10,20), (15,30), (20,40) span 15mm in x and pass it, while being a diagonal
+    # scatter across 30mm of Y that no single cutout could ever expose. "One bar behind one
+    # cutout" is a statement about both axes; only this assertion carries the second one.
+    # gen_shook_pcb.py asserts the same pair at generation time, deliberately duplicated:
+    # that one fails the build early and with the packer's own numbers to hand, this one is
+    # the durable guard that survives someone editing the generator.
+    ys = {round(y, 6) for _ref, _x, y in leds}
+    assert len(ys) == 1, (
+        f"the four gauge LEDs sit on {len(ys)} different rows (y={sorted(ys)}) -- they are "
+        f"meant to read as one bar behind one cutout, so they share a row; a set of "
+        f"indicators scattered in Y can still pass the x-span check below"
+    )
     xs = sorted(x for _, x, _ in leds)
     span = xs[-1] - xs[0]
     assert span < 25.0, (

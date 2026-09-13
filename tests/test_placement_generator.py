@@ -1,0 +1,321 @@
+"""Placement checks that run `gen_shook_pcb.py` and read WHAT IT PRODUCES.
+
+WHY THIS FILE EXISTS, AND WHY IT IS NOT PART OF test_placement.py
+
+`tests/test_placement.py` reads `hardware/shook/shook.kicad_pcb` -- the committed board.
+That is the right thing for it to do: it exists to catch defects in the artifact that gets
+fabricated. But it means every assertion in it is about a file that Phase 3 regenerates
+exactly once, in Task 9, and which today still predates Phase 2 entirely. Four of its tests
+are `xfail(strict=True)` for precisely that reason.
+
+The consequence, found at Phase 3 Task 3b's review: **nothing in this repository exercised
+the placement generator at all.** Task 3b re-balanced the floorplan regions, verified the
+result by regenerating locally, and then -- correctly, because Phase 3 commits a regenerated
+board exactly once -- reverted the board. Everything that verification established (142
+components placed, zero unexpected collisions, `J2` on the board edge, the gauge LEDs in one
+bar) was true, was checked, and left **nothing behind that could fail later**. Anyone editing
+`gen_shook_pcb.py` before Task 9 would break it silently; only another manual regeneration
+would notice.
+
+That is this repository's own documented failure shape -- verification that happened once and
+did not become a guard -- so this file closes it. Every test here runs the real
+`gen_shook_pcb.main()` into a **temporary directory** and asserts against the board it writes.
+None of them reads or writes `hardware/shook/shook.kicad_pcb`, so they say nothing about the
+committed board and cannot be satisfied by it; equally, they do not go stale when Task 9
+finally replaces it. They are real passes, not xfails, because the generator is correct today
+even though the committed artifact is not.
+
+HOW THE REDIRECTION WORKS, AND WHY THE GENERATOR DID NOT NEED CHANGING
+
+`gen_shook_pcb.py` writes through exactly two module-level names -- `OUT` (the directory it
+mkdirs) and `PCB_PATH` (the file it writes, stats and reads back) -- and `main()` looks both
+up as globals at call time. Monkeypatching the pair redirects every write, including the
+read-back `main()` does of its own output. No argument threading, no refactor, and nothing
+about the generator's structure bent to suit a test. Verified by asserting below that the
+committed board's bytes are untouched across the run, rather than assuming the redirection
+was complete.
+"""
+import math
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from hardware.gen import gen_shook_pcb as gen  # noqa: E402
+from hardware.gen.check_shook_netlist import DEFAULT_NET_PATH, parse_netlist  # noqa: E402
+from wl_shook.geometry import ACC_XY_MM, BOARD_OUTLINE_MM, BOLT_XY_MM  # noqa: E402
+
+# test_netlist.py owns the ONE mechanism in this repo for "make hardware/shook/shook.net
+# reflect the current schematic, or skip loudly if kicad-cli is absent" -- see its
+# `_ensure_netlist()` docstring and the two fix rounds behind it. `main()` cannot run without
+# that netlist, so this file reuses that function rather than growing a third copy of a thing
+# that has already had to be corrected twice (test_bom.py reuses it for the same reason).
+from test_netlist import _ensure_netlist  # noqa: E402
+
+from test_placement import _placed_footprints  # noqa: E402
+
+COMMITTED_BOARD = REPO_ROOT / "hardware/shook/shook.kicad_pcb"
+
+#: Tolerance for "is this courtyard inside this region", in mm. Not a design allowance: a
+#: part packed against its region's own edge has its courtyard corner re-derived as
+#: `placed_x + local_courtyard_x0`, and that reproduces the edge to within one ulp rather
+#: than exactly -- `C21` lands at x0 = 2.9999999999999996 against a region x0 of 3.0, and
+#: `JP2` likewise in Y. Both are 4.4e-16mm out, which is 4.4e-13 NANOmetres. This is set far
+#: above that and far below anything real: `lay()` rounds every placement to 3 decimals, so
+#: the smallest genuine excursion this check can be asked to judge is 0.001mm, a thousand
+#: times larger. A part actually escaping its region still fails.
+EDGE_EPS_MM = 1e-6
+
+#: Which region each sheet's parts belong to -- floorplan.md's own region table, stated once.
+#: Keyed by SHEET rather than by designator on purpose: `sch.footprints` from each sheet's
+#: `build()` enumerates that sheet's references itself, so this mapping never has to list a
+#: designator and therefore cannot be invalidated by the renumbering Phase 2 did (floorplan.md:
+#: "Do not trust a designator in this document without checking it against shook-bom.csv").
+SHEET_REGION = {
+    "frontend": "REGION_SENSOR",
+    "detector": "REGION_DETECTOR",
+    "indicators": "REGION_EXPFACE",
+    "power": "REGION_POWER",
+}
+
+
+@pytest.fixture(scope="module")
+def generated(tmp_path_factory):
+    """Run the REAL `gen_shook_pcb.main()` into a temp dir; return everything it wrote.
+
+    Module-scoped so the four sheet generators, the 229KB netlist parse and the 142-part
+    pack are paid once for the whole file rather than once per test.
+
+    `main()` returning 0 is itself a substantial assertion: it runs `self_check()` (every
+    pairwise courtyard overlap, every off-board placement, and the two-sided check that the
+    by-design `U5`/`H1` overlap is still present), the four per-region `y <= ceiling`
+    asserts, `shelf_fill()`'s own `bottom <= 66.0` on every call, and the reservation-bounds
+    asserts for `J2` and the gauge-LED bar. The tests below then re-derive the invariants
+    that matter from the written file, independently of whatever `main()` believed.
+    """
+    _ensure_netlist()
+    before = COMMITTED_BOARD.read_bytes()
+
+    out_dir = tmp_path_factory.mktemp("shook_pcb")
+    pcb = out_dir / "shook.kicad_pcb"
+
+    mp = pytest.MonkeyPatch()
+    try:
+        mp.setattr(gen, "OUT", out_dir)
+        mp.setattr(gen, "PCB_PATH", pcb)
+        # PREVENT, before running, rather than only detecting afterwards. The byte-compare
+        # below catches a second write path that bypasses PCB_PATH, but it can only report
+        # the damage once done; this catches the ordinary mistake -- a rename that makes
+        # `setattr` above miss its target -- while the committed board is still intact.
+        assert gen.PCB_PATH.resolve() != COMMITTED_BOARD.resolve(), (
+            "the generator is still pointed at the committed board after redirection; "
+            "refusing to run it"
+        )
+        rc = gen.main()
+    finally:
+        mp.undo()
+
+    assert rc == 0, f"gen_shook_pcb.main() returned {rc}, not 0"
+    assert pcb.exists(), f"main() returned 0 but wrote no board at {pcb}"
+
+    # The redirection is COMPLETE, not merely intended. If a future edit adds a second write
+    # path that bypasses PCB_PATH, this is what says so -- before any test below has drawn a
+    # conclusion from a run that quietly clobbered the committed artifact.
+    assert COMMITTED_BOARD.read_bytes() == before, (
+        "running the placement generator modified hardware/shook/shook.kicad_pcb. It is "
+        "supposed to write only through OUT/PCB_PATH, which this fixture redirects; a "
+        "second write path has been added. Phase 3 regenerates the committed board exactly "
+        "once, in Task 9 -- see gen_shook_pcb.py's own module docstring."
+    )
+
+    text = pcb.read_text()
+    return {
+        "text": text,
+        "placed": _placed_footprints(text),
+        "by_ref": {f[0]: f for f in _placed_footprints(text)},
+    }
+
+
+@pytest.fixture(scope="module")
+def sheet_of():
+    """`{reference: sheet name}` for all 142 components, from the sheet generators."""
+    out = {}
+    for name, mod in (
+        ("power", gen._power), ("frontend", gen._frontend),
+        ("detector", gen._detector), ("indicators", gen._indicators),
+    ):
+        sch, _refs = mod.build()
+        for ref in sch.footprints:
+            out[ref] = name
+    return out
+
+
+def test_the_generator_places_every_netlist_component(generated):
+    """The defect this whole re-balance was blocking. `role_refs` not knowing a part exists
+    makes `lay()` never get called on it, and the part is then silently absent from the board
+    while still present in the netlist -- invisible to a count check against `footprints`."""
+    declared = set(parse_netlist(DEFAULT_NET_PATH))
+    placed = {ref for ref, *_ in generated["placed"]}
+    missing = sorted(declared - placed)
+    assert not missing, f"in the netlist but not placed by the generator: {missing}"
+
+    holes = {f"H{i + 1}" for i in range(len(BOLT_XY_MM))}
+    unexpected = sorted(placed - declared - holes)
+    assert not unexpected, f"placed but in neither the netlist nor the mounting holes: {unexpected}"
+    assert len(placed) == len(declared) + len(holes), (
+        f"{len(placed)} references on the board against {len(declared)} netlist components "
+        f"plus {len(holes)} mounting holes"
+    )
+
+
+def test_the_four_gauge_leds_are_one_bar(generated):
+    """floorplan.md's "one panel cutout, one purpose." Resolved by VALUE, never by designator
+    -- Phase 2's insertions renumbered the D-prefix, and this same group has been called
+    `D6`-`D9` and `D7`-`D10` at different points in this project's history.
+
+    BOTH axes, deliberately. A span check alone does not test contiguity: four LEDs at
+    (5,10), (10,20), (15,30), (20,40) span 15mm in x and would pass it while being a diagonal
+    scatter across 30mm of Y that no single cutout could expose."""
+    leds = [(ref, x, y) for ref, _lm, x, y, _rot, value in generated["placed"]
+            if value == "APT3216SGC"]
+    assert len(leds) == 4, f"expected four gauge LEDs by value, found {[r for r, _, _ in leds]}"
+
+    ys = {round(y, 6) for _r, _x, y in leds}
+    assert len(ys) == 1, (
+        f"the four gauge LEDs sit on {len(ys)} rows (y={sorted(ys)}) -- one bar, one row"
+    )
+    xs = sorted(x for _r, x, _y in leds)
+    span = xs[-1] - xs[0]
+    assert span < 25.0, f"gauge LEDs span {span:.2f}mm in x -- not one bar behind one cutout"
+
+    # Evenly spaced, in ascending designator order: what actually makes a "bar" read as a
+    # gauge rather than as four indicators that happen to share a row. gen_shook_indicators
+    # allocates the three gauge segments before the charge-status LED, so sorting by x must
+    # reproduce sorting by reference number.
+    order = [r for r, _x, _y in sorted(leds, key=lambda t: t[1])]
+    assert order == sorted(order, key=lambda r: int(r[1:])), (
+        f"the gauge bar reads {order} left to right, not in ascending designator order"
+    )
+    gaps = [b - a for a, b in zip(xs, xs[1:])]
+    assert max(gaps) - min(gaps) < 1e-6, f"the bar's LEDs are unevenly spaced: gaps {gaps}"
+
+
+def test_j2s_mating_face_lands_exactly_on_the_board_edge(generated):
+    """design-review.md row 14. `J2` is a HORIZONTAL receptacle: the plug arrives parallel to
+    the board, so its mouth must be ON the outline. Packed as an ordinary part it once sat
+    14.95mm inside the edge, which no ERC, DRC or test could see.
+
+    Resolved through the footprint's own `Dwgs.User` marker rather than a literal, so this
+    follows a footprint substitution instead of silently becoming wrong -- which is exactly
+    how the `J3` BNC change went wrong once already."""
+    _ref, libmod, x, y, rot, _value = generated["by_ref"]["J2"]
+    lib, mod = libmod.split(":", 1)
+    edge_y = gen.board_edge_local_y(lib, mod)
+    assert edge_y is not None, f"J2 ({libmod}) draws no board-edge marker to check against"
+    assert rot % 360 == 0, f"J2 is rotated {rot} deg; the marker's local +Y is no longer board +Y"
+
+    _w, h = BOARD_OUTLINE_MM
+    assert abs((y + edge_y) - h) < 1e-9, (
+        f"J2's mating face is at y={y + edge_y:.6f}, not on the {h}mm outline -- it is "
+        f"{abs((y + edge_y) - h):.2f}mm off, and a horizontal receptacle behind the edge "
+        f"cannot be mated by any plug"
+    )
+
+    # And inside its own region in X. Its X is a formula over this region's right edge and
+    # the footprint's own courtyard half-width, so a narrower footprint drifts it into the
+    # 1.0mm inter-region gap before REGION_POWER -- where it would collide with nothing and
+    # so trip neither self_check() nor DRC.
+    ex0, _ey0, ex1, _ey1 = gen.REGION_EXPFACE
+    cx0, _cy0, cx1, _cy1 = gen.footprint_courtyard(lib, mod)
+    assert ex0 <= x + cx0 and x + cx1 <= ex1, (
+        f"J2's courtyard spans x {x + cx0:.2f}..{x + cx1:.2f}, outside REGION_EXPFACE's "
+        f"x {ex0}..{ex1} (REGION_POWER starts at {gen.REGION_POWER[0]})"
+    )
+
+
+def test_u5_and_h1_are_concentric_on_the_accelerometer(generated):
+    """spec Sec.7.2's entire load path: chair -> bolt -> bushing -> resin in compression under
+    the boss -> PCB -> sensor. That only holds if the boss is DIRECTLY under the
+    accelerometer, not merely nearby, which is why `wl_shook/geometry.py` makes `ACC_XY_MM`
+    and `BOLT_XY_MM[0]` one tuple. This is the board-side half of that coincidence;
+    `tests/test_geometry.py` checks the geometry-module side independently."""
+    _r, _lm, ux, uy, _rot, _v = generated["by_ref"]["U5"]
+    _r2, _lm2, hx, hy, _rot2, _v2 = generated["by_ref"]["H1"]
+    assert (ux, uy) == tuple(ACC_XY_MM), f"U5 placed at ({ux}, {uy}), not ACC_XY_MM {ACC_XY_MM}"
+    assert (hx, hy) == tuple(BOLT_XY_MM[0]), f"H1 at ({hx}, {hy}), not BOLT_XY_MM[0]"
+    d = math.dist((ux, uy), (hx, hy))
+    assert d < 1e-9, f"U5 and H1 are {d:.6f}mm apart; the boss is no longer under the sensor"
+
+
+def test_every_part_stays_inside_its_own_floorplan_region(generated, sheet_of):
+    """The invariant the region constants exist to express, and the one a re-balance can
+    break without breaking anything else: a part that drifts out of its region but lands in
+    an empty gap collides with nothing, so `self_check()` passes, DRC passes, and the first
+    symptom is a routing or enclosure problem much later.
+
+    Region membership comes from which SHEET a part is on (floorplan.md's own region table),
+    with the four parts that sheet-membership gets wrong named through `role_refs` rather
+    than by designator -- `SW1`, `J2` and the Sec.4.5 CM choke/TVS are power-sheet parts that
+    floorplan.md places on the Experimenter face."""
+    _pw_sch, pw = gen._power.build()
+    # floorplan.md's Experimenter face row, in full: "Main power switch (SW1), USB-C
+    # receptacle (J2) with its CC pull-downs (R1, R2) and entry bypass (C1), the Sec.4.5 CM
+    # choke and TVS (L1, D1)". Six power-sheet parts, and `exp_items` in gen_shook_pcb.py
+    # places exactly these six. Named through role_refs, never as designators -- Phase 2
+    # renumbered this sheet and `D1` no longer means what it used to.
+    on_the_face = {pw["switch"][0], pw["j2"], *pw["cc_r"], pw["vbus_in_c"], pw["cmc"], pw["tvs"]}
+    _w, board_h = BOARD_OUTLINE_MM
+
+    outside = []
+    for ref, libmod, x, y, _rot, _value in generated["placed"]:
+        if ref not in sheet_of:
+            continue  # mounting holes: placed at BOLT_XY_MM, not owned by a region
+        region_name = "REGION_EXPFACE" if ref in on_the_face else SHEET_REGION[sheet_of[ref]]
+        rx0, ry0, rx1, ry1 = getattr(gen, region_name)
+        lib, mod = libmod.split(":", 1)
+        cx0, cy0, cx1, cy1 = gen.local_courtyard(lib, mod)
+        bx0, by0, bx1, by1 = x + cx0, y + cy0, x + cx1, y + cy1
+
+        # An edge-mounted connector's courtyard is SUPPOSED to hang past the outline, and so
+        # past its region's ceiling: judge it on the material meant to be on the board, its
+        # courtyard clipped at its own declared edge. Same narrowing self_check() applies,
+        # and for the same reason -- only past the marker, only for footprints that draw one.
+        edge_y = gen.board_edge_local_y(lib, mod)
+        if edge_y is not None:
+            by1 = min(by1, y + edge_y)
+
+        if not (rx0 - EDGE_EPS_MM <= bx0 and bx0 <= bx1 <= rx1 + EDGE_EPS_MM
+                and ry0 - EDGE_EPS_MM <= by0 and by1 <= ry1 + EDGE_EPS_MM):
+            outside.append(
+                f"{ref} ({libmod}) courtyard ({bx0:.2f}, {by0:.2f})-({bx1:.2f}, {by1:.2f}) "
+                f"is outside {region_name} {(rx0, ry0, rx1, ry1)}"
+            )
+    assert not outside, "parts placed outside their own region:\n  " + "\n  ".join(outside)
+    assert board_h == 66.0, "board height changed; the region ceilings are relative to it"
+
+
+def test_the_regions_that_share_a_y_band_do_not_share_an_x_range(generated):
+    """floorplan.md: three of the four region boxes overlap on paper, and what actually keeps
+    them apart is that each pair sharing a Y-band is given a non-overlapping X range at
+    generation time -- "not because rectangles alone rule it out". That is a property of the
+    constants, so it is checkable without placing anything, and it is the thing a future
+    re-balance is most likely to get wrong."""
+    sx0, _sy0, sx1, _sy1 = gen.REGION_SENSOR
+    dx0, _dy0, dx1, _dy1 = gen.REGION_DETECTOR
+    ex0, _ey0, ex1, _ey1 = gen.REGION_EXPFACE
+    px0, _py0, px1, _py1 = gen.REGION_POWER
+
+    assert sx1 < dx0, (
+        f"REGION_SENSOR reaches x={sx1} and REGION_DETECTOR starts at x={dx0}; they share the "
+        f"Y-band y=25..41, so their X ranges must not overlap"
+    )
+    assert ex1 < px0, (
+        f"REGION_EXPFACE reaches x={ex1} and REGION_POWER starts at x={px0}; they share the "
+        f"Y-band y=43..66, so their X ranges must not overlap"
+    )
+    assert sx0 >= 3.0 and ex0 >= 3.0, "left-hand regions breach the WALL_MM=3.0 margin"
+    assert dx1 <= 93.0 and px1 <= 93.0, "right-hand regions breach the WALL_MM=3.0 margin"

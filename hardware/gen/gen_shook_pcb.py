@@ -817,6 +817,34 @@ def main() -> int:
     # 43.6..62.6, clear of both corners. enclosure/gen_enclosure.py reads this X off the
     # written board (usb_port_board_x()), so the port pocket follows this move by itself.
     j2_at_x = ex1 - j2_x1 - 0.5
+    # BOUNDED, for the same reason the gauge bar below is -- but guarding a different failure
+    # than the obvious one, and the difference was derived rather than assumed. Because this
+    # formula subtracts the courtyard's own `j2_x1`, the RIGHT edge lands at `ex1 - 0.5` for
+    # ANY footprint: substituting a wider or narrower receptacle moves only the left edge, so
+    # a substitution ALONE cannot drift this connector into the 1.0mm inter-region gap at
+    # x 59..60. (Checked across courtyard widths 4mm to 60mm; the left edge leaves the region
+    # only past 55.5mm, which no USB-C receptacle approaches.)
+    #
+    # What this assert therefore catches is a change to the FORMULA, which is the thing that
+    # has actually gone wrong on this board before -- J2's X was `ex0 - j2_x0 + 24.0` until
+    # this task, and its Y was a typed literal until 2026-08-15 left it 14.95mm inside the
+    # outline. Verified against three plausible sign/term slips (`ex1 - j2_x0 - 0.5`,
+    # `ex1 + j2_x1 - 0.5`, `ex1 - j2_x1 + 0.5`): each lands the courtyard at 58.50..69.24 or
+    # 48.76..59.50, and each is caught here. That matters because a connector sitting alone
+    # in the inter-region gap collides with nothing -- self_check() passes, DRC passes -- and
+    # the first symptom would be the enclosure aiming its USB pocket at REGION_POWER's margin.
+    assert ex0 <= j2_at_x + j2_x0 and j2_at_x + j2_x1 <= ex1, (
+        f"{j2_ref}'s courtyard spans x {j2_at_x + j2_x0:.2f}..{j2_at_x + j2_x1:.2f}, outside "
+        f"REGION_EXPFACE's own x {ex0}..{ex1} -- its X is derived from this region's right "
+        f"edge and its own courtyard half-width ({j2_x1:.2f}mm), so a footprint substitution "
+        f"is what moves it. REGION_POWER starts at {REGION_POWER[0]}; the gap between is not "
+        f"a place to put a connector."
+    )
+    assert abs((j2_at_y + j2_edge_y) - H) < 1e-9, (
+        f"{j2_ref}'s own board-edge marker lands at y={j2_at_y + j2_edge_y:.6f}, not on the "
+        f"{H}mm outline -- a horizontal receptacle recessed behind the edge cannot be mated "
+        f"(design-review.md row 14)."
+    )
     lay(j2_ref, round(j2_at_x, 3), round(j2_at_y, 3))
     j2_reserved = (j2_at_x + j2_x0 - 1.2, j2_at_y + j2_y0 - 1.2,
                    j2_at_x + j2_x1 + 1.2, j2_at_y + j2_y1 + 1.2)
