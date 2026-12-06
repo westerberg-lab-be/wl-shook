@@ -28,6 +28,29 @@
 #   solder mask bridge, 1 oz          "0.10 mm (green, red, yellow, blue, purple)",
 #                                     "0.13 mm (black, white)" -- this board is black: 0.13
 #
+# PCBWAY, AND THE STRICTER FIGURE (fab-prep Task 3, 2026-12-06). The owner has since chosen
+# PCBWay only (5 boards, 1 assembled; JLCPCB dropped). The file keeps its name until Task 7
+# settles naming. Every rule keeps JLCPCB's figure EXCEPT where PCBWay publishes a stricter
+# one, and the text height, which is PCBWay's. Source: pcbway.com/capabilities.html, read
+# 2026-12-06. Quoted:
+#   "Minimum Character Height (Legend)"   "0.8mm"  -> text height 0.8 (was JLCPCB's 1.0)
+#   "Minimum Character Width(Legend)"     "0.15mm" -> same as JLCPCB's 0.15
+#   "Min Trace"                           "0.1mm/4mil" -> track width 0.10 (JLCPCB 0.09)
+#   "Min Spacing"                         "Min manufacturable spacing is 4mil(0.1mm)" -> 0.10,
+#                                         as already held
+#   "Min Width of Annular Ring"           "0.15mm(6mil)" -> via ring 0.15 (JLCPCB names none;
+#                                         0.05 held here before); PTH ring keeps 0.20
+#   "Hole to hole spacing", via (<=0.45mm) ">=11MIL" (0.279 mm) -> via hole to hole 0.28
+#                                         (JLCPCB 0.2); component hole ">=16MIL" (0.406) is
+#                                         under JLCPCB's 0.45, which stays
+#   "Line to board edge distance", CNC milling "0.25mm" -> edge 0.25 (JLCPCB 0.2)
+#   "Minimum isolation ring of Inner layer", 4L ">=7MIL" (0.178) -> under JLCPCB's via 0.2 /
+#                                         PTH 0.3 / NPTH 0.2 hole-to-copper, which stay
+#   solder mask bridge, "variegated or black oil>=4.5mil" (0.114) -> under JLCPCB's 0.13 for
+#                                         black, which stays (see below)
+# The page states no pad-to-silkscreen figure and no NPTH-to-copper figure: JLCPCB's 0.15 and
+# 0.2 stay.
+#
 # The mask bridge is not a rule here: KiCad checks it from the board's own "solder mask
 # minimum web width" (setup `solder_mask_min_width`), not from a custom rule. The run below
 # sets it to 0.13 on the SCRATCH copy only.
@@ -49,29 +72,29 @@
 # gains a shook.kicad_dru of its own, append this file's rules (all but `(version 1)`) to a
 # copy of it instead of replacing it.
 #
-# The text-height rule holds JLCPCB's 1.0 mm. The generator's references are 0.8 mm, so
-# until the silkscreen is settled (fab-prep Task 3) this run reports them: it is a record,
-# not a pass.
-(rule "JLC track width" (condition "A.Type == 'Track'") (constraint track_width (min 0.09mm)))
+# tests/test_placement.py::test_the_committed_board_passes_the_dfm_check runs this check
+# (hardware/gen/dfm_check.py does the scratch copy) and asserts it clean, bar the U5/H1
+# captive-bolt pair.
+(rule "PCBWay track width (stricter than JLC 0.09)" (condition "A.Type == 'Track'") (constraint track_width (min 0.10mm)))
 # One blanket clearance at pad-to-track's 0.10, the larger of it and track space's 0.09.
 (rule "JLC clearance" (constraint clearance (min 0.10mm)))
 (rule "JLC via hole" (condition "A.Type == 'Via'") (constraint hole_size (min 0.15mm)))
 (rule "JLC via dia" (condition "A.Type == 'Via'") (constraint via_diameter (min 0.25mm)))
-# The page names no via ring; 0.05 mm is half its least diameter-over-hole of 0.1 mm
-# (0.075 for the "preferred" 0.15). wl-sync's file held 0.15, a figure the page does not give.
-(rule "JLC via annular (diameter - hole >= 0.1)" (condition "A.Type == 'Via'") (constraint annular_width (min 0.05mm)))
+# JLCPCB's page names no via ring (0.05 mm, half its least diameter-over-hole of 0.1 mm, was
+# held here); PCBWay's "Min Width of Annular Ring" 0.15 is the stricter figure.
+(rule "PCBWay via annular (stricter than JLC)" (condition "A.Type == 'Via'") (constraint annular_width (min 0.15mm)))
 # The recommended 0.20, as wl-sync's file holds; the absolute minimum is 0.15.
 (rule "JLC PTH annular, recommended" (condition "A.Type == 'Pad' && A.Pad_Type == 'Through-hole'") (constraint annular_width (min 0.20mm)))
 (rule "JLC NPTH hole" (condition "A.Type == 'Pad' && A.Pad_Type == 'NPTH, mechanical'") (constraint hole_size (min 0.50mm)))
 (rule "JLC via hole to copper" (condition "A.Type == 'Via'") (constraint hole_clearance (min 0.2mm)))
 (rule "JLC PTH hole to copper" (condition "A.Type == 'Pad' && A.Pad_Type == 'Through-hole'") (constraint hole_clearance (min 0.3mm)))
 (rule "JLC NPTH hole to copper" (condition "A.Type == 'Pad' && A.Pad_Type == 'NPTH, mechanical'") (constraint hole_clearance (min 0.2mm)))
-(rule "JLC via hole to hole" (condition "A.Type == 'Via' && B.Type == 'Via'") (constraint hole_to_hole (min 0.2mm)))
+(rule "PCBWay via hole to hole (stricter than JLC 0.2)" (condition "A.Type == 'Via' && B.Type == 'Via'") (constraint hole_to_hole (min 0.28mm)))
 (rule "JLC pad hole to hole" (condition "A.Type == 'Pad' || B.Type == 'Pad'") (constraint hole_to_hole (min 0.45mm)))
-(rule "JLC routed edge" (constraint edge_clearance (min 0.2mm)))
+(rule "PCBWay routed edge (stricter than JLC 0.2)" (constraint edge_clearance (min 0.25mm)))
 (rule "JLC silk to pad, top" (layer "F.SilkS") (constraint silk_clearance (min 0.15mm)))
 (rule "JLC silk to pad, bottom" (layer "B.SilkS") (constraint silk_clearance (min 0.15mm)))
-(rule "JLC silk text height, top" (layer "F.SilkS") (constraint text_height (min 1.0mm)))
-(rule "JLC silk text height, bottom" (layer "B.SilkS") (constraint text_height (min 1.0mm)))
+(rule "PCBWay silk text height, top" (layer "F.SilkS") (constraint text_height (min 0.8mm)))
+(rule "PCBWay silk text height, bottom" (layer "B.SilkS") (constraint text_height (min 0.8mm)))
 (rule "JLC silk line width, top" (layer "F.SilkS") (constraint text_thickness (min 0.15mm)))
 (rule "JLC silk line width, bottom" (layer "B.SilkS") (constraint text_thickness (min 0.15mm)))
