@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - The owner's decisions (spec table) are binding:
-  - JLCPCB **and** PCBWay; quantity **5**.
+  - JLCPCB **and** PCBWay; quantity **2 assembled at JLCPCB, 5 assembled at PCBWay** (the bare-board quantity at JLCPCB is whatever its form requires: confirm, do not assume).
   - 1.6 mm, 1 oz copper on all four layers, ENIG.
   - **Black** mask, white silk.
   - No fabricator's mark.
@@ -192,7 +192,7 @@
   - Include the 70 × 70 mm Standard PCBA minimum against the 96 × 66 mm board, and what to ask for (rails or panel).
   - Include both fabs' fiducials and rails.
   - Note the per-family rotation-preview checks.
-  - Include PCBWay's 5-piece assembly minimum.
+  - Include PCBWay's 5-piece assembly minimum, JLCPCB's 2-piece assembly order volume, and a note that the two quotes are for different quantities and do not compare per board.
 - [ ] **Step 2: DFM table.** Each row is JLCPCB's published figure against the board's own figure, read from the board with pcbnew or from DRC runs using `jlc-dfm.kicad_dru`. Cover:
   - track and space;
   - vias and rings;

@@ -14,7 +14,7 @@ ordered here: those steps belong to the owner.
 | Item | Decision |
 |---|---|
 | Fab houses | **JLCPCB and PCBWay**: files and quote notes for both, then compare the quotes |
-| Quantity | **5**. PCBWay's assembly page states a 5-piece minimum ("Our minimum is as low as 5 pieces", pcbway.com/assembly-capabilities.html, read 2026-12-06). JLCPCB's assembly table lists "Order Volume 2 - 80000 pcs" for Standard PCBA (jlcpcb.com/capabilities/pcb-assembly-capabilities, read 2026-12-06). Neither page says whether more bare boards than assembled boards may be ordered. |
+| Quantity | **JLCPCB: 2 assembled; PCBWay: 5 assembled** (the owner, 2026-12-06, revising an earlier 5 at both): the cheapest order at each fab, accepting that the two prices do not compare like for like. PCBWay's assembly page states a 5-piece minimum ("Our minimum is as low as 5 pieces", pcbway.com/assembly-capabilities.html, read 2026-12-06). JLCPCB's assembly table lists "Order Volume 2 - 80000 pcs" for Standard PCBA (jlcpcb.com/capabilities/pcb-assembly-capabilities, read 2026-12-06). Neither page says whether more bare boards than assembled boards may be ordered. |
 | Build | 1.6 mm, 1 oz copper on all four layers, ENIG, the same build as `wl-sync`. My call, stated to the owner and not objected to. |
 | Solder mask | **Black**, white silkscreen |
 | Fabricator's mark | None. The back carries the lab's branding instead. |
