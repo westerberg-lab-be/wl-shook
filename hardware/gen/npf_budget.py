@@ -157,6 +157,15 @@ PARTS: dict[str, Part] = {
         "channel @ VS 1.8 V, VIO +/-8 mV max, VHYS 3/10/25 mV, VCM VEE..VCC+0.1 V, IB 2 pA typ, "
         "VOH 4.65 V min and VOL 350 mV max @ VS 5 V, IO 3 mA; §6.1 push-pull TLV703x; §6.4.1 "
         "inputs stay high-impedance up to 7 V with VCC = 0 V."),
+    # Rail-failure override (Task 5 controller ruling C1, 2026-12-06): the open-drain sibling of
+    # the marker comparator, from the same datasheet. One channel; no oscillator or charge pump.
+    "rail_fail_comparator": Part(
+        "rail_fail_comparator", "TLV7041DBVR", "Texas Instruments", "Package_TO_SOT_SMD:SOT-23-5",
+        "TI SLVSE13J (rev. Nov 2024): Table 4-1 TLV7041 SOT-23 pins OUT 1, V- 2, IN+ 3, IN- 4, V+ 5; "
+        "§5.7 (Single) VIO +/-8 mV max (-40..125 C), VHYS 2/7/17 mV (25 C), VCM VEE..VCC+0.1 V, "
+        "VOL 350 mV max @ VS 5 V, IO 3 mA, ILKG 100 pA typ (TLV7041), ICC 335/900 nA typ/max; "
+        "§5.8 tPHL 3 us typ, tON 200 us; §6.4 'For the TLV704x, the POR circuit keeps the output "
+        "high impedance (logical high)' while VS < 1.6 V."),
     "marker_switch": Part(
         "marker_switch", "TS12A12511DCNR", "Texas Instruments", "Package_TO_SOT_SMD:SOT-23-8",
         "TI SCDS248E (Sep 2022): §6.3 VCC 0-12 V; §6.7 (VCC 5 V +/-10 %) Ron 12.5 ohm max "
@@ -199,6 +208,10 @@ NON_SWITCHING: dict[str, str] = {
     "TLV7032DGKR": (
         "SLVSE13J §6.2 Functional Block Diagram: comparator, 'Bias' and 'Power-on-reset' only; "
         "§6.1: 'consuming only 315nA' -- no oscillator."),
+    "TLV7041DBVR": (
+        "SLVSE13J §6.2 Functional Block Diagram (shared by TLV703x/TLV704x): comparator, 'Bias' "
+        "and 'Power-on-reset' only; open-drain output stage (§6.3); 'quiescent supply current of "
+        "315nA' (§1) -- no oscillator, no charge pump."),
     "TS12A12511DCNR": (
         "SCDS248E §8.1/§8.2: a bidirectional SPDT switch whose 'maximum current consumption is "
         "< 1 uA' (§6.7 ICC 1 uA max); the functional block diagram is the switch and its IN "
@@ -256,6 +269,8 @@ LOAD_MA: dict[str, float] = {
     "TLV7032DGKR": 2 * 0.00075,
     # SCDS248E §6.7 ICC 1 uA max.
     "TS12A12511DCNR": 0.001,
+    # SLVSE13J §5.7 (Single) ICC 900 nA max (tabulated at VS 1.8 V only).
+    "TLV7041DBVR": 0.0009,
     # Powered from SENSE (the bank) during a swap. 4412hvfs IQFH 32 uA max @ 36 V -- larger
     # than at 8.4 V, which is between the two tabulated points.
     "LTC4412HVIS6#TRMPBF": 0.032,
@@ -270,6 +285,8 @@ LOAD_MA: dict[str, float] = {
     "divider marker 23.2k/1.00k @ +3V0REF": V_REF3V0 / (23.2e3 + 1.00e3) * 1e3,
     "divider pack-present reference 237k/174k @ +3V0REF": V_REF3V0 / (237e3 + 174e3) * 1e3,
     "divider hold threshold 1.00M/249k @ +5V5 max": V5V5_MAX / 1.249e6 * 1e3,
+    # Rail-failure divider on VBAT (downstream of SW1, so never an OFF drain).
+    "divider rail-fail 909k/1.05M @ 8.4 V": V_PACK_MAX / (909e3 + 1.05e6) * 1e3,
     # Pack side: these draw from the pack, never from the bank during a swap (the ideal diode
     # blocks), but are counted anyway.
     "divider pack-sense 3.01M/1.00M @ 8.4 V": V_PACK_MAX / (3.01e6 + 1.00e6) * 1e3,
@@ -371,6 +388,87 @@ MARK_R_LO = 1.00e3
 
 def mark_v() -> float:
     return V_REF3V0 * MARK_R_LO / (MARK_R_HI + MARK_R_LO)
+
+
+# ---------------------------------------------------------------------------------------------
+# Rail-failure override (Task 5 controller ruling C1, 2026-12-06). Requirement: in an overlong
+# swap the output reads dead (SHOOK_OUT < 50 mV) within 2 s of +5V5 leaving regulation, not
+# "swapping". Nothing in the swap-marker circuit did that: the marker is a ratio of +3V0REF,
+# which regulates until VBAT is near 3.2 V, ~100-160 s after removal (simulated).
+#
+# Mechanism: an open-drain comparator (PARTS["rail_fail_comparator"]) on +5V5 compares
+# VBAT through RAIL_FAIL_R_HI/RAIL_FAIL_R_LO (IN+) against +3V0REF itself (IN-). When VBAT falls
+# below the trip its output sinks and pulls MARK_V -- the marker level -- to AGND, so the
+# switched output reads ~0 V. In normal operation MARK_V is not connected to the output at all
+# (the SPDT's NO throw is open), so the override adds no error there; its leakage (100 pA typ)
+# into MARK_V's ~1 kohm moves the marker by ~0.1 uV.
+#
+# Why not the LP2951's ERROR output: it trips at a fixed fraction below the unit's OWN output
+# (75 mV typ, 95 mV max at 25 C, 140 mV max over temperature, referred to Vref; SLVS582L §5.5
+# note 4: "6% below nominal (typ) and 7.7% (max)"), i.e. at +5V5 ~5.20 V typ, 4.91 V worst.
+# From the 5.340 V floor that is >= 0.14 V of further droop: 2.2 s at the end-of-life bank's
+# 63 mV/s and 3.5 s at the nominal bank's 40 mV/s (10 mA) -- outside the 2 s requirement at
+# the typical threshold already, and unbounded at lighter loads.
+#
+# The trip must fall inside a window set by two existing numbers:
+#   - above rail_fail_trip_floor_v(): the VBAT at which the earliest unit's +5V5 can leave its
+#     5.340 V floor (V5V5_MIN + worst dropout + SW1). Trip at or above it and the override
+#     always acts BEFORE +5V5 leaves regulation, at any load -- the 2 s allowance is not spent;
+#   - below v_min_ldo(): the bank is sized so VBAT stays above it for 15 s from the swap cue at
+#     end of life, so a trip below it never blanks the marker during a legitimate swap.
+# Tolerances: REF30 initial 0.2 % and its 0..70 C box drift 50 ppm/C (SBVS032K comparison
+# table; the board's narrowest-rated active part, LTC1966C, is a 0..70 C part); 0.1 % resistors
+# at 25 ppm/C over 25 +/- 45 C; comparator VIO +/-8 mV, internal hysteresis 0..CMP_VHYS_MAX_V
+# centred on VIO (falling threshold = IN- + VIO - VHYS/2).
+RAIL_FAIL_R_HI = 909e3     # VBAT -> VBAT_UV (E96; 909k and 1.05M are used nowhere else at 1 %,
+RAIL_FAIL_R_LO = 1.05e6    # VBAT_UV -> AGND  so the 0.1 % pair gets its own BOM lines)
+RAIL_FAIL_R_TOL = 0.001
+RAIL_FAIL_R_TCR = 25e-6
+REF30_INITIAL = 0.002
+REF30_DRIFT_PPM_C = 50e-6
+T_AMB_RANGE_C = (0.0, 70.0)
+
+
+def rail_fail_trip_floor_v() -> float:
+    return V5V5_MIN + lp2951_dropout_v(design_load_a()) + SW1_CONTACT_OHM * design_load_a()
+
+
+def rail_fail_trip_v(worst: str) -> float:
+    """VBAT at which the override asserts (falling): 'nom', 'min' or 'max'."""
+    ratio = 1 + RAIL_FAIL_R_HI / RAIL_FAIL_R_LO
+    if worst == "nom":
+        return V_REF3V0 * ratio
+    dt = max(abs(t - 25.0) for t in T_AMB_RANGE_C)
+    ref_err = REF30_INITIAL + REF30_DRIFT_PPM_C * (T_AMB_RANGE_C[1] - T_AMB_RANGE_C[0])
+    r_err = RAIL_FAIL_R_TOL + RAIL_FAIL_R_TCR * dt
+    if worst == "max":
+        vin = V_REF3V0 * (1 + ref_err) + CMP_VIO_MAX_V
+        return vin * (1 + RAIL_FAIL_R_HI * (1 + r_err) / (RAIL_FAIL_R_LO * (1 - r_err)))
+    if worst == "min":
+        vin = V_REF3V0 * (1 - ref_err) - CMP_VIO_MAX_V - CMP_VHYS_MAX_V / 2
+        return vin * (1 + RAIL_FAIL_R_HI * (1 - r_err) / (RAIL_FAIL_R_LO * (1 + r_err)))
+    raise ValueError(worst)
+
+
+# GND_SW snubber (Task 5 controller ruling C4, 2026-12-06). Simulated: when SW1 opens with a
+# pack seated, VBAT collapses in ~1 ms, the BSS138 releases GND_SW and the 100k bleed lifts it in
+# microseconds, while ID_GATE -- left ~2.3 V below PACK_ID by the regulating controller -- can
+# only rise through the 1.50 M gate resistor into the AO4407A's ~2 nF (tau ~3 ms). GATE then sits
+# up to ~2 V below the LTC4412HV's own GND (-0.40 V where a GND-GATE junction would clamp it):
+# past the -0.3 V absolute maximum (4412hvfs, "referenced to GND"). A capacitor from GND_SW to
+# PACK_ID makes GND_SW rise at the bleed's current into it (~84 uA / 1 uF = 84 V/s, ~0.1 s to
+# the clamp level) instead -- slower than the gate by ~30x. PACK_ID, not AGND: in the OFF state
+# GND_SW sits within a Schottky drop of PACK_ID, so there is ~0 V across it and no OFF drain; while
+# ON it is a 17 nA load on the bank (500 ohm*F insulation). The 100 ohm in series bounds the
+# BSS138's discharge current when SW1 closes to 8.4 V / 100 ohm = 84 mA, inside its 220 mA
+# continuous rating (onsemi BSS138/D), and adds 100 ohm x 84 uA = 8.4 mV to GND_SW at most.
+GND_SW_SNUB_R = 100.0
+GND_SW_SNUB_C = 1.0e-6
+BSS138_ID_MAX_A = 0.22
+
+
+def gnd_sw_snub_peak_a() -> float:
+    return V_PACK_MAX / GND_SW_SNUB_R
 
 
 # Pack-present comparator (one TLV7032 channel), inverting with positive feedback on the
@@ -618,6 +716,8 @@ if __name__ == "__main__":  # a readable dump of the whole budget
     print(f"inrush peak        {inrush_peak_a():.3f} A; drop {inrush_drop_v()*1e3:.1f} mV")
     print(f"OFF drain          {off_drain_ua():.3f} uA")
     print(f"marker             {mark_v()*1e3:.2f} mV")
+    print(f"rail-fail trip     {rail_fail_trip_v('min'):.4f} / {rail_fail_trip_v('nom'):.4f} / "
+          f"{rail_fail_trip_v('max'):.4f} V; window {rail_fail_trip_floor_v():.4f} .. {v_min_ldo():.4f} V")
     print(f"pack present       rise {PACK_PRESENT_RISE_V:.4f} V (at +5V5 min "
           f"{pack_present_rise_v(V5V5_MIN):.4f}), fall {PACK_PRESENT_FALL_V:.4f} V; "
           f"PACK_F fall {pack_f_fall_time_s()*1e3:.1f} ms")

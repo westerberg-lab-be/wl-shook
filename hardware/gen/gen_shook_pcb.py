@@ -257,7 +257,15 @@ SENSOR_SHELF_Y0_MM = 25.0
 #: enclosure's own constants. The hold timer is slow DC logic -- PACK_SENSE (a static
 #: divider), HOLD (1.27 s), and outputs that switch only at a swap -- so its distance from the
 #: output buffer costs nothing; only the SPDT has to sit at the buffer (see main()).
-REGION_MARKER = (34.0, 3.0, 49.0, 15.0)
+#:
+#: y1 MOVED 15.0 -> 24.0 (Task 5 controller ruling C1, 2026-12-06) for the rail-failure
+#: override -- a TLV7041 SOT-23-5, its VBAT divider and bypass cap, detector-sheet parts that
+#: switch the marker level. REGION_DETECTOR and REGION_POWER both measured full (the power
+#: shelf could no longer place the pack-entry cluster with it). The XY-disjointness argument
+#: above depends only on x0 = 34.0, which did not move; y1 still stops above
+#: SENSOR_SHELF_Y0_MM (25.0). The override is DC logic that changes state only when the
+#: holdover runs out, so its distance from the SPDT (MARK_V) costs nothing.
+REGION_MARKER = (34.0, 3.0, 49.0, 24.0)
 
 
 def _circular_radius_if_degenerate(crtyd: tuple[float, float, float, float]) -> float | None:
@@ -953,8 +961,13 @@ def main() -> int:
         [[_hold_c], [dt["hold_d"]], [_hold_r, _th_hi]],
         [[dt["u_mark_cmp"]], [_ref_hi, _ref_lo], [_ref_fb, _th_lo], [_cmp_byp]],
     ])
+    # The rail-failure override (Task 5 ruling C1; see REGION_MARKER): the TLV7041 with its
+    # VBAT divider and bypass cap beside it.
+    rail_fail_cluster = ic_side_cluster(footprints, dt["u_rail_fail"], left_cols=[],
+                                        right_cols=[[*dt["rail_fail_r"], dt["rail_fail_c"]]])
     mx0, my0, mx1, my1 = REGION_MARKER
-    y_marker_end = shelf_fill(lay, footprints, [hold_cluster], mx0, my0, mx1 - mx0)
+    y_marker_end = shelf_fill(lay, footprints, [hold_cluster, rail_fail_cluster], mx0, my0,
+                              mx1 - mx0)
     assert y_marker_end <= my1, f"the marker hold timer ran to y={y_marker_end:.2f}, region ends {my1}"
 
     # === Power corner ========================================================
@@ -996,7 +1009,8 @@ def main() -> int:
     u_id, q_id, r_gs, q_gate = pw["ideal_diode"]
     r_sense_hi, r_sense_lo, r_bleed = pw["pack_sense_r"]
     id_cluster = ic_side_cluster(footprints, q_id, left_cols=[],
-                                 right_cols=[[u_id, r_gs], [q_gate, r_bleed], pw["gnd_clamp"]])
+                                 right_cols=[[u_id, r_gs], [q_gate, r_bleed],
+                                             [*pw["gnd_clamp"], *pw["gnd_snub"]]])
     entry_cluster = ic_side_cluster(footprints, pw["tvs"], left_cols=[],
                                     right_cols=[[pw["ferrite"], pw["entry_c"]],
                                                 [r_sense_hi, r_sense_lo]])

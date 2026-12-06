@@ -26,12 +26,16 @@ The chain, net by net (every net local to this sheet except VBAT, AGND and PACK_
             A BAT54T1G (anode GND_SW, cathode PACK_ID) holds GND_SW within one Schottky drop
             of PACK_ID while OFF, so the controller's GATE never sits more than 0.3 V below
             its own GND (4412hvfs Absolute Maximum Ratings; npf_budget.PARTS["gnd_clamp"]).
+            A 100 ohm + 1 uF snubber (GND_SW -> GND_SW_RC -> PACK_ID, Task 5 ruling C4) slows
+            GND_SW's rise when SW1 opens, so GATE does not drop past that -0.3 V while the
+            FET's gate catches up (simulated: -0.40 V without it; npf_budget GND_SW_SNUB_R/C).
   VHOLD     behind the 4.7 ohm PNP300 inrush resistor: the holdover bank, four DGH105Q2R7
             1 F cells in series (BANK_3/BANK_2/BANK_1 the taps), balanced by an ALD810025
             SAB array. Upstream of SW1, so OFF disconnects the load and a pack swap with SW1
             ON is carried by the bank.
   VBAT      behind SW1 (EG1218 SPDT; pin 2 common on VHOLD, pin 1 VBAT, pin 3 open). The
-            LP2951 runs straight from VBAT -- no doubler.
+            LP2951 runs straight from VBAT -- no doubler. The detector sheet's rail-failure
+            override (TLV7041, Task 5 ruling C1) also reads VBAT, through its own divider.
 
 Contract nets (CONTRACT_NETS): VBAT, +5V5, +3V0REF, AGND, PACK_SENSE.
 
@@ -101,6 +105,8 @@ X_SENSE = GRID(180)          # pack-sense divider, stacked
 X_BLEED = GRID(220)          # PACK_F bleed into GND_SW
 X_QGATE, Y_QGATE = GRID(220), GRID(60)   # BSS138 returning GND_SW to AGND
 X_CLAMP = GRID(270)          # BAT54T1G holding GND_SW within a Schottky drop of PACK_ID
+Y_SNUB = GRID(85)            # GND_SW snubber (100 ohm + 1 uF to PACK_ID), between rows 1 and 2
+X_SNUB_R, X_SNUB_C = GRID(245), GRID(295)
 # Ideal diode and inrush, row 2.
 Y_ID = GRID(110)
 X_U_ID = GRID(40)            # LTC4412HV
@@ -529,6 +535,27 @@ def _place_reference(sch, refs):
     refs["ref_c"] = [c_in, c_out]
 
 
+def _place_gnd_snubber(sch, refs):
+    """Placed last on this sheet so no existing designator moves."""
+    # GND_SW snubber (Task 5 controller ruling C4; npf_budget GND_SW_SNUB_R/C has the
+    # derivation). Simulated: without it, when SW1 opens with a pack seated, the bleed lifts
+    # GND_SW in microseconds while ID_GATE (left ~2.3 V below PACK_ID by the regulating
+    # controller) rises through the 1.50 M into the FET's ~2 nF, tau ~3 ms -- so GATE sat up to
+    # 0.40 V below the controller's own GND for ~0.5 ms, past the -0.3 V absolute maximum.
+    # 1 uF from GND_SW to PACK_ID makes GND_SW rise at the bleed's ~84 uA into it (~0.1 s),
+    # ~30x slower than the gate. Returned to PACK_ID, not AGND, so it is not a path the open
+    # switch must interrupt (no OFF drain: ~0 V across it while OFF). The 100 ohm bounds the
+    # BSS138's discharge of it when SW1 closes to 84 mA (BSS138 220 mA continuous). The
+    # capacitor is the pack entry's own 50 V X7R part.
+    refs["gnd_snub"] = [
+        two_pin(sch, "Device", "R", "R", _ohms(B.GND_SW_SNUB_R), X_SNUB_R, Y_SNUB,
+                "GND_SW", "GND_SW_RC", footprint=FOOTPRINT_R),
+        two_pin(sch, "Device", "C", "C", "1uF", X_SNUB_C, Y_SNUB, "GND_SW_RC", "PACK_ID",
+                footprint=B.PARTS["entry_c"].footprint,
+                extra_props=_part_props("entry_c", Voltage="50V", Dielectric="X7R", Tolerance="10%")),
+    ]
+
+
 def _place_annotations(sch):
     """On-sheet notes. Sch.text() takes one line at a time (a raw newline in a (text ...)
     element makes KiCad refuse the file), so each note is pre-wrapped."""
@@ -586,6 +613,18 @@ def _place_annotations(sch):
         "ratiometric to its own supply, so it must not run from a battery-derived rail.",
         "Sourced from +5V5 for headroom.",
     ]
+    lines_rail_fail = [
+        "RAIL-FAILURE OVERRIDE (detector sheet): TLV7041 pulls MARK_V to AGND while VBAT is below "
+        f"{B.rail_fail_trip_v('min'):.3f}-{B.rail_fail_trip_v('max'):.3f} V",
+        f"(nominal {B.rail_fail_trip_v('nom'):.3f} V; 909k/1.05M 0.1 % against +3V0REF), so an "
+        "exhausted holdover reads dead, not swapping.",
+        f"Window: above {B.rail_fail_trip_floor_v():.3f} V (+5V5 5.340 V floor + dropout + SW1: it "
+        "acts before +5V5 leaves regulation)",
+        f"and below V_min_LDO {B.v_min_ldo():.3f} V (never during a 15 s swap). Normal operation: "
+        "MARK_V is off the output (SPDT NO open).",
+        "GND_SW SNUBBER: 100 ohm + 1 uF GND_SW->PACK_ID slows GND_SW at switch-off so GATE "
+        "never falls >0.3 V below GND (simulated).",
+    ]
     lines_switch = [
         "SW1: E-Switch EG1218 SPDT, 0.2 A @ 30 VDC (drawing P040040 Rev C). Pin 2 common",
         "(VHOLD), pin 1 VBAT, pin 3 open. Which slider position closes 2-1 sets only the",
@@ -593,7 +632,7 @@ def _place_annotations(sch):
     ]
     y = Y_NOTE0
     for block in (lines_chain, lines_off, lines_inrush, lines_headroom, lines_bank, lines_ref,
-                  lines_switch):
+                  lines_rail_fail, lines_switch):
         for line in block:
             sch.text(line, X_NOTE, y)
             y += NOTE_DY
@@ -614,6 +653,7 @@ def build() -> tuple[Sch, dict]:
     _place_pack_entry(sch, refs)
     _place_ldo(sch, refs)
     _place_reference(sch, refs)
+    _place_gnd_snubber(sch, refs)
     _place_annotations(sch)
 
     # PWR_FLAGs: only nets that carry a power_in pin and no power_out pin. VBAT (LP2951 IN,

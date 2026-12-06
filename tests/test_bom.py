@@ -209,8 +209,10 @@ def test_parser_actually_sees_the_board():
     # 142 until NP-F power (2026-12-06), which removed the USB charger, the doubler and their
     # indicators and added the pack entry, ideal diode and holdover bank: 131; the GND_SW
     # clamp Schottky (Task 2 fix round 1) makes 132; the swap marker's 14 parts (plan Task 4:
-    # 2 ICs, 1 diode, 1 film cap, 8 R, 2 C) make 146.
-    assert len(parts) == 146, f"expected exactly 146 placed components, parsed {len(parts)}"
+    # 2 ICs, 1 diode, 1 film cap, 8 R, 2 C) make 146. Task 5's controller rulings add the
+    # rail-failure override (TLV7041, its 909k/1.05M divider, its bypass cap) and the GND_SW
+    # snubber (100 ohm, 1 uF): 152.
+    assert len(parts) == 152, f"expected exactly 152 placed components, parsed {len(parts)}"
     assert any(p["ref"] == "U5" for p in parts), "U5 (ADXL354) not found -- parser is wrong"
 
 

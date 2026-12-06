@@ -34,6 +34,11 @@ Scenario keywords (all optional):
   override                      "switch" (default) or "wire" (COM tied to NC, for comparison)
   motion_g                      (amplitude_g, f_Hz) sine on all three axes (swap_step only)
   jp2                           "default" (1.0 g FS) or "alt" (0.25 g FS)    (swap_step only)
+  rail_fail                     False: leave the TLV7041 rail-failure override out (comparison)
+  snubber                       False: leave the GND_SW snubber's 1 uF out (comparison)
+  gate_junction                 False: LTC4412HV without the assumed GND-GATE junction
+  cc_f                          the three LTC1966 coupling caps at this value (F) instead of the
+                                netlist's (comparison; swap_step only)
   t_stop, tmax                  analysis length and maximum step (s)
 """
 from __future__ import annotations
@@ -97,6 +102,11 @@ LP2951_KNEE = 0.02
 # Comparator internal hysteresis and offset used in the (nominal) runs: SLVSE13J §5.9 typ.
 TLV7032_VHYS = 0.010
 TLV7032_VIO = 0.0
+# The rail-failure override (Task 5 ruling C1): SLVSE13J §5.7 single-channel VHYS 7 mV typ.
+TLV7041_VHYS = 0.007
+TLV7041_VIO = 0.0
+#: SLVSE13J Table 4-1, SOT-23 column: OUT is pin 1 (the stock symbol leaves it unnamed).
+TLV7041_OUT_PIN = "1"
 # ADXL354: 0 g output = V1P8ANA / 2 = 0.9 V, taken as a fraction of +3V0REF (models.lib);
 # sensitivity 400 mV/g at +/-2 g (Table 1 typ).
 ADXL354_K0 = 0.9 / B.V_REF3V0
@@ -215,6 +225,10 @@ def _check_against_budget(d: Design) -> None:
         (d.value_between("PACK_F", "AGND", "C"), B.ENTRY_C_F),
         (d.value_between("VBAT", "VBAT_SENSE"), B.VBAT_SENSE_R_HI),
         (d.value_between("VBAT_SENSE", "AGND"), B.VBAT_SENSE_R_LO),
+        (d.value_between("VBAT", "VBAT_UV"), B.RAIL_FAIL_R_HI),
+        (d.value_between("VBAT_UV", "AGND"), B.RAIL_FAIL_R_LO),
+        (d.value_between("GND_SW", "GND_SW_RC"), B.GND_SW_SNUB_R),
+        (d.value_between("GND_SW_RC", "PACK_ID", "C"), B.GND_SW_SNUB_C),
     ]
     cells = d.by_mpn(B.PARTS["bank_cell"].mpn)
     assert len(cells) == B.BANK_CELLS_IN_SERIES, cells
@@ -393,6 +407,7 @@ def _power_path(d: Design, sc: dict) -> tuple:
     _check_against_budget(d)
     tlv, sw, ldo_ref = d.one("TLV7032DGKR"), d.one("TS12A12511DCNR"), d.one("LP2951ACM/NOPB")
     ref30 = d.one("REF3030AIDBZR")
+    uv = d.one(B.PARTS["rail_fail_comparator"].mpn)
     ideal, fet, gate = d.one(B.PARTS["ideal_diode"].mpn), d.one(B.PARTS["ideal_diode_fet"].mpn), d.one(B.PARTS["power_gate"].mpn)
     sw1, pack_j = d.one(B.PARTS["sw1"].mpn), d.one(B.PARTS["pack_conn"].mpn)
     buf_u = [r for r in d.by_mpn("MCP6004-I/SL") if "BUF_IN" in d.nets(r)]
@@ -402,7 +417,7 @@ def _power_path(d: Design, sc: dict) -> tuple:
     out_filt = nc
 
     seeds = set()
-    for r in (ideal, fet, gate, sw1, tlv):
+    for r in (ideal, fet, gate, sw1, tlv, uv):
         seeds |= set(d.nets(r))
     for r in d.by_mpn(B.PARTS["bank_cell"].mpn):
         seeds |= set(d.nets(r))
@@ -415,7 +430,11 @@ def _power_path(d: Design, sc: dict) -> tuple:
     nets = _closure(d, seeds - set(RAILS), stops) | set(RAILS)
     nets.discard("unconnected")
     allowed = nets | {out_filt}
-    passives = _passives(d, nets - {"AGND"}, allowed, sc, skip=set())
+    skip = set()
+    if not sc["snubber"]:   # comparison run: the GND_SW snubber's capacitor left out
+        skip = set(d.between("GND_SW_RC", "PACK_ID", "C"))
+        assert len(skip) == 1, skip
+    passives = _passives(d, nets - {"AGND"}, allowed, sc, skip=skip)
 
     lp = _ldo_params(d)
     ldo = (f"X{lp['ref']} {safe(lp['vin'])} {safe(lp['vout'])} LP2951 PARAMS: VSET={lp['VSET']:.6g} "
@@ -426,7 +445,7 @@ def _power_path(d: Design, sc: dict) -> tuple:
     p5 = safe(d.fn(ref30, "IN"))
     actives = [
         f"X{ideal} {safe(d.fn(ideal, 'VIN'))} {safe(d.fn(ideal, 'SENSE'))} {safe(d.fn(ideal, 'GATE'))} "
-        f"{safe(d.fn(ideal, 'GND'))} LTC4412HV",
+        f"{safe(d.fn(ideal, 'GND'))} {'LTC4412HV' if sc['gate_junction'] else 'LTC4412HV_NOJ'}",
         f"* {fet}: AO4407A, drain on the pack side, source on the bank side (body diode charges the bank)",
         f"X{fet} {safe(d.fn(fet, 'D'))} {safe(d.fn(fet, 'G'))} {safe(d.fn(fet, 'S'))} AO4407A",
         "* back-feed that can hold the pack side up once the pack leaves: LTC4412HV ILEAK (3 uA) +",
@@ -448,6 +467,13 @@ def _power_path(d: Design, sc: dict) -> tuple:
         f"{safe(d.fn(tlv, 'VCC'))} {safe(d.fn(tlv, 'VEE'))} TLV7032_CH PARAMS: VHYS={TLV7032_VHYS} VIO={TLV7032_VIO}",
         _opamp(d, buf, bu),
     ]
+    if sc["rail_fail"]:
+        actives.append(
+            f"X{uv} {safe(d.fn(uv, '+'))} {safe(d.fn(uv, '-'))} {safe(d.pin(uv, TLV7041_OUT_PIN))} "
+            f"{safe(d.fn(uv, 'V+'))} {safe(d.fn(uv, 'V-'))} TLV7041_CH PARAMS: "
+            f"VHYS={TLV7041_VHYS} VIO={TLV7041_VIO}")
+    else:
+        actives.append(f"* {uv} (rail-failure override) omitted: comparison run")
     if sc["override"] == "switch":
         actives.append(f"X{sw} {safe(com)} {safe(nc)} {safe(no)} {safe(sw_in)} TS12A12511")
     elif sc["override"] == "wire":
@@ -525,7 +551,8 @@ def _steady_state_ic(d: Design, sc: dict, lp: dict, ideal: str, ldo_ref: str, re
     r_fb = d.value_between(p5, fb) + d.value_between(fb, "AGND")
     i_vbat = (i_out + vset / r_fb + vset / (B.HOLD_TH_R_HI + B.HOLD_TH_R_LO)
               + B.V_REF3V0 / (B.MARK_R_HI + B.MARK_R_LO) + B.V_REF3V0 / (B.PACK_REF_R_HI + B.PACK_REF_R_LO)
-              + sc["v_out_pack"] / (B.VBAT_SENSE_R_HI + B.VBAT_SENSE_R_LO))
+              + sc["v_out_pack"] / (B.VBAT_SENSE_R_HI + B.VBAT_SENSE_R_LO)
+              + sc["v_out_pack"] / (B.RAIL_FAIL_R_HI + B.RAIL_FAIL_R_LO))
     v0 = sc["v_out_pack"]
     cells = d.by_mpn(B.PARTS["bank_cell"].mpn)
     _, _, r_leak = _bank_cell(1.0, 0.4, parse_value(d.fields[cells[0]]["I_leak_max"]), "nom")
@@ -556,7 +583,7 @@ def _steady_state_ic(d: Design, sc: dict, lp: dict, ideal: str, ldo_ref: str, re
 def _settled_ic(d: Design, sc: dict, nets: set[str]) -> str:
     """`.ic` from the end of a 3 s pre-run with the same pack seated and nothing happening
     (itself started from _steady_state_ic). So t = 0 of the real run is settled to well under
-    a microvolt on the rails, and a slow node downstream (the LTC1966's 8 s input recovery in
+    a microvolt on the rails, and a slow node downstream (the LTC1966's 0.8 s input recovery in
     swap_step) does not carry a start-up artifact into the 'before' half of a comparison."""
     keep = ("v_out_pack", "bank", "corner")
     pre = simulate("power_path", **{k: sc[k] for k in keep}, t_stop=3.0, _prerun=True)
@@ -617,7 +644,18 @@ def _swap_step(d: Design, sc: dict) -> tuple:
     for r in rms:
         out = d.fn(r, "V_{OUT}")
         cave_refs |= set(d.between(out, "AGND", "C"))
-    passives = _passives(d, nets, allowed, sc, skip=cave_refs)
+    cc_lines = []
+    if sc["cc_f"] is not None:   # comparison run: the LTC1966 coupling caps at another value
+        for r in rms:
+            in1 = d.fn(r, "IN1")
+            cc = [ref for ref in d.part if d.part[ref] == ("Device", "C") and ref in d.pins
+                  and in1 in d.nets(ref)]
+            assert len(cc) == 1, (r, cc)
+            a_, b_ = d.nets(cc[0])
+            cave_refs.add(cc[0])
+            cc_lines.append(f"C{cc[0]} {safe(a_)} {safe(b_)} {sc['cc_f']:.6g}  ; {d.value[cc[0]]} "
+                            f"replaced (comparison run)")
+    passives = _passives(d, nets, allowed, sc, skip=cave_refs) + cc_lines
     # bypass capacitors across the replayed (ideal) rails do nothing; skip them
     passives = [p for p in passives if not (p.startswith("C") and
                 set(p.split()[1:3]) <= {safe(n) for n in RAILS})]
@@ -662,7 +700,8 @@ def _swap_step(d: Design, sc: dict) -> tuple:
 _DEFAULTS = dict(pack_out_at_s=None, pack_in_at_s=None, v_out_pack=B.V_PACK_MAX,
                  v_in_pack=B.V_PACK_MAX, bounce=(), sw1_off_at_s=None, bank_v0=None, bank=None,
                  corner="nom", out_filt_sine=None, override="switch", motion_g=None, jp2="default",
-                 t_stop=None, tmax=1e-3, _prerun=False)
+                 t_stop=None, tmax=1e-3, _prerun=False, rail_fail=True, snubber=True,
+                 gate_junction=True, cc_f=None)
 _MEMO: dict[str, dict[str, np.ndarray]] = {}
 
 
@@ -808,8 +847,29 @@ def results() -> dict[str, float]:
         "inrush.p5v5_in_regulation_after_s": first_crossing(i["time"], i["+5V5"] >= B.V5V5_MIN, t_in) - t_in,
         "inrush.swap_max_V": float(i["SWAP"].max()),
     })
+    # C3: in-band gain with the 0.1 uF coupling caps against 1 uF (0.25 g sine on all axes)
+    ts = 12.0
+    rest = float(np.mean(window(simulate("swap_step", t_stop=ts), ts - 2, ts)["SHOOK_OUT"]))
+    for fz in (2.0, 10.0):
+        above = {}
+        for cc in (None, 1e-6):
+            s_ = simulate("swap_step", motion_g=(0.25, fz), t_stop=ts, cc_f=cc)
+            above[cc] = float(np.mean(window(s_, ts - 2, ts)["SHOOK_OUT"])) - rest
+        out[f"cc.{fz:g}Hz.above_rest_0u1_mV"] = above[None] * 1e3
+        out[f"cc.{fz:g}Hz.above_rest_1u_mV"] = above[1e-6] * 1e3
+        out[f"cc.{fz:g}Hz.change_pct"] = (above[None] / above[1e-6] - 1) * 100
     for bank in ("eol", "nom"):
         o = simulate("power_path", pack_out_at_s=rm, v_out_pack=vout, bank=bank, t_stop=301.0, tmax=10e-3)
+        out[f"overlong.{bank}.trip_after_s"] = first_crossing(
+            o["time"], o["MARK_V"] < 0.05, rm) - rm   # the override sinks the marker level
+        t_lv = first_crossing(o["time"], o["+5V5"] < B.V5V5_MIN, rm)
+        lo = window(o, t_lv + 2.0, rm + 60.0)["SHOOK_OUT"]
+        out[f"overlong.{bank}.out_max_leave_plus_2s_to_60s_mV"] = float(lo.max() * 1e3)
+        tail = window(o, t_lv + 2.0, o["time"][-1])
+        hi = tail["time"][tail["SHOOK_OUT"] >= 0.05]
+        out[f"overlong.{bank}.tail_out_max_mV"] = float(tail["SHOOK_OUT"].max() * 1e3)
+        out[f"overlong.{bank}.tail_ge_50mV_from_s"] = float(hi[0] - rm) if hi.size else float("nan")
+        out[f"overlong.{bank}.tail_ge_50mV_to_s"] = float(hi[-1] - rm) if hi.size else float("nan")
         out[f"overlong.{bank}.out_at_60s_mV"] = float(np.interp(rm + 60, o["time"], o["SHOOK_OUT"]) * 1e3)
         out[f"overlong.{bank}.vbat_at_60s"] = float(np.interp(rm + 60, o["time"], o["VBAT"]))
         out[f"overlong.{bank}.p5v5_below_min_after_s"] = first_crossing(o["time"], o["+5V5"] < B.V5V5_MIN, rm) - rm
@@ -821,6 +881,13 @@ def results() -> dict[str, float]:
     out["off.out_max_after_1s_mV"] = float(window(f, t_off + 1.0, t_off + 1.5)["SHOOK_OUT"].max() * 1e3)
     out["off.gate_minus_gndsw_min_V"] = float(np.min(f["ID_GATE"] - f["GND_SW"]))
     out["off.swap_max_V"] = float(f["SWAP"].max())
+    for tag, kw_ in (("nojunction", dict(gate_junction=False)), ("nosnubber", dict(snubber=False)),
+                     ("nosnubber_nojunction", dict(snubber=False, gate_junction=False))):
+        g = simulate("power_path", sw1_off_at_s=t_off, t_stop=t_off + 1.5, **kw_)
+        dg = g["ID_GATE"] - g["GND_SW"]
+        below = g["time"][dg < B.LTC4412_GATE_MIN_V]
+        out[f"off.{tag}.gate_minus_gndsw_min_V"] = float(dg.min())
+        out[f"off.{tag}.below_abs_max_for_ms"] = float((below.max() - below.min()) * 1e3) if below.size else 0.0
     return out
 
 

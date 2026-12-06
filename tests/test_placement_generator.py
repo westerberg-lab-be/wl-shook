@@ -242,7 +242,9 @@ def test_every_part_stays_inside_its_own_floorplan_region(generated, sheet_of):
     # stays with the output buffer, in REGION_DETECTOR.
     _dt_sch, dt = gen._detector.build()
     in_marker = {dt["u_mark_cmp"], dt["hold_d"], *dt["mark_sense_r"], *dt["hold_rc"],
-                 *dt["hold_th_r"], dt["mark_byp_c"][0]}
+                 *dt["hold_th_r"], dt["mark_byp_c"][0],
+                 # the rail-failure override (Task 5 ruling C1), packed beside the hold timer
+                 dt["u_rail_fail"], *dt["rail_fail_r"], dt["rail_fail_c"]}
     _w, board_h = BOARD_OUTLINE_MM
 
     outside = []

@@ -79,15 +79,33 @@ def test_marker_sits_at_an_eighth_of_a_volt():
     assert abs(np.mean(w["SHOOK_OUT"]) - MARK_NOM) <= MARK_TOL
 
 
-def test_output_returns_to_rest_within_ten_millivolts_after_the_hold():
+@pytest.mark.parametrize("jp2", ["default", "alt"])
+def test_output_returns_to_rest_within_ten_millivolts_after_the_hold(jp2):
+    """§8.4(c) at both full-scale settings (Task 5 ruling C3: JP2's 0.25 g setting multiplies
+    the LTC1966 input-recovery step by four; the 0.1 uF coupling caps keep it under 10 mV)."""
     r = simulate("swap_step", pack_out_at_s=REMOVE, pack_in_at_s=REMOVE + ABSENT,
-                 v_out_pack=V_OUT_PACK, v_in_pack=V_IN_PACK)
+                 v_out_pack=V_OUT_PACK, v_in_pack=V_IN_PACK, jp2=jp2)
     rest = np.mean(window(r, 0.5, REMOVE)["SHOOK_OUT"])
     t_in = REMOVE + ABSENT
     t_release = first_crossing(r["time"], r["SWAP"] < 2.5, after=t_in)
     assert t_release is not None
     after = window(r, t_release + 0.010, r["time"][-1])
     assert np.max(np.abs(after["SHOOK_OUT"] - rest)) <= 0.010
+
+
+@pytest.mark.parametrize("f_hz", [2.0, 10.0])
+def test_the_0p1uf_coupling_caps_move_in_band_gain_by_under_one_percent(f_hz):
+    """Task 5 ruling C3: the LTC1966 coupling caps went 1 uF -> 0.1 uF. The same 0.25 g sine on
+    all three axes, at the 2 Hz and 10 Hz band edges, run with the netlist's 0.1 uF and with
+    1 uF in its place: the output above rest changes by < 1 %."""
+    t_stop = 12.0
+    rest = np.mean(window(simulate("swap_step", t_stop=t_stop), t_stop - 2, t_stop)["SHOOK_OUT"])
+    above = {}
+    for cc in (None, 1e-6):
+        r = simulate("swap_step", motion_g=(0.25, f_hz), t_stop=t_stop, cc_f=cc)
+        above[cc] = np.mean(window(r, t_stop - 2, t_stop)["SHOOK_OUT"]) - rest
+    assert above[1e-6] > 0.1, "the motion did not reach the output: the comparison is vacuous"
+    assert abs(above[None] / above[1e-6] - 1) < 0.01
 
 
 def test_override_path_leaves_normal_output_unchanged():
@@ -128,25 +146,60 @@ def test_first_insertion_into_an_empty_bank_is_current_limited():
     assert np.max(window(r, t_in + 2e-6, 3.0)["I(pack)"]) <= B.inrush_peak_a()
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "DESIGN MISS, simulated, not fixable by a value (task-5-report.md Concern 1; results.md): 60 s "
-    "after removal the bank (nominal C, 10 mA) is still at ~4.4 V, +3V0REF still regulates and "
-    "the marker is still on (0.124 V), so the record reads 'swapping', not 'dead'. The output "
-    "falls below 50 mV only ~100 s (end-of-life bank) to ~160 s (nominal) after removal. Making "
-    "it read dead when the holdover is exhausted needs new circuitry (e.g. the LP2951's unused "
-    "ERROR output gating the output) -- a topology decision for the controller. Strict: this "
-    "flips to a failure the day the design meets the requirement, so the marker comes off."))
-def test_an_overlong_swap_reads_as_dead_not_as_a_swap():
+def _overlong(bank: str, rail_fail: bool = True):
     t_in = REMOVE + 60.0
-    r = simulate("power_path", pack_out_at_s=REMOVE, pack_in_at_s=t_in,
-                 v_out_pack=V_OUT_PACK, v_in_pack=V_IN_PACK, bank="nom", t_stop=t_in + 0.5)
-    assert np.max(window(r, t_in - 0.5, t_in)["SHOOK_OUT"]) < 0.05
+    r = simulate("power_path", pack_out_at_s=REMOVE, pack_in_at_s=t_in, v_out_pack=V_OUT_PACK,
+                 v_in_pack=V_IN_PACK, bank=bank, t_stop=t_in + 0.5, rail_fail=rail_fail)
+    t_leave = first_crossing(r["time"], r["+5V5"] < B.V5V5_MIN, REMOVE)
+    return r, t_in, t_leave
+
+
+@pytest.mark.parametrize("bank", ["nom", "eol"])
+def test_an_overlong_swap_reads_as_dead_not_as_a_swap(bank):
+    """Task 5 ruling C1: in a 60 s absence the holdover runs out, and the record must then read
+    dead, not 'swapping': SHOOK_OUT < 50 mV from 2 s after +5V5 leaves regulation until the
+    pack returns, on a nominal and on an end-of-life bank. The rail-failure override (TLV7041)
+    sinks the marker level once VBAT falls below its trip, which npf_budget places above the
+    VBAT at which +5V5 leaves regulation."""
+    r, t_in, t_leave = _overlong(bank)
+    assert t_leave is not None and t_leave < t_in - 2.0, (
+        f"+5V5 never left regulation in the 60 s absence ({bank} bank): the scenario tests nothing")
+    assert np.max(window(r, t_leave + 2.0, t_in)["SHOOK_OUT"]) < 0.05
+
+
+def test_without_the_override_an_overlong_swap_still_reads_as_a_swap():
+    """Guards the test above against passing vacuously: the same bench with the TLV7041 left
+    out still shows the marker (~0.124 V) after +5V5 has left regulation -- the design miss the
+    override fixes."""
+    r, t_in, t_leave = _overlong("nom", rail_fail=False)
+    assert t_leave is not None
+    assert np.max(window(r, t_leave + 2.0, t_in)["SHOOK_OUT"]) >= 0.05
 
 
 def test_switching_off_drops_the_output_within_one_second():
     t_off = 1.0
     r = simulate("power_path", sw1_off_at_s=t_off, t_stop=t_off + 1.5)
     assert np.max(window(r, t_off + 1.0, t_off + 1.5)["SHOOK_OUT"]) < 0.05
+
+
+@pytest.mark.parametrize("gate_junction", [True, False], ids=["junction", "no-junction"])
+def test_switching_off_keeps_the_ltc4412_gate_inside_its_absolute_maximum(gate_junction):
+    """Task 5 ruling C4. 4412hvfs: GATE -0.3 V minimum, referenced to GND. When SW1 opens with
+    a pack seated the controller's GND (GND_SW) is released while its GATE can only follow
+    through 1.5 M into the FET's gate charge; the 100 ohm + 1 uF snubber to PACK_ID slows GND_SW
+    so GATE - GND stays above -0.3 V. Held with and without the GND-GATE junction models.lib
+    assumes (the datasheet documents none)."""
+    t_off = 1.0
+    r = simulate("power_path", sw1_off_at_s=t_off, t_stop=t_off + 1.5, gate_junction=gate_junction)
+    assert np.min(r["ID_GATE"] - r["GND_SW"]) >= B.LTC4412_GATE_MIN_V
+
+
+def test_without_the_snubber_switching_off_breaks_the_gate_absolute_maximum():
+    """Guards the test above against passing vacuously: the same bench with the snubber's
+    capacitor left out takes GATE below GND by more than 0.3 V (the excursion C4 fixes)."""
+    t_off = 1.0
+    r = simulate("power_path", sw1_off_at_s=t_off, t_stop=t_off + 1.5, snubber=False)
+    assert np.min(r["ID_GATE"] - r["GND_SW"]) < B.LTC4412_GATE_MIN_V
 
 
 def test_plate_contacts_go_dead_once_the_pack_is_off():

@@ -43,7 +43,7 @@ def test_hold_time_stays_inside_its_window_at_every_corner():
 
 
 def test_every_new_ic_is_certified_non_switching():
-    ics = {"ideal_diode", "marker_comparator", "marker_switch"}
+    ics = {"ideal_diode", "marker_comparator", "marker_switch", "rail_fail_comparator"}
     for role in ics & B.PARTS.keys():
         assert B.PARTS[role].mpn in B.NON_SWITCHING
 
@@ -73,3 +73,24 @@ def test_the_gnd_clamp_keeps_ltc4412_gate_inside_its_absolute_maximum():
     (the datasheet tabulates no cold VF maximum)."""
     assert B.gnd_clamp_current_max_a() >= B.V_PACK_MAX / B.PACK_BLEED_R
     assert -B.gnd_clamp_vf_max_v() > B.LTC4412_GATE_MIN_V
+
+
+def test_the_rail_failure_trip_sits_between_the_regulation_floor_and_the_swap_cue():
+    """Task 5 ruling C1. Worst-case low trip above the VBAT at which +5V5 leaves regulation
+    (so SHOOK_OUT reads dead before the rail goes out of spec); worst-case high trip below
+    v_min_ldo() (so a 15 s swap on an end-of-life bank never trips it)."""
+    assert B.rail_fail_trip_v("min") > B.rail_fail_trip_floor_v()
+    assert B.rail_fail_trip_v("max") < B.v_min_ldo()
+    assert B.rail_fail_trip_v("min") < B.rail_fail_trip_v("nom") < B.rail_fail_trip_v("max")
+    assert "TLV7041DBVR" in B.NON_SWITCHING
+
+
+def test_the_rail_failure_divider_does_not_draw_from_the_pack_while_off():
+    """It hangs on VBAT, downstream of SW1: it is a load while ON, never OFF drain."""
+    assert "rail_fail_comparator" not in B.OFF_DRAIN_UA
+    assert B.design_load_a() >= 10e-3
+
+
+def test_the_gnd_sw_snubber_discharge_stays_inside_the_bss138_rating():
+    """Task 5 ruling C4: the BSS138 dumps the snubber cap when SW1 closes."""
+    assert B.gnd_sw_snub_peak_a() <= B.BSS138_ID_MAX_A

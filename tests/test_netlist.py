@@ -1114,10 +1114,13 @@ def _gated_controller_return(pads: dict, fields: dict, pinfn: dict) -> dict:
         VBAT (downstream of SW1, so it is off while SW1 is OFF);
       - every resistor on it has its other end on PACK_F (the bleed: returned through the
         FET, so it too draws only while ON);
-      - the only other part is the GND clamp Schottky, anode on that net and cathode on
-        PACK_ID: current through it charges the bank, it is not a path to ground.
+      - the GND clamp Schottky, anode on that net and cathode on PACK_ID: current through it
+        charges the bank, it is not a path to ground;
+      - the switch-off snubber (Task 5 ruling C4): a resistor whose other end is a private net
+        holding nothing but one capacitor, whose other end is PACK_ID. A capacitor passes no
+        DC, and it returns to PACK_ID, not AGND, so it is not a path the switch must open.
     Anything else on the net fails. Parts are resolved by MPN and pin NAME, never by designator.
-    Returns {"net", "gate_fet", "bleed", "clamp"}.
+    Returns {"net", "gate_fet", "bleed", "clamp", "snubber"}.
     """
     ctl = _one_by_mpn(fields, "ideal_diode")
     gnd = _pad_named(pads, pinfn, ctl, "GND")
@@ -1129,7 +1132,7 @@ def _gated_controller_return(pads: dict, fields: dict, pinfn: dict) -> dict:
         f"{ctl}'s GND is AGND itself: its 19-32 uA quiescent then drains the pack with SW1 OFF, "
         f"and npf_budget.OFF_DRAIN_UA['ideal_diode'] = 0.0 is false"
     )
-    gate_fets, bleed, clamp, other = [], [], [], []
+    gate_fets, bleed, clamp, snubber, other = [], [], [], [], []
     for ref in sorted(r for r, bp in pads.items() if r != ctl and net in bp.values()):
         prefix = ref.rstrip("0123456789")
         nets = set(pads[ref].values())
@@ -1147,6 +1150,13 @@ def _gated_controller_return(pads: dict, fields: dict, pinfn: dict) -> dict:
                 and _pad_named(pads, pinfn, ref, "K") == ["PACK_ID"]:
             clamp.append(ref)
             continue
+        elif prefix == "R" and len(pads[ref]) == 2 and len(nets - {net}) == 1:
+            mid = next(iter(nets - {net}))
+            on_mid = [r for r, bp in pads.items() if r != ref and mid in bp.values()]
+            if len(on_mid) == 1 and on_mid[0].rstrip("0123456789") == "C" \
+                    and set(pads[on_mid[0]].values()) == {mid, "PACK_ID"}:
+                snubber.append((ref, on_mid[0]))
+                continue
         other.append(f"{ref} {pads[ref]}")
     assert not other, (
         f"parts on {ctl}'s GND net {net!r} that are not the VBAT-gated return, a PACK_F bleed "
@@ -1159,7 +1169,8 @@ def _gated_controller_return(pads: dict, fields: dict, pinfn: dict) -> dict:
         f"{net!r} needs the {npf_budget.PARTS['gnd_clamp'].mpn} clamp to PACK_ID (the GATE "
         f"-0.3 V absolute maximum while SW1 is OFF), found {clamp}"
     )
-    return {"net": net, "gate_fet": gate_fets[0], "bleed": set(bleed), "clamp": clamp[0]}
+    return {"net": net, "gate_fet": gate_fets[0], "bleed": set(bleed), "clamp": clamp[0],
+            "snubber": snubber}
 
 
 def test_the_ideal_diode_controller_returns_to_agnd_only_through_the_vbat_gated_fet():
@@ -1168,6 +1179,25 @@ def test_the_ideal_diode_controller_returns_to_agnd_only_through_the_vbat_gated_
     _ensure_netlist()
     _gated_controller_return(parse_netlist(NETLIST), parse_component_fields(NETLIST),
                              _pin_functions())
+
+
+def test_gnd_sw_is_snubbed_to_pack_id_with_the_budgeted_values():
+    """Task 5 ruling C4: when SW1 opens with a pack seated, the bleed lifts the controller's
+    GND in microseconds while its GATE follows through 1.5 M into the FET's ~2 nF (~3 ms), so
+    GATE sat up to 0.40 V below GND (simulated) -- past the LTC4412HV's -0.3 V absolute
+    maximum. The fix is one series R-C from that GND net to PACK_ID. Pinned by function:
+    exactly one, values from npf_budget, and the C rated for the full pack voltage."""
+    _ensure_netlist()
+    pads, fields = parse_netlist(NETLIST), parse_component_fields(NETLIST)
+    values = parse_component_values(NETLIST)
+    gated = _gated_controller_return(pads, fields, _pin_functions())
+    assert len(gated["snubber"]) == 1, f"expected one GND_SW snubber, found {gated['snubber']}"
+    r, c = gated["snubber"][0]
+    assert _si_value(values[r]) == pytest.approx(npf_budget.GND_SW_SNUB_R, rel=1e-6), (r, values[r])
+    assert _si_value(values[c]) == pytest.approx(npf_budget.GND_SW_SNUB_C, rel=1e-6), (c, values[c])
+    assert fields[c].get("Voltage") == "50V", f"{c} sits across up to 8.4 V: {fields[c]}"
+    # The BSS138 discharges it when SW1 closes: the 100 ohm bounds that pulse.
+    assert npf_budget.gnd_sw_snub_peak_a() <= npf_budget.BSS138_ID_MAX_A
 
 
 def _off_drain_unbudgeted(pads: dict, fields: dict, pinfn: dict) -> list[str]:
@@ -1425,3 +1455,80 @@ def test_hold_timer_values_match_the_budget():
     _, th_lo = _part_between(pads, values, th, "AGND", "R")
     assert (th_hi, th_lo) == (npf_budget.HOLD_TH_R_HI, npf_budget.HOLD_TH_R_LO)
     assert th_lo / (th_hi + th_lo) == pytest.approx(npf_budget.HOLD_TH_RATIO)
+
+
+#: SLVSE13J Table 4-1, SOT-23 (DBV) column: OUT is pin 1. The stock KiCad symbol leaves that
+#: pin unnamed, so it alone is identified by number; every other pin is read by name.
+_TLV7041_OUT_PIN = "1"
+
+
+def test_rail_failure_override_reads_vbat_against_the_reference_and_sinks_the_marker():
+    """Task 5 ruling C1: an exhausted holdover must read dead (< 50 mV), not as a swap. A
+    TLV7041 open-drain comparator compares VBAT (through npf_budget's 0.1 % divider) with
+    +3V0REF and, below the trip, sinks MARK_V -- the marker level -- to AGND. Pinned by
+    function: the divider tap on IN+, the reference on IN-, the open drain on MARK_V (so the
+    override acts only through the SPDT's NO throw, never on the normal signal), supplied
+    from +5V5/AGND (downstream of SW1: nothing new draws from the pack while OFF), and the
+    trip the netlist's own values realize inside npf_budget's window."""
+    pads, values, fields, pinfn, _cmp, _sw = _marker_parts()
+    u = _one_by_mpn(fields, "rail_fail_comparator")
+    assert pads[u][_TLV7041_OUT_PIN] == "MARK_V", f"{u} OUT (pin 1) is on {pads[u]['1']!r}"
+    assert _named(pads, pinfn, u, "-") == "+3V0REF"
+    tap = _named(pads, pinfn, u, "+")
+    assert _named(pads, pinfn, u, "V+") == "+5V5"
+    assert _named(pads, pinfn, u, "V-") == "AGND"
+    _, r_hi = _part_between(pads, values, "VBAT", tap, "R")
+    _, r_lo = _part_between(pads, values, tap, "AGND", "R")
+    assert (r_hi, r_lo) == (npf_budget.RAIL_FAIL_R_HI, npf_budget.RAIL_FAIL_R_LO)
+    on_tap = sorted(r for r, bp in pads.items() if tap in bp.values())
+    assert len(on_tap) == 3, f"{tap} must hold only the divider and IN+, has {on_tap}"
+    for ref in on_tap:
+        if ref != u:
+            assert fields[ref].get("Tolerance") == "0.1%", f"{ref}: {fields[ref]}"
+    trip = npf_budget.V_REF3V0 * (r_hi + r_lo) / r_lo
+    assert npf_budget.rail_fail_trip_floor_v() < trip < npf_budget.v_min_ldo(), (
+        f"nominal trip {trip:.4f} V outside the window "
+        f"{npf_budget.rail_fail_trip_floor_v():.4f}..{npf_budget.v_min_ldo():.4f} V"
+    )
+    # MARK_V carries nothing new but this output: the override is the only sink added.
+    on_mark = sorted(r for r, bp in pads.items() if "MARK_V" in bp.values())
+    assert u in on_mark and len(on_mark) == 4, (
+        f"MARK_V should hold the marker divider (2 R), the SPDT and the override: {on_mark}"
+    )
+
+
+#: LTC1966 ZIN(diff) = 8 Mohm TYPICAL (Electrical Characteristics, p.3, as cited in
+#: gen_shook_detector.py). No minimum is specified; this is the figure the ruling's in-band
+#: gain condition is evaluated at.
+_LTC1966_ZIN_TYP = 8e6
+
+
+def _coupling_gain(c: float, f: float, zin: float = _LTC1966_ZIN_TYP) -> float:
+    wt = 2 * math.pi * f * c * zin
+    return wt / math.sqrt(1 + wt * wt)
+
+
+def test_ltc1966_coupling_caps_are_0p1uf_and_keep_in_band_gain_within_one_percent():
+    """Task 5 ruling C3: the three coupling caps went 1 uF -> 0.1 uF so a pack swap's +5V5
+    step settles under 10 mV at both JP2 full-scale settings. Each LTC1966's IN1 carries
+    exactly one capacitor, 0.1 uF; against ZIN 8 Mohm typ that is a 0.199 Hz corner, and the
+    in-band gain at 2 Hz and 10 Hz moves by < 1 % from the 1 uF design -- at nominal Cc and at
+    its -10 % tolerance."""
+    _ensure_netlist()
+    pads, values, fields = parse_netlist(NETLIST), parse_component_values(NETLIST), \
+        parse_component_fields(NETLIST)
+    pinfn = _pin_functions()
+    ltcs = _mpn_refs(fields, "LTC1966CMS8#PBF")
+    assert len(ltcs) == 3, f"expected three LTC1966, found {ltcs}"
+    for u in ltcs:
+        in1 = _named(pads, pinfn, u, "IN1")
+        caps = _refs_on_net(pads, in1, "C")
+        assert len(caps) == 1, f"{u} IN1 ({in1}) must be fed by one coupling cap, has {caps}"
+        c = _si_value(values[caps[0]])
+        assert c == pytest.approx(0.1e-6), f"{caps[0]} is {values[caps[0]]}, not 0.1uF"
+        for f in (2.0, 10.0):
+            for cc in (c, 0.9 * c):
+                change = 1 - _coupling_gain(cc, f) / _coupling_gain(1e-6, f)
+                assert abs(change) < 0.01, (
+                    f"{caps[0]} at {cc*1e6:.2f} uF moves the {f:g} Hz gain {change*100:.2f} %"
+                )

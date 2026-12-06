@@ -80,7 +80,7 @@ Rleak mid bot {RLEAK}
 * Omitted: STAT, CTL, the reverse-threshold hysteresis, temperature, IQ's dependence on supply.
 * The pin leakage (ILEAK) is modelled in the bench together with the FET's IDSS.
 * ---------------------------------------------------------------------------------------------
-.subckt LTC4412HV vin sense gate gndpin
+.subckt LTC4412HV_CORE vin sense gate gndpin
 Bvdd vdd 0 V = max(V(vin), V(sense))
 Ben en 0 V = 0.5*(1+tanh((V(vdd)-V(gndpin)-2.5)/0.1))
 Bfrom fsel 0 V = 0.5*(1+tanh((V(vin)-V(sense))/1m))
@@ -97,9 +97,20 @@ Bclamps sense gate I = V(en)*(1-V(fsel))*0.1*max(V(vdd)-7.0-V(gate),0)
 * ASSUMED, not documented: Absolute Maximum Ratings give GATE -0.3 V min referred to GND, which
 * implies a GND-to-GATE junction; it is modelled as a silicon diode so that an unpowered GATE
 * below its own GND is clamped as the real part would clamp it, not left floating. The benches
-* report every excursion of GATE - GND below -0.3 V.
+* report every excursion of GATE - GND below -0.3 V. Task 5 ruling C4 re-read 4412hvfs: the
+* block diagram draws a "LINEAR GATE DRIVER AND VOLTAGE CLAMP" between GATE and the supplies and
+* no GND-GATE junction, and the text describes none -- so the junction stays an assumption, and
+* LTC4412HV_NOJ (no junction) is provided so a bench can report GATE - GND both ways.
+.ends LTC4412HV_CORE
+
+.subckt LTC4412HV vin sense gate gndpin
+Xc vin sense gate gndpin LTC4412HV_CORE
 Dgg gndpin gate D1N4148W
 .ends LTC4412HV
+
+.subckt LTC4412HV_NOJ vin sense gate gndpin
+Xc vin sense gate gndpin LTC4412HV_CORE
+.ends LTC4412HV_NOJ
 
 * ---------------------------------------------------------------------------------------------
 * LP2951 LDO (adjustable, LP2951ACM/NOPB) -- BEHAVIOURAL. Stands for:
@@ -173,6 +184,32 @@ Ro o out 75
 .ends TLV7032_CH
 
 * ---------------------------------------------------------------------------------------------
+* TLV7041 comparator (open drain) -- BEHAVIOURAL (TI SLVSE13J §5.7/§5.8/§6.4, single channel).
+* The rail-failure override (Task 5 ruling C1). Stands for:
+*   - internal hysteresis VHYS, centred on VIO (single: VHYS 2/7/17 mV min/typ/max at 25 C;
+*     VIO +/-8 mV max) -- passed in; the bench uses the typical 7 mV and 0 mV offset;
+*   - propagation delay: the same 3 us first-order lag as TLV7032_CH (irrelevant at the
+*     seconds this part acts on);
+*   - output: open drain to vee, ON when inp < inn, with ROL = 117 ohm (VOL 350 mV max at
+*     3 mA, 5 V: the WORST sink the datasheet allows, so MARK_V is modelled at its highest);
+*     OFF leakage ILKG 100 pA typ into out;
+*   - power-on reset: "the POR circuit keeps the output high impedance" while VS < 1.6 V
+*     (§6.4), released after tON 200 us (the TLV7032_CH lag).
+* Omitted: input bias (2 pA), supply current (0.9 uA max: in the bench's design-load sink),
+* common-mode limits, temperature.
+* ---------------------------------------------------------------------------------------------
+.subckt TLV7041_CH inp inn out vcc vee PARAMS: VHYS=7m VIO=0 TPD=3u TON=200u ROL=117 ILKG=100p
+Bdec s 0 V = 0.5*(1+tanh((V(inp)-V(inn)-{VIO}+{VHYS}*(V(sd)-0.5))/0.2m))
+Rd s sd 1k
+Cd sd 0 {TPD/0.6931/1k}
+Bpor p 0 V = 0.5*(1+tanh((V(vcc)-V(vee)-1.6)/0.02))
+Rp p pd 1k
+Cp pd 0 {TON/0.6931/1k}
+Bod out vee I = (V(out)-V(vee))*(1e-12 + (1/{ROL})*min(max(1-V(sd),0),1)*min(max(V(pd),0),1))
+Ilk out vee {ILKG}
+.ends TLV7041_CH
+
+* ---------------------------------------------------------------------------------------------
 * TS12A12511 SPDT analog switch -- BEHAVIOURAL (TI SCDS248E §6.7, 5 V single supply,
 * -40..85 C). Stands for:
 *   - RON 12.5 ohm max on whichever channel is closed; ROFF 1 Gohm (not specified; the OFF
@@ -214,7 +251,7 @@ Eo out 0 n 0 1
 * Electrical Characteristics p.3) into the real averaging capacitor C_AVE (value passed in from
 * the netlist) -> square root. Differential input impedance 8 Mohm typ (Electrical
 * Characteristics p.3) between IN1 and IN2 -- which is what sets RMSIN's DC level and its
-* 8 s recovery through the 1 uF input coupling capacitor. The mean square is carried at
+* recovery through the 0.1 uF input coupling capacitor (tau 0.8 s; 8 s at the former 1 uF). The mean square is carried at
 * 1e-4 V^2 per volt for numerical resolution; a 0.1 uV floor keeps the square root
 * differentiable at zero.
 * Omitted: the converter's own offset and dead zone at mV inputs, its 85 kohm output impedance

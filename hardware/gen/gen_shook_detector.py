@@ -83,13 +83,21 @@ visible project-wide -- but is not a documented contract net, and Figure 9b's ow
 midsupply reference is the datasheet-recommended, contract-clean way to solve this that
 does not depend on frontend's own internal bias point).
 
-Cc = 1.0uF (ceramic -- "a ceramic chip capacitor will usually suffice" for input
+Cc = 0.1uF (ceramic -- "a ceramic chip capacitor will usually suffice" for input
 coupling, p.15, a DIFFERENT recommendation from the averaging capacitor's own, see
 below). Sized against the datasheet's own formula ("calculate the low frequency coupling
 time constant desired, and divide by the LTC1966 differential input impedance", p.15)
 using ZIN(diff) = 8MOhm typ (Electrical Characteristics table, p.3): corner =
-1/(2*pi*1.0uF*8Mohm) = 0.0199Hz, two decades below the front end's own 2Hz high-pass
-corner -- comfortably out of the way, not stacking with or shifting it.
+1/(2*pi*0.1uF*8Mohm) = 0.199Hz, a decade below the front end's own 2Hz high-pass:
+|H| = 0.9951 at 2 Hz and 0.9998 at 10 Hz, an in-band change of 0.49 % / 0.02 % from the
+1.0uF this was until 2026-12-06. WHY IT SHRANK (Task 5 controller ruling C3, simulated in
+hardware/spice): IN1 reaches its DC level only through Cc into the 8 Mohm (tau = Cc x 8 Mohm),
+while IN2's midsupply divider follows +5V5 at once, so a millivolt step on +5V5 (an NP-F
+re-seat, through the LP2951's line regulation) reads as an RMS input until IN1 catches up. At
+1.0uF (tau 8 s) the output was still 26 mV off rest after the swap hold at the 0.25 g
+full-scale setting; at 0.1uF (tau 0.8 s) it is under 10 mV at both settings. ZIN is a
+typical figure only (no minimum is tabulated): the 2 Hz change stays under 1 % down to
+Cc x ZIN = 0.56 s, i.e. ZIN 22 % below typical with Cc at its -10 % tolerance.
 
 Each axis's own R_bias1/R_bias2 (100k/100k) midsupply node gets a 0.1uF bypass cap to
 AGND -- NOT in the datasheet figure, added here because the LTC1966's IN2 is a switched-
@@ -495,8 +503,8 @@ CONTRACT_NETS = [
 assert len(CONTRACT_NETS) == 12
 
 # PACK_SENSE: the power sheet's unswitched pack-present divider tap (gen_shook_power.py).
-CONSUMED_NETS = ["HP_X", "HP_Y", "HP_Z", "+5V5", "+3V0REF", "AGND", "PACK_SENSE"]
-assert len(CONSUMED_NETS) == 7
+CONSUMED_NETS = ["HP_X", "HP_Y", "HP_Z", "+5V5", "+3V0REF", "AGND", "PACK_SENSE", "VBAT"]
+assert len(CONSUMED_NETS) == 8  # VBAT: the rail-failure override (Task 5 ruling C1)
 
 # ---------------------------------------------------------------------------
 # Footprints -- picked from the part actually being placed, same discipline every
@@ -751,7 +759,7 @@ def _place_rms_axis(sch, refs, axis: str, x: float, y: float, hp_net: str) -> st
     in_net = f"RMSIN_{axis}"  # node between Cc and LTC1966's own IN1 pin
 
     # Input coupling cap (Figure 9b): HP_x --Cc--> IN1.
-    cc = two_pin(sch, "Device", "C", "C", "1.0uF", x - SAT_DX, y - SAT_DY, hp_net, in_net, footprint=FOOTPRINT_C_SMALL)
+    cc = two_pin(sch, "Device", "C", "C", "0.1uF", x - SAT_DX, y - SAT_DY, hp_net, in_net, footprint=FOOTPRINT_C_SMALL)
 
     # Midsupply bias divider for IN2 (Figure 9b's own literal 100k/100k), bypassed.
     r_b1 = two_pin(sch, "Device", "R", "R", "100k", x - SAT_DX, y, "+5V5", bias_net, footprint=FOOTPRINT_R)
@@ -1258,6 +1266,62 @@ def _place_swap_marker(sch, refs, x: float, y: float):
 
 
 # ---------------------------------------------------------------------------
+# Rail-failure override (Task 5 controller ruling C1, 2026-12-06)
+# ---------------------------------------------------------------------------
+X_U_UV, Y_UV = GRID(1100), GRID(360)
+FOOTPRINT_SOT23_5 = B.PARTS["rail_fail_comparator"].footprint
+
+
+def _place_rail_fail(sch, refs):
+    """The swap marker's off-switch for an exhausted holdover (npf_budget "Rail-failure
+    override" has the derivation and the trip window). TLV7041 (open drain) on +5V5/AGND:
+    IN+ = VBAT through 909k/1.05M (0.1 %), IN- = +3V0REF, OUT = MARK_V. While VBAT is above the
+    trip (5.52-5.65 V worst case, 5.60 V nominal) the output is off and the marker untouched;
+    below it the output sinks and pulls MARK_V -- the marker level -- to AGND, so an exhausted
+    holdover reads dead (~0 V) instead of "swapping". In normal operation MARK_V is not on the
+    output at all (the SPDT's NO throw is open), so nothing here adds error to the normal
+    signal. Below VS 1.6 V the comparator's power-on reset leaves the output high-impedance
+    (SLVSE13J §6.4): the override lets go only once +5V5 itself has collapsed.
+    Placed LAST on this sheet so no existing designator moves. Stock KiCad
+    Comparator:TLV7041DBV (extends MCP6566): pin numbers are SLVSE13J Table 4-1's SOT-23
+    column -- OUT 1, V- 2, IN+ 3, IN- 4, V+ 5.
+    """
+    u = sch.next_ref("U")
+    pins = sch.place("Comparator", "TLV7041DBV", u, "TLV7041", X_U_UV, Y_UV,
+                     footprint=FOOTPRINT_SOT23_5,
+                     extra_props={"MPN": B.PARTS["rail_fail_comparator"].mpn,
+                                  "Manufacturer": B.PARTS["rail_fail_comparator"].manufacturer})
+    for pin, net in (("1", "MARK_V"), ("2", "AGND"), ("3", "VBAT_UV"), ("4", "+3V0REF"),
+                     ("5", "+5V5")):
+        sch.label(net, *pin_pos(X_U_UV, Y_UV, pins[pin]))
+    tol = {"Tolerance": f"{B.RAIL_FAIL_R_TOL * 100:g}%"}
+    r_hi = two_pin(sch, "Device", "R", "R", _ohms(B.RAIL_FAIL_R_HI), X_U_UV - SAT_DX, Y_UV - SAT_DY,
+                   "VBAT", "VBAT_UV", footprint=FOOTPRINT_R, extra_props=tol)
+    r_lo = two_pin(sch, "Device", "R", "R", _ohms(B.RAIL_FAIL_R_LO), X_U_UV - SAT_DX, Y_UV,
+                   "VBAT_UV", "AGND", footprint=FOOTPRINT_R, extra_props=tol)
+    c_byp = two_pin(sch, "Device", "C", "C", "0.1uF", X_U_UV + SAT_DX, Y_UV, "+5V5", "AGND",
+                    footprint=FOOTPRINT_C_SMALL)
+    refs["u_rail_fail"] = u
+    refs["rail_fail_r"] = [r_hi, r_lo]
+    refs["rail_fail_c"] = c_byp
+    note = [
+        "RAIL-FAILURE OVERRIDE (Task 5 ruling C1; npf_budget). TLV7041 open drain pulls",
+        f"MARK_V to AGND while VBAT < {B.rail_fail_trip_v('min'):.3f}-{B.rail_fail_trip_v('max'):.3f}V "
+        f"(nominal {B.rail_fail_trip_v('nom'):.3f}V; 909k/1.05M 0.1%",
+        f"vs +3V0REF). Window: above {B.rail_fail_trip_floor_v():.3f}V (+5V5 floor + dropout + SW1,",
+        f"so it acts before +5V5 leaves regulation) and below V_min_LDO {B.v_min_ldo():.3f}V",
+        "(never during a 15 s swap). An exhausted holdover reads ~0V (dead), not the",
+        "marker. Normal operation: MARK_V is off the output (SPDT NO open); 100pA typ",
+        "leakage into MARK_V's ~1k moves the marker ~0.1uV. Below VS 1.6V the POR leaves",
+        "the output open (SLVSE13J 6.4): the override lets go only once +5V5 is gone.",
+    ]
+    y = Y_UV + 2 * SAT_DY
+    for line in note:
+        sch.text(line, X_U_UV, y)
+        y += NOTE_DY
+
+
+# ---------------------------------------------------------------------------
 # On-sheet annotations
 # ---------------------------------------------------------------------------
 #: Top of the swap-marker note: below the marker block (whose lowest part, the switch's
@@ -1406,7 +1470,7 @@ def _place_annotations(sch):
         "INPUT COUPLING (per axis): HP_x arrives riding on frontend's own ~1.5V",
         "VBIAS pedestal (that sheet's single-supply Sallen-Key bias point), not",
         "on AGND. DC-coupling it straight into the LTC1966 would RMS the 1.5V",
-        "pedestal itself, burying the real signal. Cc (1.0uF) AC-couples IN1;",
+        "pedestal itself, burying the real signal. Cc (0.1uF) AC-couples IN1;",
         "IN2 is biased to a LOCAL 100k/100k midsupply reference (LTC1966",
         "datasheet Figure 9b, values verbatim) rather than reaching into",
         "frontend's own VBIAS net -- this sheet's contract only names HP_X/Y/Z.",
@@ -1548,6 +1612,7 @@ def build() -> tuple[Sch, dict]:
     _place_output_filter(sch, refs, X_C3, Y_LOWER, u_sum)
     _place_output_buffer(sch, refs, X_C4, Y_UPPER, u_sum)
     _place_swap_marker(sch, refs, X_C4, Y_LOWER)
+    _place_rail_fail(sch, refs)
 
     _place_annotations(sch)
 
