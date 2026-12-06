@@ -33677,6 +33677,132 @@
 		)
 		(embedded_fonts no)
 	)
+	(gr_poly
+		(pts
+			(xy 49.697105 42.643104) (xy 50.347738 42.4986) (xy 50.347738 42.3204) (xy 48.663979 42.3204) (xy 48.663979 42.4986)
+			(xy 49.241604 42.648201) (xy 50.704225 47.899419) (xy 51.848911 47.899419) (xy 53.401904 43.969798)
+			(xy 54.802959 47.899419) (xy 55.947646 47.899419) (xy 57.554858 42.714298) (xy 58.127083 42.488102)
+			(xy 58.127083 42.3204) (xy 54.950318 42.3204) (xy 54.950318 42.4986) (xy 55.593347 42.668505) (xy 54.57552 46.282838)
+			(xy 53.269883 42.263378) (xy 52.108695 42.263378) (xy 50.574085 46.210531)
+		)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "B.SilkS")
+		(uuid "fa3f8f9e-2f12-56c8-be3e-c67de92967e1")
+	)
+	(gr_poly
+		(pts
+			(xy 46.934052 41.19172) (xy 47.040027 41.094638) (xy 47.163552 40.981983) (xy 47.300339 40.857053)
+			(xy 47.446101 40.723149) (xy 47.752951 40.445566) (xy 47.723056 40.318686) (xy 44.89854 39.801407)
+			(xy 44.815854 39.801407) (xy 47.131979 47.022605) (xy 47.082808 47.007577) (xy 46.921376 46.937619)
+			(xy 46.747067 46.843104) (xy 46.559883 46.724033) (xy 46.400019 46.606869) (xy 46.230222 46.465538)
+			(xy 46.050492 46.300038) (xy 45.860831 46.110371) (xy 45.661236 45.896536) (xy 45.598639 45.937836)
+			(xy 45.829017 46.284231) (xy 46.059249 46.596534) (xy 46.289335 46.874744) (xy 46.519275 47.118861)
+			(xy 46.747152 47.330672) (xy 46.971046 47.511965) (xy 47.190958 47.66274) (xy 47.406887 47.782997)
+			(xy 47.617244 47.87487) (xy 47.820437 47.940494) (xy 48.016468 47.979868) (xy 48.205335 47.992993)
+			(xy 48.397465 47.983813) (xy 48.557406 47.956276) (xy 48.685158 47.91038) (xy 48.78072 47.846125)
+			(xy 48.844093 47.763513) (xy 48.879664 47.65897) (xy 48.891821 47.528925) (xy 48.880563 47.373378)
+			(xy 48.84589 47.192329) (xy 48.787803 46.985778)
+		)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "B.SilkS")
+		(uuid "1acba4ca-5909-51c7-a048-c56a795aef3c")
+	)
+	(gr_circle
+		(center 49.11575 36.1809)
+		(end 50.76575 36.1809)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "B.SilkS")
+		(uuid "a886cac3-c48d-5700-89eb-fabc9952a28b")
+	)
+	(gr_circle
+		(center 54.06575 32.5845)
+		(end 55.71575 32.5845)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "B.SilkS")
+		(uuid "bf822400-2261-5339-897e-a56a4402939b")
+	)
+	(gr_circle
+		(center 54.06575 51.4155)
+		(end 55.71575 51.4155)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "B.SilkS")
+		(uuid "3247cd9f-4468-5971-936b-23218b65cf99")
+	)
+	(gr_rect
+		(start 58.53425 49.7655)
+		(end 61.83425 53.0655)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "B.SilkS")
+		(uuid "d159c684-f42e-545a-a194-305ccf79d0b5")
+	)
+	(gr_circle
+		(center 60.18425 32.5845)
+		(end 61.83425 32.5845)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "B.SilkS")
+		(uuid "3489ca48-05f9-5d1c-b1c8-ee5ee10936d4")
+	)
+	(gr_circle
+		(center 65.13425 36.1809)
+		(end 66.50375 36.1809)
+		(stroke
+			(width 0.561)
+			(type solid)
+		)
+		(fill no)
+		(layer "B.SilkS")
+		(uuid "dc6a4314-2282-515c-b0c8-e4f414d91e5b")
+	)
+	(gr_circle
+		(center 65.13425 47.8191)
+		(end 66.78425 47.8191)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "B.SilkS")
+		(uuid "a432c2be-fe37-52b3-a336-e7001b5d828c")
+	)
+	(gr_circle
+		(center 67.025 42)
+		(end 68.675 42)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "B.SilkS")
+		(uuid "92145f0d-9725-574c-896b-d06a35124eeb")
+	)
 	(gr_rect
 		(start 0 0)
 		(end 96 66)
@@ -33687,6 +33813,42 @@
 		(fill no)
 		(layer "Edge.Cuts")
 		(uuid "2dca78fe-25db-5486-9e07-371199e15c3f")
+	)
+	(gr_text "Westerberg Lab"
+		(at 41.45 39 0)
+		(layer "B.SilkS")
+		(uuid "b749e29c-0017-5c3c-b150-19bb35fd9f93")
+		(effects
+			(font
+				(size 1.2 1.2)
+				(thickness 0.18)
+			)
+			(justify left top mirror)
+		)
+	)
+	(gr_text "westerberglab.be"
+		(at 41.45 41 0)
+		(layer "B.SilkS")
+		(uuid "d672780e-584b-5377-bd99-fb3a6aa53d71")
+		(effects
+			(font
+				(size 1.2 1.2)
+				(thickness 0.18)
+			)
+			(justify left top mirror)
+		)
+	)
+	(gr_text "wl-shook"
+		(at 41.45 43 0)
+		(layer "B.SilkS")
+		(uuid "6510f4a7-bec2-52cc-adac-71bf229b2e36")
+		(effects
+			(font
+				(size 1.2 1.2)
+				(thickness 0.18)
+			)
+			(justify left top mirror)
+		)
 	)
 	(segment
 		(start 9.875 24)

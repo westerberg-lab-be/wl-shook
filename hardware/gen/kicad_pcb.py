@@ -45,6 +45,12 @@
 # BACK-PORT CANDIDATE for wl-sync: `ref_hide` is general (any board whose label solver finds
 # no clear place needs it) and should be offered upstream, as could this file's other local
 # code (the keyed uid(), and the stackup colours noted above).
+#
+# BACK-PORT, 2026-12-06 (fab-prep Task 4), read from wl-sync @ 6f7267a's own
+# hardware/gen/kicad_pcb.py: `Board.silk_shapes()` (silk_art.board_shapes()'s output as
+# filled B.SilkS graphics) and silk_text()'s `justify` keyword with the automatic `mirror` on
+# a back layer, as written there, except that the uuids are this copy's keyed uid() rather
+# than random ones. A front-layer call with no `justify` writes exactly what it did before.
 
 """Reusable helpers for generating KiCad 10 .kicad_pcb files programmatically.
 
@@ -877,17 +883,53 @@ class Board:
                     return child
         return child[:m.start(2)] + _fmt(new_w) + child[m.end(2):]
 
-    def silk_text(self, contents: str, x: float, y: float, size: float = 1.5, layer: str = "F.SilkS") -> None:
+    def silk_text(self, contents: str, x: float, y: float, size: float = 1.5, layer: str = "F.SilkS",
+                  justify: str = "") -> None:
         """An on-board documentation note (e.g. the isolation-barrier warning silkscreened
-        right next to the slot it describes)."""
+        right next to the slot it describes). On B.SilkS the text is mirrored, so that it
+        reads from the back; `justify` ("left", "right", "bottom", ...) as KiCad's."""
+        words = justify.split() + (["mirror"] if layer.startswith("B.") else [])
+        just = f" (justify {' '.join(words)})" if words else ""
         self.graphics_text.append(
             f'\t(gr_text "{_escape(contents)}"\n'
             f'\t\t(at {x} {y} 0)\n'
             f'\t\t(layer "{layer}")\n'
             f'\t\t(uuid "{uid(f"text:{layer}:{x}:{y}:{contents}")}")\n'
-            f'\t\t(effects (font (size {size} {size}) (thickness {size * 0.15:.3f})))\n'
+            f'\t\t(effects (font (size {size} {size}) (thickness {size * 0.15:.3f})){just})\n'
             f'\t)'
         )
+
+    def silk_shapes(self, shapes: list[tuple], layer: str) -> None:
+        """Filled silkscreen artwork from silk_art.board_shapes(): polygons (with any
+        counters already cut in) and disks filled, with no outline stroke, so the ink is
+        exactly the art's outline; the open circle as a stroked circle; the square filled.
+        Each item's uuid is keyed by its layer and its place in `shapes`."""
+        assert layer in ("F.SilkS", "B.SilkS"), layer
+        for k, s in enumerate(shapes):
+            kind = s[0]
+            key = uid(f"silk_art:{layer}:{k}")
+            if kind == "poly":
+                body = " ".join(f"(xy {_fmt(x)} {_fmt(y)})" for x, y in s[1])
+                self.graphics_text.append(
+                    f'\t(gr_poly\n\t\t(pts {body})\n'
+                    f'\t\t(stroke (width 0) (type solid))\n\t\t(fill yes)\n'
+                    f'\t\t(layer "{layer}")\n\t\t(uuid "{key}")\n\t)')
+            elif kind in ("disk", "ring"):
+                _, cx, cy, r = s[:4]
+                width, fill = (s[4], "no") if kind == "ring" else (0, "yes")
+                self.graphics_text.append(
+                    f'\t(gr_circle\n\t\t(center {_fmt(cx)} {_fmt(cy)})\n'
+                    f'\t\t(end {_fmt(cx + r)} {_fmt(cy)})\n'
+                    f'\t\t(stroke (width {_fmt(width)}) (type solid))\n\t\t(fill {fill})\n'
+                    f'\t\t(layer "{layer}")\n\t\t(uuid "{key}")\n\t)')
+            elif kind == "rect":
+                _, x0, y0, x1, y1 = s
+                self.graphics_text.append(
+                    f'\t(gr_rect\n\t\t(start {_fmt(x0)} {_fmt(y0)})\n\t\t(end {_fmt(x1)} {_fmt(y1)})\n'
+                    f'\t\t(stroke (width 0) (type solid))\n\t\t(fill yes)\n'
+                    f'\t\t(layer "{layer}")\n\t\t(uuid "{key}")\n\t)')
+            else:
+                raise ValueError(f"unknown silk shape {kind!r}")
 
     # -- assembly ----------------------------------------------------------
 

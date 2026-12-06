@@ -216,7 +216,6 @@ REF_TEXT_MM = 0.8
 # was ruled out (fab-prep design): its hairlines need >= 0.158 mm per art unit, which makes it
 # over 106 mm wide on a 96 mm board.
 #
-# NOT YET ON THE BOARD (fab-prep Task 4 stopped before placement: see that task's report).
 # silk_art.py (vendored from wl-sync) reads the file. Unlike wl-sync's domain lockup, the
 # avatar wraps everything in one `<g transform="translate(0.5, 3)">`, which silk_art.parse()
 # refuses (it reads no transformed group); avatar_art() lifts that one translate out and
@@ -242,6 +241,90 @@ def avatar_art(tol: float) -> silk_art.Art:
     art.glyphs = [[[(x + tx, y + ty) for x, y in c] for c in g] for g in art.glyphs]
     return art
 
+
+# AVATAR_SCALE, mm per art unit. 0.15 makes the avatar's 160-unit box 24.0 mm square, its
+#   items 3.3 mm across. Two limits, and the second is the one that binds:
+#   - PRINTING. Measured on the art (raster morphology at 0.025 units/px, fab-prep Task 4
+#     report): no stroke of the `w` or the `l` breaks before an opening by a disk 2.2 units
+#     across (0.33 mm here), and the two glyphs are 8.3 units apart (1.25 mm), the open
+#     circle's ring 3.74 units (0.56 mm). The avatar has none of the domain lockup's italic
+#     hairlines (0.95 units), so the fab-prep design's ">= 0.158 mm/unit" does not apply to
+#     it: any scale above 0.15 / 2.2 = 0.07 prints. Only taper tips and notch corners are
+#     finer, as in any type: opening and closing at 0.15 mm (1.0 unit) change 0.057 and
+#     0.041 mm^2 in all, no piece over 0.039 mm^2.
+#   - ROOM. The art, its clear space (BRAND.md section 1: one item diameter, 22 units, all
+#     round) and the caption must hold no pad or hole on the back. The widest such strip on
+#     this board is between C21's through-hole pad (right edge x 41.29) and R5's (left edge
+#     x 72.16): 30.87 mm, so (160 + 2 x 22) units x scale <= 30.87, scale <= 0.1513. No
+#     30 mm square anywhere else on the board is free of through-hole pads and the bolt
+#     bosses (a search of the placed board, Task 4 report). 0.15 is the round figure under
+#     that, 24.0 mm against the owner's "about 25 mm".
+# AVATAR_AT: where the art's top-left corner, as seen from the back, lands on the board.
+#   Mirrored, so it is the art box's top RIGHT on the board: the box is x 44.75-68.75,
+#   y 30.0-54.0, its clear space x 41.45-72.05, y 26.7-57.3 (its edge 0.16 mm clear of C21's
+#   pad, 0.11 of R5's, 0.575 of J1's). y puts the art's centre (y 42.0) on the caption's.
+#   B.Cu tracks and TENTED vias run under it, under the mask (the controller's ruling,
+#   2026-12-06, option (a) of the Task 4 report): no 30 mm square on the routed board is free
+#   of vias, and keeping vias out of the mark, or only out from under its ink, left 15 and 8
+#   nets unrouted. Silk printed on mask over a tented via is standard; it may print slightly
+#   uneven there. So the copper is exactly what it is without the branding, and
+#   tests/test_silk_art.py checks that every via under the ink or the caption is tented on
+#   B.Mask.
+# CAPTION: three lines of KiCad's stroke font, beside the mark on the side that reads as its
+#   right from the back (smaller board x), one clear space from the art, left-justified as
+#   read from the back. CAPTION_SIZE 1.2 mm, stroke 0.18 (size x 0.15), over PCBWay's 0.8 mm
+#   and 0.15 mm. CAPTION_PITCH is the line step. Between C25's pad (bottom y 38.66) and
+#   SW2's (top y 46.68), the band this side of the mark that holds no pad.
+AVATAR_SCALE = 0.15
+AVATAR_AT = (68.75, 30.0)
+AVATAR_TOL_MM = 0.005           # chord error of the flattened curves on the board
+AVATAR_CLEAR_UNITS = 22         # BRAND.md section 1: clear space = one item diameter d
+CAPTION = ("Westerberg Lab", "westerberglab.be", "wl-shook")
+CAPTION_SIZE = 1.2
+CAPTION_PITCH = 2.0
+CAPTION_TOP = 39.0
+# A caption line's width is at most this many CAPTION_SIZEs per character. pcbnew's own
+# bounding boxes at 1.2 mm (KiCad 10's PCB_TEXT, fab-prep Task 4): "Westerberg Lab" 14.13 mm,
+# "westerberglab.be" 15.44, "wl-shook" 8.87 -- 0.84, 0.80 and 0.92 per character per mm with
+# the stroke included; 1.0 bounds all three.
+CAPTION_CHAR_W = 1.0
+
+
+def avatar_box() -> tuple[float, float, float, float]:
+    """The art box on the board (x0, y0, x1, y1), from the SVG's viewBox (AVATAR_AT is its
+    top right, the art being mirrored)."""
+    x1, y0 = AVATAR_AT
+    return (x1 - 160 * AVATAR_SCALE, y0, x1, y0 + 160 * AVATAR_SCALE)
+
+
+def avatar_clear_box() -> tuple[float, float, float, float]:
+    """The art box grown by BRAND.md's clear space on all four sides."""
+    c = AVATAR_CLEAR_UNITS * AVATAR_SCALE
+    x0, y0, x1, y1 = avatar_box()
+    return (round(x0 - c, 6), round(y0 - c, 6), round(x1 + c, 6), round(y1 + c, 6))
+
+
+def caption_lines() -> list[tuple[str, float, float]]:
+    """(text, x, y) for each caption line: x is the line's left edge as read from the back
+    (justify left, mirrored), one clear space from the art, so the line runs toward smaller
+    board x; y its top."""
+    x = avatar_clear_box()[0]
+    return [(t, x, round(CAPTION_TOP + k * CAPTION_PITCH, 6)) for k, t in enumerate(CAPTION)]
+
+
+def caption_box() -> tuple[float, float, float, float]:
+    """A box that holds the whole caption, from CAPTION_CHAR_W (an upper bound)."""
+    lines = caption_lines()
+    x1 = lines[0][1]
+    w = max(len(t) for t in CAPTION) * CAPTION_CHAR_W * CAPTION_SIZE
+    return (round(x1 - w, 6), CAPTION_TOP, x1,
+            round(lines[-1][2] + 1.7 * CAPTION_SIZE, 6))
+
+
+def avatar_shapes() -> list[tuple]:
+    """The avatar as board shapes on the back (AVATAR_*), mirrored to read from the back."""
+    art = avatar_art(AVATAR_TOL_MM / AVATAR_SCALE)
+    return silk_art.board_shapes(art, AVATAR_AT, AVATAR_SCALE, mirror=True)
 
 MOUNTING_HOLE_FP = ("MountingHole", "MountingHole_2.2mm_M2")  # no pad/net -- this
 # design is deliberately floating (single AGND pour, no chassis bond -- spec Sec.5.3,
@@ -1502,6 +1585,12 @@ def main() -> int:
             extra["ref_at"], extra["ref_angle"] = (at[0], at[1]), at[2]
         b2.place(*args, **kwargs, **extra)
     assert b2.ref_positions == b.ref_positions and b2.pad_positions == b.pad_positions
+
+    # === The lab's mark and the caption on the back (fab-prep Task 4) ==========
+    # After every footprint, so nothing earlier moves; AVATAR_* and CAPTION* say where.
+    b2.silk_shapes(avatar_shapes(), "B.SilkS")
+    for line, tx, ty in caption_lines():
+        b2.silk_text(line, tx, ty, size=CAPTION_SIZE, layer="B.SilkS", justify="left top")
 
     board_text = b2.render()
 
