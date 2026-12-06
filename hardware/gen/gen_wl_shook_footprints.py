@@ -137,6 +137,14 @@ SUBPITCH = 1.27
 INNER = 1.90
 CENTER_OFF = INNER + PAD_LONG / 2   # 2.80
 BODY_HALF = 3.00
+#: Silkscreen line width and silk-to-pad gap for every footprint this file draws (fab-prep
+#: Task 3, 2026-12-06). JLCPCB, jlcpcb.com/capabilities/pcb-capabilities, read 2026-12-06
+#: (hardware/shook/fab/jlc-dfm.kicad_dru quotes it): silkscreen "Minimum Line Width >=0.15mm"
+#: and "pad to silkscreen 0.15mm". The gap is that 0.15 plus 0.05 mm, measured from the pad's
+#: copper to the near EDGE of the line, not its centre.
+SILK_W = 0.15
+SILK_PAD_GAP = 0.20
+
 COURTYARD_MARGIN = 0.5  # matches ../wl-sync/hardware/gen/gen_wl_sync_footprints.py's own
 # courtyard-margin convention (its M12A_5_Panel/MiniXLR footprints use the same +0.5mm over
 # the outermost real feature).
@@ -410,18 +418,21 @@ def build_adxl354_lcc14() -> str:
     # only, independent of pad extent.
     els.append(fp_rect(-BODY_HALF, -BODY_HALF, BODY_HALF, BODY_HALF, "F.Fab", 0.1))
 
-    # F.SilkS: same body-edge square, plain (matches ../wl-sync/hardware/gen/
-    # gen_wl_sync_footprints.py's own simple full-outline style for MDR68/mini-XLR/M12A --
-    # this crosses under the middle of each pad row/column the same way a plain full
-    # silkscreen outline on a fine-pitch stock QFN footprint would; no PCB (.kicad_pcb)
-    # exists yet for this task's own DRC to flag it, and a later layout task can clip it if
-    # it matters then) plus one short diagonal chamfer mark at the pin-1 corner (top-left,
-    # per Figure 6/PIN_POSITIONS) as a visual pin-1 cue distinct from the pad-shape one.
-    # The chamfer sits between the body corner (-3.00,+3.00 drafting / -3.00,-3.00 board)
-    # and just short of both the top row's leftmost pad (pin 14, x up to -0.93) and the
-    # left column's topmost pad (pin 1, y up to +2.245 drafting) -- clear of both.
-    els.append(fp_rect(-BODY_HALF, -BODY_HALF, BODY_HALF, BODY_HALF, "F.SilkS", 0.12))
-    els.append(fp_line(-BODY_HALF, -(BODY_HALF - 0.6), -(BODY_HALF - 0.6), -BODY_HALF, "F.SilkS", 0.12))
+    # F.SilkS: a square OUTSIDE the castellated pads, plus one short diagonal chamfer mark
+    # across its pin-1 corner (top-left, per Figure 6/PIN_POSITIONS) as a visual pin-1 cue
+    # distinct from the pad-shape one.
+    #
+    # CHANGED 2026-12-06 (fab-prep Task 3). The square used to be the 6.00 mm body edge, at
+    # 0.12 mm, which crosses the middle of all 14 pads (the pads run 0.70 mm past the body):
+    # the board's own DRC read it as 14 silk_over_copper items, and the chamfer across the body
+    # corner came within 0.04 mm of pad 1's copper, against JLCPCB's 0.15 mm pad-to-silk. Now
+    # the square's inner edge is SILK_PAD_GAP outside the pads' outer ends (_OUTER), and it
+    # stays inside the courtyard (_OUTER + COURTYARD_MARGIN), so nothing outside the part's
+    # own keep-out moves. check_silk_clears_pads() asserts the gap.
+    s = _OUTER + SILK_PAD_GAP + SILK_W / 2
+    assert s + SILK_W / 2 <= _OUTER + COURTYARD_MARGIN, "LCC silk square outside the courtyard"
+    els.append(fp_rect(-s, -s, s, s, "F.SilkS", SILK_W))
+    els.append(fp_line(-s, -(s - 0.6), -(s - 0.6), -s, "F.SilkS", SILK_W))
 
     # F.CrtYd: pad bounding box (+-3.70mm, see module docstring's OUTER cross-check) plus
     # this project's established +0.5mm margin.
@@ -480,6 +491,7 @@ def self_check(modname: str, text: str, expected_numbered_pads: int) -> None:
             f"pad {num}: size ({sw},{sh}) != expected ({exp_w},{exp_h})"
         )
     assert seen == set(PIN_POSITIONS), f"pad numbers {seen} != PIN_POSITIONS keys"
+    check_silk_clears_pads(modname, text)
 
 
 # ---------------------------------------------------------------------------
@@ -528,7 +540,7 @@ def build_eg1218() -> str:
            for i in range(3)]
     els.append(fp_rect(bx0, -by, bx1, by, "F.Fab", 0.1))
     els.append(fp_rect(-1.0, -0.5, 1.0 + 2 * EG1218_PITCH, 0.5, "F.Fab", 0.1))  # actuator slot
-    els.append(fp_rect(bx0 - 0.12, -by - 0.12, bx1 + 0.12, by + 0.12, "F.SilkS", 0.12))
+    els.append(fp_rect(bx0 - SILK_W, -by - SILK_W, bx1 + SILK_W, by + SILK_W, "F.SilkS", SILK_W))
     els.append(fp_rect(bx0 - m, -by - m, bx1 + m, by + m, "F.CrtYd", 0.05))
     els.append(fp_property_ref(cx, -by - 1.5))
     els.append(fp_property_val(cx, by + 1.5, "SW_Slide_SPDT_E-Switch_EG1218"))
@@ -567,8 +579,8 @@ PNP300_CRTYD_MARGIN = 0.25  # KiCad library convention for THT bodies
 #: ends at x = 1.2, read by DRC as silk over copper). Each end of the outline is therefore
 #: broken where it passes a pad, leaving this gap; the long edges at y = +/-(r + 0.12) clear
 #: the 1.2 mm pad radius by more than a millimetre and are drawn whole.
-PNP300_SILK_PAD_GAP = 0.2
-PNP300_SILK_W = 0.12
+PNP300_SILK_PAD_GAP = SILK_PAD_GAP
+PNP300_SILK_W = SILK_W   # 0.12 until fab-prep Task 3 (JLCPCB's 0.15 mm least line width)
 
 
 def build_pnp300() -> str:
@@ -626,12 +638,15 @@ def check_tht(modname: str, text: str, expected: dict[str, tuple[float, float]])
 
 
 def check_silk_clears_pads(modname: str, text: str) -> None:
-    """No F.SilkS line (or edge of an F.SilkS rectangle) may come within its own half-width
-    of a pad's copper. The pad is taken as a disc of radius = half its diagonal for a square
-    pad (conservative) or half its size for a round one; the distance is from the pad centre
-    to the nearest point of the segment. Added with the PNP300 fix (NP-F power Task 6): its
-    first outline passed 0.05 mm outside the pads' extent with a 0.12 mm line, which only
-    DRC on a routed board ever saw."""
+    """No F.SilkS line (or edge of an F.SilkS rectangle) may come within SILK_PAD_GAP of a
+    pad's copper, measured from the line's own edge (its centre less half its width). The
+    distance is from the segment to the pad's real outline: its rectangle for a rect or
+    roundrect pad (every pad these footprints draw is unrotated), its disc for a round one.
+    Added with the PNP300 fix (NP-F power Task 6): its first outline passed 0.05 mm outside
+    the pads' extent with a 0.12 mm line, which only DRC on a routed board ever saw. Made
+    exact, and given JLCPCB's pad-to-silk gap, at fab-prep Task 3 (2026-12-06): it used to
+    take a rectangular pad as the disc round its diagonal, which cannot tell the LCC's long
+    pads from their square's corners."""
     import math
     block = _find_balanced(text, text.find(f'(footprint "{modname}"'))
     kids = _split_children(block)
@@ -639,18 +654,44 @@ def check_silk_clears_pads(modname: str, text: str) -> None:
     size_re = re.compile(r"\(size\s+([\d.]+)\s+([\d.]+)\)")
     se_re = re.compile(r"\(start\s+(-?[\d.]+)\s+(-?[\d.]+)\)\s*\(end\s+(-?[\d.]+)\s+(-?[\d.]+)\)")
     wid_re = re.compile(r"\(width\s+([\d.]+)\)")
+
+    def seg_pt(x1, y1, x2, y2, px, py):
+        dx, dy = x2 - x1, y2 - y1
+        t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy)
+                                                 / (dx * dx + dy * dy)))
+        return math.hypot(x1 + t * dx - px, y1 + t * dy - py)
+
+    def seg_rect(x1, y1, x2, y2, rx0, ry0, rx1, ry1):
+        def inside(x, y):
+            return rx0 <= x <= rx1 and ry0 <= y <= ry1
+        if inside(x1, y1) or inside(x2, y2):
+            return 0.0
+        edges = [(rx0, ry0, rx1, ry0), (rx1, ry0, rx1, ry1), (rx1, ry1, rx0, ry1), (rx0, ry1, rx0, ry0)]
+
+        def cross(ax, ay, bx, by, cx, cy):
+            return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        for ex1, ey1, ex2, ey2 in edges:
+            d1, d2 = cross(x1, y1, x2, y2, ex1, ey1), cross(x1, y1, x2, y2, ex2, ey2)
+            d3, d4 = cross(ex1, ey1, ex2, ey2, x1, y1), cross(ex1, ey1, ex2, ey2, x2, y2)
+            if d1 * d2 < 0 and d3 * d4 < 0:
+                return 0.0
+        return min([seg_pt(x1, y1, x2, y2, cx, cy) for cx, cy in
+                    ((rx0, ry0), (rx1, ry0), (rx1, ry1), (rx0, ry1))]
+                   + [seg_pt(*e, x1, y1) for e in edges] + [seg_pt(*e, x2, y2) for e in edges])
+
     pads = []
     for pd in (c for c in kids if _child_tag(c) == "pad"):
         x, y = (float(v) for v in at_re.search(pd).groups())
         w, h = (float(v) for v in size_re.search(pd).groups())
-        square = re.match(r'\(pad\s+"[^"]*"\s+\w+\s+(rect|roundrect)', pd) is not None
-        pads.append((x, y, math.hypot(w, h) / 2 if square else max(w, h) / 2))
+        rect = re.match(r'\(pad\s+"[^"]*"\s+\w+\s+(rect|roundrect)', pd) is not None
+        pads.append((x, y, w, h, rect))
     segs = []
     for c in kids:
         if '"F.SilkS"' not in c or _child_tag(c) not in ("fp_line", "fp_rect"):
             continue
         x1, y1, x2, y2 = (float(v) for v in se_re.search(c).groups())
         hw = float(wid_re.search(c).group(1)) / 2
+        assert hw * 2 >= SILK_W - 1e-9, f"{modname}: silk line {hw * 2} mm, under {SILK_W}"
         if _child_tag(c) == "fp_line":
             segs.append((x1, y1, x2, y2, hw))
         else:
@@ -658,14 +699,14 @@ def check_silk_clears_pads(modname: str, text: str) -> None:
                      (x2, y2, x1, y2, hw), (x1, y2, x1, y1, hw)]
     assert segs, f"{modname}: draws no F.SilkS lines -- nothing was checked"
     for x1, y1, x2, y2, hw in segs:
-        dx, dy = x2 - x1, y2 - y1
-        for px, py, pr in pads:
-            t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy)
-                                                     / (dx * dx + dy * dy)))
-            d = math.hypot(x1 + t * dx - px, y1 + t * dy - py)
-            assert d >= pr + hw, (
-                f"{modname}: silk ({x1},{y1})-({x2},{y2}) passes {d:.3f} mm from the pad at "
-                f"({px},{py}), inside its {pr:.3f} mm extent plus the line's half-width {hw}")
+        for px, py, w, h, rect in pads:
+            if rect:
+                d = seg_rect(x1, y1, x2, y2, px - w / 2, py - h / 2, px + w / 2, py + h / 2)
+            else:
+                d = max(0.0, seg_pt(x1, y1, x2, y2, px, py) - max(w, h) / 2)
+            assert d - hw >= SILK_PAD_GAP - 1e-9, (
+                f"{modname}: silk ({x1},{y1})-({x2},{y2}) edge is {d - hw:.3f} mm from the pad "
+                f"at ({px},{py}), under the {SILK_PAD_GAP} mm silk-to-pad gap")
 
 
 def main() -> None:

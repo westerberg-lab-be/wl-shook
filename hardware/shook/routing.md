@@ -64,14 +64,14 @@ current-capacity figure sourced from a fab or from IPC-2221.
 
 | | |
 |---|---|
-| Track segments | 1467 |
-| Total track length | 3821 mm |
-| Vias | 516 |
+| Track segments | 1465 |
+| Total track length | 3810 mm |
+| Vias | 510 |
 | Zones | 2 |
-| &nbsp;&nbsp;on `B.Cu` | 1812 mm (47%) |
-| &nbsp;&nbsp;on `F.Cu` | 2009 mm (53%) |
-| &nbsp;&nbsp;at 0.2 mm | 3032 mm |
-| &nbsp;&nbsp;at 0.4 mm | 789 mm |
+| &nbsp;&nbsp;on `B.Cu` | 1802 mm (47%) |
+| &nbsp;&nbsp;on `F.Cu` | 2008 mm (53%) |
+| &nbsp;&nbsp;at 0.2 mm | 3025 mm |
+| &nbsp;&nbsp;at 0.4 mm | 786 mm |
 
 **The by-layer rows can only ever be `F.Cu` and `B.Cu`, and that is correct.** `In1.Cu`
 and `In2.Cu` are **poured, not routed** — solid ground planes the router never searches
@@ -134,8 +134,8 @@ understanding before repairing.
 
 | Zone net | Layer | Filled polygons | Area (mm²) |
 |---|---|---|---|
-| `AGND` | `In1.Cu` | **1** | 5634.2 |
-| `AGND` | `In2.Cu` | **1** | 5634.2 |
+| `AGND` | `In1.Cu` | **1** | 5629.3 |
+| `AGND` | `In2.Cu` | **1** | 5629.3 |
 
 **Every zone filled as a single polygon.** The planes are continuous; the island stitcher has nothing to do on this board.
 
@@ -161,9 +161,9 @@ high-pass filter-internal nodes are the board's most sensitive. It is static, so
 but a high-impedance trace beside a high-impedance one couples both ways. Where it
 actually went, measured off this board by `quiet_node_separation()`:
 
-- `PACK_SENSE`: 38 segments, 96.0 mm, copper within x 43.62..72.38, y 1.25..56.50 mm.
-- Closest same-layer approach to a high-impedance high-pass node (`FA_*`/`FB_*`, the filter-internal nodes inside the sensor shelf): **5.73 mm**, edge to edge, to FA_Y (C21.2).
-- Closest same-layer approach to a high-pass OUTPUT (`HP_*`, each a unity-follower output, so driven, not high-impedance): **4.78 mm**, to HP_X. Every `HP_*` net crosses the x = 49..52 channel between the sensor shelf and the Detector region to reach its RMS converter; so does `PACK_SENSE`. Not floored, reported.
+- `PACK_SENSE`: 47 segments, 88.6 mm, copper within x 43.62..72.38, y 1.25..54.00 mm.
+- Closest same-layer approach to a high-impedance high-pass node (`FA_*`/`FB_*`, the filter-internal nodes inside the sensor shelf): **10.23 mm**, edge to edge, to FA_Y (C21.2).
+- Closest same-layer approach to a high-pass OUTPUT (`HP_*`, each a unity-follower output, so driven, not high-impedance): **0.55 mm**, to HP_X. Every `HP_*` net crosses the x = 49..52 channel between the sensor shelf and the Detector region to reach its RMS converter; so does `PACK_SENSE`. Not floored, reported.
 - `tests/test_routing.py::test_pack_sense_stays_clear_of_the_high_pass_nodes` fails the build if the `FA_*`/`FB_*` approach falls under 1.0 mm.
 
 ## DRC
@@ -177,18 +177,14 @@ unfilled zone makes DRC report every ground connection as missing.
 
 | Type | Count | Status |
 |---|---|---|
-| `silk_overlap` | 194 | accepted, see below |
-| `silk_over_copper` | 110 | accepted, see below |
 | `courtyards_overlap` | 1 | accepted, see below |
 | `npth_inside_courtyard` | 1 | accepted, see below |
 | `unconnected_items` | 0 | none |
 
 **Accepted, with reasons:**
 
-- **`courtyards_overlap` (1)** — H1 and U5 overlap ON PURPOSE -- the mounting bolt sits directly under the accelerometer to close the mechanical load path (spec 7.2). tests/test_geometry.py asserts this coincidence; it is a design decision, not a collision.
+- **`courtyards_overlap` (1)** — H1 and U5 overlap ON PURPOSE -- the mounting bolt sits directly under the accelerometer to close the mechanical load path (spec 7.2). tests/test_geometry.py asserts this coincidence; it is a design decision, not a collision (floorplan.md, "Why the bolt sits where the sensor is"; enclosure/README.md, "The sensor-boss clamp pillar"). The only exception tests/test_placement.py's zero-violation tests allow.
 - **`npth_inside_courtyard` (1)** — Same H1/U5 pair, stated the other way round by DRC.
-- **`silk_overlap` (194)** — Cosmetic, same reasoning. Most of the count since NP-F power (136 of 194 at Task 6) is the four 1 F bank cells (`Capacitor_THT:CP_Radial_D8.0mm_P3.50mm`, stock): each cell's own reference text sits over the ~34 short silk strokes that footprint draws as its polarity hatching, and DRC counts every stroke. One label per cell; moving the four labels clears them.
-- **`silk_over_copper` (110)** — Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not affect copper, and on a board this dense some reference designators have nowhere clear to sit. Worth a pass by a human before fab if legibility matters.
 
 ## Cost, so nobody is surprised
 

@@ -35,8 +35,13 @@
 # `(general (thickness 1.6))` rather than deriving it from the stack-up (wl-sync's
 # `_stackup_thickness()`), because here that figure is BOARD_THICKNESS_MM's cross-check and
 # the enclosure's pillar length; see render()'s comment. With no `stackup` the file is as
-# before (GENERIC_STACKUP). wl-sync's two-layer path, `copper_layers` and `silk_stroke_min`
-# are not back-ported.
+# before (GENERIC_STACKUP). wl-sync's two-layer path and `copper_layers` are not back-ported.
+#
+# BACK-PORT, 2026-12-06 (fab-prep Task 3), read from wl-sync @ 2a2df15's own
+# hardware/gen/kicad_pcb.py: Board's `silk_stroke_min` field, `_stroke()`, `_widen_silk()` and
+# the `_SILK_*` patterns they use, and Board.place()'s `ref_angle` keyword, all as written
+# there. One LOCAL addition to place(), not upstream: `ref_hide` (write the Reference
+# hidden). With every new keyword at its default the file is written exactly as before.
 
 """Reusable helpers for generating KiCad 10 .kicad_pcb files programmatically.
 
@@ -330,6 +335,12 @@ _UUID_TAGS = frozenset({
 # instance (confirmed against the same real board -- no version/generator info survives
 # placement, only the geometry and pads do).
 _DROP_TAGS = frozenset({"version", "generator", "generator_version", "property"})
+# A footprint's silkscreen graphics, whose stroke Board.silk_stroke_min raises (fab fix
+# round 1, 2026-12-05): `(stroke (width W) ...)` on F.SilkS or B.SilkS.
+_SILK_GEOMETRY_TAGS = frozenset({"fp_line", "fp_rect", "fp_circle", "fp_poly", "fp_arc"})
+_SILK_LAYER_RE = re.compile(r'\(layer\s+"[FB]\.SilkS"\)')
+_STROKE_WIDTH_RE = re.compile(r'(\(stroke\s*\(width\s+)(-?[\d.]+)')
+_SILK_PT_RE = re.compile(r'\((start|end|xy)\s+(-?[\d.]+)\s+(-?[\d.]+)\)')
 
 
 _FOOTPRINT_CACHE: dict[str, str] = {}
@@ -521,6 +532,12 @@ class Board:
     # Empty writes GENERIC_STACKUP, the generic split this file wrote before fab-prep Task 2.
     # Unlike wl-sync's copy, (general (thickness ...)) is NOT derived from it: see render().
     stackup: str = ""
+    # The least stroke, mm, for silkscreen this board writes: references, silk_text notes,
+    # and (fab fix round 1) its footprints' silkscreen graphics. 0 keeps the old strokes
+    # (0.13 for references, size x 0.15 for notes, the library's own for graphics), as the
+    # mule's files were written; the breakout asks 0.15, its fab's minimum silkscreen line
+    # width (hardware/breakout/fab/README.md).
+    silk_stroke_min: float = 0.0
 
     def __post_init__(self):
         self.footprints_text: list[str] = []
@@ -561,6 +578,8 @@ class Board:
         sch_uuid: str | None = None,
         layer: str = "F.Cu",
         ref_at: tuple[float, float] | None = None,
+        ref_angle: float | None = None,
+        ref_hide: bool = False,
     ) -> None:
         """Place one footprint instance at (x, y), rotated `rot` degrees.
 
@@ -573,6 +592,13 @@ class Board:
         coordinates. The default (just above the placed courtyard) is right for a part with
         clear space above it; a part deliberately tucked hard under another one has no such
         space and needs to say where its label goes instead.
+
+        ref_angle: the Reference text's absolute angle. None keeps it turning with the part
+        (constraint 6), which is what pcbnew does. 0 keeps every label horizontal, so a
+        label box computed for one orientation holds for all four. (Back-ported, wl-sync.)
+
+        ref_hide: write the Reference hidden (a part whose label has no clear place). Local
+        to this copy, not upstream.
         """
         pad_nets = pad_nets or {}
         lib_id = f"{libname}:{modname}"
@@ -641,6 +667,9 @@ class Board:
                 child = _inject_before_close(child, fields)
             elif tag in _UUID_TAGS:
                 child = _inject_before_close(child, f'\n\t\t(uuid "{child_uid()}")')
+            if (self.silk_stroke_min and tag in _SILK_GEOMETRY_TAGS
+                    and _SILK_LAYER_RE.search(child)):
+                child = self._widen_silk(child, tag, x, y, rot)
             assert not (rot and tag in _UNROTATABLE_TAGS), (
                 f"{lib_id}: contains a `{tag}`, whose orientation this generator does not "
                 f"know how to transform, and {ref} is placed at rot={rot}. Place it "
@@ -680,12 +709,15 @@ class Board:
         # docstring, constraint 6): pcbnew writes the footprint's own rotation on all four,
         # which is what makes a rotated part's silkscreen reference read along the part.
         prot = _fmt(rot % 360)
+        rprot = prot if ref_angle is None else _fmt(ref_angle % 360)
+        rhide = '\t\t\t(hide yes)\n' if ref_hide else ''
         props = (
             f'\t\t(property "Reference" "{ref}"\n'
-            f'\t\t\t(at {ref_x} {ref_y} {prot})\n'
+            f'\t\t\t(at {ref_x} {ref_y} {rprot})\n'
             f'\t\t\t(layer "F.SilkS")\n'
+            f'{rhide}'
             f'\t\t\t(uuid "{uid(f"fp:{ref}:prop:Reference")}")\n'
-            f'\t\t\t(effects (font (size 0.8 0.8) (thickness 0.13)))\n'
+            f'\t\t\t(effects (font (size 0.8 0.8) (thickness {self._stroke(0.13):g})))\n'
             f'\t\t)\n'
             f'\t\t(property "Value" "{_escape(value)}"\n'
             f'\t\t\t(at 0 0 {prot})\n'
@@ -815,6 +847,32 @@ class Board:
             f'\t\t)\n'
             f'\t)'
         )
+
+    def _stroke(self, t: float) -> float:
+        return max(t, self.silk_stroke_min)
+
+    def _widen_silk(self, child: str, tag: str, x: float, y: float, rot: float) -> str:
+        """A footprint's silkscreen graphic with its stroke raised to silk_stroke_min (the
+        library's outlines are 0.12 mm in KiCad's stock footprints), unless the wider stroke
+        would carry it over the board's outer edge (0, 0, width, height) where the library's
+        stroke stays on the board: that graphic keeps the library's width. Moving it in
+        instead makes KiCad report the footprint as no longer the library's
+        (lib_footprint_mismatch), and widening it in place adds a silk_edge_clearance item.
+        J19's two side lines, which end 0.06 mm from the back edge, are the one case."""
+        m = _STROKE_WIDTH_RE.search(child)
+        if not m:
+            return child
+        old_w = float(m.group(2))
+        new_w = max(old_w, self.silk_stroke_min)
+        if new_w == old_w:
+            return child
+        if tag in ("fp_line", "fp_rect", "fp_poly"):
+            lo, hi = old_w / 2 - 1e-9, new_w / 2
+            for mm in _SILK_PT_RE.finditer(child):
+                ax, ay = place_point(x, y, rot, float(mm.group(2)), float(mm.group(3)))
+                if any(lo <= d < hi for d in (ax, self.width - ax, ay, self.height - ay)):
+                    return child
+        return child[:m.start(2)] + _fmt(new_w) + child[m.end(2):]
 
     def silk_text(self, contents: str, x: float, y: float, size: float = 1.5, layer: str = "F.SilkS") -> None:
         """An on-board documentation note (e.g. the isolation-barrier warning silkscreened

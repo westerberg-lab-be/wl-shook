@@ -228,6 +228,17 @@ Phase 2's six axis RF filters had taken it to `45.68`.
 | Power corner | (**39**, 43, 93, 66) | shelf 43.0 → **55.62**; pack-connector + bank strip **56.9** → **65.5** | 0.08mm between the shelf and the strip's reservation at 55.7; 0.5mm to the board edge |
 | Experimenter face | (3, 43.3, **38**, 66) | starts y=**46.18**, runs to y=**61.54**; LED bar reserved at 63.24-65.5 | 0.5mm to the board edge |
 
+**fab-prep Task 3 (2026-12-06): the four bank cells moved 0.2 mm in +x; nothing else moved, and
+every extent above is unchanged** (re-printed by `gen_shook_pcb.py`: sensor 45.7, detector 39.8,
+power 65.5, Experimenter face 61.5). The balancer's body-end silk line and the first cell's
+polarity "+" were 0.13 mm apart, centre to centre, and overlap once the silkscreen is at the fabs'
+0.15 mm least line. Trimming either stock graphic makes KiCad call the footprint no longer its
+library's, so the cells moved instead (`BANK_BALANCER_CELL_GAP_MM`, controller ruling): 0.33 mm
+between centrelines. The same task added the silkscreen pass: every reference is 0.8 mm text with
+a 0.15 mm stroke, placed by `hardware/gen/silk_labels.py` clear of pads, holes, the outline and
+every other piece of silkscreen; the few with no clear place are hidden, and `gen_shook_pcb.py`
+prints the list. Text moves no copper.
+
 The Phase 3 table that follows is the record of the board before NP-F power:
 
 | Region | Box (x0, y0, x1, y1) | Real content extent | Slack |

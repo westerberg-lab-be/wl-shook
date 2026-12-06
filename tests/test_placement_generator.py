@@ -479,3 +479,32 @@ def test_the_marker_region_stays_clear_of_the_sensor_clamp():
     assert my1 < gen.SENSOR_SHELF_Y0_MM, "REGION_MARKER runs into the sensor shelf"
     assert mx1 < gen.REGION_DETECTOR[0], "REGION_MARKER runs into the Detector region"
     assert mx0 >= 3.0 and my0 >= 3.0, "REGION_MARKER breaches the WALL_MM=3.0 margin"
+
+
+def test_a_label_goes_round_a_pad_and_is_hidden_when_boxed_in():
+    """silk_labels.place_labels() (fab-prep Task 3) on synthetic geometry: a part whose space
+    above is taken by another part's pad gets its label elsewhere, clear of that pad by
+    LABEL_CLEARANCE; a part walled in on all four sides by other parts' pads gets None."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).parents[1] / "hardware" / "gen"))
+    import silk_labels as sl
+
+    def part(ref, box):
+        return sl.Part(ref, "X:Y", box)
+    a = part("R1", (10.0, 10.0, 12.0, 11.0))
+    blocker = (10.0, 8.6, 12.0, 9.6, "R2")
+    geo = sl.Geometry({"R1": a, "R2": part("R2", (10.0, 8.5, 12.0, 9.7))}, [blocker],
+                      [], [], [], (0.0, 0.0, 30.0, 30.0))
+    at = sl.place_labels(geo, 0.8, 0.15, order=["R1"])["R1"]
+    assert at is not None
+    hw, hh = sl.label_half("R1", 0.8, 0.15)
+    if at[2] == 90:
+        hw, hh = hh, hw
+    box = (at[0] - hw, at[1] - hh, at[0] + hw, at[1] + hh)
+    assert sl._box_gap(box, blocker[:4]) >= sl.LABEL_CLEARANCE
+
+    walls = [(6.0, 6.0, 16.0, 9.6, "W"), (6.0, 11.4, 16.0, 15.0, "W"),
+             (6.0, 6.0, 9.6, 15.0, "W"), (12.4, 6.0, 16.0, 15.0, "W")]
+    geo = sl.Geometry({"R1": a, "W": part("W", (6.0, 6.0, 16.0, 15.0))}, walls, [], [], [],
+                      (0.0, 0.0, 30.0, 30.0))
+    assert sl.place_labels(geo, 0.8, 0.15, order=["R1"])["R1"] is None

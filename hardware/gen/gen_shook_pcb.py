@@ -127,6 +127,7 @@ import gen_shook_power as _power  # noqa: E402
 import gen_shook_frontend as _frontend  # noqa: E402
 import gen_shook_detector as _detector  # noqa: E402
 import gen_shook_indicators as _indicators  # noqa: E402
+from silk_labels import place_labels, read_geometry  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from wl_shook.geometry import ACC_XY_MM, BOARD_OUTLINE_MM, BOLT_XY_MM, WALL_MM  # noqa: E402
@@ -175,6 +176,26 @@ STACKUP = four_layer_stackup(
     prepreg_material="FR4 7628 (JLC041611-7628)", core_material="FR4 core (JLC041611-7628)",
     epsilon_r=4.4, loss_tangent=0.02, mask=0.01524, finish="ENIG",
     mask_color="Black", silk_color="White")
+
+# ===========================================================================
+# The silkscreen (fab-prep Task 3, 2026-12-06). The owner orders from PCBWay (5 boards, 1
+# assembled; JLCPCB was dropped the same day). PCBWay, pcbway.com/capabilities.html, read
+# 2026-12-06: "Minimum Character Height (Legend) 0.8mm" and "Minimum Character Width(Legend)
+# 0.15mm" ("Characters of less than 0.15mm wide will be too narrow to be identifiable").
+# JLCPCB's figures, kept as the DFM check's for everything PCBWay does not publish stricter
+# (hardware/shook/fab/jlc-dfm.kicad_dru): line width ">=0.15mm", pad to silkscreen 0.15.
+#
+# SILK_STROKE_MIN_MM raises every silkscreen stroke this board writes -- the references
+# (0.13 before) and the footprints' own outlines (0.12 in KiCad's stock libraries) -- to
+# 0.15, through Board.silk_stroke_min, back-ported from wl-sync, whose gen_breakout_pcb.py
+# holds the same constant for the same reason. REF_TEXT_MM is the references' height, the
+# 0.8 mm Board.place() writes (as wl-sync's does), which is PCBWay's least. JLCPCB's 1.0 mm
+# was tried first: 21 of the 156 references then had no clear place, against 13 at 0.8.
+# silk_labels.place_labels() picks where each one goes (see that module), after placement
+# and without moving any part, and hides the few that have no clear place.
+# ===========================================================================
+SILK_STROKE_MIN_MM = 0.15
+REF_TEXT_MM = 0.8
 
 MOUNTING_HOLE_FP = ("MountingHole", "MountingHole_2.2mm_M2")  # no pad/net -- this
 # design is deliberately floating (single AGND pour, no chassis bond -- spec Sec.5.3,
@@ -554,14 +575,30 @@ def ic_side_cluster(footprints: dict, ic: str, left_cols: list[list[str]],
     return Cluster(name=f"{ic} cluster", members=tuple(members), box=box)
 
 
-def row_cluster(footprints: dict, name: str, items: list[tuple[str, int]]) -> Cluster:
+#: Extra space between the holdover bank's balancer and the first cell, mm, on top of
+#: CLUSTER_GAP (fab-prep Task 3, 2026-12-06, controller ruling). The balancer (SOIC-16, turned
+#: 90 deg) draws a silk line across its body end, and the first cell
+#: (CP_Radial_D8.0mm_P3.50mm) its polarity "+" in the corner of its square: CLUSTER_GAP apart,
+#: their centrelines were 0.13 mm apart -- 0.01 mm of clear ink at the library's 0.12 mm
+#: strokes, and overlapping at the fabs' 0.15 mm (the board's own DRC, silk_overlap). No
+#: silkscreen-only change clears it: trimming either stock graphic makes DRC report the
+#: footprint as no longer its library's (lib_footprint_mismatch). A polarity mark merged into
+#: another part's outline is an assembly hazard on hand-fitted parts, so the cells move 0.2 mm
+#: instead: 0.33 mm between centrelines, 0.18 mm of clear ink at 0.15 mm strokes.
+BANK_BALANCER_CELL_GAP_MM = 0.2
+
+
+def row_cluster(footprints: dict, name: str, items: list[tuple[str, int]],
+                gap_after: dict[str, float] | None = None) -> Cluster:
     """Parts in one row, left to right in the given order, CLUSTER_GAP apart and top-aligned,
     packed by shelf_fill() as ONE item. Each item is (ref, rot) with rot 0 or 90: the box a
     rotated part occupies is derived from its library courtyard through the same transform
     kicad_pcb.place_point() applies (+Y down, positive rotation counter-clockwise), so the
     offsets are never typed. NP-F power (2026-12-06): the holdover bank -- four D8 cells and
     the ALD810025 balancer turned 90 deg -- is one 8.5 mm-tall strip this way, where the
-    balancer alone would make its row 10.4 mm tall."""
+    balancer alone would make its row 10.4 mm tall. `gap_after`: extra space, mm, after the
+    named member (BANK_BALANCER_CELL_GAP_MM)."""
+    gap_after = gap_after or {}
     members, boxes, x = [], [], 0.0
     for ref, rot in items:
         lib, mod = footprints[ref].split(":", 1)
@@ -572,7 +609,7 @@ def row_cluster(footprints: dict, name: str, items: list[tuple[str, int]]) -> Cl
         dx, dy = x - cx0, -cy0
         members.append((ref, dx, dy, rot))
         boxes.append((x, 0.0, x + cx1 - cx0, cy1 - cy0))
-        x += (cx1 - cx0) + CLUSTER_GAP
+        x += (cx1 - cx0) + CLUSTER_GAP + gap_after.get(ref, 0.0)
     box = (0.0, 0.0, max(bx[2] for bx in boxes), max(bx[3] for bx in boxes))
     return Cluster(name=name, members=tuple(members), box=box)
 
@@ -960,8 +997,19 @@ def main() -> int:
         "netlist -- a part is in a sheet generator but not in this file's placement list"
     )
 
-    b = Board(project="shook", width=W, height=H, sch_filename="shook.kicad_sch",
-              stackup=STACKUP)
+    def new_board() -> Board:
+        return Board(project="shook", width=W, height=H, sch_filename="shook.kicad_sch",
+                     stackup=STACKUP, silk_stroke_min=SILK_STROKE_MIN_MM)
+
+    b = new_board()
+    # Every b.place() call, kept so the board can be written again once the silkscreen pass
+    # has chosen where each reference goes (see "Silkscreen references", below main()'s
+    # placement). The second board is the same calls in the same order plus the labels.
+    place_calls: list[tuple[tuple, dict]] = []
+
+    def place(*args, **kwargs) -> None:
+        place_calls.append((args, kwargs))
+        b.place(*args, **kwargs)
 
     def lay(ref: str, x: float, y: float, rot: float = 0) -> None:
         """Place `ref` at (x, y), rot=0 (see module docstring, "PLACEMENT STRATEGY" --
@@ -974,7 +1022,7 @@ def main() -> int:
         lib_id = footprints[ref]
         assert lib_id, f"{ref} has no footprint assigned"
         libname, modname = lib_id.split(":", 1)
-        b.place(
+        place(
             libname, modname, ref, values.get(ref, ""),
             x, y, rot=rot, pad_nets=nets.get(ref, {}),
         )
@@ -989,7 +1037,7 @@ def main() -> int:
     for i, (hx, hy) in enumerate(BOLT_XY_MM, start=1):
         href = f"H{i}"
         hole_refs.append(href)
-        b.place(*MOUNTING_HOLE_FP, href, "M2 captive-bolt clearance", hx, hy, rot=0)
+        place(*MOUNTING_HOLE_FP, href, "M2 captive-bolt clearance", hx, hy, rot=0)
         footprints[href] = ":".join(MOUNTING_HOLE_FP)  # so real_bbox()/self_check() can
         # look holes up the same way as every one of the real components.
 
@@ -1270,7 +1318,8 @@ def main() -> int:
                                                 [r_sense_hi, r_sense_lo]])
     ref_cluster = ic_side_cluster(footprints, pw["u_ref"], left_cols=[], right_cols=[pw["ref_c"]])
     bank_cluster = row_cluster(footprints, "holdover bank",
-                               [(pw["bank_bal"][0], 90), *((c, 0) for c in pw["bank_c"])])
+                               [(pw["bank_bal"][0], 90), *((c, 0) for c in pw["bank_c"])],
+                               gap_after={pw["bank_bal"][0]: BANK_BALANCER_CELL_GAP_MM})
 
     band_items = [*pw["pack_conn"], bank_cluster]
     band_h = max(bank_cluster.box[3] - bank_cluster.box[1],
@@ -1384,7 +1433,31 @@ def main() -> int:
         )
     )
 
-    board_text = b.render()
+    # === Silkscreen references (fab-prep Task 3) ==============================
+    # Placement is final here. Read the board as placed, choose each reference's position
+    # (silk_labels.place_labels()), then write the board again from the same place() calls
+    # with those positions. Only the Reference text differs between the two boards.
+    courtyards = {r: real_bbox(b, footprints, r) for r in b.ref_positions}
+    geo = read_geometry(b.render(), courtyards, (0.0, 0.0, W, H))
+    labels = place_labels(geo, REF_TEXT_MM, SILK_STROKE_MIN_MM)
+    hidden = sorted(r for r, at in labels.items() if at is None)
+    print(f"silkscreen: {len(labels) - len(hidden)} of {len(labels)} references placed at "
+          f"{REF_TEXT_MM} mm / {SILK_STROKE_MIN_MM} mm stroke; hidden (no clear place): "
+          f"{', '.join(hidden) or 'none'}")
+    b2 = new_board()
+    b2.edge_rect(0, 0, W, H)
+    for args, kwargs in place_calls:
+        ref = args[2]
+        at = labels[ref]
+        extra: dict = {}
+        if at is None:
+            extra["ref_hide"] = True
+        else:
+            extra["ref_at"], extra["ref_angle"] = (at[0], at[1]), at[2]
+        b2.place(*args, **kwargs, **extra)
+    assert b2.ref_positions == b.ref_positions and b2.pad_positions == b.pad_positions
+
+    board_text = b2.render()
 
     OUT.mkdir(parents=True, exist_ok=True)
     PCB_PATH.write_text(board_text)

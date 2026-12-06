@@ -307,20 +307,37 @@ LAYER_NAME = {F_CU: "F.Cu", B_CU: "B.Cu"}
 # docstring for why this is NOT also a `shook.kicad_pro` JSON key.
 COPPER_LAYERS = 4
 
+#: How far the two AGND planes stand back from an UNPLATED hole's wall, mm -- the four
+#: captive-bolt mounting holes (fab-prep Task 3, 2026-12-06). Until then the planes took only
+#: the zone's own CLEARANCE (0.15) there, and the DFM check measured 0.1505 mm from each hole
+#: to both planes. Fab figures, both read 2026-12-06: JLCPCB "NPTH to track 0.2mm"
+#: (jlcpcb.com/capabilities/pcb-capabilities); PCBWay publishes no NPTH figure, and its
+#: "Minimum isolation ring of Inner layer" for 4 layers, ">=7MIL" (0.178 mm), is the looser
+#: (pcbway.com/capabilities.html). 0.4 is twice JLCPCB's figure. A plane edge further from
+#: the hole wall also keeps inner-layer AGND copper further from the bolt shank and brass
+#: bushing in the hole, which this floating design must never bond to (gen_shook_pcb.py,
+#: MOUNTING_HOLE_FP). Nothing in the enclosure depends on where the plane ends: the bosses
+#: bear on the board's bare bottom face (enclosure/README.md, "Does the bushing fit").
+NPTH_PLANE_CLEARANCE = 0.4
+#: Sides of the polygon cut round each unplated hole. Circumscribed (its edges, not its
+#: corners, sit at the radius), so the clearance above is a minimum, not an average.
+NPTH_CUTOUT_SIDES = 32
+
 
 # ---------------------------------------------------------------------------
 # Reading the placed board
 # ---------------------------------------------------------------------------
 class Pad:
     __slots__ = ("ref", "num", "net", "x", "y", "w", "h", "layers", "is_th", "drill",
-                 "shape", "rratio")
+                 "shape", "rratio", "npth")
 
     def __init__(self, ref, num, net, x, y, w, h, layers, is_th, drill=0.0,
-                 shape="rect", rratio=0.25):
+                 shape="rect", rratio=0.25, npth=False):
         self.ref, self.num, self.net = ref, num, net
         self.x, self.y, self.w, self.h = x, y, w, h
         self.layers, self.is_th, self.drill = layers, is_th, drill
         self.shape, self.rratio = shape, rratio
+        self.npth = npth   # an unplated hole (`np_thru_hole`): no barrel, no net
 
     def contains(self, x: float, y: float, eps: float = 1e-9) -> bool:
         """Is (x, y) on this pad's REAL copper -- not merely inside its bounding box?
@@ -428,7 +445,8 @@ def read_pads(pcb_text: str) -> list[Pad]:
             rrm = _RRATIO_RE.search(child)
             pads.append(Pad(ref, num, net, ax, ay, w, h, layers, is_th,
                             float(dm.group(1)) if dm else 0.0, pshape,
-                            float(rrm.group(1)) if rrm else 0.25))
+                            float(rrm.group(1)) if rrm else 0.25,
+                            npth=(ptype == "np_thru_hole")))
     return pads
 
 
@@ -1252,7 +1270,13 @@ def render_vias(vias, net_codes) -> str:
     return "\n".join(out)
 
 
-def render_ground_planes(width, height, net_codes, net="AGND") -> str:
+def npth_cutouts(pads) -> list[tuple[float, float, float]]:
+    """(x, y, radius) of the plane cutout round every unplated hole: its drill radius plus
+    NPTH_PLANE_CLEARANCE. Found by pad type, not by designator."""
+    return sorted((p.x, p.y, p.drill / 2 + NPTH_PLANE_CLEARANCE) for p in pads if p.npth)
+
+
+def render_ground_planes(width, height, net_codes, net="AGND", cutouts=()) -> str:
     """AGND ground planes on In1.Cu and In2.Cu, covering the board inside the edge margin.
 
     Spec Sec.2.3's stackup is Sig/GND/GND/Sig (established by Task 5): `F.Cu` and `B.Cu` are
@@ -1281,10 +1305,23 @@ def render_ground_planes(width, height, net_codes, net="AGND") -> str:
     complete without the pours; that was never true of this router, and believing it would
     plot gerbers with every SMD ground pad open.) `fill_zones.py` fills both planes with
     KiCad's own filler, and DRC is only meaningful on the filled board.
+
+    `cutouts`: (x, y, radius) circles -- npth_cutouts() -- each written as a HOLE in both
+    planes' outline: a zone's first `(polygon ...)` is its outline and every later one a hole
+    in it (KiCad's own format; the filled board shows the copper gone). A hole inside the
+    outline leaves each plane one polygon (tests/test_routing.py).
     """
     m = EDGE_MARGIN
     pts = [(m, m), (width - m, m), (width - m, height - m), (m, height - m)]
     xy = "\n".join(f"\t\t\t\t\t(xy {_f(x)} {_f(y)})" for x, y in pts)
+    n = NPTH_CUTOUT_SIDES
+    holes = ""
+    for cx, cy, r in cutouts:
+        rc = r / math.cos(math.pi / n)   # circumscribed: every edge is at least r out
+        ring = "\n".join(
+            f"\t\t\t\t\t(xy {_f(cx + rc * math.cos(2 * math.pi * (k + 0.5) / n))} "
+            f"{_f(cy + rc * math.sin(2 * math.pi * (k + 0.5) / n))})" for k in range(n))
+        holes += f"\t\t(polygon\n\t\t\t(pts\n{ring}\n\t\t\t)\n\t\t)\n"
 
     def _zone(layer: str) -> str:
         return (
@@ -1303,6 +1340,7 @@ def render_ground_planes(width, height, net_codes, net="AGND") -> str:
             f"\t\t\t(thermal_bridge_width 0.5)\n"
             f"\t\t)\n"
             f"\t\t(polygon\n\t\t\t(pts\n{xy}\n\t\t\t)\n\t\t)\n"
+            f"{holes}"
             f"\t)"
         )
 
@@ -1681,7 +1719,8 @@ def write_design_rules(project_path: Path) -> dict:
 _INJECT_ANCHOR_RE = re.compile(r"^\t\(embedded_fonts no\)$", re.M)
 
 
-def inject_copper(pcb_text: str, router: Router, net_codes, width, height) -> str:
+def inject_copper(pcb_text: str, router: Router, net_codes, width, height,
+                  cutouts=None) -> str:
     """Insert segments/vias/zones just before the file's closing `(embedded_fonts no)`.
 
     Done as a text insertion rather than by extending `kicad_pcb.py`'s `Board` class: that
@@ -1713,11 +1752,16 @@ def inject_copper(pcb_text: str, router: Router, net_codes, width, height) -> st
     So the anchor is now `^\\t\\(embedded_fonts no\\)$` under `re.M` -- start-of-line, exactly one
     tab, end-of-line -- and the count is asserted to be exactly 1. A board carrying 0 or 134
     now fails here, loudly, naming the cause, instead of producing a plausible-looking file.
+
+    `cutouts`: the planes' holes round unplated holes (render_ground_planes()); None reads
+    them off `pcb_text` with npth_cutouts().
     """
+    if cutouts is None:
+        cutouts = npth_cutouts(read_pads(pcb_text))
     body = "\n".join(x for x in (
         render_segments(router.segments, net_codes),
         render_vias(router.vias, net_codes),
-        render_ground_planes(width, height, net_codes),
+        render_ground_planes(width, height, net_codes, cutouts=cutouts),
     ) if x)
     # strip any copper from a previous run so this is idempotent
     pcb_text = _strip_existing_copper(pcb_text)
@@ -2140,7 +2184,9 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
     else:
         quiet_lines = [f"- `{QUIET_NODE}` has no routed copper on this board."]
 
-    # DRC types this board accepts, with the reason. Kept as data rather than prose so the
+    # DRC types this board accepts, with the reason. Silkscreen findings left this list at
+    # fab-prep Task 3 (2026-12-06): the generator places every reference clear
+    # (silk_labels.py), so a silk_overlap or silk_over_copper is now a must-fix. Kept as data rather than prose so the
     # report cannot claim something is accepted without saying why, and so a reader can
     # disagree with a specific line rather than with a vibe.
     accepted = {
@@ -2148,19 +2194,11 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
             "H1 and U5 overlap ON PURPOSE -- the mounting bolt sits directly under the "
             "accelerometer to close the mechanical load path (spec 7.2). "
             "tests/test_geometry.py asserts this coincidence; it is a design decision, not a "
-            "collision.",
+            "collision (floorplan.md, \"Why the bolt sits where the sensor is\"; "
+            "enclosure/README.md, \"The sensor-boss clamp pillar\"). The only exception "
+            "tests/test_placement.py's zero-violation tests allow.",
         "npth_inside_courtyard":
             "Same H1/U5 pair, stated the other way round by DRC.",
-        "silk_over_copper":
-            "Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not "
-            "affect copper, and on a board this dense some reference designators have nowhere "
-            "clear to sit. Worth a pass by a human before fab if legibility matters.",
-        "silk_overlap":
-            "Cosmetic, same reasoning. Most of the count since NP-F power (136 of 194 at Task 6) "
-            "is the four 1 F bank cells (`Capacitor_THT:CP_Radial_D8.0mm_P3.50mm`, stock): each "
-            "cell's own reference text sits over the ~34 short silk strokes that footprint draws "
-            "as its polarity hatching, and DRC counts every stroke. One label per cell; moving "
-            "the four labels clears them.",
         "lib_footprint_issues":
             "Library-table bookkeeping, not geometry.",
         "starved_thermal":

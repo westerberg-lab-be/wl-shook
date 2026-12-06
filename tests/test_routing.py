@@ -946,7 +946,8 @@ def test_inject_copper_puts_copper_at_the_top_level_of_a_freshly_generated_board
     summary line. The only observable was indentation: the copper went in at two tabs,
     inside a footprint, instead of at one tab beside them.
     """
-    out = R.inject_copper(_board_text(0), _FakeRouter(), {"AGND": 13}, 96.0, 66.0)
+    out = R.inject_copper(_board_text(0), _FakeRouter(), {"AGND": 13}, 96.0, 66.0,
+                          cutouts=())
     assert "\n\t(segment\n" in out, "no top-level `(segment` -- copper was not injected at all"
     assert "\n\t\t(segment\n" not in out, (
         "a `(segment` is indented two tabs, i.e. nested inside a footprint. That is the "
@@ -966,7 +967,8 @@ def test_inject_copper_still_finds_the_right_line_on_a_resaved_board():
     what makes a re-saved board unroutable is the missing net table, which
     `assert_freshly_generated()` is responsible for and which the next test covers.
     """
-    out = R.inject_copper(_board_text(3), _FakeRouter(), {"AGND": 13}, 96.0, 66.0)
+    out = R.inject_copper(_board_text(3), _FakeRouter(), {"AGND": 13}, 96.0, 66.0,
+                          cutouts=())
     assert "\n\t(segment\n" in out and "\n\t\t(segment\n" not in out
 
 
@@ -975,7 +977,7 @@ def test_inject_copper_refuses_a_board_with_no_anchor_at_all():
     anchor rather than at the workflow -- a different fix from the re-save case."""
     with pytest.raises(AssertionError, match="exactly ONE board-level"):
         R.inject_copper("(kicad_pcb\n\t(version 20241229)\n)\n",
-                        _FakeRouter(), {"AGND": 13}, 96.0, 66.0)
+                        _FakeRouter(), {"AGND": 13}, 96.0, 66.0, cutouts=())
 
 
 def test_a_resaved_or_upgraded_board_is_refused_before_the_route_starts():
@@ -1046,3 +1048,98 @@ def test_identical_copper_is_emitted_once():
     assert render_segments([seg, seg], codes) == render_segments([seg], codes)
     via = (5.0, 5.0, "A")
     assert render_vias([via, via], codes) == render_vias([via], codes)
+
+
+# ---------------------------------------------------------------------------
+# The planes stand back from the captive-bolt holes (fab-prep Task 3, 2026-12-06)
+# ---------------------------------------------------------------------------
+_BOLT_HOLE_FP = "MountingHole:MountingHole_2.2mm_M2"
+#: JLCPCB "NPTH to track 0.2mm" (jlcpcb.com/capabilities/pcb-capabilities, read 2026-12-06);
+#: PCBWay publishes no NPTH figure and its inner-layer isolation ring, 0.178 mm for 4 layers,
+#: is looser (pcbway.com/capabilities.html, read 2026-12-06). The DFM check measured 0.1505.
+_FAB_NPTH_TO_COPPER_MM = 0.2
+
+
+def _bolt_holes(board: str) -> list[tuple[float, float, float]]:
+    """(x, y, drill radius) of every pad of every mounting-hole footprint, found by library
+    id, never by designator."""
+    from hardware.gen.kicad_pcb import _find_balanced, place_point
+    out = []
+    i = 0
+    while (i := board.find(f'\t(footprint "{_BOLT_HOLE_FP}"', i)) != -1:
+        block = _find_balanced(board, i + 1)
+        i += 1
+        fx, fy, frot = re.search(r"\(at ([-\d.]+) ([-\d.]+)(?: ([-\d.]+))?\)", block).groups()
+        for px, py, drill in re.findall(
+                r'\(pad "[^"]*" np_thru_hole \w+\s*\(at ([-\d.]+) ([-\d.]+)[^)]*\)'
+                r'(?:(?!\(pad ).)*?\(drill ([\d.]+)\)', block, re.S):
+            x, y = place_point(float(fx), float(fy), float(frot or 0), float(px), float(py))
+            out.append((x, y, float(drill) / 2))
+    return out
+
+
+def _plane_outlines(board: str, net: str = "AGND") -> dict[str, list[list[tuple[float, float]]]]:
+    """{layer: [filled polygon outline, ...]} for every zone on `net`."""
+    from hardware.gen.kicad_pcb import _find_balanced
+    out: dict[str, list] = {}
+    for m in re.finditer(r"^\t\(zone\b", board, re.M):
+        block = _find_balanced(board, m.start() + 1)
+        if not (re.search(rf'\(net_name "{net}"\)', block) or re.search(rf'\(net "{net}"\)', block)):
+            continue
+        for fm in re.finditer(r"\(filled_polygon\b", block):
+            fp = _find_balanced(block, fm.start())
+            layer = re.search(r'\(layer "([^"]+)"\)', fp).group(1)
+            pts = [(float(a), float(b)) for a, b in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", fp)]
+            out.setdefault(layer, []).append(pts)
+    return out
+
+
+def _gap_to_outline(x, y, poly) -> tuple[bool, float]:
+    """(is (x, y) inside the polygon, distance from it to the polygon's nearest edge)."""
+    inside, best = False, math.inf
+    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+        dx, dy = x2 - x1, y2 - y1
+        L = dx * dx + dy * dy
+        t = 0.0 if L == 0 else max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / L))
+        best = min(best, math.hypot(x1 + t * dx - x, y1 + t * dy - y))
+    return inside, best
+
+
+@pytest.mark.committed_board
+def test_both_planes_stand_clear_of_every_bolt_hole(board):
+    """Each AGND plane's filled copper keeps at least the fab's NPTH-to-copper figure, and the
+    router's NPTH_PLANE_CLEARANCE, from the wall of every captive-bolt hole. Measured on the
+    filled board: the hole's centre is outside every filled polygon, and every polygon edge
+    is at least drill radius + clearance from it. The 0.15 mm zone clearance alone gave
+    0.1505 mm (fab-prep Task 2's DFM run, 8 findings)."""
+    from hardware.gen.shook_router import NPTH_PLANE_CLEARANCE
+    assert NPTH_PLANE_CLEARANCE >= _FAB_NPTH_TO_COPPER_MM
+    holes = _bolt_holes(board)
+    assert len(holes) == 4, f"expected the four captive-bolt holes, found {holes}"
+    planes = _plane_outlines(board)
+    assert set(planes) == {"In1.Cu", "In2.Cu"}, f"AGND filled on {sorted(planes)}"
+    short = []
+    for layer, polys in planes.items():
+        for hx, hy, r in holes:
+            for poly in polys:
+                inside, gap = _gap_to_outline(hx, hy, poly)
+                wall_gap = gap - r
+                if inside or wall_gap < NPTH_PLANE_CLEARANCE - 0.005:
+                    short.append(f"{layer} at ({hx}, {hy}): inside={inside}, "
+                                 f"{wall_gap:.4f} mm from the hole wall")
+    assert not short, "\n".join(short)
+
+
+def test_the_bolt_hole_measure_sees_copper_at_the_old_clearance():
+    """Positive controls for the measure above: an edge round a 2.2 mm drill at the bare zone
+    clearance (0.15) reads under the fab figure, and a plane with no hole at all (the
+    hole's centre inside copper) is reported as inside."""
+    r = 1.1 + 0.15
+    ring = [(10 + r * math.cos(k * math.pi / 16), 10 + r * math.sin(k * math.pi / 16))
+            for k in range(32)]
+    _inside, gap = _gap_to_outline(10.0, 10.0, ring)
+    assert gap - 1.1 < _FAB_NPTH_TO_COPPER_MM
+    inside, _gap = _gap_to_outline(10.0, 10.0, [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)])
+    assert inside

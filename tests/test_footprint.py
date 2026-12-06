@@ -126,8 +126,9 @@ def test_the_generated_footprint_marks_pin_1_on_the_left_column():
 
     # The silkscreen chamfer must mark that SAME corner, or the board's two pin-1 cues
     # (pad shape and silkscreen) point at different corners and an assembler can follow
-    # whichever they happen to look at. In KiCad's +Y-down board frame the top-left body
-    # corner is (-3.00, -3.00), and the chamfer is the 0.6mm diagonal across it.
+    # whichever they happen to look at. In KiCad's +Y-down board frame the chamfer is the
+    # 0.6mm diagonal across the top-left corner of the silk square, which since fab-prep Task 3
+    # stands SILK_PAD_GAP outside the pads (was the body edge, -3.00, which crossed them).
     chamfers = [
         (float(a), float(b), float(c), float(d))
         for a, b, c, d in re.findall(
@@ -142,7 +143,8 @@ def test_the_generated_footprint_marks_pin_1_on_the_left_column():
         f"pin-1 silkscreen chamfer spans ({x1},{y1})->({x2},{y2}), which is not the "
         f"top-left corner pin 1 sits in -- the two pin-1 cues disagree"
     )
-    assert (x1, y1, x2, y2) == pytest.approx((-3.0, -2.4, -2.4, -3.0)), chamfers[0]
+    sq = fpgen._OUTER + fpgen.SILK_PAD_GAP + fpgen.SILK_W / 2
+    assert (x1, y1, x2, y2) == pytest.approx((-sq, -(sq - 0.6), -(sq - 0.6), -sq)), chamfers[0]
 
 
 # ---------------------------------------------------------------------------
@@ -295,3 +297,18 @@ def test_the_power_switch_body_matches_its_drawing():
     assert (bb.max.X - bb.min.X, bb.max.Y - bb.min.Y) == pytest.approx((11.60, 4.00), abs=1e-6)
     assert (bb.min.Z, bb.max.Z) == pytest.approx((0.0, 7.40), abs=1e-6)
     assert (bb.min.X + bb.max.X) / 2 == pytest.approx(2.50, abs=1e-6), "not centred on pad 2"
+
+
+def test_the_silk_check_catches_silk_over_a_pad_and_a_thin_line():
+    """Positive controls for check_silk_clears_pads() (fab-prep Task 3): the LCC's old
+    body-edge square, which crossed all 14 pads, and a 0.12 mm line, under the fabs' 0.15."""
+    good = build_adxl354_lcc14()
+    fpgen.check_silk_clears_pads("ADXL354_LCC14", good)
+    sq = fpgen._OUTER + fpgen.SILK_PAD_GAP + fpgen.SILK_W / 2
+    body = good.replace(f"(start {-sq:g} {-sq:g})\n\t\t(end {sq:g} {sq:g})",
+                        "(start -3 -3)\n\t\t(end 3 3)")
+    assert body != good
+    with pytest.raises(AssertionError, match="silk-to-pad"):
+        fpgen.check_silk_clears_pads("ADXL354_LCC14", body)
+    with pytest.raises(AssertionError, match="under 0.15"):
+        fpgen.check_silk_clears_pads("ADXL354_LCC14", good.replace("(width 0.15)", "(width 0.12)"))

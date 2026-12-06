@@ -418,7 +418,13 @@ python3 -c "import sys; sys.path.insert(0,'hardware/gen'); \
   print(r.write_routing_report(drc_json=Path('/tmp/drc.json')))"
 ```
 
-**Why there is no stitch pass any more, and what replaced believing it.** *(Retired 2026-12-06, fab-prep Task 1: `stitch_ground_islands.py` is deleted. Measured on the committed board with `zone_fill_summary()`: `In1.Cu` AGND 1 polygon, `In2.Cu` AGND 1 polygon, 5634.2 mm² each. What follows is history.)* On the two-layer board
+Then the zero-violation check, both runs (fab-prep Task 3): `python3 hardware/gen/dfm_check.py`
+runs the board's own DRC and the fab DFM check (`hardware/shook/fab/jlc-dfm.kicad_dru`, appended
+on a scratch copy) and prints the counts; `tests/test_placement.py::
+test_the_committed_board_passes_its_own_drc` and `::test_the_committed_board_passes_the_dfm_check`
+assert both clean bar the `H1`/`U5` captive-bolt pair.
+
+**Why there is no stitch pass any more, and what replaced believing it.** *(Retired 2026-12-06, fab-prep Task 1: `stitch_ground_islands.py` is deleted. Measured on the committed board with `zone_fill_summary()`: `In1.Cu` AGND 1 polygon, `In2.Cu` AGND 1 polygon, 5634.2 mm² each; 5629.3 since fab-prep Task 3 cut both planes back 0.4 mm from the four captive-bolt holes (`NPTH_PLANE_CLEARANCE`). What follows is history.)* On the two-layer board
 a pour was not a plane — it was whatever copper survived between the bottom-layer tracks, and
 those tracks cut it into eight pieces: one body of ~4656 mm² and seven fragments of 0.6–24.6 mm².
 A ground via left on a 10 mm² island was an **open circuit on a ground pad** that every rendering

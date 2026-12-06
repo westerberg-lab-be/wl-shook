@@ -29,7 +29,7 @@ Every number here was read from the files on 2026-12-06, after the last commit o
 |---|---|
 | Schematic | 4 sheets, ERC **0** (`kicad-cli sch erc --exit-code-violations`) |
 | BOM | `shook-bom.csv`: **74 lines, 152 components** (`sum(Qty)`); 31 lines carry an MPN. Sixteen columns, grouped by Value, Footprint and MPN (command in `hardware/README.md`). **Not locked**; stock, price and lead time empty |
-| Board | 4 layers (`F.Cu` signal / `In1.Cu` ground / `In2.Cu` ground / `B.Cu` signal). **156 footprints** (152 components + 4 mounting holes). **88 of 88 nets routed; DRC of the committed, filled board: 0 unconnected.** Remaining DRC findings, all accepted with reasons in `hardware/shook/routing.md`: `silk_overlap` 194, `silk_over_copper` 110, `courtyards_overlap` 1 and `npth_inside_courtyard` 1 (the deliberate `H1`/`U5` bolt-under-sensor pair). 1467 segments, 3821 mm of track, 516 vias; each ground plane filled as one polygon. Two full regenerations are byte-identical. Routing closed on attempt 3 of 4 — a thin margin; expect a placement change to need care |
+| Board | 4 layers (`F.Cu` signal / `In1.Cu` ground / `In2.Cu` ground / `B.Cu` signal). **156 footprints** (152 components + 4 mounting holes). **88 of 88 nets routed; DRC of the committed, filled board: 0 unconnected.** **DRC at zero violations (fab-prep Task 3, 2026-12-06)**: the board's own DRC and the fab DFM check (`hardware/gen/dfm_check.py`) each report only `courtyards_overlap` 1 and `npth_inside_courtyard` 1, the deliberate `H1`/`U5` bolt-under-sensor pair, the one exception `tests/test_placement.py` allows. Silkscreen: 0.8 mm references with a 0.15 mm stroke, 143 of 156 shown, 13 hidden for want of a clear place. 1465 segments, 3810 mm of track, 510 vias; each ground plane filled as one polygon. Two full regenerations are byte-identical. Routing closed on attempt 3 of 4 — a thin margin; expect a placement change to need care |
 | Power | Sony NP-F 2S pack on an external plate → `SMAJ11A` TVS → ferrite + 1 µF → LTC4412HV ideal diode + AO4407A → 4.7 Ω inrush → four 1 F supercapacitors in series (ALD810025 balancing) → `SW1` (E-Switch EG1218) → `VBAT` → LP2951 → `+5V5`. No switcher, no USB, no charger anywhere |
 | Budgets (derived) | `hardware/gen/npf_budget.py` (`python3 hardware/gen/npf_budget.py` prints them): design load 10 mA; `V_min_LDO` 5.726 V; bank needs 0.126 F, has 0.158 F at end of life; inrush ≤ 1.88 A, 49 mV drop; OFF drain 11.8 µA of 20 µA; marker 124 mV; hold 1.61–2.68 s for absences ≥ 0.1 s (shorter between the ~60 ms detection edge and ~70 ms: `knockout_hold_edge_s()`); worst-case swap cue 6.516 V → 11.4 s at 10 mA, ≥ 19.9 s at the 5.94 mA datasheet load, end of life (`gauge1_cue_min_v()`, `holdover_eol_s()`) |
 | Simulation | ngspice, `tests/test_spice.py` (runs only where ngspice is installed), results in `hardware/spice/results.md` — **simulated, not measured** |
@@ -83,7 +83,8 @@ Tasks 1–8, all complete. In short:
 1. **The owner's items** (next section). None blocks Task 11, but the plate choice and the
    pack mass decide whether the box as modelled is the box that gets printed.
 2. **Phase 3 Task 10 — retire the island stitcher. DONE 2026-12-06 (fab-prep Task 1).** Each
-   ground plane fills as **one polygon** (`In1.Cu` and `In2.Cu`, 5634.2 mm² each, measured with
+   ground plane fills as **one polygon** (`In1.Cu` and `In2.Cu`, 5634.2 mm² each then; 5629.3 since
+   fab-prep Task 3 cut both planes back 0.4 mm from the four bolt holes; measured with
    `zone_fill_summary()`; asserted every run by
    `test_each_ground_plane_filled_as_exactly_one_polygon`), so there is nothing to stitch, and
    `stitch_ground_islands.py` is deleted (nothing imported it). `repair_pour_islands()` is the

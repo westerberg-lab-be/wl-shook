@@ -550,3 +550,121 @@ def test_the_bnc_nut_keepout_sees_a_tall_part_under_the_nut():
     far = _placed_courtyard(film, 0.0, 13.0, 0.0)
     assert rect_circle_gap(near, kx, ky) < kr
     assert rect_circle_gap(far, kx, ky) >= kr
+
+
+# ---------------------------------------------------------------------------
+# DRC at zero violations -- Phase 3's done criterion (fab-prep Task 3, 2026-12-06)
+# ---------------------------------------------------------------------------
+from hardware.gen import dfm_check  # noqa: E402
+
+_SENSOR_FP = "wl-shook:ADXL354_LCC14"
+_BOLT_HOLE_FP = "MountingHole:MountingHole_2.2mm_M2"
+
+#: The ONLY violations either DRC run may report, each keyed by its type and the library
+#: footprints of the parts involved -- never by designator. One pair, two findings: the
+#: sensor's courtyard and the first captive-bolt hole are centred on the same point, so the
+#: courtyards overlap and the hole is inside the sensor's courtyard.
+#:
+#: Why it is deliberate, in the documents that rule it:
+#: - hardware/shook/floorplan.md, "Why the bolt sits where the sensor is": the resin shell is
+#:   acceptable only if the load path chair -> bolt -> bushing -> boss -> PCB -> sensor is
+#:   short and stiff, which "only holds if the boss is *directly* under the accelerometer, not
+#:   merely nearby" (wl_shook/geometry.py: BOLT_XY_MM[0] == ACC_XY_MM, asserted by
+#:   tests/test_geometry.py::test_a_bolt_lands_directly_under_the_accelerometer). The hole is
+#:   drilled into the bare board before the LCC is reflowed over it, and the land pattern has
+#:   no copper at its centre (clear by 0.8 mm radially).
+#: - enclosure/README.md, "The sensor-boss clamp pillar (Task 12b)": the lid's pillar presses
+#:   the PCB onto that boss's shoulder, landing just outside the sensor's courtyard; the
+#:   sensor-to-bolt geometry is what it is built round.
+#: gen_shook_pcb.py's self_check() asserts the same pair present, by name, for the same reason.
+DRC_EXCEPTIONS = frozenset({
+    ("courtyards_overlap", frozenset({_SENSOR_FP, _BOLT_HOLE_FP})),
+    ("npth_inside_courtyard", frozenset({_SENSOR_FP, _BOLT_HOLE_FP})),
+})
+
+_needs_kicad_cli = pytest.mark.skipif(
+    dfm_check.kicad_cli() is None,
+    reason="kicad-cli is not on PATH: DRC is KiCad's own checker and has no stand-in here")
+
+
+def _uuid_to_footprint(text: str) -> dict[str, str]:
+    """Every uuid inside a placed footprint (the footprint's own, its pads', its graphics')
+    -> that footprint's library id. DRC names items by designator; this names them by what
+    they are."""
+    out = {}
+    i = 0
+    while (i := text.find("\t(footprint ", i)) != -1:
+        block = _find_balanced(text, i + 1)
+        i += 1
+        lib = re.match(r'\(footprint "([^"]+)"', block).group(1)
+        for u in re.findall(r'\(uuid "([^"]+)"\)', block):
+            out[u] = lib
+    return out
+
+
+def _unexpected(report: dict) -> list[str]:
+    owners = _uuid_to_footprint(BOARD.read_text())
+    bad, seen = [], {}
+    for v in report["violations"]:
+        key = (v["type"], frozenset(owners.get(it.get("uuid"), "?") for it in v["items"]))
+        if key in DRC_EXCEPTIONS:
+            seen[key] = seen.get(key, 0) + 1
+            continue
+        bad.append(f'{v["type"]}: {v["description"]} | '
+                   + "; ".join(it["description"] for it in v["items"]))
+    # the exception covers the one pair, not a class of findings
+    bad += [f"{k[0]} between {sorted(k[1])} reported {n} times, expected once"
+            for k, n in seen.items() if n != 1]
+    bad += [f'unconnected: {u.get("description", u)}' for u in report["unconnected_items"]]
+    return bad
+
+
+@pytest.mark.committed_board
+@_needs_kicad_cli
+def test_the_committed_board_passes_its_own_drc():
+    """`kicad-cli pcb drc --severity-all` with the board's own rules (shook.kicad_pro): no
+    violation outside DRC_EXCEPTIONS and nothing unconnected. Run on a scratch copy
+    (dfm_check.run_board_drc()), so no report lands in-tree."""
+    bad = _unexpected(dfm_check.run_board_drc())
+    assert not bad, f"{len(bad)} DRC finding(s) outside the exception list:\n" + "\n".join(bad)
+
+
+@pytest.mark.committed_board
+@_needs_kicad_cli
+def test_the_committed_board_passes_the_dfm_check():
+    """The same, with the fab's published figures added (hardware/shook/fab/jlc-dfm.kicad_dru,
+    appended on a scratch copy with black mask's bridge set -- dfm_check.run_dfm(), the
+    procedure that file's header gives): silk-to-pad, text height and stroke, hole and edge
+    clearances, mask bridge."""
+    bad = _unexpected(dfm_check.run_dfm())
+    assert not bad, f"{len(bad)} DFM finding(s) outside the exception list:\n" + "\n".join(bad)
+
+
+@pytest.mark.committed_board
+def test_every_silkscreen_reference_meets_the_fabs_minimums():
+    """Read from the board, not from DRC: every visible Reference is at least PCBWay's 0.8 mm
+    high ("Minimum Character Height (Legend) 0.8mm", pcbway.com/capabilities.html, read
+    2026-12-06) with at least a 0.15 mm stroke (both fabs' least line), all the same height,
+    and every footprint silkscreen line is at least 0.15 mm, bar a stroke the generator keeps
+    at the library's width because widening it would cross the board edge (none today)."""
+    text = BOARD.read_text()
+    refs = re.findall(r'\(property "Reference" "([^"]+)"\s*\(at [^)]*\)\s*\(layer "F\.SilkS"\)'
+                      r'(\s*\(hide yes\))?\s*\(uuid "[^"]+"\)\s*\(effects\s*\(font\s*'
+                      r'\(size ([\d.]+) ([\d.]+)\)\s*\(thickness ([\d.]+)\)', text)
+    assert len(refs) == len(_placed_footprints(text)), "parsed fewer references than footprints"
+    shown = [(r, float(h), float(w), float(t)) for r, hide, h, w, t in refs if not hide]
+    assert len(shown) > 0.8 * len(refs), f"only {len(shown)} of {len(refs)} references shown"
+    assert {(h, w) for _r, h, w, _t in shown} == {(0.8, 0.8)}, "reference heights differ"
+    thin = [r for r, _h, _w, t in shown if t < 0.15]
+    assert not thin, f"references with a stroke under 0.15 mm: {thin}"
+    widths = []
+    i = 0
+    while (i := text.find("\t(footprint ", i)) != -1:
+        block = _find_balanced(text, i + 1)
+        i += 1
+        for m in re.finditer(r"\(fp_(?:line|rect|circle|arc|poly)\b", block):
+            g = _find_balanced(block, m.start())
+            if '(layer "F.SilkS")' in g:
+                widths.append(float(re.search(r"\(width ([\d.]+)\)", g).group(1)))
+    assert len(widths) > 1000, f"parsed only {len(widths)} silkscreen strokes"
+    assert min(widths) >= 0.15, f"a footprint silkscreen stroke is {min(widths)} mm"
