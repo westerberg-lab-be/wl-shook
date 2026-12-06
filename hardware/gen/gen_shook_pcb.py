@@ -236,6 +236,29 @@ assert WALL_MM == 3.0, "region margins below are hand-tuned to WALL_MM=3.0; re-c
 #: 1 -- see that constant's own comment).
 SENSOR_SHELF_Y0_MM = 25.0
 
+#: The swap marker's hold timer (plan Task 4, 2026-12-06): the TLV7032, its 2.2 uF film hold
+#: capacitor and nine small parts, packed as one grid_cluster(). It does NOT fit the Detector
+#: region, measured rather than assumed: the region's content ran from y=39.4 to 46.9 with
+#: the cluster in it (60.7 in its taller shape), against 41.0 -- the most it can reach before
+#: REGION_POWER's chained y0 moves, and the Power corner has 0.5 mm of its own slack. Widening
+#: REGION_DETECTOR into the 3 mm gap beside the sensor shelf (x0 52 -> 49.5) still ran to
+#: 46.3-46.9 (the H3 hole and the tall first rows waste the width, not the region's area).
+#: The board has no other free area outside the Sensor corner's top band (floorplan.md, "Why
+#: every indicator faces the experimenter": x 3..49, y 3..25, holding only U5).
+#:
+#: floorplan.md declined that band because the lid's clamp pillar descends into it and a part
+#: under the pillar must be reasoned against its Z-profile. This box avoids the question
+#: instead of answering it: it is DISJOINT IN XY from everything the band is reserved for, so
+#: no part height matters. The pillar's fat stage is a PILLAR_FAT_D_MM (8.0) circle at
+#: enclosure/gen_enclosure.py's sensor_clamp_centre() = (24.0, 13.625), reaching x = 28.0;
+#: U5's courtyard reaches x = 28.2; the captive-bolt boss (under the board, BOSS_D_MM 11.5
+#: at (24, 18)) reaches x = 29.75. x0 = 34.0 clears all three by >= 4.25 mm, and y1 stops
+#: above SENSOR_SHELF_Y0_MM. tests/test_placement_generator.py asserts both against the
+#: enclosure's own constants. The hold timer is slow DC logic -- PACK_SENSE (a static
+#: divider), HOLD (1.27 s), and outputs that switch only at a swap -- so its distance from the
+#: output buffer costs nothing; only the SPDT has to sit at the buffer (see main()).
+REGION_MARKER = (34.0, 3.0, 49.0, 15.0)
+
 
 def _circular_radius_if_degenerate(crtyd: tuple[float, float, float, float]) -> float | None:
     """If `crtyd` is the degenerate (centre-point, edge-point) box footprint_courtyard()
@@ -416,6 +439,37 @@ def row_cluster(footprints: dict, name: str, items: list[tuple[str, int]]) -> Cl
         members.append((ref, dx, dy, rot))
         boxes.append((x, 0.0, x + cx1 - cx0, cy1 - cy0))
         x += (cx1 - cx0) + CLUSTER_GAP
+    box = (0.0, 0.0, max(bx[2] for bx in boxes), max(bx[3] for bx in boxes))
+    return Cluster(name=name, members=tuple(members), box=box)
+
+
+def grid_cluster(footprints: dict, name: str, cols: list[list[list[str]]]) -> Cluster:
+    """Parts in columns, left to right; each column a stack of rows, top-down; each row
+    parts side by side -- everything CLUSTER_GAP apart, top- and left-aligned, rotation 0,
+    every offset derived from the library courtyards, none typed. Packed by shelf_fill() as
+    ONE item. Swap marker (plan Task 4): ic_side_cluster() stacks single parts; this lets two
+    0603s share a row under a wider IC, which is what makes the hold timer (a 7.7 mm film box,
+    the TLV7032 and nine small parts) 14.2 x 11.8 mm."""
+    def crt(ref):
+        lib, mod = footprints[ref].split(":", 1)
+        c = local_courtyard(lib, mod)
+        assert c, f"{ref} ({footprints[ref]}) draws no courtyard"
+        return c
+
+    members, boxes, x = [], [], 0.0
+    for col in cols:
+        y, col_w = 0.0, 0.0
+        for row in col:
+            rx, row_h = x, 0.0
+            for ref in row:
+                cx0, cy0, cx1, cy1 = crt(ref)
+                members.append((ref, rx - cx0, y - cy0, 0))
+                boxes.append((rx, y, rx + cx1 - cx0, y + cy1 - cy0))
+                rx += (cx1 - cx0) + CLUSTER_GAP
+                row_h = max(row_h, cy1 - cy0)
+            col_w = max(col_w, rx - CLUSTER_GAP - x)
+            y += row_h + CLUSTER_GAP
+        x += col_w + CLUSTER_GAP
     box = (0.0, 0.0, max(bx[2] for bx in boxes), max(bx[3] for bx in boxes))
     return Cluster(name=name, members=tuple(members), box=box)
 
@@ -809,11 +863,22 @@ def main() -> int:
         _cc, _c_b, _c_ave, _c_byp = _axis_c[4 * _i:4 * _i + 4]
         _rms_clusters.append(ltc1966_cluster(footprints, _u, _cc, _c_b, _c_byp))
         _rms_film.append(_c_ave)
+    # THE SWAP MARKER'S SPDT TRAVELS WITH THE OUTPUT BUFFER (plan Task 4). Its common is
+    # BUF_IN, the buffer's +in (MCP6004 pin 12, the right-hand row of the SOIC-14), so it
+    # sits in a column at the buffer's right edge with its bypass cap and the MARK_V divider
+    # under it -- the 11.7 mm cluster still fits row 1 beside J3 and U_MAX. That pushes JP2
+    # (8.6 mm tall) out of row 1, where on its own it would lead row 2 and cost 3.3 mm of
+    # region height; turned 90 deg it is 3.5 mm tall and drops into a row of diodes instead
+    # (region end 39.56, was 39.42). A shunt header has no orientation requirement.
+    _cmp_byp, _sw_byp = dt["mark_byp_c"]
+    buffer_cluster = ic_side_cluster(footprints, dt["u_sum"], left_cols=[],
+                                     right_cols=[[dt["u_mark_sw"], _sw_byp, *dt["mark_r"]]])
+    jp_fs_turned = row_cluster(footprints, f"{dt['jp_fs']} turned", [(dt["jp_fs"], 90)])
     detector_items = [
         *_rms_clusters, *dt["axis_r"], *_rms_film,
         dt["u_max"], *dt["max_d"], dt["r_bleed"], dt["max_byp_c"],
-        *dt["r_sum"], *dt["sumv_gain_r"], dt["u_sum"],
-        *dt["comb_r"], dt["rv_gain"], dt["r_fs"], dt["jp_fs"],
+        *dt["r_sum"], *dt["sumv_gain_r"], buffer_cluster,
+        *dt["comb_r"], dt["rv_gain"], dt["r_fs"], jp_fs_turned,
         *dt["ped_r"], *dt["lpf"], dt["sum_byp_c"],
         dt["r_series"], dt["fb_out"], dt["c_out_rf"],
         dt["d_clamp"], dt["j_bnc"],
@@ -877,6 +942,20 @@ def main() -> int:
         f"tests/test_placement_generator.py asserts the same threshold against the written "
         f"board, independently of how this placement was produced."
     )
+
+    # === Swap-marker hold timer (REGION_MARKER) ==============================
+    # Everything of the marker except the SPDT group above. See REGION_MARKER for why it is
+    # here and what it is kept clear of.
+    _ref_hi, _ref_lo, _ref_fb = dt["mark_sense_r"]
+    _hold_r, _hold_c = dt["hold_rc"]
+    _th_hi, _th_lo = dt["hold_th_r"]
+    hold_cluster = grid_cluster(footprints, "swap-marker hold timer", [
+        [[_hold_c], [dt["hold_d"]], [_hold_r, _th_hi]],
+        [[dt["u_mark_cmp"]], [_ref_hi, _ref_lo], [_ref_fb, _th_lo], [_cmp_byp]],
+    ])
+    mx0, my0, mx1, my1 = REGION_MARKER
+    y_marker_end = shelf_fill(lay, footprints, [hold_cluster], mx0, my0, mx1 - mx0)
+    assert y_marker_end <= my1, f"the marker hold timer ran to y={y_marker_end:.2f}, region ends {my1}"
 
     # === Power corner ========================================================
     # Its own y0 is chained off y_detector_end (+ a real gap) rather than a hand-picked

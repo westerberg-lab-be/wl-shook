@@ -281,19 +281,22 @@ CONTRACT_NETS = {
     "VBAT", "+5V5", "+3V0REF", "AGND", "PACK_SENSE",
     # frontend (gen_shook_frontend.py CONTRACT_NETS, 7)
     "ACC_X", "ACC_Y", "ACC_Z", "HP_X", "HP_Y", "HP_Z", "ACC_TEMP",
-    # detector (gen_shook_detector.py CONTRACT_NETS, 9)
+    # detector (gen_shook_detector.py CONTRACT_NETS, 12). The swap marker (2026-12-06, plan
+    # Task 4) added SWAP, MARK_V and BUF_IN.
     "RMS_X", "RMS_Y", "RMS_Z", "MAXV", "SUMV", "COMB", "OUT_SUM", "OUT_FILT", "SHOOK_OUT",
+    "SWAP", "MARK_V", "BUF_IN",
     # indicators (gen_shook_indicators.py CONTRACT_NETS, 4)
     "TEST_BTN", "GAUGE1", "GAUGE2", "GAUGE3",
 }
-assert len(CONTRACT_NETS) == 25
+assert len(CONTRACT_NETS) == 28
 
 
 def test_every_contract_net_exists():
     """Fix (a). The original test set touched 18 of the then-28 contract nets by name and
     left the other 10 entirely unguarded: no test failed if any of them silently vanished
     from the design. Existence checks are cheap; this closes all of them at once (25 since
-    the NP-F power change of 2026-12-06 removed four USB/charger nets and added PACK_SENSE). See
+    the NP-F power change of 2026-12-06 removed four USB/charger nets and added PACK_SENSE; 28
+    once the swap marker added SWAP, MARK_V and BUF_IN). See
     test_battery_gauge_nets_exist() below for why the indicators sheet specifically also
     gets its own, separately-named test rather than relying on this one alone.
     """
@@ -1230,26 +1233,28 @@ def test_every_part_upstream_of_the_switch_is_in_the_off_drain_budget():
 _DISCRETE_ROLES = {"ideal_diode_fet", "power_gate", "bank_balance", "gnd_clamp"}
 
 
-def _power_sheet_refs() -> set[str]:
+def _sheet_refs(*sheets: str) -> set[str]:
     text = NETLIST.read_text()
     refs = set()
     for m in re.finditer(r'\(comp\s+\(ref\s+"([^"]+)"\)(.*?)\(sheetpath\s+\(names\s+"([^"]*)"\)', text, re.S):
-        if "power" in m.group(3):
+        if any(sheet in m.group(3) for sheet in sheets):
             refs.add(m.group(1))
-    assert refs, "found no component on the power sheet -- the sheetpath parse is wrong"
+    assert refs, f"found no component on {sheets} -- the sheetpath parse is wrong"
     return refs
 
 
 def test_every_power_sheet_ic_is_certified_non_switching():
     """The spec's anti-goal: no new part may carry an oscillator or a charge pump. Every
-    U/Q part on the power sheet whose MPN is one this design selected (npf_budget.PARTS)
-    is either certified in NON_SWITCHING or is a discrete/array role that has no internal
-    circuitry to switch."""
+    U/Q part on the power sheet -- and, since the swap marker (plan Task 4), on the detector
+    sheet, where its comparator and switch live -- whose MPN is one this design selected
+    (npf_budget.PARTS) is either certified in NON_SWITCHING or is a discrete/array role that
+    has no internal circuitry to switch. The marker's two ICs must be among those checked,
+    so the detector half cannot pass vacuously."""
     _ensure_netlist()
     fields = parse_component_fields(NETLIST)
     role_by_mpn = {p.mpn: role for role, p in npf_budget.PARTS.items()}
     checked, offenders = [], []
-    for ref in sorted(_power_sheet_refs()):
+    for ref in sorted(_sheet_refs("power", "detector")):
         if ref.rstrip("0123456789") not in ("U", "Q"):
             continue
         mpn = fields.get(ref, {}).get("MPN", "")
@@ -1260,6 +1265,9 @@ def test_every_power_sheet_ic_is_certified_non_switching():
         if mpn not in npf_budget.NON_SWITCHING:
             offenders.append(f"{ref} ({mpn})")
     assert checked, "no power-sheet IC from npf_budget.PARTS was found -- the check is vacuous"
+    checked_mpns = {fields[ref]["MPN"] for ref in checked}
+    for role in ("marker_comparator", "marker_switch"):
+        assert npf_budget.PARTS[role].mpn in checked_mpns, f"the {role} was not checked"
     assert not offenders, f"power-sheet ICs not certified non-switching: {offenders}"
 
 
@@ -1311,3 +1319,109 @@ def test_gauge_led_current_stays_inside_the_leds_rating_at_a_full_pack():
             f"{anode_net}: {i_full*1e3:.2f} mA at 8.4 V exceeds the single-cell design's "
             f"{_GAUGE_LED_I_AT_FULL_1S_A*1e3:.2f} mA")
         assert i_full >= _GAUGE_LED_I_AT_FULL_1S_A * 0.95, f"{anode_net}: {i_full*1e3:.2f} mA is dimmer than before"
+
+
+# ---------------------------------------------------------------------------------------
+# The swap marker (spec 2026-12-06 §6, plan Task 4): 0.125 V on SHOOK_OUT while no pack is
+# seated and for T_hold after one is. Every part is found by MPN (npf_budget.PARTS), by the
+# nets it bridges and by its pin NAMES -- never by designator or pin number.
+# ---------------------------------------------------------------------------------------
+def _marker_parts():
+    _ensure_netlist()
+    pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)
+    fields, pinfn = parse_component_fields(NETLIST), _pin_functions()
+    cmp_ref = _one_by_mpn(fields, "marker_comparator")
+    sw_ref = _one_by_mpn(fields, "marker_switch")
+    return pads, values, fields, pinfn, cmp_ref, sw_ref
+
+
+def _named(pads, pinfn, ref, name) -> str:
+    nets_ = _pad_named(pads, pinfn, ref, name)
+    assert len(nets_) == 1, f"{ref}: expected one pin named {name!r}, found nets {nets_}"
+    return nets_[0]
+
+
+def _output_buffer(pads, fields) -> str:
+    """The MCP6004 whose output drives BUF_OUT (the unity buffer ahead of the 100 ohm)."""
+    hits = [ref for ref in _mpn_refs(fields, "MCP6004-I/SL") if "BUF_OUT" in pads[ref].values()]
+    assert len(hits) == 1, f"expected one MCP6004 on BUF_OUT, found {hits}"
+    return hits[0]
+
+
+def test_output_buffer_input_is_switched_between_out_filt_and_the_marker():
+    """Spec §6.2 'output override': the marker reaches the BNC through the existing buffer,
+    its 100 ohm and its clamps. The buffer's +in (MCP6004 unit 4, pin 12) is BUF_IN, the
+    SPDT's common; the normally-closed throw is OUT_FILT (normal operation needs no drive on
+    SWAP), the normally-open throw MARK_V, and SWAP is the select."""
+    pads, _values, fields, pinfn, _cmp, sw = _marker_parts()
+    buf = _output_buffer(pads, fields)
+    assert pads[buf]["12"] == "BUF_IN", f"{buf} +in (pin 12) is on {pads[buf]['12']!r}, not BUF_IN"
+    assert _named(pads, pinfn, sw, "COM") == "BUF_IN"
+    assert _named(pads, pinfn, sw, "NC") == "OUT_FILT"
+    assert _named(pads, pinfn, sw, "NO") == "MARK_V"
+    assert _named(pads, pinfn, sw, "IN") == "SWAP"
+    on_buf_in = sorted(ref for ref, by_pad in pads.items() if "BUF_IN" in by_pad.values())
+    assert on_buf_in == sorted([buf, sw]), f"BUF_IN must join only the buffer and the switch, has {on_buf_in}"
+
+
+def test_marker_level_divider_comes_from_the_reference():
+    """The marker level is a +3V0REF divider (spec §6.1: derived from +3V0REF as the pedestal
+    is), realizing 0.125 V within 5 mV, with npf_budget's MARK_R_HI / MARK_R_LO."""
+    pads, values, *_ = _marker_parts()
+    _, r_hi = _part_between(pads, values, "+3V0REF", "MARK_V", "R")
+    _, r_lo = _part_between(pads, values, "MARK_V", "AGND", "R")
+    assert (r_hi, r_lo) == (npf_budget.MARK_R_HI, npf_budget.MARK_R_LO)
+    v = npf_budget.V_REF3V0 * r_lo / (r_hi + r_lo)
+    assert v == pytest.approx(0.125, abs=0.005), f"marker divider realizes {v*1e3:.2f} mV"
+
+
+def test_marker_logic_is_powered_from_the_held_up_rail():
+    """Spec §6.2: powered from the held-up rail (downstream of SW1), so it works throughout
+    a swap and is off when the device is off -- +5V5, never VBAT / VHOLD / PACK_F."""
+    pads, _values, _fields, pinfn, cmp_ref, sw = _marker_parts()
+    assert _named(pads, pinfn, cmp_ref, "VCC") == "+5V5"
+    assert _named(pads, pinfn, cmp_ref, "VEE") == "AGND"
+    assert _named(pads, pinfn, sw, "VCC") == "+5V5"
+    assert _named(pads, pinfn, sw, "GND") == "AGND"
+    assert _named(pads, pinfn, sw, "V-") == "AGND", "single supply: the switch's V- is ground"
+
+
+def test_pack_present_comparator_matches_the_budget():
+    """Channel A is npf_budget's pack-present comparator: inverting, PACK_SENSE on IN-, the
+    +3V0REF reference node on IN+ with positive feedback from the output, so its output
+    (PACK_ABSENT) is high while no pack is seated. Resistors equal npf_budget's."""
+    pads, values, _fields, pinfn, cmp_ref, _sw = _marker_parts()
+    assert _named(pads, pinfn, cmp_ref, "INA-") == "PACK_SENSE"
+    ref_node = _named(pads, pinfn, cmp_ref, "INA+")
+    assert _named(pads, pinfn, cmp_ref, "OUTA") == "PACK_ABSENT"
+    _, r_hi = _part_between(pads, values, "+3V0REF", ref_node, "R")
+    _, r_lo = _part_between(pads, values, ref_node, "AGND", "R")
+    _, r_fb = _part_between(pads, values, "PACK_ABSENT", ref_node, "R")
+    assert (r_hi, r_lo, r_fb) == (npf_budget.PACK_REF_R_HI, npf_budget.PACK_REF_R_LO,
+                                  npf_budget.PACK_REF_R_FB)
+
+
+def test_hold_timer_values_match_the_budget():
+    """npf_budget's hold timer, as built: PACK_ABSENT charges HOLD through the set diode
+    (anode PACK_ABSENT, cathode HOLD) and HOLD_R in parallel; HOLD_C from HOLD to AGND;
+    channel B asserts SWAP while HOLD is above the 1.00M/249k divider of +5V5."""
+    pads, values, fields, pinfn, cmp_ref, _sw = _marker_parts()
+    _, r = _part_between(pads, values, "PACK_ABSENT", "HOLD", "R")
+    assert r == npf_budget.HOLD_R
+    _, c = _part_between(pads, values, "HOLD", "AGND", "C")
+    assert c == pytest.approx(npf_budget.HOLD_C)
+    diodes =[ref for ref, by_pad in pads.items()
+              if ref.startswith("D") and set(by_pad.values()) == {"PACK_ABSENT", "HOLD"}]
+    assert len(diodes) == 1, f"expected one set diode across PACK_ABSENT/HOLD, found {diodes}"
+    d = diodes[0]
+    assert fields[d]["MPN"] == npf_budget.PARTS["hold_diode"].mpn
+    assert _named(pads, pinfn, d, "A") == "PACK_ABSENT", "the set diode must charge HOLD"
+    assert _named(pads, pinfn, d, "K") == "HOLD", "the set diode must charge HOLD"
+
+    assert _named(pads, pinfn, cmp_ref, "INB+") == "HOLD"
+    th = _named(pads, pinfn, cmp_ref, "INB-")
+    assert _named(pads, pinfn, cmp_ref, "OUTB") == "SWAP"
+    _, th_hi = _part_between(pads, values, "+5V5", th, "R")
+    _, th_lo = _part_between(pads, values, th, "AGND", "R")
+    assert (th_hi, th_lo) == (npf_budget.HOLD_TH_R_HI, npf_budget.HOLD_TH_R_LO)
+    assert th_lo / (th_hi + th_lo) == pytest.approx(npf_budget.HOLD_TH_RATIO)

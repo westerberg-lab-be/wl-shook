@@ -237,13 +237,20 @@ def test_every_part_stays_inside_its_own_floorplan_region(generated, sheet_of):
     they left with USB charging.)"""
     _pw_sch, pw = gen._power.build()
     on_the_face = {pw["switch"][0]}
+    # The swap marker's hold timer (plan Task 4) is a detector-sheet block that does not fit
+    # REGION_DETECTOR; gen_shook_pcb.py's REGION_MARKER says why and where. Its SPDT group
+    # stays with the output buffer, in REGION_DETECTOR.
+    _dt_sch, dt = gen._detector.build()
+    in_marker = {dt["u_mark_cmp"], dt["hold_d"], *dt["mark_sense_r"], *dt["hold_rc"],
+                 *dt["hold_th_r"], dt["mark_byp_c"][0]}
     _w, board_h = BOARD_OUTLINE_MM
 
     outside = []
     for ref, libmod, x, y, _rot, _value in generated["placed"]:
         if ref not in sheet_of:
             continue  # mounting holes: placed at BOLT_XY_MM, not owned by a region
-        region_name = "REGION_EXPFACE" if ref in on_the_face else SHEET_REGION[sheet_of[ref]]
+        region_name = ("REGION_EXPFACE" if ref in on_the_face else
+                       "REGION_MARKER" if ref in in_marker else SHEET_REGION[sheet_of[ref]])
         rx0, ry0, rx1, ry1 = getattr(gen, region_name)
         lib, mod = libmod.split(":", 1)
         cx0, cy0, cx1, cy1 = gen.local_courtyard(lib, mod)
@@ -432,3 +439,41 @@ def test_the_holdover_bank_and_ideal_diode_sit_inside_the_power_region(generated
                 and ry0 - EDGE_EPS_MM <= y + cy0 and y + cy1 <= ry1 + EDGE_EPS_MM):
             outside.append(f"{ref} ({libmod}) at ({x}, {y})")
     assert not outside, f"outside REGION_POWER {gen.REGION_POWER}: {outside}"
+
+
+def test_the_marker_switch_sits_next_to_the_output_buffer(generated):
+    """Swap marker (spec 2026-12-06 §6, plan Task 4). The SPDT's common is the output
+    buffer's +in: BUF_IN is a high-impedance op-amp input, and the switch throws between two
+    low-impedance sources (OUT_FILT, an op-amp output, and the MARK_V divider). The short,
+    unguarded trace is BUF_IN, so the switch belongs at the MCP6004 that drives BUF_OUT --
+    centre within 8 mm. Both resolved through role_refs and MPN, never by designator."""
+    _dt_sch, dt = gen._detector.build()
+    sw = generated["by_ref"][dt["u_mark_sw"]]
+    buf = generated["by_ref"][dt["u_sum"]]
+    assert sw[5] == "TS12A12511", f"{dt['u_mark_sw']} is {sw[5]!r}, not the marker switch"
+    assert "BUF_OUT" in {net for net in parse_netlist(DEFAULT_NET_PATH)[dt["u_sum"]].values()}
+    d = math.dist(sw[2:4], buf[2:4])
+    assert d <= 8.0, (
+        f"the marker switch {dt['u_mark_sw']} is {d:.2f} mm from the output buffer "
+        f"{dt['u_sum']} -- BUF_IN is the high-impedance node and must stay short")
+
+
+def test_the_marker_region_stays_clear_of_the_sensor_clamp():
+    """REGION_MARKER (plan Task 4) takes board area from the Sensor corner's top band, which
+    floorplan.md left empty because the lid's clamp pillar descends into it. The box is only
+    safe because it is DISJOINT in XY from everything that band is reserved for -- so no part
+    height under the lid can matter. Asserted against the enclosure's own constants, not a
+    restatement of them: the pillar's fat stage, the captive-bolt boss, U5's courtyard, and
+    the sensor shelf below; and it must not reach the Detector region."""
+    from enclosure.gen_enclosure import BOSS_D_MM, PILLAR_FAT_D_MM, sensor_clamp_centre
+
+    mx0, my0, mx1, my1 = gen.REGION_MARKER
+    px, py = sensor_clamp_centre()
+    assert mx0 > px + PILLAR_FAT_D_MM / 2, "REGION_MARKER reaches under the clamp pillar"
+    bx, by = ACC_XY_MM
+    assert mx0 > bx + BOSS_D_MM / 2, "REGION_MARKER reaches over the captive-bolt boss"
+    _ux0, _uy0, ux1, _uy1 = gen.local_courtyard(*gen._frontend.FOOTPRINT_ADXL354.split(":", 1))
+    assert mx0 > bx + ux1, "REGION_MARKER overlaps U5's courtyard"
+    assert my1 < gen.SENSOR_SHELF_Y0_MM, "REGION_MARKER runs into the sensor shelf"
+    assert mx1 < gen.REGION_DETECTOR[0], "REGION_MARKER runs into the Detector region"
+    assert mx0 >= 3.0 and my0 >= 3.0, "REGION_MARKER breaches the WALL_MM=3.0 margin"

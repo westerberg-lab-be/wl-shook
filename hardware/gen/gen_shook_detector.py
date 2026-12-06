@@ -31,6 +31,9 @@ names and this file matches them character-for-character (checked by
 CONTRACT_NETS below and cross-referenced against every net actually emitted): RMS_X,
 RMS_Y, RMS_Z, MAXV, SUMV, COMB, OUT_SUM, OUT_FILT, SHOOK_OUT. Consumed: HP_X, HP_Y, HP_Z
 (Task 5), +5V5, +3V0REF, AGND (Task 4).
+NP-F power (2026-12-06, plan Task 4) added the swap marker: produced SWAP, MARK_V, BUF_IN
+(12 produced); consumed PACK_SENSE from the power sheet (7 consumed). See
+_place_swap_marker().
 --------------------------------------------------------------------------------------
 STEP 1 -- THREE TRUE-RMS-TO-DC CONVERTERS (LTC1966, per hardware/part-selection.md
 Sec.3.4's recommendation -- LTC1968 disqualified on supply current, LTC1967 offers
@@ -456,6 +459,8 @@ from kicad_sch import (
     write_project_stub,
 )
 
+import npf_budget as B  # the swap marker's every value and part (spec 2026-12-06 Sec.6)
+
 OUT = Path(__file__).resolve().parent.parent / "shook" / "sheets"
 SHOOK_ROOT_SCH = OUT.parent / "shook.kicad_sch"
 POWER_SCH = OUT / "power.kicad_sch"        # sibling -- read only for find_max_refs()
@@ -484,11 +489,14 @@ def _merge_max_refs(*ref_maps: dict[str, int]) -> dict[str, int]:
 # ---------------------------------------------------------------------------
 CONTRACT_NETS = [
     "RMS_X", "RMS_Y", "RMS_Z", "MAXV", "SUMV", "COMB", "OUT_SUM", "OUT_FILT", "SHOOK_OUT",
+    # The swap marker (NP-F power, plan Task 4 -- see _place_swap_marker()).
+    "SWAP", "MARK_V", "BUF_IN",
 ]
-assert len(CONTRACT_NETS) == 9
+assert len(CONTRACT_NETS) == 12
 
-CONSUMED_NETS = ["HP_X", "HP_Y", "HP_Z", "+5V5", "+3V0REF", "AGND"]
-assert len(CONSUMED_NETS) == 6
+# PACK_SENSE: the power sheet's unswitched pack-present divider tap (gen_shook_power.py).
+CONSUMED_NETS = ["HP_X", "HP_Y", "HP_Z", "+5V5", "+3V0REF", "AGND", "PACK_SENSE"]
+assert len(CONSUMED_NETS) == 7
 
 # ---------------------------------------------------------------------------
 # Footprints -- picked from the part actually being placed, same discipline every
@@ -1012,8 +1020,9 @@ def _place_output_buffer(sch, refs, x: float, y_upper: float, u_sum: str):
         footprint=FOOTPRINT_SOIC14,
         extra_props={"MPN": "MCP6004-I/SL", "Manufacturer": "Microchip"},
     )
-    px, py = pin_pos(x, y_upper, u_pins["12"])  # +in
-    sch.label("OUT_FILT", px, py)
+    px, py = pin_pos(x, y_upper, u_pins["12"])  # +in -- BUF_IN, the swap marker's SPDT
+    sch.label("BUF_IN", px, py)  # common (see _place_swap_marker); OUT_FILT reaches it
+    # through the switch's normally-closed throw, MARK_V through its normally-open one.
     px, py = pin_pos(x, y_upper, u_pins["13"])  # -in
     sch.label("BUF_OUT", px, py)
     px, py = pin_pos(x, y_upper, u_pins["14"])  # out
@@ -1127,8 +1136,189 @@ def _place_output_buffer(sch, refs, x: float, y_upper: float, u_sum: str):
 
 
 # ---------------------------------------------------------------------------
+# Swap marker (spec 2026-12-06 Sec.6; plan Task 4): one TLV7032 (two comparators), the hold
+# timer, and a TS12A12511 SPDT ahead of the output buffer. Every value and part is
+# npf_budget's -- this function only wires the circuit that module models and tests.
+# ---------------------------------------------------------------------------
+FOOTPRINT_VSSOP8 = B.PARTS["marker_comparator"].footprint
+FOOTPRINT_SOT23_8 = B.PARTS["marker_switch"].footprint
+FOOTPRINT_HOLD_D = B.PARTS["hold_diode"].footprint
+#: HOLD_C, npf_budget's "WIMA MKS2 2.2 uF 63 VDC, tolerance code J = +/-5 %". The WIMA MKS 2
+#: datasheet's General Data table, 63 VDC column, 2.2 uF row: W 7.2 x H 13 x L 7.2 mm, PCM 5,
+#: part number MKS2C042201K00____, completed per its "Part number completion" box with
+#: J (5 %), S (bulk) and SD (6-2 pin length). The footprint is the stock body of exactly that
+#: W and L -- NOT FOOTPRINT_C_FILM (W 4.5), which is the averaging bank's placeholder and too
+#: narrow for this part.
+FOOTPRINT_HOLD_C = "Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
+HOLD_C_PROPS = {
+    "MPN": "MKS2C042201K00JSSD", "Manufacturer": "WIMA", "Voltage": "63V",
+    "Tolerance": f"{B.HOLD_C_TOL:.0%}",
+    "Dielectric": "Film (PET, WIMA MKS 2) -- NOT ceramic: its insulation resistance "
+                  "(1250 s) is in the hold-time budget",
+}
+
+
+def _ohms(r: float) -> str:
+    """KiCad value text for an E96 resistor, three significant figures -- the same formatter
+    gen_shook_power.py uses for npf_budget's values ("4.22M", "576k", "1.00k")."""
+    for scale, suffix in ((1e6, "M"), (1e3, "k")):
+        if r >= scale:
+            v = r / scale
+            return (f"{v:.2f}" if v < 10 else f"{v:.1f}" if v < 100 else f"{v:.0f}") + suffix
+    return f"{r:g}"
+
+
+def _farads(c: float) -> str:
+    assert 1e-6 <= c < 1e-3, f"{c} F: _farads() only writes uF values"
+    return f"{c * 1e6:g}uF"
+
+
+def _place_swap_marker(sch, refs, x: float, y: float):
+    """The swap marker (module docstring NET-NAME CONTRACT; sheet note SWAP MARKER).
+
+    Comparator A (pack present), npf_budget's inverting-with-positive-feedback form:
+        INA- = PACK_SENSE (power sheet's 3.01M/1.00M tap of PACK_F)
+        INA+ = PACK_REF: +3V0REF -237k- PACK_REF -174k- AGND, and 4.22M from OUTA
+        OUTA = PACK_ABSENT, high while no pack is seated.
+    Hold timer: PACK_ABSENT -1N4148W (A->K)- HOLD, and 576k PACK_ABSENT-HOLD in parallel;
+        2.2uF film HOLD-AGND. Absent: the diode charges HOLD fast. Returned: PACK_ABSENT low,
+        the diode is reverse-biased and HOLD discharges through 576k.
+    Comparator B: INB+ = HOLD, INB- = HOLD_TH (+5V5 -1.00M- HOLD_TH -249k- AGND), OUTB =
+        SWAP, high while HOLD is above HOLD_TH.
+    Switch: TS12A12511 COM = BUF_IN, NC = OUT_FILT, NO = MARK_V, IN = SWAP; MARK_V =
+        +3V0REF -23.2k- MARK_V -1.00k- AGND.
+    Both ICs on +5V5/AGND, each with its own 0.1uF.
+    """
+    u_cmp = sch.next_ref("U")
+    pins = sch.place(
+        "wl-shook", "TLV7032", u_cmp, "TLV7032", x, y, footprint=FOOTPRINT_VSSOP8,
+        extra_props={"MPN": B.PARTS["marker_comparator"].mpn,
+                     "Manufacturer": B.PARTS["marker_comparator"].manufacturer},
+    )
+    for pin, net in (("1", "PACK_ABSENT"), ("2", "PACK_SENSE"), ("3", "PACK_REF"),
+                     ("4", "AGND"), ("5", "HOLD"), ("6", "HOLD_TH"), ("7", "SWAP"),
+                     ("8", "+5V5")):
+        sch.label(net, *pin_pos(x, y, pins[pin]))
+
+    xl, xr, xrr = x - SAT_DX, x + SAT_DX, x + 2 * SAT_DX
+    ref_hi = two_pin(sch, "Device", "R", "R", _ohms(B.PACK_REF_R_HI), xl, y - SAT_DY,
+                     "+3V0REF", "PACK_REF", footprint=FOOTPRINT_R)
+    ref_lo = two_pin(sch, "Device", "R", "R", _ohms(B.PACK_REF_R_LO), xl, y,
+                     "PACK_REF", "AGND", footprint=FOOTPRINT_R)
+    ref_fb = two_pin(sch, "Device", "R", "R", _ohms(B.PACK_REF_R_FB), xl, y + SAT_DY,
+                     "PACK_ABSENT", "PACK_REF", footprint=FOOTPRINT_R)
+
+    hold_r = two_pin(sch, "Device", "R", "R", _ohms(B.HOLD_R), xr, y - SAT_DY,
+                     "PACK_ABSENT", "HOLD", footprint=FOOTPRINT_R)
+    d_ref = sch.next_ref("D")
+    d_pins = sch.place(
+        "Diode", "1N4148", d_ref, B.PARTS["hold_diode"].mpn, xr, y, footprint=FOOTPRINT_HOLD_D,
+        extra_props={"MPN": B.PARTS["hold_diode"].mpn,
+                     "Manufacturer": B.PARTS["hold_diode"].manufacturer},
+    )
+    sch.label("PACK_ABSENT", *pin_pos(xr, y, d_pins["2"]))  # A -- charges HOLD
+    sch.label("HOLD", *pin_pos(xr, y, d_pins["1"]))         # K
+    hold_c = two_pin(sch, "Device", "C", "C", _farads(B.HOLD_C), xr, y + SAT_DY,
+                     "HOLD", "AGND", footprint=FOOTPRINT_HOLD_C, extra_props=HOLD_C_PROPS)
+
+    th_hi = two_pin(sch, "Device", "R", "R", _ohms(B.HOLD_TH_R_HI), xrr, y - SAT_DY,
+                    "+5V5", "HOLD_TH", footprint=FOOTPRINT_R)
+    th_lo = two_pin(sch, "Device", "R", "R", _ohms(B.HOLD_TH_R_LO), xrr, y,
+                    "HOLD_TH", "AGND", footprint=FOOTPRINT_R)
+    cmp_byp = two_pin(sch, "Device", "C", "C", "0.1uF", xrr, y + SAT_DY, "+5V5", "AGND",
+                      footprint=FOOTPRINT_C_SMALL)
+
+    y_sw = y + 4 * SAT_DY
+    u_sw = sch.next_ref("U")
+    pins = sch.place(
+        "wl-shook", "TS12A12511", u_sw, "TS12A12511", x, y_sw, footprint=FOOTPRINT_SOT23_8,
+        extra_props={"MPN": B.PARTS["marker_switch"].mpn,
+                     "Manufacturer": B.PARTS["marker_switch"].manufacturer},
+    )
+    for pin, net in (("1", "BUF_IN"), ("2", "OUT_FILT"), ("3", "AGND"), ("4", "+5V5"),
+                     ("6", "SWAP"), ("7", "AGND"), ("8", "MARK_V")):
+        sch.label(net, *pin_pos(x, y_sw, pins[pin]))
+    sch.no_connect(*pin_pos(x, y_sw, pins["5"]))  # "N.C. -- Not internally connected"
+
+    mark_hi = two_pin(sch, "Device", "R", "R", _ohms(B.MARK_R_HI), xr, y_sw - SAT_DY,
+                      "+3V0REF", "MARK_V", footprint=FOOTPRINT_R)
+    mark_lo = two_pin(sch, "Device", "R", "R", _ohms(B.MARK_R_LO), xr, y_sw,
+                      "MARK_V", "AGND", footprint=FOOTPRINT_R)
+    sw_byp = two_pin(sch, "Device", "C", "C", "0.1uF", xr, y_sw + SAT_DY, "+5V5", "AGND",
+                     footprint=FOOTPRINT_C_SMALL)
+
+    refs["u_mark_cmp"] = u_cmp
+    refs["u_mark_sw"] = u_sw
+    refs["mark_r"] = [mark_hi, mark_lo]
+    refs["mark_sense_r"] = [ref_hi, ref_lo, ref_fb]
+    refs["hold_rc"] = [hold_r, hold_c]
+    refs["hold_d"] = d_ref
+    refs["hold_th_r"] = [th_hi, th_lo]
+    refs["mark_byp_c"] = [cmp_byp, sw_byp]
+
+
+# ---------------------------------------------------------------------------
 # On-sheet annotations
 # ---------------------------------------------------------------------------
+#: Top of the swap-marker note: below the marker block (whose lowest part, the switch's
+#: bypass cap at Y_LOWER + 5*SAT_DY, reaches ~450mm) and clear of Y_NOTE0.
+Y_NOTE_MARKER = GRID(470)
+
+
+def _swap_marker_note() -> list[str]:
+    """SWAP MARKER sheet note. Every figure is computed from npf_budget here, not typed, so
+    the note cannot drift from the budget the tests hold the circuit to."""
+    t15 = [B.t_hold_s(w, 15.0) for w in ("min", "nom", "max")]
+    t1 = B.t_hold_s("min", 1.0)
+    thev = B.MARK_R_HI * B.MARK_R_LO / (B.MARK_R_HI + B.MARK_R_LO)
+    sense_low_pack = 6.0 * B.PACK_SENSE_R_LO / (B.PACK_SENSE_R_HI + B.PACK_SENSE_R_LO)
+    return [
+        "SWAP MARKER (spec 2026-12-06 Sec.6; every value: hardware/gen/npf_budget.py).",
+        f"{B.mark_v()*1e3:.1f}mV on SHOOK_OUT while no NP-F pack is seated, and for T_hold",
+        "after one is: every swap lands in the NI record, and the seating jolt never",
+        "reaches wl-sync as motion. MARK_V = 23.2k/1.00k of +3V0REF.",
+        "CH A, PACK PRESENT: PACK_SENSE on IN-; IN+ = PACK_REF (237k/174k of +3V0REF,",
+        "4.22M positive feedback from the output). Output PACK_ABSENT is HIGH with no",
+        f"pack. Trips at PACK_F {B.PACK_PRESENT_FALL_V:.3f}V falling, {B.PACK_PRESENT_RISE_V:.3f}V "
+        "rising (at +5V5 max),",
+        "both under a low 2S pack's 6.0V.",
+        "CH B, HOLD: PACK_ABSENT charges HOLD (2.2uF film) through the 1N4148W and 576k",
+        "in parallel; when the pack returns, PACK_ABSENT goes low and HOLD discharges",
+        f"through 576k alone. SWAP is HIGH while HOLD > {B.HOLD_TH_RATIO:.4f} x +5V5 (1.00M/249k).",
+        f"T_hold after a 15s swap: {t15[0]:.2f} / {t15[1]:.2f} / {t15[2]:.2f}s min/nom/max; "
+        f"after 1s out, {t1:.2f}s min.",
+        "LIMIT: T_hold does not follow the averaging bank. At the 1.02s position a",
+        "jolt's tail can outlast it (spec Sec.6.1 allows documenting this).",
+        f"BOUNCE: an absence shorter than {B.pack_f_fall_time_s()*1e3:.0f}ms (PACK_F's worst-case "
+        "fall to the",
+        "falling threshold) is never detected -- contact bounce is rejected by that.",
+        "POWER-ON: NO marker with a pack seated. TLV703x POR holds both outputs LOW",
+        "below VS min (SLVSE13J Sec.6.4); then PACK_SENSE (>= "
+        f"{sense_low_pack:.2f}V at 6.0V) is above",
+        f"PACK_REF (<= {B._pack_ref_v(B.V5V5_MAX):.2f}V), so PACK_ABSENT stays low, HOLD stays "
+        "empty, SWAP",
+        "stays low. Deliberate: 0.125V then means ONLY 'alive, pack being swapped';",
+        "the power-on transient already reads as the existing contract describes.",
+        "Switched on with NO pack (bank only), the marker shows -- correctly.",
+        "OUTPUT PATH: TS12A12511 SPDT. COM = BUF_IN (the buffer's +in), NC = OUT_FILT,",
+        "NO = MARK_V, IN = SWAP. The filter chain keeps running while the marker",
+        "shows; only the buffer's input is switched. All on +5V5 (held up through a",
+        "swap); neither IC has an oscillator or charge pump (npf_budget.NON_SWITCHING).",
+        "NORMAL-OPERATION ERROR (IN low, NC on). TS12A12511 SCDS248E Sec.6.7, 5V,",
+        "-40..85C: Ron 12.5 ohm max; ON and OFF leakage 50nA max each.",
+        " - Ron x buffer input bias: MCP6004 IB 1pA typ, 19pA @85C, 1.1nA @125C",
+        "   (DS20001733L publishes no max): 1.1nA x 12.5 ohm = 14nV.",
+        " - Leakage, both channels, <= 100nA: through Ron 1.25uV; into OUT_FILT, a",
+        "   unity-feedback op-amp output, Rout = Ro/(1+Aol), Aol >= 88dB. 1mV would",
+        "   need Ro >= 250 Mohm -- an output that could not source the 23mA ISC",
+        "   the datasheet types. TOTAL < 2uV: three decades under 1mV.",
+        f"MARKER LEVEL: {B.mark_v()*1e3:.1f}mV, +-1.9% from the 1% pair (+-2.4mV), +-4.5mV "
+        "buffer",
+        f"Vos, 50nA x {thev:.0f}+12.5 ohm = 49uV: ~117-131mV, clear of 0V (dead) and",
+        "of the 0.250V pedestal. It scales with +3V0REF exactly as the pedestal does.",
+    ]
+
+
 def _place_annotations(sch):
     """Sch.text() takes one line at a time (kicad_sch.py's own gotcha: a raw newline in
     a (text ...) element makes KiCad refuse to load the file), so each note is wrapped
@@ -1301,6 +1491,7 @@ def _place_annotations(sch):
         "parallel sum) -- comfortably brackets today's working estimate but",
         "flagged here for whoever retrims against real session data.",
     ]
+    lines_marker = _swap_marker_note()
     col_a = (lines_device, lines_order, lines_combiner, lines_calib)
     col_b = (lines_input, lines_max, lines_sumv, lines_twostage, lines_rail, lines_clamp)
     col_c = (lines_solder, lines_fsjumper)  # column C, added fix round 1 -- see X_NOTE_C's
@@ -1317,6 +1508,15 @@ def _place_annotations(sch):
                 sch.text(line, x_col, y)
                 y += NOTE_DY
             y += NOTE_DY
+
+    # The swap marker's note sits in its own band, under the marker block (X_C4, Y_LOWER)
+    # and above the note columns' Y_NOTE0 -- column C has no room left for 40 more lines.
+    y = Y_NOTE_MARKER
+    for line in lines_marker:
+        sch.text(line, X_NOTE_C, y)
+        y += NOTE_DY
+    assert y <= Y_NOTE0 - NOTE_DY, (
+        f"the SWAP MARKER note runs to y={y:.2f}mm, into the note columns at {Y_NOTE0}mm")
 
 
 def build() -> tuple[Sch, dict]:
@@ -1347,6 +1547,7 @@ def build() -> tuple[Sch, dict]:
     _place_pedestal_adder(sch, refs, X_C3, Y_UPPER, u_sum)
     _place_output_filter(sch, refs, X_C3, Y_LOWER, u_sum)
     _place_output_buffer(sch, refs, X_C4, Y_UPPER, u_sum)
+    _place_swap_marker(sch, refs, X_C4, Y_LOWER)
 
     _place_annotations(sch)
 
@@ -1357,7 +1558,9 @@ def build() -> tuple[Sch, dict]:
     # genuine output-typed pin driving it somewhere on this sheet: each LTC1966's own
     # VOUT (RMS_X/Y/Z), each op-amp's own output pin (MAXD_*, MAXV via the diode loop,
     # SUMV, COMB, OUT_SUM, OUT_FILT, BUF_OUT/SHOOK_OUT) -- none are a bare,
-    # nothing-drives-it contract net.
+    # nothing-drives-it contract net. The swap marker's own nets: PACK_ABSENT and SWAP are
+    # TLV7032 outputs; PACK_REF, HOLD_TH, HOLD, MARK_V and BUF_IN are resistor/switch
+    # (passive) nodes feeding inputs, which ERC accepts as driven.
     return sch, refs
 
 

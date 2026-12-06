@@ -8,7 +8,8 @@ and every passive this design also uses -- so this file drew exactly one symbol 
 Task 4 (power sheet) added LM2660 (the doubler) the same way; it was REMOVED on 2026-12-06
 when the NP-F power design took the doubler out (spec 2026-12-06 §4.1). The same date added
 ALD810025, the holdover bank's SAB balancing array, which has no stock symbol either (see
-its own block below). It reuses the stock SOIC-16 footprint.
+its own block below). It reuses the stock SOIC-16 footprint. The swap marker (plan Task 4,
+same date) added TLV7032 and TS12A12511, its comparator and switch, for the same reason.
 
 Task 4 fix round 1 (2026-08-14) REMOVED the custom DIO5508 symbol this file previously
 defined here: the charger IC changed to BQ21040DBV (TI), which -- unlike DIO5508 -- has a
@@ -317,6 +318,97 @@ SYM_ALD810025 = build_ic_symbol(
 )
 
 
+# ---------------------------------------------------------------------------
+# TLV7032 and TS12A12511 -- the swap marker's comparator and switch (NP-F power, 2026-12-06,
+# plan Task 4; npf_budget.PARTS["marker_comparator"] / ["marker_switch"]). Neither has a stock
+# symbol (`grep -l 'symbol "TLV7032\|symbol "TS12A12511' *.kicad_sym` over the KiCad 10.0.5
+# install: none; Comparator has only the single TLV7031/TLV7041, Analog_Switch only TS5A*).
+# Each is drawn as ONE unit holding every pin, so the netlist names each pad by the
+# datasheet's own pin name and tests/test_netlist.py can find a pad by what it IS.
+#
+# TLV7032 (DGK, 8-pin VSSOP) -- TI SLVSE13J, §4.2 "Pin Functions: TLV7032/42 Dual", Table 4-2:
+#     1 OUTA  2 INA-  3 INA+  4 VEE  5 INB+  6 INB-  7 OUTB  8 VCC
+# (the datasheet's en-dash in "INA-" is written as an ASCII hyphen here). Push-pull outputs
+# (§6.1 / §6.4: "TLV703x (push-pull)") -> "output"; inputs -> "input"; VCC and VEE -> "power_in".
+# ---------------------------------------------------------------------------
+TLV7032_LEFT = [
+    ("8", "VCC", "power_in"),
+    ("3", "INA+", "input"),
+    ("2", "INA-", "input"),
+    ("5", "INB+", "input"),
+    ("6", "INB-", "input"),
+    ("4", "VEE", "power_in"),
+]
+TLV7032_RIGHT = [
+    ("1", "OUTA", "output"),
+    ("7", "OUTB", "output"),
+]
+_EXPECTED_TLV7032_NAMES = {
+    "1": "OUTA", "2": "INA-", "3": "INA+", "4": "VEE", "5": "INB+", "6": "INB-", "7": "OUTB",
+    "8": "VCC",
+}
+for _num, _name, _etype in TLV7032_LEFT + TLV7032_RIGHT:
+    assert _name == _EXPECTED_TLV7032_NAMES[_num], (
+        f"TLV7032 pin {_num}: got {_name!r}, SLVSE13J Table 4-2 says {_EXPECTED_TLV7032_NAMES[_num]!r}"
+    )
+assert sorted(int(n) for n, _, _ in TLV7032_LEFT + TLV7032_RIGHT) == list(range(1, 9))
+
+SYM_TLV7032 = build_ic_symbol(
+    "TLV7032",
+    "U",
+    "TLV7032",
+    "Dual nanopower comparator, push-pull outputs, rail-to-rail inputs to VCC+0.1V, internal "
+    "hysteresis, 1.6-6.5V, 8-pin VSSOP (DGK). Inputs stay high-impedance to 7V with VCC = 0V "
+    "(TI SLVSE13J §6.4.1).",
+    "comparator dual nanopower push-pull TLV7032",
+    "https://www.ti.com/lit/ds/symlink/tlv7032.pdf",
+    "Package_SO:VSSOP-8_3x3mm_P0.65mm",
+    TLV7032_LEFT, TLV7032_RIGHT,
+)
+
+# TS12A12511 (DCN, 8-pin SOT-23) -- TI SCDS248E, §5 Figure 5-2 and Table 5-1 "Pin Functions":
+#     1 COM  2 NC  3 GND  4 VCC  5 N.C.  6 IN  7 V-  8 NO
+# Table 5-1 names pin 7 "-VCC" and Figure 5-2 "V-"; the figure's name is used. Pin 5 "N.C." is
+# "Not internally connected" -> "no_connect". COM/NC/NO are bidirectional analog I/O ("Can be
+# an input or output") -> "passive"; IN is the logic control input -> "input"; VCC, GND and
+# V- -> "power_in". Truth table (Table 8-1): IN low = NC to COM, IN high = NO to COM.
+# ---------------------------------------------------------------------------
+TS12A12511_LEFT = [
+    ("4", "VCC", "power_in"),
+    ("6", "IN", "input"),
+    ("3", "GND", "power_in"),
+    ("7", "V-", "power_in"),
+]
+TS12A12511_RIGHT = [
+    ("2", "NC", "passive"),
+    ("8", "NO", "passive"),
+    ("1", "COM", "passive"),
+    ("5", "N.C.", "no_connect"),
+]
+_EXPECTED_TS12A12511_NAMES = {
+    "1": "COM", "2": "NC", "3": "GND", "4": "VCC", "5": "N.C.", "6": "IN", "7": "V-", "8": "NO",
+}
+for _num, _name, _etype in TS12A12511_LEFT + TS12A12511_RIGHT:
+    assert _name == _EXPECTED_TS12A12511_NAMES[_num], (
+        f"TS12A12511 pin {_num}: got {_name!r}, SCDS248E Table 5-1 says "
+        f"{_EXPECTED_TS12A12511_NAMES[_num]!r}"
+    )
+assert sorted(int(n) for n, _, _ in TS12A12511_LEFT + TS12A12511_RIGHT) == list(range(1, 9))
+
+SYM_TS12A12511 = build_ic_symbol(
+    "TS12A12511",
+    "U",
+    "TS12A12511",
+    "SPDT analog switch, single or dual supply, Ron 12.5 ohm max and OFF/ON leakage 50 nA max "
+    "at VCC 5V (-40..85 C), ICC 1 uA max, break-before-make, 8-pin SOT-23 (DCN). IN low: "
+    "NC-COM; IN high: NO-COM (TI SCDS248E Table 8-1).",
+    "analog switch SPDT TS12A12511",
+    "https://www.ti.com/lit/ds/symlink/ts12a12511.pdf",
+    "Package_TO_SOT_SMD:SOT-23-8",
+    TS12A12511_LEFT, TS12A12511_RIGHT,
+)
+
+
 def self_check() -> None:
     """Round-trip the symbol through kicad_sch.py's OWN parser (the same one sch.place()
     uses) before writing anything to disk -- same discipline as
@@ -345,6 +437,18 @@ def self_check() -> None:
             f"{expected_name!r}"
         )
 
+    for sym, name, expected in ((SYM_TLV7032, "TLV7032", _EXPECTED_TLV7032_NAMES),
+                                (SYM_TS12A12511, "TS12A12511", _EXPECTED_TS12A12511_NAMES)):
+        assert sym.startswith(f'\t(symbol "{name}"'), f"{name}: malformed header"
+        got = unit_pins(sym, name, 1)
+        assert sorted(got, key=int) == [str(i) for i in range(1, 9)], (
+            f"{name}: pin numbers {sorted(got, key=int)} are not a contiguous 1..8 run"
+        )
+        for num, expected_name in expected.items():
+            assert got[num].name == expected_name, (
+                f"{name} pin {num}: round-tripped name {got[num].name!r} != {expected_name!r}"
+            )
+
 
 def main() -> None:
     self_check()
@@ -354,11 +458,13 @@ def main() -> None:
         '\t(generator "kicad_symbol_editor")\n'
         '\t(generator_version "10.0")\n'
     )
-    text = f"{header}{SYM_ADXL354}\n{SYM_ALD810025}\n)\n"
+    text = f"{header}{SYM_ADXL354}\n{SYM_ALD810025}\n{SYM_TLV7032}\n{SYM_TS12A12511}\n)\n"
     OUT.write_text(text)
-    print(f"wrote {OUT} ({OUT.stat().st_size} bytes), 2 symbols")
+    print(f"wrote {OUT} ({OUT.stat().st_size} bytes), 4 symbols")
     print("  - ADXL354: 14 pins")
     print("  - ALD810025: 16 pins (holdover-bank SAB balancer, NP-F power 2026-12-06)")
+    print("  - TLV7032: 8 pins (swap-marker comparator, plan Task 4)")
+    print("  - TS12A12511: 8 pins (swap-marker SPDT, plan Task 4)")
 
 
 if __name__ == "__main__":

@@ -126,7 +126,9 @@ def parse_placed_parts():
     apiece -- SW1 no longer does, being an SPDT drawn as one unit -- so 131 unique references
     (56 R + 42 C). The USB charger, doubler and their indicators left; the NP-F entry,
     ideal diode and holdover bank came in. Task 2's fix round added the GND_SW clamp
-    Schottky: 132.
+    Schottky: 132. The swap marker (plan Task 4) added 14, each a single-unit symbol: the
+    TLV7032 and TS12A12511, the hold diode, the hold film capacitor, eight resistors and two
+    bypass capacitors: 146.
     """
     seen = {}
     files = [SCH_DIR / "shook.kicad_sch"] + sorted((SCH_DIR / "sheets").glob("*.kicad_sch"))
@@ -206,8 +208,9 @@ def test_parser_actually_sees_the_board():
     parts = parse_placed_parts()
     # 142 until NP-F power (2026-12-06), which removed the USB charger, the doubler and their
     # indicators and added the pack entry, ideal diode and holdover bank: 131; the GND_SW
-    # clamp Schottky (Task 2 fix round 1) makes 132.
-    assert len(parts) == 132, f"expected exactly 132 placed components, parsed {len(parts)}"
+    # clamp Schottky (Task 2 fix round 1) makes 132; the swap marker's 14 parts (plan Task 4:
+    # 2 ICs, 1 diode, 1 film cap, 8 R, 2 C) make 146.
+    assert len(parts) == 146, f"expected exactly 146 placed components, parsed {len(parts)}"
     assert any(p["ref"] == "U5" for p in parts), "U5 (ADXL354) not found -- parser is wrong"
 
 
