@@ -63,6 +63,35 @@ def test_hold_after_a_short_knock_out_is_still_at_least_a_second():
     assert B.t_hold_s("min", absence_s=0.1) >= 1.0
 
 
+def test_the_knock_out_hold_is_at_least_a_second_from_seventy_milliseconds_up():
+    """Ruling (2026-12-06, plan Task 1): a knock-out shorter than a deliberate swap may hold
+    less than 1.5 s but at least 1.0 s. Detection-edge exception: an absence that only just
+    outlasts the PACK_F fall (~60 ms) leaves HOLD barely set, so its worst-case hold runs from
+    0 s at the edge. The edge is computed, not assumed: it must lie between the detection
+    delay and 70 ms, and from 70 ms to a full 15 s swap the worst case holds >= 1.0 s (and in
+    fact >= 1.5 s)."""
+    edge = B.knockout_hold_edge_s(1.0)
+    assert B.pack_f_fall_time_s() < edge < 0.070
+    assert B.t_hold_s("min", absence_s=edge - 1e-4) < 1.0 <= B.t_hold_s("min", absence_s=edge)
+    assert B.knockout_hold_edge_s(1.5) < 0.070
+    absences = [ms / 1000 for ms in range(70, 1000, 5)] + [1.0, 2.0, 5.0, 10.0, 15.0]
+    for a in absences:
+        assert B.t_hold_s("min", absence_s=a) >= 1.5
+
+
+def test_the_worst_case_swap_cue_still_gets_fifteen_seconds_at_the_datasheet_load():
+    """GAUGE1's cue at its worst-case low (1 % dividers, REF3030 0.2 % + 50 ppm/C over 0-70 C,
+    LM339 VIO and input currents over 0-70 C) is well below the nominal 6.98 V. At the 10 mA
+    floor that leaves an end-of-life bank short of 15 s; at the datasheet-maximum load (sum of
+    LOAD_MA) it does not. So 15 s at end of life rests on the 10 mA floor being pessimistic."""
+    worst = B.gauge1_cue_min_v("0-70C")
+    assert worst < B.gauge1_cue_min_v("0-70C", bias=False) < B.v_start()
+    assert B.gauge1_cue_min_v("25C") > worst
+    i_ds = sum(B.LOAD_MA.values()) * 1e-3
+    assert B.holdover_eol_s(worst, i_ds) >= B.T_HOLD_SWAP_S
+    assert B.holdover_eol_s(B.v_start(), B.design_load_a()) >= B.T_HOLD_SWAP_S
+
+
 def test_nominal_hold_after_a_fifteen_second_swap_is_two_seconds():
     assert abs(B.t_hold_s("nom", absence_s=15.0) - 2.0) <= 0.2
 

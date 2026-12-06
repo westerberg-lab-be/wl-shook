@@ -12,10 +12,12 @@ budget (gen_shook_power.py's +5V5 headroom block) and says so. Where a datasheet
 typical, or tabulates a figure only at a condition other than ours, the comment says that and
 says what was done with it. Where no datasheet could be read, the constant is marked UNVERIFIED.
 
-Datasheets were read on 2026-12-06 (hosts named in .superpowers/sdd/2026-12-06-wl-shook-npf-power/
-task-1-report.md); several
-vendor hosts (analog.com, littelfuse.com, vishay.com) refused every automated fetch, so some
-citations are to a distributor mirror of the vendor's own PDF -- named where that is so.
+Datasheets were read on 2026-12-06. Hosts: the vendor's own site for TI (TLV7032/TLV7041,
+TS12A12511, LP2951, REF30), Microchip, ALD (aldinc.com), CDE, YAGEO, AOS, onsemi, Bourns, Murata,
+JST, WIMA, E-Switch and Adafruit; Farnell's copy for the C&K JS series and the ADXL354; RS's copy
+for the LTC4412HV. Several vendor hosts (analog.com, littelfuse.com, vishay.com) refused every
+automated fetch, so some citations are to a distributor mirror of the vendor's own PDF -- named
+where that is so.
 
 Importable as `from hardware.gen import npf_budget as B`. Pure data + arithmetic; no I/O.
 """
@@ -67,6 +69,12 @@ PARTS: dict[str, Part] = {
     # returned through `power_gate`, gated from VBAT: it draws only while SW1 is ON. While OFF
     # the P-FET is held off by a gate-source resistor and its body diode still charges the bank
     # (pack -> bank) and still blocks back-feed (bank -> plate contacts).
+    # Scope (final-review fix I2, 2026-12-06): the FET blocks, but with SW1 OFF and the pack
+    # out the controller is still powered from SENSE (the charged bank), and with the BSS138
+    # off its GND current can return only through the 100 k bleed into PACK_F and the 4.01 M
+    # sense divider to AGND. PACK_RAW may then sit at a uA-limited voltage -- derived, not
+    # simulated, anywhere from ~0.4 V to several volts. "Contacts dead" is shown for SW1 ON
+    # only; the SW1-OFF case is open and is a bench item (original spec §8.2a).
     "ideal_diode": Part(
         "ideal_diode", "LTC4412HVIS6#TRMPBF", "Analog Devices (Linear Technology)",
         "Package_TO_SOT_SMD:TSOT-23-6",
@@ -366,6 +374,58 @@ def bank_series_v_rated() -> float:
     return BANK_CELLS_IN_SERIES * BANK_CELL_V_RATED
 
 
+# ---------------------------------------------------------------------------------------------
+# The swap cue at its worst-case low (final-review fix M2, 2026-12-06). Pure additions: nothing
+# above reads them, and required_bank_c_f() still sizes the bank from the nominal v_start().
+#
+# GAUGE1 goes dark when VBAT_SENSE falls to its +3V0REF tap. Its realized threshold (6.98 V) is a
+# nominal; the cue can fire lower. Error sources, each at its datasheet bound:
+#   - REF3030: 0.2 % initial; 0.55 % over 0-70 C with its 50 ppm/C drift (REF30_* above);
+#   - every gauge resistor 1 % (gen_shook_indicators.py: one 1 % grade for every fixed
+#     resistor), set in the direction that lowers the trip; TCR is not included;
+#   - LM339DR (TI SLCS006Z, May 2025, §6.10 "Electrical Characteristics for LMx39 and LMx39A",
+#     p. 10, LM339 column; LM339 "Full range" is 0-70 C, note 2): VIO 5 mV max at 25 C, 9 mV
+#     over full range; IIB 250 / 400 nA max (out of the pins: PNP inputs); IIO 50 / 150 nA max.
+#     The input currents raise each input above its divider's open-circuit voltage by
+#     I x R_thevenin; VBAT_SENSE's Thevenin (698k || 100k = 87.5 k) is larger than GAUGE1's
+#     tap's (243k || 100k = 70.8 k), so equal currents already lower the trip, and the worst
+#     case takes IN- at IIB max and IN+ at IIB - IIO.
+# The figures this yields are DERIVED from datasheet bounds; nothing here is measured.
+GAUGE_R_TOL = 0.01
+LM339_VIO_MAX_V = {"25C": 0.005, "0-70C": 0.009}
+LM339_IIB_MAX_A = {"25C": 250e-9, "0-70C": 400e-9}
+LM339_IIO_MAX_A = {"25C": 50e-9, "0-70C": 150e-9}
+
+
+def gauge1_cue_min_v(span: str = "0-70C", bias: bool = True) -> float:
+    """Lowest VBAT at which GAUGE1 can go dark: `span` '25C' or '0-70C'; `bias` False leaves
+    out the LM339's input currents (offset voltage, reference and resistor tolerance only)."""
+    if span not in LM339_VIO_MAX_V:
+        raise ValueError(f"span must be '25C' or '0-70C', not {span!r}")
+    ref_err = REF30_INITIAL
+    if span == "0-70C":
+        ref_err += REF30_DRIFT_PPM_C * (T_AMB_RANGE_C[1] - T_AMB_RANGE_C[0])
+    t = GAUGE_R_TOL
+    tap_hi, tap_lo = GAUGE_LADDER_R_HI[0] * (1 + t), GAUGE_LADDER_R_LO * (1 - t)
+    sense_hi, sense_lo = VBAT_SENSE_R_HI * (1 - t), VBAT_SENSE_R_LO * (1 + t)
+    tap = V_REF3V0 * (1 - ref_err) * tap_lo / (tap_hi + tap_lo)
+    scale = (sense_hi + sense_lo) / sense_lo
+    shift = 0.0
+    if bias:
+        i_minus = LM339_IIB_MAX_A[span]
+        i_plus = i_minus - LM339_IIO_MAX_A[span]
+        shift = (i_plus * tap_hi * tap_lo / (tap_hi + tap_lo)
+                 - i_minus * sense_hi * sense_lo / (sense_hi + sense_lo))
+    return (tap + shift - LM339_VIO_MAX_V[span]) * scale
+
+
+def holdover_eol_s(v_from: float, i_a: float) -> float:
+    """Seconds an end-of-life bank carries a constant `i_a` from `v_from` down to v_min_ldo().
+    v_min_ldo() is taken at the design load, which over-states it at a lighter load (less LDO
+    dropout), so below 10 mA this is a lower bound."""
+    return bank_c_end_of_life_f() * (v_from - v_min_ldo() - i_a * bank_esr_eol_ohm()) / i_a
+
+
 # Inrush (see PARTS["inrush"]).
 INRUSH_R_OHM = 4.7
 INRUSH_R_TOL = 0.05
@@ -489,6 +549,20 @@ PACK_BLEED_R = 100e3
 
 # The LTC4412HV's GATE limit and the GND_SW clamp that keeps it (PARTS["gnd_clamp"]).
 LTC4412_GATE_MIN_V = -0.3      # 4412hvfs Absolute Maximum Ratings, GATE, referenced to GND.
+# The full rating (4412hvfs p. 2, Absolute Maximum Ratings, all referenced to GND): GATE -0.3 V
+# to the higher of VIN + 0.3 V or SENSE + 0.3 V; VIN and SENSE -14 V to 40 V. Checked in the
+# four states (final-review fix M1, 2026-12-06; derived, not measured). VIN = PACK_F,
+# SENSE = PACK_ID (the bank side), GND = GND_SW:
+#   A  pack in, SW1 ON:  GND_SW = AGND through the BSS138; GATE 0..8.4 V, never above
+#      max(VIN, SENSE). Inside.
+#   B  pack in, SW1 OFF: GATE at PACK_ID through the 1.50 M, GND_SW clamped one BAT54 drop above
+#      it: GATE - GND >= -gnd_clamp_vf_max_v() = -0.245 V (116 uA, 25 C). Inside by 55 mV;
+#      cold VF unpublished (bench item).
+#   C  pack out, SW1 ON, bank charged: GND_SW = AGND; the controller is in reverse turn-off,
+#      GATE = SENSE - VG(OFF) (0.13 typ / 0.25 max, 4412hvfs p. 3), i.e. up to ~8.2 V above GND
+#      but always below SENSE. Inside. (This is the "~8 V above GND" case once listed as unchecked.)
+#   D  pack out, SW1 OFF: GATE ~ PACK_ID; GND_SW anywhere from ~0 to PACK_ID + VF; VIN - GND
+#      >= 0 - (8.4 + 0.245) = -8.6 V against -14 V; SENSE - GND >= -VF. Inside.
 LTC4412_IQ_MAX_A = 32e-6       # 4412hvfs IQFH 32 uA max @ 36 V (larger than at 8.4 V).
 GND_CLAMP_VF_POINTS = ((0.1e-3, 0.24), (1.0e-3, 0.32))   # BAT54T1G VF max, (IF A, VF V), 25 C.
 
@@ -674,6 +748,24 @@ def t_hold_s(worst: str, absence_s: float = T_ABSENCE_SWAP_S) -> float:
         else:
             ts.append(_t_hold(r, c, vcc, drop, v_ol, k, o, vcc - drop, 0.0))
     return min(ts) if worst == "min" else max(ts)
+
+
+def knockout_hold_edge_s(min_hold_s: float = 1.0) -> float:
+    """Shortest pack absence after which the worst-case ('min') marker hold reaches
+    `min_hold_s` (final-review fix M3, 2026-12-06). An absence only just longer than the
+    detection delay (pack_f_fall_time_s(), ~60 ms) leaves HOLD barely set, so its hold starts
+    from 0 s at that edge; this finds where it crosses `min_hold_s`, by bisection (the 'min'
+    hold rises monotonically with the absence). ~65.6 ms for 1.0 s, ~68.5 ms for 1.5 s."""
+    lo, hi = pack_f_fall_time_s(), T_ABSENCE_SWAP_S
+    if t_hold_s("min", hi) < min_hold_s:
+        raise ValueError(f"the worst-case hold never reaches {min_hold_s} s")
+    while hi - lo > 1e-7:
+        mid = 0.5 * (lo + hi)
+        if t_hold_s("min", mid) >= min_hold_s:
+            hi = mid
+        else:
+            lo = mid
+    return hi
 
 
 # ---------------------------------------------------------------------------------------------
