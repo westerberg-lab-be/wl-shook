@@ -957,3 +957,16 @@ def test_every_uuid_on_the_committed_board_is_unique():
     uu = re.findall(r'\(uuid "([^"]+)"\)', BOARD.read_text())
     dup = sorted({u for u in uu if uu.count(u) > 1}) if len(uu) != len(set(uu)) else []
     assert not dup, f"{len(dup)} duplicated UUIDs on the board, e.g. {dup[:3]}"
+
+
+def test_identical_copper_is_emitted_once():
+    """Content-keyed UUIDs collide if the router emits the same segment or via twice, and
+    pcbnew then keeps the duplicate KIID AND saves the pair in a nondeterministic order
+    (measured by the post-Task-9 review) -- silently breaking byte-reproducibility. An exact
+    duplicate is the same copper, so it is dropped at emission rather than written."""
+    from hardware.gen.shook_router import render_segments, render_vias
+    codes = {"A": 1}
+    seg = (1.0, 2.0, 3.0, 2.0, 0, 0.2, "A")
+    assert render_segments([seg, seg], codes) == render_segments([seg], codes)
+    via = (5.0, 5.0, "A")
+    assert render_vias([via, via], codes) == render_vias([via], codes)

@@ -1160,9 +1160,42 @@ def _f(v: float) -> str:
     return s if s not in ("", "-0") else "0"
 
 
+def _unique_copper(items, key_of, what: str) -> list:
+    """Drop exact-duplicate copper, keep first-seen order, and refuse two DIFFERENT items
+    that format to the same UUID key (i.e. differ only below `_f()`'s precision).
+
+    The UUID is a hash of the key (kicad_pcb.uid), so a repeated key is a repeated UUID, and
+    pcbnew keeps a duplicate KIID and saves the pair in an order that varies between saves --
+    measured by the post-Task-9 review. An exact duplicate is the same copper twice; dropping
+    it changes nothing electrical. Two distinct items behind one key is a real ambiguity and
+    fails loudly instead.
+    """
+    seen: dict[str, object] = {}
+    out = []
+    for it in items:
+        k = key_of(it)
+        if k in seen:
+            assert seen[k] == it, f"two different {what}s share UUID key {k!r}: {seen[k]} vs {it}"
+            continue
+        seen[k] = it
+        out.append(it)
+    return out
+
+
+def _seg_key(s) -> str:
+    x1, y1, x2, y2, layer, width, net = s
+    return f"seg:{net}:{layer}:{_f(width)}:{_f(x1)}:{_f(y1)}:{_f(x2)}:{_f(y2)}"
+
+
+def _via_key(v) -> str:
+    x, y, net = v
+    return f"via:{net}:{_f(x)}:{_f(y)}"
+
+
 def render_segments(segments, net_codes) -> str:
     out = []
-    for x1, y1, x2, y2, layer, width, net in segments:
+    for seg in _unique_copper(segments, _seg_key, "segment"):
+        x1, y1, x2, y2, layer, width, net = seg
         out.append(
             f"\t(segment\n"
             f"\t\t(start {_f(x1)} {_f(y1)})\n"
@@ -1170,7 +1203,7 @@ def render_segments(segments, net_codes) -> str:
             f"\t\t(width {_f(width)})\n"
             f'\t\t(layer "{LAYER_NAME[layer]}")\n'
             f"\t\t(net {net_codes[net]})\n"
-            f'\t\t(uuid "{uid(f"seg:{net}:{layer}:{_f(width)}:{_f(x1)}:{_f(y1)}:{_f(x2)}:{_f(y2)}")}")\n'
+            f'\t\t(uuid "{uid(_seg_key(seg))}")\n'
             f"\t)"
         )
     return "\n".join(out)
@@ -1178,7 +1211,8 @@ def render_segments(segments, net_codes) -> str:
 
 def render_vias(vias, net_codes) -> str:
     out = []
-    for x, y, net in vias:
+    for via in _unique_copper(vias, _via_key, "via"):
+        x, y, net = via
         out.append(
             f"\t(via\n"
             f"\t\t(at {_f(x)} {_f(y)})\n"
@@ -1186,7 +1220,7 @@ def render_vias(vias, net_codes) -> str:
             f"\t\t(drill {_f(VIA_DRILL)})\n"
             f'\t\t(layers "F.Cu" "B.Cu")\n'
             f"\t\t(net {net_codes[net]})\n"
-            f'\t\t(uuid "{uid(f"via:{net}:{_f(x)}:{_f(y)}")}")\n'
+            f'\t\t(uuid "{uid(_via_key(via))}")\n'
             f"\t)"
         )
     return "\n".join(out)
@@ -1727,7 +1761,7 @@ def main() -> int:
     # which is precisely what promoting a failed net to the front of the next pass addresses.
     # (Postscript, 2026-12-06: the parts were not adjacent -- the cap sat 5.5mm off its pin --
     # and RMSIN_Y closed by fixing the placement, not by more passes. See
-    # gen_shook_pcb.py's `_rms_caps_by_pin()`.)
+    # gen_shook_pcb.py's `ltc1966_cluster()`.)
     # A conclusion measured under a broken model does not survive fixing the model.
     router, pads_by_net, net_codes, pour_stats = route_board(
         text, width, height, attempts=ROUTE_ATTEMPTS)
