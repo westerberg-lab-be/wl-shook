@@ -165,6 +165,7 @@ def _placed_footprints(text: str):
             yield ref, children
 
 
+@pytest.mark.committed_board
 def test_the_accelerometer_has_a_3d_body_and_its_path_resolves():
     """`U5` rendered as empty space until 2026-08-15 -- the accelerometer was invisible in
     every board render, which is what Task 11 Step 3b exists to fix.
@@ -190,21 +191,38 @@ def test_the_accelerometer_has_a_3d_body_and_its_path_resolves():
     assert resolved.stat().st_size > 0, f"U5's model file is empty: {resolved}"
 
 
+@pytest.mark.committed_board
 def test_the_only_footprints_without_a_3d_body_are_ones_that_have_no_body():
-    """Guards the whole board, not just U5. Six footprints had no model; five of them
-    legitimately have nothing to draw. Naming the legitimate five explicitly means a SIXTH
-    appearing later -- a real part placed without a body -- fails here instead of being
-    absorbed into a count nobody re-checks.
+    """Guards the whole board, not just U5. Naming the legitimate exceptions explicitly means
+    ONE MORE appearing later -- a real part placed without a body -- fails here instead of
+    being absorbed into a count nobody re-checks.
+
+    `TP2` JOINED THIS SET AT PHASE 3 TASK 9, and the mechanism is worth recording because it
+    is exactly what this test is for. `TP2` (`SHIELD tie (foil liner)`,
+    `TestPoint:TestPoint_Pad_D2.5mm`) is one of the thirteen components Phase 2 added to the
+    schematic. Phase 2 is schematic-only by design, so the frozen board never contained it and
+    this assertion's five-name set stayed true for as long as the board stayed frozen. Task 9's
+    regeneration placed it, and this test went red on the same run -- the guard firing on its
+    first real opportunity, not a test that had quietly stopped meaning anything.
+
+    It is added to the exempt set rather than given a model because it genuinely has no body:
+    a `TestPoint_Pad_D2.5mm` is one bare 2.5 mm SMD land that a foil tab is soldered to (spec
+    Sec.7.4's liner, promoted to a designed-in bond pad by the 4-layer/EMC spec Sec.4.1). There
+    is no component sitting on it to render or to clear in CAD -- the same reason `TP1` (a bare
+    through-hole test pad) and `H1`-`H4` (drilled holes) are here. Verified by reading the
+    regenerated board directly: these six are the complete set of the 146 placed footprints
+    with no `(model ...)` record.
     """
     missing = {
         ref for ref, children in _placed_footprints(BOARD.read_text())
         if not any(c.startswith("(model ") for c in children)
     }
-    # H1-H4 are mounting holes (a drilled hole has no body); TP1 is a bare test-point pad.
-    assert missing == {"H1", "H2", "H3", "H4", "TP1"}, (
+    # H1-H4 are mounting holes (a drilled hole has no body); TP1 is a bare through-hole test
+    # pad and TP2 a bare SMD shield-bond land. None of the six is a component.
+    assert missing == {"H1", "H2", "H3", "H4", "TP1", "TP2"}, (
         f"footprints without a 3D body are {sorted(missing)}, expected exactly the four "
-        f"mounting holes and the test point. A real component in this set will be invisible "
-        f"in every render and absent from any mechanical clearance check done in CAD."
+        f"mounting holes and the two bare test pads. A real component in this set will be "
+        f"invisible in every render and absent from any mechanical clearance check done in CAD."
     )
 
 
@@ -261,3 +279,19 @@ def test_the_3d_body_takes_its_pin_1_corner_from_the_footprint():
         f"the 3D body puts pin 1 at ({p1x}, {p1y}); ADI's own EVAL-ADXL354Z puts it on the "
         f"left wall, upper half"
     )
+
+
+def test_the_power_switch_body_matches_its_drawing():
+    """SW1's generated body (NP-F power Task 6), checked like U5's: the solid, not just the
+    reference to it. 11.60 x 4.00 x 5.40 mm plus a 2.00 mm actuator, centred on terminal 2,
+    on the board plane -- E-Switch drawing P040040 Rev C, through the footprint's own
+    constants so body and land pattern cannot disagree."""
+    pytest.importorskip("build123d")
+    from hardware.gen import gen_wl_shook_3dmodels as m3  # noqa: PLC0415
+
+    part = m3.build_eg1218()
+    m3.self_check_eg1218(part)
+    bb = part.bounding_box()
+    assert (bb.max.X - bb.min.X, bb.max.Y - bb.min.Y) == pytest.approx((11.60, 4.00), abs=1e-6)
+    assert (bb.min.Z, bb.max.Z) == pytest.approx((0.0, 7.40), abs=1e-6)
+    assert (bb.min.X + bb.max.X) / 2 == pytest.approx(2.50, abs=1e-6), "not centred on pad 2"

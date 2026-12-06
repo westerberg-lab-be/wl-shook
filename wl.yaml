@@ -22,3 +22,8 @@ third_party:
   - name: python
     constraint: ">=3.11"
     why: The schematic generators and the conversion library.
+  - name: ngspice
+    why: >-
+      tests/test_spice.py simulates the NP-F hot-swap and the swap marker
+      (spec §8.4) by running the benches hardware/spice/run.py generates; the
+      module skips when ngspice is not installed.

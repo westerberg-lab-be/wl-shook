@@ -48,6 +48,7 @@ Q1/Q2/D5 rows this test correctly gates:
     asserts that both L and FB still carry a real MPN despite the exemption,
     so a prefix-based pass here is never the end of the check.
 """
+import csv
 import re
 import sys
 from pathlib import Path
@@ -66,6 +67,9 @@ if str(ROOT) not in sys.path:
 # bare module name work.
 from hardware.gen.check_shook_netlist import parse_netlist  # noqa: E402
 from test_netlist import NETLIST, _ensure_netlist  # noqa: E402
+from hardware.gen import npf_budget as B  # noqa: E402
+
+BOM_CSV = SCH_DIR / "shook-bom.csv"
 
 #: Values that name an axial/radial through-hole part. Any of these on an SMD
 #: footprint is procurement-check.md finding 1 recurring.
@@ -115,6 +119,16 @@ def parse_placed_parts():
     same discipline as the original count, not assumed from the delta alone.
     The PWR_FLAG count also moved, 5 -> 6, for the same reason
     (Phase 2 Task 3 added a power_flag for VDBL_FILT).
+
+    COUNTS UPDATED AT NP-F POWER (2026-12-06, plan Task 2), re-verified the same way: 153 raw
+    blocks, 6 of them PWR_FLAGs (power now flags VBAT, AGND, PACK_F, VHOLD and GND_SW;
+    indicators TEST_BTN), 147 others, of which U6/U10/U11/U12 still contribute 4 extras
+    apiece -- SW1 no longer does, being an SPDT drawn as one unit -- so 131 unique references
+    (56 R + 42 C). The USB charger, doubler and their indicators left; the NP-F entry,
+    ideal diode and holdover bank came in. Task 2's fix round added the GND_SW clamp
+    Schottky: 132. The swap marker (plan Task 4) added 14, each a single-unit symbol: the
+    TLV7032 and TS12A12511, the hold diode, the hold film capacitor, eight resistors and two
+    bypass capacitors: 146.
     """
     seen = {}
     files = [SCH_DIR / "shook.kicad_sch"] + sorted((SCH_DIR / "sheets").glob("*.kicad_sch"))
@@ -143,6 +157,13 @@ def parse_placed_parts():
                 "dcr_max": prop("DCR_max"),
                 "i_rated_min": prop("I_rated_min"),
                 "dielectric": prop("Dielectric"),
+                # NP-F power (2026-12-06): the holdover cells, the entry TVS and the entry
+                # ferrite are likewise chosen on parameters that are not their value.
+                "esr_max": prop("ESR_max"),
+                "i_leak_max": prop("I_leak_max"),
+                "v_standoff": prop("V_standoff"),
+                "v_clamp_max": prop("V_clamp_max"),
+                "z_min": prop("Z_min"),
             }
     return list(seen.values())
 
@@ -185,32 +206,36 @@ def test_parser_actually_sees_the_board():
     point at which someone confirms the new count is the one they intended.
     """
     parts = parse_placed_parts()
-    assert len(parts) == 142, f"expected exactly 142 placed components, parsed {len(parts)}"
+    # 142 until NP-F power (2026-12-06), which removed the USB charger, the doubler and their
+    # indicators and added the pack entry, ideal diode and holdover bank: 131; the GND_SW
+    # clamp Schottky (Task 2 fix round 1) makes 132; the swap marker's 14 parts (plan Task 4:
+    # 2 ICs, 1 diode, 1 film cap, 8 R, 2 C) make 146. Task 5's controller rulings add the
+    # rail-failure override (TLV7041, its 909k/1.05M divider, its bypass cap) and the GND_SW
+    # snubber (100 ohm, 1 uF): 152.
+    assert len(parts) == 152, f"expected exactly 152 placed components, parsed {len(parts)}"
     assert any(p["ref"] == "U5" for p in parts), "U5 (ADXL354) not found -- parser is wrong"
 
 
-#: A curated cross-section of components -- one per sheet, plus the two THT_ONLY_VALUES-
-#: sensitive refs -- whose Value this test knows and checks exactly. All verified directly
-#: against parse_placed_parts() output on 2026-08-17; none of these components' Values are
-#: legitimately empty (checked across all 129 placed parts before writing this, per the
-#: "don't assert a blanket rule without checking" discipline this repo's other tests follow).
-#:
-#: D1/D2 RENUMBERED at Phase 2 Task 6 (spec Sec.4.5): the new USB-input TVS is also a
-#: power-sheet "D"-prefixed part, placed (per that task's own brief) before the
-#: pre-existing bootstrap diode's own next_ref("D") call within _place_charger()/
-#: _place_doubler()'s call order, so it takes "D1" and the real, THT-sensitive parts
-#: this test exists to check both shift down by one -- "D1" (bootstrap Schottky) ->
-#: "D2", "D2" (first per-axis clamp) -> "D3". Re-verified directly against
-#: parse_placed_parts() output after Task 6's regeneration, same discipline as the
-#: original 2026-08-17 verification, not assumed from the shift alone.
+#: A curated cross-section of components -- one per sheet, plus the THT_ONLY_VALUES-sensitive
+#: diode -- whose Value this test knows and checks exactly. Re-verified directly against
+#: parse_placed_parts() output on 2026-12-06 (NP-F power, plan Task 2), which renumbered the
+#: power sheet and shifted the D prefix down by one:
+#:   - the doubler's bootstrap Schottky (B5817W, formerly "D2", THT_ONLY_VALUES-sensitive
+#:     against "1N5817") LEFT with the doubler, so that check now rests on the detector's
+#:     1N4148W alone, which moved "D3" -> "D2";
+#:   - the LP2951 ESR-zero resistor moved "R9" -> "R8" (still "1.0", still one of the four
+#:     non-interchangeable value sets the project's Global Constraints protect);
+#:   - "D1" is now the pack-entry TVS, SMAJ11A.
+#: Task 2's fix round added the GND_SW clamp (BAT54T1G) on the power sheet as "D2", moving the
+#: detector's 1N4148W on again, "D2" -> "D3".
 KNOWN_VALUES = {
     "U5": "ADXL354C",           # frontend.kicad_sch
-    "D2": "B5817W",             # power.kicad_sch -- THT_ONLY_VALUES-sensitive: must read as
-    # the real value, not "1N5817" (which through_hole/SMD-footprint check would flag) and
-    # not "" (which it silently would not)
-    "D3": "1N4148W-7-F",        # detector.kicad_sch -- same reasoning, not "1N4148"
-    "R9": "1.0",                # power.kicad_sch -- the LP2951 ESR-zero resistor, one of the
-    # four non-interchangeable value sets the project's Global Constraints protect
+    "D1": "SMAJ11A",            # power.kicad_sch -- the NP-F pack-entry TVS
+    "D2": "BAT54T1G",           # power.kicad_sch -- the GND_SW clamp
+    "D3": "1N4148W-7-F",        # detector.kicad_sch -- THT_ONLY_VALUES-sensitive: must read as
+    # the real SMD order code, not "1N4148" (which the through-hole/SMD-footprint check would
+    # flag) and not "" (which it silently would not)
+    "R8": "1.0",                # power.kicad_sch -- the LP2951 ESR-zero resistor
     "SW2": "TEST (momentary)",  # indicators.kicad_sch
     "RV1": "5.00k",             # detector.kicad_sch
 }
@@ -226,9 +251,8 @@ def test_parser_extracts_the_values_it_reports_not_just_the_references():
     test_no_through_hole_part_number_on_an_smd_footprint would find zero offenders and PASS,
     vacuously, on a board that could carry the exact through-hole-on-SMD defect this suite
     exists to catch. This asserts real, SPECIFIC values -- not just non-empty ones -- for
-    components spanning all four sheets, including D1 and D2, whose correct values must read
-    as the SMD order code and not as the through-hole generic those two tests distinguish
-    between. A broken parser fails here loudly instead of two tests over, silently.
+    components spanning all four sheets, including D3, whose correct value must read as the
+    SMD order code and not as the through-hole generic those two tests distinguish between. A broken parser fails here loudly instead of two tests over, silently.
     """
     parts = {p["ref"]: p for p in parse_placed_parts()}
     wrong = []
@@ -241,125 +265,111 @@ def test_parser_extracts_the_values_it_reports_not_just_the_references():
     )
 
 
-#: The two charge-pump reservoir capacitors, named by the nets they bridge rather than by
-#: designator. `C4`/`C5` are what they happen to be called today; Phase 2's thirteen added
-#: components moved almost every other `C` on this board, and procurement-check.md finding 5
-#: records one designator (`C23`) that changed VALUE as well as number in exactly that way.
-#: Net topology is the stable identity -- the same discipline test_netlist.py's
-#: `_part_between()` applies everywhere else on this branch.
-DOUBLER_RESERVOIRS = {
-    ("PUMP_P", "PUMP_N"): "the flying capacitor across the pump",
-    ("VDBL_RAW", "AGND"): "the pump's own output reservoir",
-}
+_SI = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "": 1.0, "k": 1e3, "M": 1e6}
 
 
-def test_doubler_reservoir_caps_carry_a_voltage_rating():
-    """Spec Sec.3.6: a 16V X5R 1206 at VDBL_RAW's ~8.4V loses 50-70% of its marked
-    capacitance. A 47uF part that behaves as 15-25uF is not a reservoir, and Sec.4.2's
-    LC filter is sized against the real one. The rating is what makes the marked value
-    mean something, so it must be on the BOM, not in a comment.
+def _quantity(text: str) -> float:
+    """The leading number of a field like "0.4ohm", "8uA", "2.7V" or "165ohm@100MHz", scaled by
+    its SI prefix. "m" is milli here -- none of these fields uses "m" for anything else."""
+    m = re.match(r"\s*([0-9]*\.?[0-9]+)\s*([pnumkM]?)(?=[A-Za-z@]|$)", text)
+    assert m, f"no leading quantity in {text!r}"
+    return float(m.group(1)) * _SI[m.group(2)]
 
-    REWRITTEN (final whole-branch review, 2026-09-12) on two counts, both of which made
-    this test weaker than it read:
-      - it hardcoded `C4`/`C5`, the one identity this branch proved unstable;
-      - it asserted `part["voltage"]` for TRUTHINESS and `"1210" in footprint` as a
-        SUBSTRING, so `Voltage: "1V"` on a `C_1210_3225Metric` footprint would have
-        passed -- a part whose rating is below the bias it sits at, certified by the
-        test written to catch exactly that.
-    Both are now exact: the parts are found by the nets they bridge, and value, voltage,
-    dielectric and footprint are compared for equality.
+
+def _bom_rows() -> dict[str, dict[str, str]]:
+    """{reference: CSV row} from the committed shook-bom.csv -- the artifact a purchaser reads.
+    Its Reference cells are grouped ("C2-C5", "R1,R4"), so ranges are expanded."""
+    out = {}
+    with BOM_CSV.open(newline="") as fh:
+        for row in csv.DictReader(fh):
+            for item in row["Reference"].split(","):
+                m = re.fullmatch(r"([A-Z]+)(\d+)-\1?(\d+)", item.strip())
+                if m:
+                    for n in range(int(m.group(2)), int(m.group(3)) + 1):
+                        out[f"{m.group(1)}{n}"] = row
+                else:
+                    out[item.strip()] = row
+    return out
+
+
+def test_parts_chosen_on_a_hidden_parameter_carry_it_to_the_bom():
+    """Parts selected on a parameter that is not their headline value must carry that limit
+    on the BOM, not in a comment -- a substitution on the headline alone breaks what the
+    limit protects.
+
+    REWRITTEN AT NP-F POWER (2026-12-06, plan Task 2). This test named L1 (the USB CM choke,
+    I_rated_min), L2 (the doubler's LC inductor, DCR_max) and FB1 (the output ferrite,
+    DCR_max) by designator. L1 and L2 left with USB charging and the doubler, and the new
+    pack-entry ferrite took "FB1", moving the output ferrite to "FB2" -- the designator
+    identity this test used to defend as safe ("the ONLY L- and FB-prefixed parts on the
+    board") is exactly what broke. Every part is now found by the nets it bridges.
+
+    FIX ROUND 1 (2026-12-06). The first version checked only that each limit was PRESENT on
+    the schematic. It passed while none of the NP-F limits reached shook-bom.csv (README's
+    --fields list did not name them) and would have passed with any value at all. Each limit
+    is now read from BOTH the schematic and the committed CSV and compared to the figure
+    npf_budget.py derived the design from:
+      - output ferrite (OUT_PROT-SHOOK_OUT): DCR_max -- interface-note.md's published 100ohm
+        output impedance (spec Sec.4.3); not an npf_budget figure, so presence only;
+      - pack-entry ferrite (PACK_RAW-PACK_F): Z_min == FERRITE_Z_MIN_OHM (why it was chosen
+        over a 120 ohm part) and I_rated_min == inrush_peak_a() (it carries the whole peak);
+      - the four holdover cells: Voltage == BANK_CELL_V_RATED, ESR_max == BANK_CELL_ESR_OHM,
+        I_leak_max == BANK_CELL_LEAKAGE_UA -- the series-voltage margin, hold time and OFF
+        drain were derived from these;
+      - the pack-entry TVS: V_standoff == TVS_V_STANDOFF_V (above the 8.4 V pack) and
+        V_clamp_max == TVS_V_CLAMP_MAX_V (below the LP2951's 30 V absolute maximum).
+    Every one must also carry an MPN: a limit nobody is bound to meet by naming a real part
+    is a limit in name only, and PASSIVE_PREFIXES exempts L/FB/C from the MPN sweep above.
     """
     _ensure_netlist()
     pads = parse_netlist(NETLIST)
     placed = {p["ref"]: p for p in parse_placed_parts()}
+    rows = _bom_rows()
 
-    for (net_a, net_b), role in sorted(DOUBLER_RESERVOIRS.items()):
-        hits = [ref for ref, by_pad in pads.items()
-                if ref.startswith("C") and {net_a, net_b} <= set(by_pad.values())]
-        assert len(hits) == 1, (
-            f"expected exactly one capacitor between {net_a} and {net_b} ({role}), "
-            f"found {sorted(hits)}"
-        )
-        ref = hits[0]
-        assert ref in placed, f"{ref} is in the netlist but not in any .kicad_sch"
-        part = placed[ref]
+    def bridging(prefixes, a, b):
+        return sorted(r for r, by_pad in pads.items()
+                      if r.rstrip("0123456789") in prefixes and {a, b} <= set(by_pad.values()))
 
-        assert part["value"] == "47uF", f"{ref} ({role}) is {part['value']!r}, not 47uF"
-        assert part["voltage"] == "25V", (
-            f"{ref} ({role}) is rated {part['voltage']!r}. Spec Sec.3.6 requires 25V: at "
-            "VDBL_RAW's ~8.4V bias a 16V X5R loses 50-70% of its marked capacitance, so "
-            "the rating is not a formality -- and a rating that merely EXISTS is not one "
-            "that is high enough"
-        )
-        assert part["dielectric"] == "X5R", (
-            f"{ref} ({role}) is {part['dielectric']!r}, not X5R -- 47uF in this case size "
-            "does not exist in a better dielectric, so a change here means the part moved"
-        )
-        assert part["footprint"] == "Capacitor_SMD:C_1210_3225Metric", (
-            f"{ref} ({role}) must be 1210 per spec Sec.3.6, not {part['footprint']!r}"
-        )
-
-
-def test_parts_chosen_on_a_hidden_parameter_carry_it_to_the_bom():
-    """Three Phase 2 parts are selected on a parameter that is not their headline value.
-    A substitution on the headline alone breaks, respectively, the +5V5 headroom budget,
-    interface-note.md's published 100ohm output impedance, and the charger. The limit
-    therefore has to be ON the BOM, not in a comment.
-
-    EXTENDED TO COVER L1 (final whole-branch review, 2026-09-12). The comment above said
-    "three parts" and the filter below said `"CommonMode" not in footprint`, which
-    excluded L1 -- the third one. L1 also carried no constraining property at all, though
-    procurement-check.md records it was selected on DC CURRENT RATING: once Task 6's fix
-    round threaded the USB return through winding {2,3}, that winding carries the full
-    ~500mA charge current. So the fix was two-sided: gen_shook_power.py now puts
-    `I_rated_min` on L1, and this test stops skipping it. The constraint is not the same
-    KIND for all three -- L2 and FB1 are bounded ABOVE on DCR, L1 bounded BELOW on
-    current -- so each part is checked against the property that actually constrains it,
-    rather than against one property that would be wrong for one of them.
-
-    ALSO: the two `DCR_max` values and the `I_rated_min` value now reach shook-bom.csv
-    itself, which they did not before -- see hardware/README.md's BOM export recipe,
-    items (3)-(5). This test reads .kicad_sch, so it could pass while the artifact a
-    purchaser actually reads carried no limit at all; that gap is now closed at the
-    export command, not here.
-    """
-    placed = {p["ref"]: p for p in parse_placed_parts()}
-
-    #: ref -> (constraining property, what a headline-only substitution would break)
-    CONSTRAINED = {
-        "L2": ("dcr_max", "the +5V5 headroom budget (spec Sec.4.2)"),
-        "FB1": ("dcr_max", "interface-note.md's published 100ohm output impedance (Sec.4.3)"),
-        "L1": ("i_rated_min", "the charger -- its return winding carries the full "
-                              "~500mA charge current (Sec.4.5)"),
-    }
-    # Guard the loop against silently checking nothing if a designator moves: every part
-    # named above must actually be on the board. Resolving these three by reference is
-    # safe in a way the C4/C5 test's was not -- L1/L2/FB1 are the ONLY L- and FB-prefixed
-    # parts on the board, so there is nothing for a ref shift to swap them with.
-    missing = sorted(set(CONSTRAINED) - set(placed))
-    assert not missing, f"constrained parts vanished from the schematic: {missing}"
-    l_and_fb = sorted(r for r in placed if r.rstrip("0123456789") in ("L", "FB"))
-    assert l_and_fb == sorted(CONSTRAINED), (
-        f"the board's L/FB parts are {l_and_fb} but this test knows {sorted(CONSTRAINED)} "
-        "-- a new inductor or ferrite was added and nothing here checks what it was "
-        "chosen on"
+    out_fb = bridging({"FB", "L"}, "OUT_PROT", "SHOOK_OUT")
+    entry_fb = bridging({"FB", "L"}, "PACK_RAW", "PACK_F")
+    tvs = bridging({"D"}, "PACK_RAW", "AGND")
+    bank = sorted(r for r, by_pad in pads.items() if r.startswith("C")
+                  and placed.get(r, {}).get("value") == "1F")
+    assert len(out_fb) == 1 and len(entry_fb) == 1 and len(tvs) == 1 and len(bank) == 4, (
+        f"resolved output ferrite {out_fb}, entry ferrite {entry_fb}, TVS {tvs}, bank {bank}"
     )
+    # The figures themselves must still do their jobs.
+    assert B.TVS_V_STANDOFF_V > B.V_PACK_MAX and B.TVS_V_CLAMP_MAX_V < 30.0
 
-    for ref, (prop_key, what_breaks) in sorted(CONSTRAINED.items()):
+    #: ref -> {(parsed key, CSV column): expected value, or None for presence only}
+    constrained = {
+        out_fb[0]: {("dcr_max", "DCR_max"): None},
+        entry_fb[0]: {("z_min", "Z_min"): B.FERRITE_Z_MIN_OHM,
+                      ("i_rated_min", "I_rated_min"): round(B.inrush_peak_a(), 2)},
+        tvs[0]: {("v_standoff", "V_standoff"): B.TVS_V_STANDOFF_V,
+                 ("v_clamp_max", "V_clamp_max"): B.TVS_V_CLAMP_MAX_V},
+        **{c: {("voltage", "Voltage"): B.BANK_CELL_V_RATED,
+               ("esr_max", "ESR_max"): B.BANK_CELL_ESR_OHM,
+               ("i_leak_max", "I_leak_max"): B.BANK_CELL_LEAKAGE_UA * 1e-6} for c in bank},
+    }
+    # Every L/FB part on the board is one this test knows: a new inductor or ferrite added
+    # later fails here until someone states what it was chosen on.
+    l_and_fb = sorted(r for r in placed if r.rstrip("0123456789") in ("L", "FB"))
+    assert l_and_fb == sorted(out_fb + entry_fb), (
+        f"the board's L/FB parts are {l_and_fb} but this test knows {sorted(out_fb + entry_fb)}"
+    )
+    wrong = []
+    for ref, limits in sorted(constrained.items()):
         part = placed[ref]
-        assert part[prop_key], (
-            f"{ref} is chosen on {prop_key}, not on its headline value "
-            f"({part['value']!r}) -- the limit must reach the BOM or a substitution "
-            f"will break {what_breaks} silently"
-        )
-        # Task 7: PASSIVE_PREFIXES holds both L and FB, so
-        # test_every_non_passive_names_an_orderable_part never forces any of them to
-        # carry an MPN -- yet these are exactly the parts a limit means nothing without:
-        # a limit on the BOM that nobody is bound to meet by picking a real part is a
-        # limit in name only. This assertion selects the same parts as the one above
-        # precisely so a future removal of any MPN is caught here, not just noticed by a
-        # human rereading the schematic.
-        assert part["mpn"], (
-            f"{ref} is chosen on {prop_key} ({part[prop_key]}) but carries no MPN -- "
-            "the constrained part's identity matters as much as the limit itself"
-        )
+        assert part["mpn"], f"{ref} is chosen on {sorted(limits)} but carries no MPN"
+        assert ref in rows, f"{ref} is not in {BOM_CSV.name} -- regenerate it (hardware/README.md)"
+        for (key, column), expected in limits.items():
+            for where, text in (("schematic", part[key]), (BOM_CSV.name, rows[ref].get(column, ""))):
+                if not text:
+                    wrong.append(f"{ref} {column}: blank on the {where}")
+                elif expected is not None and abs(_quantity(text) - expected) > 1e-9 * max(1.0, expected):
+                    wrong.append(f"{ref} {column}: {text!r} on the {where}, npf_budget says {expected:g}")
+    assert not wrong, (
+        "hidden BOM limits missing or not the figure the design was derived from -- a "
+        "substitution on the headline value would break them silently:\n  " + "\n  ".join(wrong)
+    )

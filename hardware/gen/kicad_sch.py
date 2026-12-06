@@ -27,6 +27,10 @@
 # comments (Task numbers, "mule", "breakout", etc.) -- that is deliberate, matching
 # how Task 1's own vendoring already worked: byte-identical to wl-sync's copy except
 # for this header block, so the diff command above stays a true drift check.
+# The `.superpowers/sdd/2026-08-13-breakout-pcb/...` path in the docstring below is wl-sync's own
+# working directory, not this repository's, and is kept verbatim for the drift check. What it
+# established is stated in the docstring itself (labels at each pin's connection point, so
+# connectivity is by label name, not wire geometry). Noted 2026-12-06.
 """Reusable helpers for generating KiCad 10 .kicad_sch files programmatically.
 
 Scaled up from the throwaway feasibility probe at

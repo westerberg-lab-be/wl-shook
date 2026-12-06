@@ -3,6 +3,30 @@
 # is the failure mode this note exists to make visible.
 #
 #   diff hardware/gen/kicad_pcb.py ../wl-sync/hardware/gen/kicad_pcb.py
+#
+# DIVERGENCE, 2026-09-13 (Phase 3 Task 5): this copy now emits a 4-layer Sig/GND/GND/Sig
+# stackup; the vendored revision above (wl-sync @ 5d9c16a) did not -- that revision's own
+# Board.render() declared two copper layers only. Stated only as a fact about THIS copy
+# against the vendored revision: wl-sync's current state has not been read from here, so
+# nothing above or below claims to know what it now contains.
+#
+# Where the `diff` above lands: Board.render() (~line 728), specifically the
+# `(layers ...)` block (~line 785 -- inserts `In1.Cu` (ordinal 4) and `In2.Cu`
+# (ordinal 6) between the existing `F.Cu` (0) and `B.Cu` (2) entries, which keep their
+# original ordinals -- so the four read 0, 4, 6, 2 in file order, not the ascending
+# 0, 2, 4, 6 the two new numbers alone might suggest) and the `(setup (stackup ...))`
+# block (~line 810 -- gains the two inner copper layers and their two additional
+# dielectric boundaries). Line numbers are as of this note's own commit and will drift
+# as the file is edited further; the function and block names above will not.
+#
+# Back-port candidate, not resolved here: a general N-layer stackup emitter
+# (parameterized copper-layer count with matching dielectrics) plausibly belongs
+# upstream, since nothing about that mechanism is specific to this board. What this
+# file actually contains is not that -- still a hardcoded emission, exactly like the
+# vendored copy's own hardcoded 2-layer text, just hardcoded to four instead. The
+# choice of four layers, the Sig/GND/GND/Sig role assignment and this dielectric split
+# are wl-shook's own (spec Sec.2.3), not part of any back-port. Left for whoever next
+# holds both trees to judge.
 
 """Reusable helpers for generating KiCad 10 .kicad_pcb files programmatically.
 
@@ -102,8 +126,29 @@ FPROOT = Path("/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints")
 LOCAL_FPROOT = Path(__file__).resolve().parent.parent / "lib"
 
 
-def uid() -> str:
-    return str(uuid.uuid4())
+#: Namespace for content-keyed board UUIDs. Fixed forever: changing it re-keys every item on
+#: the board, which is exactly the whole-file churn `uid(key)` exists to prevent.
+_UUID_NS = uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/jakewesterberg/wl-shook/kicad_pcb")
+
+
+def uid(key: str | None = None) -> str:
+    """A UUID for one board item -- derived from `key` when one is given, random otherwise.
+
+    WHY KEYED. pcbnew re-saves a board with footprints in UUID order and tracks grouped by
+    net, then in UUID order (measured on this board after `fill_zones.py`). With random
+    UUIDs every regeneration therefore shuffled the whole file: a full re-route of
+    unchanged geometry differed from the committed board in ~70k non-UUID lines, and no
+    board change could be reviewed with `git diff` (Phase 3 Task 9 review). A uuid5 of a
+    stable content key fixes the UUID and the position it sorts to. The key names the ITEM
+    (a footprint by reference, a track by its own net/layer/coordinates), not a counter, so
+    adding one part does not re-key every part after it.
+
+    Keys must be unique per board; tests/test_routing.py::
+    test_every_uuid_on_the_committed_board_is_unique checks the written file.
+    """
+    if key is None:
+        return str(uuid.uuid4())
+    return str(uuid.uuid5(_UUID_NS, key))
 
 
 def _fmt(v: float) -> str:
@@ -491,6 +536,13 @@ class Board:
 
         kept: list[str] = []
         seen_pads: set[str] = set()
+        # Pads and graphics inside one footprint, keyed by reference + position in the
+        # library footprint's own child order (stable: it is the library file's order). A
+        # counter is safe HERE, unlike board-wide, because it is scoped to one reference.
+        _child_n = iter(range(10**6))
+
+        def child_uid() -> str:
+            return uid(f"fp:{ref}:child:{next(_child_n)}")
         for child in children:
             tag = _child_tag(child)
             if tag in _DROP_TAGS:
@@ -504,14 +556,14 @@ class Board:
                 self.pad_positions.setdefault((ref, num), []).append(
                     place_point(x, y, rot, lx, ly)
                 )
-                fields = f'\n\t\t(uuid "{uid()}")'
+                fields = f'\n\t\t(uuid "{child_uid()}")'
                 if num in pad_nets:
                     net_name = pad_nets[num]
                     code = self.net_code(net_name)
                     fields = f'\n\t\t(net {code} "{_escape(net_name)}")' + fields
                 child = _inject_before_close(child, fields)
             elif tag in _UUID_TAGS:
-                child = _inject_before_close(child, f'\n\t\t(uuid "{uid()}")')
+                child = _inject_before_close(child, f'\n\t\t(uuid "{child_uid()}")')
             assert not (rot and tag in _UNROTATABLE_TAGS), (
                 f"{lib_id}: contains a `{tag}`, whose orientation this generator does not "
                 f"know how to transform, and {ref} is placed at rot={rot}. Place it "
@@ -545,7 +597,7 @@ class Board:
         )
 
         self.ref_positions[ref] = (x, y, rot)
-        fp_uuid = uid()
+        fp_uuid = uid(f"fp:{ref}")
         at = f"{x} {y}" if rot == 0 else f"{x} {y} {rot}"
         # Every property is a text element, so its `at` angle is absolute too (module
         # docstring, constraint 6): pcbnew writes the footprint's own rotation on all four,
@@ -555,28 +607,28 @@ class Board:
             f'\t\t(property "Reference" "{ref}"\n'
             f'\t\t\t(at {ref_x} {ref_y} {prot})\n'
             f'\t\t\t(layer "F.SilkS")\n'
-            f'\t\t\t(uuid "{uid()}")\n'
+            f'\t\t\t(uuid "{uid(f"fp:{ref}:prop:Reference")}")\n'
             f'\t\t\t(effects (font (size 0.8 0.8) (thickness 0.13)))\n'
             f'\t\t)\n'
             f'\t\t(property "Value" "{_escape(value)}"\n'
             f'\t\t\t(at 0 0 {prot})\n'
             f'\t\t\t(layer "F.Fab")\n'
             f'\t\t\t(hide yes)\n'
-            f'\t\t\t(uuid "{uid()}")\n'
+            f'\t\t\t(uuid "{uid(f"fp:{ref}:prop:Value")}")\n'
             f'\t\t\t(effects (font (size 0.9 0.9) (thickness 0.15)))\n'
             f'\t\t)\n'
             f'\t\t(property "Datasheet" ""\n'
             f'\t\t\t(at 0 0 {prot})\n'
             f'\t\t\t(layer "F.Fab")\n'
             f'\t\t\t(hide yes)\n'
-            f'\t\t\t(uuid "{uid()}")\n'
+            f'\t\t\t(uuid "{uid(f"fp:{ref}:prop:Datasheet")}")\n'
             f'\t\t\t(effects (font (size 1 1) (thickness 0.15)))\n'
             f'\t\t)\n'
             f'\t\t(property "Description" ""\n'
             f'\t\t\t(at 0 0 {prot})\n'
             f'\t\t\t(layer "F.Fab")\n'
             f'\t\t\t(hide yes)\n'
-            f'\t\t\t(uuid "{uid()}")\n'
+            f'\t\t\t(uuid "{uid(f"fp:{ref}:prop:Description")}")\n'
             f'\t\t\t(effects (font (size 1 1) (thickness 0.15)))\n'
             f'\t\t)'
         )
@@ -645,7 +697,7 @@ class Board:
             f'\t\t(stroke (width 0.15) (type default))\n'
             f'\t\t(fill none)\n'
             f'\t\t(layer "Edge.Cuts")\n'
-            f'\t\t(uuid "{uid()}")\n'
+            f'\t\t(uuid "{uid(f"edge:{x1}:{y1}:{x2}:{y2}")}")\n'
             f'\t)'
         )
 
@@ -665,7 +717,7 @@ class Board:
             f'\t\t(net 0)\n'
             f'\t\t(net_name "")\n'
             f'\t\t(layers {layers_txt})\n'
-            f'\t\t(uuid "{uid()}")\n'
+            f'\t\t(uuid "{uid(f"keepout:{name}")}")\n'
             f'\t\t(name "{_escape(name)}")\n'
             f'\t\t(hatch edge 0.5)\n'
             f'\t\t(connect_pads (clearance 0))\n'
@@ -694,7 +746,7 @@ class Board:
             f'\t(gr_text "{_escape(contents)}"\n'
             f'\t\t(at {x} {y} 0)\n'
             f'\t\t(layer "{layer}")\n'
-            f'\t\t(uuid "{uid()}")\n'
+            f'\t\t(uuid "{uid(f"text:{layer}:{x}:{y}:{contents}")}")\n'
             f'\t\t(effects (font (size {size} {size}) (thickness {size * 0.15:.3f})))\n'
             f'\t)'
         )
@@ -702,6 +754,49 @@ class Board:
     # -- assembly ----------------------------------------------------------
 
     def render(self) -> str:
+        # Phase 3 Task 5 -- 4-layer stackup, spec Sec.2.3: Sig / GND / GND / Sig (F.Cu /
+        # In1.Cu / In2.Cu / B.Cu), two ground planes and deliberately no power plane -- with
+        # five-plus low-current rails a power plane would have to be split into islands, and a
+        # split plane under a high-impedance analog front end reintroduces exactly the
+        # reference-gap pathology GP-001 exists to flag (spec Sec.2.3's own words).
+        #
+        # LAYER ORDINALS (the "(N ...)" numbers below): NOT derivable from this file's own
+        # prior 2-layer pair, (0 "F.Cu")/(2 "B.Cu") -- and no 4-layer example ships with KiCad
+        # 10.0.5 to read them off of (checked: every *.kicad_pcb under
+        # /Applications/KiCad/KiCad.app/Contents/SharedSupport/template/, 19 boards, is
+        # 2-layer). Established from KiCad itself instead of guessed: a throwaway board built
+        # with KiCad 10.0.5's own `pcbnew` Python module (`pcbnew.CreateEmptyBoard()` then
+        # `.SetCopperLayerCount(4)`), written with `pcbnew.SaveBoard()` -- the same
+        # board-serialization code the GUI's own Save runs -- emits exactly
+        # `(0 "F.Cu")(4 "In1.Cu")(6 "In2.Cu")(2 "B.Cu")` (Phase 3 Task 5, 2026-09-12; the probe
+        # was throwaway and its output is that one line). Getting
+        # this wrong is the quiet failure mode: KiCad loads a mis-numbered board without
+        # complaint and silently assigns copper to a layer nobody intended, unlike a rules
+        # block in the wrong file, which write_design_rules()'s own docstring records KiCad
+        # refusing to load at all.
+        #
+        # STACKUP THICKNESSES: total held at 1.6mm, unchanged -- wl_shook/geometry.py's
+        # BOARD_THICKNESS_MM (1.6) is cross-checked against this board's own
+        # `(general (thickness ...))` by tests/test_enclosure.py and feeds the enclosure's
+        # clamp-pillar length, so drifting it moves a physical, printed part. Copper is 0.035mm
+        # (1oz) on all four layers, including the two inner planes -- uniform with the existing
+        # F.Cu/B.Cu choice below and with no controlled-impedance or high-current requirement
+        # (rails here are battery-powered and low-current, per spec Sec.2.3) to justify
+        # splitting inner from outer copper weight. The three dielectrics split 0.20 / 1.04 /
+        # 0.20mm (prepreg / core / prepreg -- a "core" is the pre-existing double-sided
+        # laminate that gets etched into In1.Cu/In2.Cu, bonded to the outer F.Cu/B.Cu foils by
+        # prepreg in one lamination cycle, which is why the type alternates prepreg-core-prepreg
+        # rather than being uniform): 2*0.20 + 1.04 = 1.44mm of dielectric, plus 4*0.035mm
+        # copper and 2*0.01mm soldermask (unchanged from the 2-layer template), sums to exactly
+        # 1.6mm -- 2*0.01 [masks] + 4*0.035 [four copper layers] + 1.44 [dielectric] =
+        # 0.02 + 0.14 + 1.44 = 1.6. This is a generic, round-number
+        # FR4 split, not a specific fab's quoted stock stackup (none is named anywhere in this
+        # project yet, so there is nothing to read one from -- spec Sec.5.2's own file-reference
+        # correction, added by this same task, notes the same gap); epsilon_r/loss_tangent
+        # (4.5/0.02) are carried over unchanged from the 2-layer template's own single
+        # dielectric rather than inventing new per-layer values. If a real fab's stock 4-layer
+        # stackup is chosen later and it disagrees with 1.6mm or this split, update both this
+        # comment and wl_shook/geometry.py's BOARD_THICKNESS_MM together.
         net_lines = "\n".join(
             f'\t(net {code} "{_escape(name)}")'
             for name, code in sorted(self.net_codes.items(), key=lambda kv: kv[1])
@@ -717,6 +812,8 @@ class Board:
 \t(paper "A3")
 \t(layers
 \t\t(0 "F.Cu" signal)
+\t\t(4 "In1.Cu" signal)
+\t\t(6 "In2.Cu" signal)
 \t\t(2 "B.Cu" signal)
 \t\t(9 "F.Adhes" user "F.Adhesive")
 \t\t(11 "B.Adhes" user "B.Adhesive")
@@ -743,7 +840,11 @@ class Board:
 \t\t\t(layer "F.Paste" (type "Top Solder Paste"))
 \t\t\t(layer "F.Mask" (type "Top Solder Mask") (color "Green") (thickness 0.01))
 \t\t\t(layer "F.Cu" (type "copper") (thickness 0.035))
-\t\t\t(layer "dielectric 1" (type "core") (thickness 1.51) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
+\t\t\t(layer "dielectric 1" (type "prepreg") (thickness 0.2) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
+\t\t\t(layer "In1.Cu" (type "copper") (thickness 0.035))
+\t\t\t(layer "dielectric 2" (type "core") (thickness 1.04) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
+\t\t\t(layer "In2.Cu" (type "copper") (thickness 0.035))
+\t\t\t(layer "dielectric 3" (type "prepreg") (thickness 0.2) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
 \t\t\t(layer "B.Cu" (type "copper") (thickness 0.035))
 \t\t\t(layer "B.Mask" (type "Bottom Solder Mask") (color "Green") (thickness 0.01))
 \t\t\t(layer "B.Paste" (type "Bottom Solder Paste"))

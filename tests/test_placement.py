@@ -31,6 +31,7 @@ catches any pad-to-pad overlap between components, the other catches any footpri
 courtyard understates its own extent, which is the root cause and the thing that makes the
 first one possible.
 """
+import math
 import re
 import sys
 from pathlib import Path
@@ -51,6 +52,11 @@ from hardware.gen.gen_shook_pcb import board_edge_local_y  # noqa: E402
 from hardware.gen.shook_router import read_pads  # noqa: E402
 
 BOARD = REPO_ROOT / "hardware/shook/shook.kicad_pcb"
+
+#: A stock footprint known to draw a board-edge marker (`Dwgs.User`, local Y +3.4): the
+#: horizontal USB-C receptacle this board carried until NP-F power. The positive control for
+#: the edge-connector test, now that no placed part draws one.
+_EDGE_MARKER_CONTROL = ("Connector_USB", "USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal")
 
 #: How far a declared board-edge marker may sit from the real outline before the connector
 #: it belongs to stops being an edge connector. A mating face is either on the edge or it is
@@ -79,8 +85,19 @@ def _board_outline() -> tuple[float, float, float, float]:
     return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
 
 
-def _placed_footprints(text: str) -> list[tuple[str, str, float, float, float]]:
-    """`(reference, "lib:mod", x, y, rot)` for every footprint written into the board."""
+def _placed_footprints(text: str) -> list[tuple[str, str, float, float, float, str]]:
+    """`(reference, "lib:mod", x, y, rot, value)` for every footprint written into the board.
+
+    `value` is the footprint's own `(property "Value" ...)` text (e.g. "10uF", "1.00k"),
+    added because a bare reference designator is not a stable identity on this board across
+    regenerations: Phase 2 inserted thirteen new parts across four sheets, and
+    `next_ref()`/`find_max_refs()` assign references in generation order, so inserting a part
+    anywhere upstream shifts every same-prefix reference placed after it -- floorplan.md's own
+    note ("Every designator in the table above was re-verified against the regenerated
+    shook.net/shook-bom.csv...") documents this in detail; `D1` no longer means the doubler's
+    rectifier diode, for instance. A caller that needs to identify a specific component's role
+    should resolve it by `value` (or the BOM), not by assuming what a designator means.
+    """
     out = []
     i = 0
     while (i := text.find("\t(footprint ", i)) != -1:
@@ -88,14 +105,16 @@ def _placed_footprints(text: str) -> list[tuple[str, str, float, float, float]]:
         i += 1
         libmod = re.match(r'\(footprint "([^"]+)"', block)
         ref = re.search(r'\(property "Reference" "([^"]*)"', block)
+        value = re.search(r'\(property "Value" "([^"]*)"', block)
         at = re.search(r"\(at ([-\d.]+) ([-\d.]+)(?: ([-\d.]+))?\)", block)
-        if not (libmod and ref and at):
+        if not (libmod and ref and value and at):
             continue
         out.append((ref.group(1), libmod.group(1), float(at.group(1)),
-                    float(at.group(2)), float(at.group(3) or 0.0)))
+                    float(at.group(2)), float(at.group(3) or 0.0), value.group(1)))
     return out
 
 
+@pytest.mark.committed_board
 def test_a_connector_that_declares_a_board_edge_is_placed_on_one():
     """A horizontal connector's mouth must sit on the board outline, not inside it.
 
@@ -120,7 +139,7 @@ def test_a_connector_that_declares_a_board_edge_is_placed_on_one():
 
     checked = 0
     offenders = []
-    for ref, libmod, x, y, rot in _placed_footprints(text):
+    for ref, libmod, x, y, rot, _value in _placed_footprints(text):
         lib, mod = libmod.split(":", 1)
         edge_y = board_edge_local_y(lib, mod)
         if edge_y is None:
@@ -136,10 +155,15 @@ def test_a_connector_that_declares_a_board_edge_is_placed_on_one():
                 f"end at its mating face; here {gap:.2f}mm of PCB stands in front of it."
             )
 
-    assert checked, (
-        "found no board-edge markers on any placed footprint. This board has a horizontal "
-        "USB-C receptacle, whose stock footprint draws one -- so zero is a PARSER failure, "
-        "not a clean board, and this assertion would otherwise pass having checked nothing."
+    # NP-F power (2026-12-06) removed the board's one horizontal connector, the USB-C
+    # receptacle `J2`, so `checked` is legitimately 0 today. The guard this assertion used to
+    # be -- "zero is a PARSER failure, not a clean board" -- is kept as a positive control
+    # instead: the same parser must still see the marker on that receptacle's own stock
+    # footprint, so a zero here means "no edge connector", never "the parser went blind".
+    assert board_edge_local_y(*_EDGE_MARKER_CONTROL) is not None, (
+        f"board_edge_local_y() finds no board-edge marker on {':'.join(_EDGE_MARKER_CONTROL)}, "
+        f"whose stock footprint draws one at local Y +3.4 -- the PARSER is broken, and the "
+        f"{checked} edge connector(s) found on this board prove nothing"
     )
     assert not offenders, (
         "connectors whose footprint declares a board edge, placed away from one:\n  "
@@ -147,6 +171,7 @@ def test_a_connector_that_declares_a_board_edge_is_placed_on_one():
     )
 
 
+@pytest.mark.committed_board
 def test_no_two_components_have_overlapping_pads():
     """No pad of one component may overlap a pad of another.
 
@@ -177,6 +202,7 @@ def test_no_two_components_have_overlapping_pads():
     )
 
 
+@pytest.mark.committed_board
 def test_every_footprints_courtyard_encloses_its_own_pads():
     """The precondition `gen_shook_pcb.py`'s collision self-check silently depends on.
 
@@ -191,11 +217,18 @@ def test_every_footprints_courtyard_encloses_its_own_pads():
     wrong as an input to a courtyard-based collision check, and the placement code must then
     account for the pad explicitly.
     """
+    # The courtyard is read through gen_shook_pcb.local_courtyard(), which turns a CIRCULAR
+    # courtyard -- returned by footprint_courtyard() as a degenerate centre-to-edge box -- into
+    # its true circle's box. The raw box passed for TP2 and the mounting holes only because
+    # their circles are centred on pad 1; NP-F power's D8 bank cells
+    # (Capacitor_THT:CP_Radial_D8.0mm_P3.50mm) centre theirs between the pads, and the raw box
+    # (1.75, 0)-(6.0, 0) then "excluded" pad 1 from a courtyard that in fact encloses it.
+    from hardware.gen.gen_shook_pcb import local_courtyard
     text = BOARD.read_text()
     bad = []
     for libmod in sorted({m.group(1) for m in re.finditer(r'\(footprint "([^"]+)"', text)}):
         lib, mod = libmod.split(":", 1)
-        courtyard = footprint_courtyard(lib, mod)
+        courtyard = local_courtyard(lib, mod)
         if not courtyard:
             continue
         x0, y0, x1, y1 = courtyard
@@ -212,6 +245,7 @@ def test_every_footprints_courtyard_encloses_its_own_pads():
     )
 
 
+@pytest.mark.committed_board
 def test_nothing_is_placed_inside_a_mounting_or_body_hole():
     """Any plated hole big enough to be a body/mounting hole must have nothing else in it.
 
@@ -231,3 +265,288 @@ def test_nothing_is_placed_inside_a_mounting_or_body_hole():
                 victims.append(f"{p.ref}.{p.num} ({p.net}) is inside {hole.ref}.{hole.num}'s "
                                f"{min(hole.w, hole.h)}mm hole at ({hole.x}, {hole.y})")
     assert not victims, "parts placed inside another part's hole:\n  " + "\n  ".join(victims)
+
+
+@pytest.mark.committed_board
+def test_every_netlist_component_is_placed_on_the_board():
+    """The board must contain every component the schematic declares.
+
+    Phase 2 added thirteen parts that gen_shook_pcb.py's own role_refs lists did not
+    know about. A part missing from a placement list is never passed to lay(), so it
+    is silently absent from the board while present in the netlist -- and no DRC,
+    ERC or routing check can see the absence, because every net that part sits on is
+    still routed through its other pads.
+
+    MARKER REMOVED AT PHASE 3 TASK 9, which regenerated the board. This was
+    `xfail(strict=True)` while the committed hardware/shook/shook.kicad_pcb predated
+    Phase 2 entirely: the fix (role_refs) landed in an earlier task, the artifact it
+    corrects could not follow until the one task that routes the board. It is a real
+    pass now -- 142 components declared, 142 placed (plus four mechanical mounting
+    holes the schematic does not declare).
+    """
+    from hardware.gen.check_shook_netlist import DEFAULT_NET_PATH, parse_netlist
+    placed = {ref for ref, *_ in _placed_footprints(BOARD.read_text())}
+    declared = set(parse_netlist(DEFAULT_NET_PATH).keys())
+    missing = sorted(declared - placed)
+    assert not missing, f"in the netlist but not on the board: {missing}"
+
+
+@pytest.mark.committed_board
+def test_the_gauge_leds_are_contiguous():
+    """floorplan.md's own "one panel cutout, one purpose" reasoning. Resolved by
+    VALUE, not designator: Phase 2's insertions renumbered the D-prefix and the
+    board and schematic disagree about which number these are.
+
+    Was `test_the_four_gauge_leds_are_contiguous`. NP-F power (2026-12-06) removed the fourth
+    APT3216SGC, the charge-status LED, with the charger; the count is now read from the netlist
+    rather than typed, so the next change to the bar cannot leave a stale literal behind.
+
+    MARKER REMOVED AT PHASE 3 TASK 9. This was `xfail(strict=True)` for two reasons at
+    once, and the regeneration cleared both: the frozen board predated the contiguity
+    fix, AND it predated Phase 2's BOM-closure value-string correction, so its four
+    LEDs still carried the stale Value "APTL3216SGC" and this test failed on
+    `len(leds) == 4` with zero found rather than on the span check
+    (docs/CHECKPOINT.md and gen_shook_indicators.py's own module docstring,
+    "BOM-CLOSURE FIX", carry that history). The regenerated board spells them
+    "APT3216SGC" and places them as one bar, so both halves of the assertion now mean
+    what they say.
+
+    Note what this test does NOT resolve by, and why the enclosure does it differently:
+    `enclosure/gen_enclosure.py`'s `LID_OPENINGS` keys on the FOOTPRINT library id, not
+    on this value, because the value is precisely what moved across this regeneration.
+    Resolving by value is right here -- a test may go red for one task -- and was wrong
+    there, where production geometry twenty other tests call cannot."""
+    from hardware.gen.check_shook_netlist import DEFAULT_NET_PATH, parse_component_values
+    leds = [(ref, x, y) for ref, _libmod, x, y, _rot, value in _placed_footprints(BOARD.read_text())
+            if value == "APT3216SGC"]
+    # The count is the netlist's, not a literal: four until NP-F power (2026-12-06), when the
+    # fourth -- the charge-status LED -- left with the charger. Three today.
+    declared = sorted(r for r, v in parse_component_values(DEFAULT_NET_PATH).items()
+                      if v == "APT3216SGC")
+    assert len(declared) >= 3, f"the netlist declares only {declared} gauge LEDs"
+    assert sorted(r for r, _, _ in leds) == declared, (
+        f"gauge LEDs on the board {[r for r, _, _ in leds]} are not the netlist's {declared}")
+    # A COMMON ROW, checked before the span. Added 2026-09-13 (Phase 3 Task 3b review): the
+    # span check alone does not test contiguity, and saying so is the point -- four LEDs at
+    # (5,10), (10,20), (15,30), (20,40) span 15mm in x and pass it, while being a diagonal
+    # scatter across 30mm of Y that no single cutout could ever expose. "One bar behind one
+    # cutout" is a statement about both axes; only this assertion carries the second one.
+    # gen_shook_pcb.py asserts the same pair at generation time, deliberately duplicated:
+    # that one fails the build early and with the packer's own numbers to hand, this one is
+    # the durable guard that survives someone editing the generator.
+    ys = {round(y, 6) for _ref, _x, y in leds}
+    assert len(ys) == 1, (
+        f"the four gauge LEDs sit on {len(ys)} different rows (y={sorted(ys)}) -- they are "
+        f"meant to read as one bar behind one cutout, so they share a row; a set of "
+        f"indicators scattered in Y can still pass the x-span check below"
+    )
+    xs = sorted(x for _, x, _ in leds)
+    span = xs[-1] - xs[0]
+    assert span < 25.0, (
+        f"gauge LEDs span {span:.2f}mm in x -- they are meant to read as one bar "
+        f"behind one cutout, not as separate indicators"
+    )
+
+
+def _placed_courtyard(libmod: str, x: float, y: float, rot: float):
+    """A placed footprint's courtyard as an absolute `(x0, y0, x1, y1)` box, through the same
+    `place_point()` transform the board uses -- or None if the footprint draws none. A
+    circular courtyard (which `footprint_courtyard()` returns as a degenerate centre-to-edge
+    box, gen_shook_pcb.py's "CIRCULAR-COURTYARD GOTCHA") becomes its true circle's box, about
+    its own centre: the D8 bank cells' circle is centred between their pads, not on pad 1."""
+    from hardware.gen.gen_shook_pcb import _circular_radius_if_degenerate
+    lib, mod = libmod.split(":", 1)
+    c = footprint_courtyard(lib, mod)
+    if c is None:
+        return None
+    r = _circular_radius_if_degenerate(c)
+    if r is not None:
+        cx, cy = place_point(x, y, rot, c[0], c[1])
+        return (cx - r, cy - r, cx + r, cy + r)
+    pts = [place_point(x, y, rot, px, py) for px in (c[0], c[2]) for py in (c[1], c[3])]
+    return (min(p[0] for p in pts), min(p[1] for p in pts),
+            max(p[0] for p in pts), max(p[1] for p in pts))
+
+
+#: The pack entry and holdover chain (NP-F power, 2026-12-06): the pack lead, the node behind
+#: the entry ferrite, and the bank's top. Every part the netlist puts on any of them.
+_ENTRY_CHAIN_NETS = ("PACK_RAW", "PACK_F", "VHOLD")
+
+
+@pytest.mark.committed_board
+def test_holdover_bank_and_entry_chain_are_on_the_committed_board():
+    """Every part on `PACK_RAW`, `PACK_F` or `VHOLD` -- read from the netlist, never named --
+    is on the committed board, with a courtyard that lies on the board, encloses its own
+    pads, and overlaps no other part's courtyard.
+
+    The generator-side tests prove where gen_shook_pcb.py WOULD put these parts; this one
+    reads the artifact that goes to fab. It matters most for the bank: four D8 cells with
+    circular courtyards centred off their origin, which this project's courtyard helpers got
+    wrong once already (gen_shook_pcb.py's real_bbox(), NP-F Task 2)."""
+    from hardware.gen.check_shook_netlist import DEFAULT_NET_PATH, parse_netlist
+    nets = parse_netlist(DEFAULT_NET_PATH)
+    chain = sorted(ref for ref, pads in nets.items()
+                   if set(pads.values()) & set(_ENTRY_CHAIN_NETS))
+    on_net = {n: sorted(r for r, pads in nets.items() if n in pads.values())
+              for n in _ENTRY_CHAIN_NETS}
+    assert all(len(v) >= 2 for v in on_net.values()), f"a chain net has under two parts: {on_net}"
+
+    placed = {ref: (libmod, x, y, rot) for ref, libmod, x, y, rot, _v
+              in _placed_footprints(BOARD.read_text())}
+    missing = [r for r in chain if r not in placed]
+    assert not missing, f"entry/holdover parts in the netlist but not on the board: {missing}"
+
+    bx0, by0, bx1, by1 = _board_outline()
+    boxes = {r: _placed_courtyard(*placed[r]) for r in placed}
+    pads_by_ref: dict[str, list] = {}
+    for p in _pads():
+        pads_by_ref.setdefault(p.ref, []).append(p)
+
+    problems = []
+    for ref in chain:
+        box = boxes[ref]
+        if box is None:
+            problems.append(f"{ref} ({placed[ref][0]}) draws no courtyard")
+            continue
+        x0, y0, x1, y1 = box
+        if not (bx0 <= x0 and x1 <= bx1 and by0 <= y0 and y1 <= by1):
+            problems.append(f"{ref} courtyard {box} leaves the board outline")
+        for p in pads_by_ref.get(ref, []):
+            if not (x0 - 1e-6 <= p.x <= x1 + 1e-6 and y0 - 1e-6 <= p.y <= y1 + 1e-6):
+                problems.append(f"{ref}.{p.num} at ({p.x}, {p.y}) lies outside {ref}'s courtyard {box}")
+        for other, ob in boxes.items():
+            if other == ref or ob is None:
+                continue
+            if x0 < ob[2] and ob[0] < x1 and y0 < ob[3] and ob[1] < y1:
+                problems.append(f"{ref} courtyard {box} overlaps {other}'s {ob}")
+    assert not problems, "entry/holdover chain placement:\n  " + "\n  ".join(problems)
+
+
+
+#: Pad-to-pad distance, mm, within which each LTC1966 support cap must sit from the pin it
+#: serves. An 0603 butted against an MSOP-8's courtyard lands ~2 mm from the nearest pin; 4 mm
+#: allows one courtyard gap's worth of slack and nothing more. The Phase 3 shelf packing put
+#: these 9-31 mm away -- "local" decoupling that does not decouple.
+LTC1966_SUPPORT_CAP_MAX_MM = 4.0
+
+
+@pytest.mark.committed_board
+def test_each_rms_converters_support_caps_sit_at_their_own_pins():
+    """Every LTC1966 has three caps that belong AT its pins, not merely in its region:
+
+    - the input coupling cap, on `RMSIN_<axis>` -- the node between it and IN1 (pin 2), a
+      high-impedance analog input that wants the shortest copper on the board;
+    - the bias bypass, on `BIAS_<axis>` -- IN2 (pin 3)'s 100k/100k mid-supply divider node;
+    - a VDD bypass on `+5V5` -- the datasheet's 0.01 uF VDD-to-GND cap, at pin 7.
+
+    The shelf packer has no adjacency term. Packed as one row of nine 0603s under three
+    converters, they landed 9-31 mm from their pins, and the Y input did not route at all
+    (the unconnected item the Phase 3 Task 9 review held fab on). A reorder fixed the input
+    caps by pushing the others further out; the second review caught that trade.
+    `gen_shook_pcb.py` now places each converter with its three caps as one cluster.
+
+    Resolved by NET and pin number, never by designator: the converter is whichever IC (`U`)
+    carries `RMSIN_<axis>` on pad 2, and each cap is the capacitor pad on the right net
+    nearest that converter's pin. Distance is 2-D (pad centre to pad centre): an x-only
+    check passed a cap that wrapped to a different row directly below its pin."""
+    import math
+    pads = _pads()
+    by_ref: dict[str, dict[str, object]] = {}
+    for p in pads:
+        by_ref.setdefault(p.ref, {})[p.num] = p
+    caps = [p for p in pads if p.ref.startswith("C")]
+    found = {}
+    for axis in ("X", "Y", "Z"):
+        conv = [r for r, ps in by_ref.items()
+                if r.startswith("U") and getattr(ps.get("2"), "net", None) == f"RMSIN_{axis}"]
+        assert len(conv) == 1, f"expected one converter with RMSIN_{axis} on pad 2, got {conv}"
+        u = by_ref[conv[0]]
+        for label, pin, net in (("input cap", "2", f"RMSIN_{axis}"),
+                                ("bias cap", "3", f"BIAS_{axis}"),
+                                ("VDD bypass", "7", "+5V5")):
+            assert u[pin].net == net, f"{conv[0]} pin {pin} is {u[pin].net}, expected {net}"
+            cands = [c for c in caps if c.net == net]
+            assert cands, f"no capacitor on {net}"
+            d, ref = min((math.dist((c.x, c.y), (u[pin].x, u[pin].y)), c.ref) for c in cands)
+            found[f"{conv[0]}.{pin} {label}"] = (ref, round(d, 2))
+    far = {k: v for k, v in found.items() if v[1] > LTC1966_SUPPORT_CAP_MAX_MM}
+    assert not far, (f"support cap more than {LTC1966_SUPPORT_CAP_MAX_MM} mm from its pin: "
+                     f"{far}\n(all: {found})")
+
+
+#: The BNC plug's coupling-nut keep-out, restated here from its sources rather than imported,
+#: so a change to the generator's constants cannot quietly move what this test enforces:
+#: - nut OD 14.50 mm: MilesTek MTCN0001 Rev 1 (2018) straight 50-ohm BNC crimp plug, "Width/
+#:   Dia. 0.571 in [14.50 mm]" -- the widest of three plug drawings (MTCN0004 14.48 mm; L-com
+#:   BAC836A-58 Rev G coupling nut 13.7 mm);
+#: - how far the nut may come down the jack: MIL-STD-348B Fig. 301-2 (series BNC, socket
+#:   contact -- the jack), dim S >= .414 in (10.52 mm) behind the jack's front face, Note 2
+#:   "Clearance for mating connector coupling nut";
+#: - the jack's front face above the board: PART_HEIGHTS_MM's own entry for the BNC footprint
+#:   (TE C-1478204 Rev C, 13.70 mm), read from enclosure/gen_enclosure.py, not restated;
+#: - 1.0 mm margin round the nut: controller ruling, Task 6 fix round 2.
+_BNC_FOOTPRINT = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
+_BNC_NUT_OD_MM = 14.50
+_BNC_NUT_S_MIN_MM = 10.52
+_BNC_NUT_MARGIN_MM = 1.0
+
+
+@pytest.mark.committed_board
+def test_no_tall_part_stands_under_the_bnc_plugs_coupling_nut():
+    """No part taller than the mated BNC plug nut's lowest edge has its courtyard inside a
+    circle of (nut OD / 2 + 1.0 mm) round the BNC's axis. By height and distance only: the BNC
+    is found by its footprint, every other part is judged by its PART_HEIGHTS_MM height and its
+    placed courtyard, and no designator appears here.
+
+    The vertical BNC's mating plug arrives from above and its knurled coupling nut slides down
+    over the jack's barrel; Task 7 found 13 mm averaging film caps 6.7 and 7.1 mm from the axis
+    -- under the nut. A part shorter than the nut's lowest edge may sit under it."""
+    from hardware.gen.gen_shook_pcb import (BNC_FOOTPRINT, BNC_NUT_CLEARANCE_S_MIN_MM,
+                                            BNC_NUT_KEEPOUT_MARGIN_MM, BNC_PLUG_NUT_OD_MM,
+                                            part_heights_mm)
+    # the generator enforces the same rule from the same sources
+    assert (BNC_FOOTPRINT, BNC_PLUG_NUT_OD_MM, BNC_NUT_CLEARANCE_S_MIN_MM,
+            BNC_NUT_KEEPOUT_MARGIN_MM) == (_BNC_FOOTPRINT, _BNC_NUT_OD_MM, _BNC_NUT_S_MIN_MM,
+                                          _BNC_NUT_MARGIN_MM)
+    heights = part_heights_mm()
+    placed = _placed_footprints(BOARD.read_text())
+    bncs = [(x, y) for _ref, libmod, x, y, _rot, _v in placed if libmod == _BNC_FOOTPRINT]
+    assert len(bncs) == 1, f"expected one vertical BNC on the board, found {len(bncs)}"
+    # the axis is pad 1 (the centre pin), which is the footprint's own origin
+    assert footprint_pads(*_BNC_FOOTPRINT.split(":", 1))["1"] == [(0.0, 0.0, 0.0)]
+    ax, ay = bncs[0]
+    nut_low = heights[_BNC_FOOTPRINT][0] - _BNC_NUT_S_MIN_MM
+    radius = _BNC_NUT_OD_MM / 2 + _BNC_NUT_MARGIN_MM
+    assert 0.0 < nut_low < heights[_BNC_FOOTPRINT][0]
+
+    under, judged = [], 0
+    for ref, libmod, x, y, rot, _v in placed:
+        if libmod == _BNC_FOOTPRINT:
+            continue
+        assert libmod in heights, f"{ref} ({libmod}) has no PART_HEIGHTS_MM entry"
+        h = heights[libmod][0]
+        box = _placed_courtyard(libmod, x, y, rot)
+        if box is None or h <= nut_low:
+            continue
+        judged += 1
+        gap = math.hypot(max(box[0] - ax, 0.0, ax - box[2]), max(box[1] - ay, 0.0, ay - box[3]))
+        if gap < radius:
+            under.append((ref, libmod, h, round(gap, 2)))
+    assert judged >= 10, f"only {judged} parts are taller than {nut_low:.2f} mm -- parser failure?"
+    assert not under, (
+        f"parts taller than the BNC plug nut's lowest mated edge ({nut_low:.2f} mm above the "
+        f"board) with a courtyard within {radius:.2f} mm of the BNC axis ({ax}, {ay}): {under}")
+
+
+def test_the_bnc_nut_keepout_sees_a_tall_part_under_the_nut():
+    """Positive control: the board-free measure the test above uses flags a 13 mm film cap
+    whose courtyard comes within 6.7 mm of the axis (C28 on the board Task 7 reviewed), and
+    passes one whose courtyard is 9.15 mm away, outside the 8.25 mm circle."""
+    from hardware.gen.gen_shook_pcb import bnc_nut_keepout, rect_circle_gap
+    kx, ky, kr, kh = bnc_nut_keepout((0.0, 0.0))
+    assert (round(kr, 2), round(kh, 2)) == (8.25, 3.18)
+    film = "Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
+    near = _placed_courtyard(film, 0.0, 6.7 + 3.85, 0.0)  # courtyard top edge local -3.85
+    far = _placed_courtyard(film, 0.0, 13.0, 0.0)
+    assert rect_circle_gap(near, kx, ky) < kr
+    assert rect_circle_gap(far, kx, ky) >= kr

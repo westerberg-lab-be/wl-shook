@@ -482,6 +482,192 @@ def self_check(modname: str, text: str, expected_numbered_pads: int) -> None:
     assert seen == set(PIN_POSITIONS), f"pad numbers {seen} != PIN_POSITIONS keys"
 
 
+# ---------------------------------------------------------------------------
+# Through-hole parts added by the NP-F power design (2026-12-06, plan Task 2). Neither is in
+# KiCad 10.0.5's stock libraries in a form whose courtyard covers the real body; both are
+# drawn here from the manufacturer's own drawing, cited at each constant.
+# ---------------------------------------------------------------------------
+def fp_pad_tht(number: str, x: float, y: float, size: float, drill: float, square: bool = False) -> str:
+    """One plated through-hole pad, in the exact field order KiCad 10's stock THT footprints
+    use (checked against Resistor_THT.pretty/R_Axial_DIN0414_L11.9mm_D4.5mm_P15.24mm_
+    Horizontal.kicad_mod and Button_Switch_THT.pretty/SW_CK_JS202011CQN_DPDT_Straight.
+    kicad_mod). Pin 1 is square-cornered, the THT convention those footprints follow."""
+    shape = "rect" if square else "circle"
+    return (
+        f'\t(pad "{number}" thru_hole {shape}\n'
+        f"\t\t(at {_fmt(x)} {_fmt(y)})\n"
+        f"\t\t(size {_fmt(size)} {_fmt(size)})\n"
+        f"\t\t(drill {_fmt(drill)})\n"
+        f'\t\t(layers "*.Cu" "*.Mask")\n'
+        f"\t\t(remove_unused_layers no)\n"
+        f"\t)"
+    )
+
+
+#: E-Switch EG1218 SPDT slide switch -- drawing P040040 Rev C (10/30/07), the source
+#: npf_budget.PARTS["sw1"] cites. "RECOMMENDED P.C.B. LAYOUT": 3 x phi0.90 holes on a 2.50 mm
+#: pitch. Body 11.60 x 4.00 mm (top and end views), 5.40 mm tall plus a 2.00 mm actuator;
+#: terminals 0.60 x 0.50 mm (diagonal 0.78 mm, inside the 0.90 mm hole). CIRCUIT: terminal 2
+#: is common, 1 and 3 the throws. Three terminals only -- no support legs -- so there is no
+#: extra pad to mark no-connect. The side view draws terminal 2 on the body's centre line,
+#: so the body is centred on pad 2 here; the drawing's PCB layout is marked NOT TO SCALE, so
+#: the courtyard takes a 0.5 mm margin (twice KiCad's 0.25 mm default) to absorb that.
+EG1218_PITCH = 2.50
+EG1218_HOLE = 0.90
+EG1218_PAD = 1.40           # same 0.25 mm annular ring as the stock JS202011CQN footprint (0.9/1.4)
+EG1218_BODY_L, EG1218_BODY_W = 11.60, 4.00
+EG1218_CRTYD_MARGIN = 0.5
+
+
+def build_eg1218() -> str:
+    cx = EG1218_PITCH  # body centre = pad 2
+    bx0, bx1 = cx - EG1218_BODY_L / 2, cx + EG1218_BODY_L / 2
+    by = EG1218_BODY_W / 2
+    m = EG1218_CRTYD_MARGIN
+    els = [fp_pad_tht(str(i + 1), i * EG1218_PITCH, 0, EG1218_PAD, EG1218_HOLE, square=(i == 0))
+           for i in range(3)]
+    els.append(fp_rect(bx0, -by, bx1, by, "F.Fab", 0.1))
+    els.append(fp_rect(-1.0, -0.5, 1.0 + 2 * EG1218_PITCH, 0.5, "F.Fab", 0.1))  # actuator slot
+    els.append(fp_rect(bx0 - 0.12, -by - 0.12, bx1 + 0.12, by + 0.12, "F.SilkS", 0.12))
+    els.append(fp_rect(bx0 - m, -by - m, bx1 + m, by + m, "F.CrtYd", 0.05))
+    els.append(fp_property_ref(cx, -by - 1.5))
+    els.append(fp_property_val(cx, by + 1.5, "SW_Slide_SPDT_E-Switch_EG1218"))
+    return assemble(
+        "SW_Slide_SPDT_E-Switch_EG1218",
+        "E-Switch EG1218 SPDT slide switch, 3 x phi0.90mm holes on 2.50mm pitch, body "
+        "11.60 x 4.00 x 5.40mm + 2.00mm actuator (E-Switch drawing P040040 Rev C, 10/30/07). "
+        "Pad 2 is the common terminal.",
+        "switch slide SPDT E-Switch EG1218",
+        els,
+        attr="through_hole",
+        # Built by gen_wl_shook_3dmodels.build_eg1218() from the same drawing (NP-F power
+        # Task 6: the footprint was the board's only real component without a 3D body).
+        model="${KIPRJMOD}/../lib/wl-shook.3dshapes/SW_Slide_SPDT_E-Switch_EG1218.step",
+    )
+
+
+#: YAGEO PNP300 (3 W) axial wirewound-style power resistor, the inrush element
+#: (npf_budget.PARTS["inrush"]). YAGEO PNP series Product specification April 3 2024 V.4,
+#: Dimensions table, PNP300: L 11.5 +/- 1.0, phiD 4.6 +/- 0.5, phid 0.8 mm. The stock
+#: R_Axial_DIN0414_L11.9mm_D4.5mm_P15.24mm_Horizontal has the right pitch and pads but a
+#: 5.00 mm-tall courtyard against a body up to 5.1 mm in diameter, so its courtyard does not
+#: cover the real part at the top of its tolerance. This keeps that footprint's pads exactly
+#: (2.4 mm pad, 1.2 mm drill, 15.24 mm pitch -- 15.24 leaves 1.37 mm per side between the
+#: 12.5 mm worst-case body and the holes for the lead bend) and sizes body and courtyard from
+#: the worst-case dimensions.
+PNP300_PITCH = 15.24
+PNP300_PAD, PNP300_DRILL = 2.4, 1.2
+PNP300_L_MAX = 11.5 + 1.0
+PNP300_D_MAX = 4.6 + 0.5
+PNP300_CRTYD_MARGIN = 0.25  # KiCad library convention for THT bodies
+#: Silkscreen-to-pad gap, mm, measured from the pad's copper to the near EDGE of the silk
+#: line (not its centre). The worst-case body ends 1.37 mm from each pad centre -- only
+#: 0.17 mm past the 2.4 mm pad -- so a silk outline drawn just outside the body crosses the
+#: pad's own annulus (NP-F power Task 2 drew it there: silk edge x = 1.25 against a pad that
+#: ends at x = 1.2, read by DRC as silk over copper). Each end of the outline is therefore
+#: broken where it passes a pad, leaving this gap; the long edges at y = +/-(r + 0.12) clear
+#: the 1.2 mm pad radius by more than a millimetre and are drawn whole.
+PNP300_SILK_PAD_GAP = 0.2
+PNP300_SILK_W = 0.12
+
+
+def build_pnp300() -> str:
+    cx = PNP300_PITCH / 2
+    bx0, bx1 = cx - PNP300_L_MAX / 2, cx + PNP300_L_MAX / 2
+    r = PNP300_D_MAX / 2
+    m = PNP300_CRTYD_MARGIN
+    els = [fp_pad_tht("1", 0, 0, PNP300_PAD, PNP300_DRILL, square=True),
+           fp_pad_tht("2", PNP300_PITCH, 0, PNP300_PAD, PNP300_DRILL)]
+    els.append(fp_rect(bx0, -r, bx1, r, "F.Fab", 0.1))
+    els.append(fp_line(0, 0, bx0, 0, "F.Fab", 0.1))
+    els.append(fp_line(PNP300_PITCH, 0, bx1, 0, "F.Fab", 0.1))
+    sw = PNP300_SILK_W
+    sx0, sx1, sy = bx0 - sw, bx1 + sw, r + sw
+    els.append(fp_line(sx0, -sy, sx1, -sy, "F.SilkS", sw))
+    els.append(fp_line(sx0, sy, sx1, sy, "F.SilkS", sw))
+    # The two ends, each broken around its pad: the gap's half-height is the pad radius plus
+    # PNP300_SILK_PAD_GAP plus half the line width, so the line's own edge keeps the gap.
+    gap = PNP300_PAD / 2 + PNP300_SILK_PAD_GAP + sw / 2
+    for sx in (sx0, sx1):
+        els.append(fp_line(sx, -sy, sx, -gap, "F.SilkS", sw))
+        els.append(fp_line(sx, gap, sx, sy, "F.SilkS", sw))
+    x0 = min(-PNP300_PAD / 2, bx0) - m
+    x1 = max(PNP300_PITCH + PNP300_PAD / 2, bx1) + m
+    y = max(PNP300_PAD / 2, r) + m
+    els.append(fp_rect(x0, -y, x1, y, "F.CrtYd", 0.05))
+    els.append(fp_property_ref(cx, -y - 1.0))
+    els.append(fp_property_val(cx, y + 1.0, "R_Axial_PNP300_L12.5mm_D5.1mm_P15.24mm_Horizontal"))
+    return assemble(
+        "R_Axial_PNP300_L12.5mm_D5.1mm_P15.24mm_Horizontal",
+        "YAGEO PNP300 3W axial resistor, horizontal, pitch 15.24mm; body and courtyard sized "
+        "to the worst-case L 12.5mm x phiD 5.1mm (YAGEO PNP spec V.4, 2024-04-03). Pads as "
+        "the stock R_Axial_DIN0414_L11.9mm_D4.5mm_P15.24mm_Horizontal.",
+        "resistor axial PNP300 power inrush",
+        els,
+        attr="through_hole",
+        # Nominal-size stand-in body (DIN0414: L 11.9, D 4.5 against the PNP300's nominal
+        # 11.5 x 4.6) -- close enough to render and clear in CAD; the courtyard above, not
+        # this model, is what carries the worst-case size.
+        model="${KICAD10_3DMODEL_DIR}/Resistor_THT.3dshapes/R_Axial_DIN0414_L11.9mm_D4.5mm_P15.24mm_Horizontal.step",
+    )
+
+
+def check_tht(modname: str, text: str, expected: dict[str, tuple[float, float]]) -> None:
+    """Round-trip through kicad_pcb.py's own parser and confirm every pad sits where the
+    drawing puts it -- the same discipline self_check() applies to the ADXL354."""
+    block = _find_balanced(text, text.find(f'(footprint "{modname}"'))
+    pads = [c for c in _split_children(block) if _child_tag(c) == "pad"]
+    at_re = re.compile(r"\(at\s+(-?[\d.]+)\s+(-?[\d.]+)\)")
+    got = {re.match(r'^\(pad\s+"([^"]*)"', pd).group(1):
+           tuple(float(v) for v in at_re.search(pd).groups()) for pd in pads}
+    assert got == expected, f"{modname}: pads {got} != {expected}"
+    assert '"F.CrtYd"' in text, f"{modname}: no courtyard"
+    check_silk_clears_pads(modname, text)
+
+
+def check_silk_clears_pads(modname: str, text: str) -> None:
+    """No F.SilkS line (or edge of an F.SilkS rectangle) may come within its own half-width
+    of a pad's copper. The pad is taken as a disc of radius = half its diagonal for a square
+    pad (conservative) or half its size for a round one; the distance is from the pad centre
+    to the nearest point of the segment. Added with the PNP300 fix (NP-F power Task 6): its
+    first outline passed 0.05 mm outside the pads' extent with a 0.12 mm line, which only
+    DRC on a routed board ever saw."""
+    import math
+    block = _find_balanced(text, text.find(f'(footprint "{modname}"'))
+    kids = _split_children(block)
+    at_re = re.compile(r"\(at\s+(-?[\d.]+)\s+(-?[\d.]+)\)")
+    size_re = re.compile(r"\(size\s+([\d.]+)\s+([\d.]+)\)")
+    se_re = re.compile(r"\(start\s+(-?[\d.]+)\s+(-?[\d.]+)\)\s*\(end\s+(-?[\d.]+)\s+(-?[\d.]+)\)")
+    wid_re = re.compile(r"\(width\s+([\d.]+)\)")
+    pads = []
+    for pd in (c for c in kids if _child_tag(c) == "pad"):
+        x, y = (float(v) for v in at_re.search(pd).groups())
+        w, h = (float(v) for v in size_re.search(pd).groups())
+        square = re.match(r'\(pad\s+"[^"]*"\s+\w+\s+(rect|roundrect)', pd) is not None
+        pads.append((x, y, math.hypot(w, h) / 2 if square else max(w, h) / 2))
+    segs = []
+    for c in kids:
+        if '"F.SilkS"' not in c or _child_tag(c) not in ("fp_line", "fp_rect"):
+            continue
+        x1, y1, x2, y2 = (float(v) for v in se_re.search(c).groups())
+        hw = float(wid_re.search(c).group(1)) / 2
+        if _child_tag(c) == "fp_line":
+            segs.append((x1, y1, x2, y2, hw))
+        else:
+            segs += [(x1, y1, x2, y1, hw), (x2, y1, x2, y2, hw),
+                     (x2, y2, x1, y2, hw), (x1, y2, x1, y1, hw)]
+    assert segs, f"{modname}: draws no F.SilkS lines -- nothing was checked"
+    for x1, y1, x2, y2, hw in segs:
+        dx, dy = x2 - x1, y2 - y1
+        for px, py, pr in pads:
+            t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy)
+                                                     / (dx * dx + dy * dy)))
+            d = math.hypot(x1 + t * dx - px, y1 + t * dy - py)
+            assert d >= pr + hw, (
+                f"{modname}: silk ({x1},{y1})-({x2},{y2}) passes {d:.3f} mm from the pad at "
+                f"({px},{py}), inside its {pr:.3f} mm extent plus the line's half-width {hw}")
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     text = build_adxl354_lcc14()
@@ -489,6 +675,17 @@ def main() -> None:
     out_path = OUT_DIR / "ADXL354_LCC14.kicad_mod"
     out_path.write_text(text)
     print(f"wrote {out_path} ({len(text)} bytes), 14 pads")
+
+    for modname, text, pads in (
+        ("SW_Slide_SPDT_E-Switch_EG1218", build_eg1218(),
+         {str(i + 1): (i * EG1218_PITCH, 0.0) for i in range(3)}),
+        ("R_Axial_PNP300_L12.5mm_D5.1mm_P15.24mm_Horizontal", build_pnp300(),
+         {"1": (0.0, 0.0), "2": (PNP300_PITCH, 0.0)}),
+    ):
+        check_tht(modname, text, pads)
+        out_path = OUT_DIR / f"{modname}.kicad_mod"
+        out_path.write_text(text)
+        print(f"wrote {out_path} ({len(text)} bytes), {len(pads)} pads")
 
 
 if __name__ == "__main__":

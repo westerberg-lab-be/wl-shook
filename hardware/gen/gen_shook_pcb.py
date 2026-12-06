@@ -1,5 +1,5 @@
 """Generator for hardware/shook/shook.kicad_pcb -- Task 10 Steps 1-3
-(.superpowers/sdd/2026-08-13-wl-shook/task-10-brief.md): the wl-shook board outline,
+of docs/superpowers/plans/2026-08-13-wl-shook.md: the wl-shook board outline,
 every footprint placed per hardware/shook/floorplan.md, the four captive-bolt mounting
 holes, and every pad's net assigned directly from the schematic's own exported netlist.
 
@@ -106,6 +106,7 @@ from __future__ import annotations
 
 import math
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -117,6 +118,8 @@ from kicad_pcb import (  # noqa: E402
     Board,
     extract_footprint,
     footprint_courtyard,
+    footprint_pads,
+    place_point,
     read_placed_pads,
 )
 import gen_shook_power as _power  # noqa: E402
@@ -161,15 +164,37 @@ MOUNTING_HOLE_FP = ("MountingHole", "MountingHole_2.2mm_M2")  # no pad/net -- th
 # nothing can reach it. Packed as an ordinary part it sat 14.95mm inside the edge -- roughly
 # 18mm behind the outside of the shell once WALL_MM is added, against ~6.5mm of plug
 # engagement. One sentence covering two parts, checked against the one it held for.
-# J2 is now reserved at the edge before this region is packed (see the Experimenter face
-# section in main()); board_edge_local_y() is how its position is derived, and
-# tests/test_placement.py asserts the general form. design-review.md row 14.
+# J2 was then reserved at the edge before its region was packed, its position derived by
+# board_edge_local_y(); tests/test_placement.py asserts the general form. design-review.md
+# row 14. NP-F power (2026-12-06) removed J2 with USB charging, so nothing on this board is
+# a horizontal edge connector today; board_edge_local_y() and that test stay for the next.
 # ---------------------------------------------------------------------------
-REGION_SENSOR = (3.0, 3.0, 49.0, 45.0)      # left column, upper: ADXL354C + 3 HP stages
-REGION_EXPFACE = (3.0, 43.3, 58.0, 66.0)    # bottom band, left: switch/USB-C/TEST/5 LEDs --
-# wider than REGION_SENSOR above it (58 vs 49) because it shares its own Y-band with
-# REGION_POWER below-right rather than with REGION_DETECTOR, which has already finished
-# (see main()) by the Y this region starts at.
+REGION_SENSOR = (3.0, 3.0, 49.0, 47.0)      # left column, upper: ADXL354C + 3 HP stages --
+# y1 grew from 45.0 (Task 10) once Phase 2's six new axis RF filters (rfi_r/rfi_c, Sec.4.4)
+# joined sensor_rest: real content now reaches y=45.7 (was 43.0), and REGION_EXPFACE's own
+# y0 chains off the ACTUAL y_sensor_end (main(), below) rather than off this nominal ceiling,
+# so this number only has to stay a sane sanity bound for the Sensor shelf itself, not stay
+# in lockstep with a second, independently hand-tuned constant below.
+REGION_EXPFACE = (3.0, 43.3, 38.0, 66.0)    # bottom band, left: SW1, TEST, 3-LED gauge bar --
+# shares its Y-band with REGION_POWER to its right. Its own y0, 43.3 here, is a NOMINAL
+# floor -- main() raises it to clear REGION_SENSOR's actual end (y_sensor_end + 0.5; 46.18
+# today), see main()'s own "Experimenter face" section.
+#
+# x1 MOVED 59.0 -> 38.0 AT NP-F POWER (2026-12-06, plan Task 2), handing 21 mm of this
+# band to REGION_POWER. Why, measured rather than assumed:
+#   - REGION_POWER's new content (pack entry, ideal diode, 4 x D8 holdover cells and their
+#     SOIC-16 balancer, PNP300 inrush resistor, LDO and reference) is ~770 mm^2 of
+#     courtyard against the 735 mm^2 its old 33 x 23 mm box held after H4 -- it could not
+#     fit at any packing. A single tallest-first pack ran to y=83.8 at 33 mm wide, and to
+#     y=72.4 at every boundary from x=45 down to x=31.
+#   - This region lost J2 (10.74 x 8.25 mm, plus its 1.2 mm reservation), the CM choke,
+#     the USB TVS, the CC pull-downs and entry cap, the charge-status LED and resistor, and
+#     the whole USB-CONNECTED indicator (MMBT3904, 5 mm THT LED, two resistors): ~285 mm^2
+#     of courtyard is all that remains here (SW1 grew: the EG1218 is 12.6 mm long).
+#   - The window is narrow and both edges are measured: below x1=37.15 SW2 no longer fits
+#     beside H2 on this region's first row and the pack runs to y=70.2; above px0=39.9 the
+#     power strip (J1 + the bank row, 53.1 mm) no longer fits one row. 38.0 / 39.0 leaves
+#     0.85 mm here and 0.9 mm there.
 REGION_DETECTOR = (52.0, 3.0, 93.0, 45.0)   # right column, upper: RMS/max/combiner/LPF
 REGION_OUTPUT = REGION_DETECTOR             # BNC/clamp/series-R are packed INTO the same
 # shelf_fill() call as the rest of the detector region (see main()) -- three small parts
@@ -180,10 +205,15 @@ REGION_OUTPUT = REGION_DETECTOR             # BNC/clamp/series-R are packed INTO
 # distinct from the rest of the detector chain because they are the last, tallest-first,
 # items placed and floorplan.md's own rationale (protection at the connector) is about
 # adjacency, which sorted packing does not break.
-REGION_POWER = (59.0, 43.0, 93.0, 66.0)     # bottom band, right: cell/charger/LDO/ref --
-# narrower than REGION_DETECTOR above it (34 vs 41 wide) because it shares its own Y-band
-# with REGION_EXPFACE, which needs the width REGION_DETECTOR does not.
-# + the doubler, placed separately at this region's own far corner -- see main().
+REGION_POWER = (39.0, 43.0, 93.0, 66.0)     # bottom band, right: NP-F pack entry, ideal
+# diode, holdover bank, LDO, reference. Shares its Y-band with REGION_EXPFACE to its left.
+#
+# x0 MOVED 60.0 -> 39.0 AT NP-F POWER (2026-12-06) -- see REGION_EXPFACE for the
+# measurements. This region now starts LEFT of REGION_SENSOR's right edge (49.0), so for
+# x < 49 it shares a column with the sensor shelf; main() keeps power parts out of the
+# sensor's band there (y < y_sensor_end + 0.5) with an explicit obstacle, and self_check()
+# verifies every courtyard pairwise regardless. The doubler cluster that used to bound this
+# region from its far corner is gone with the doubler.
 assert WALL_MM == 3.0, "region margins below are hand-tuned to WALL_MM=3.0; re-check them"
 
 #: Y at which the sensor region's own shelf_fill() call (main(), below) starts packing
@@ -206,8 +236,337 @@ assert WALL_MM == 3.0, "region margins below are hand-tuned to WALL_MM=3.0; re-c
 #: 1 -- see that constant's own comment).
 SENSOR_SHELF_Y0_MM = 25.0
 
+#: The swap marker's hold timer (plan Task 4, 2026-12-06): the TLV7032, its 2.2 uF film hold
+#: capacitor and nine small parts, packed as one grid_cluster(). It does NOT fit the Detector
+#: region, measured rather than assumed: the region's content ran from y=39.4 to 46.9 with
+#: the cluster in it (60.7 in its taller shape), against 41.0 -- the most it can reach before
+#: REGION_POWER's chained y0 moves, and the Power corner has 0.5 mm of its own slack. Widening
+#: REGION_DETECTOR into the 3 mm gap beside the sensor shelf (x0 52 -> 49.5) still ran to
+#: 46.3-46.9 (the H3 hole and the tall first rows waste the width, not the region's area).
+#: The board has no other free area outside the Sensor corner's top band (floorplan.md, "Why
+#: every indicator faces the experimenter": x 3..49, y 3..25, holding only U5).
+#:
+#: floorplan.md declined that band because the lid's clamp pillar descends into it and a part
+#: under the pillar must be reasoned against its Z-profile. This box avoids the question
+#: instead of answering it: it is DISJOINT IN XY from everything the band is reserved for, so
+#: no part height matters. The pillar's fat stage is a PILLAR_FAT_D_MM (8.0) circle at
+#: enclosure/gen_enclosure.py's sensor_clamp_centre() = (24.0, 13.625), reaching x = 28.0;
+#: U5's courtyard reaches x = 28.2; the captive-bolt boss (under the board, BOSS_D_MM 11.5
+#: at (24, 18)) reaches x = 29.75. x0 = 34.0 clears all three by >= 4.25 mm, and y1 stops
+#: above SENSOR_SHELF_Y0_MM. tests/test_placement_generator.py asserts both against the
+#: enclosure's own constants. The hold timer is slow DC logic -- PACK_SENSE (a static
+#: divider), HOLD (tau = R x C = 1.27 s; the hold it sets is 2.04 s nominal, 1.61-2.68 s worst
+#: case, npf_budget.t_hold_s()), and outputs that switch only at a swap -- so its distance from the
+#: output buffer costs nothing; only the SPDT has to sit at the buffer (see main()).
+#:
+#: y1 MOVED 15.0 -> 24.0 (Task 5 controller ruling C1, 2026-12-06) for the rail-failure
+#: override -- a TLV7041 SOT-23-5, its VBAT divider and bypass cap, detector-sheet parts that
+#: switch the marker level. REGION_DETECTOR and REGION_POWER both measured full (the power
+#: shelf could no longer place the pack-entry cluster with it). The XY-disjointness argument
+#: above depends only on x0 = 34.0, which did not move; y1 still stops above
+#: SENSOR_SHELF_Y0_MM (25.0). The override is DC logic that changes state only when the
+#: holdover runs out, so its distance from the SPDT (MARK_V) costs nothing.
+REGION_MARKER = (34.0, 3.0, 49.0, 24.0)
 
-def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=()):
+
+# ---------------------------------------------------------------------------
+# THE BNC PLUG'S COUPLING-NUT KEEP-OUT (NP-F power Task 6, fix round 2)
+# ---------------------------------------------------------------------------
+# The BNC is a VERTICAL PCB jack: the mating plug arrives from above, and its knurled coupling
+# nut slides DOWN over the jack's barrel to engage the bayonet studs. Task 7 found two 13 mm
+# averaging film caps 6.7 and 7.1 mm from the BNC's axis -- under that nut. Every number of
+# the rule below is sourced:
+#
+# - The nut's diameter: the widest of three straight 50-ohm BNC cable plugs whose drawings
+#   were retrieved on 2026-12-06 -- MilesTek MTCN0001 Rev 1 (2018), "Width/Dia. 0.571 in
+#   [14.50 mm]"; MilesTek MTCN0004, 0.57 in [14.48 mm]; L-com BAC836A-58 Rev G (07/27/07),
+#   coupling nut "dia .54 [13.7]". A plug's widest part IS its coupling nut.
+# - How far DOWN the nut comes: MIL-STD-348B (2014) Figure 301-2, "Interface, series BNC,
+#   socket contact" -- the jack this board carries -- dimension S, measured from the jack's
+#   outer-conductor front face back along the barrel, minimum .414 in (10.52 mm), Note 2:
+#   "Clearance for mating connector coupling nut." Any compliant jack keeps that length clear
+#   for the nut, so a nut may legitimately occupy it: the nut's lowest edge can reach the
+#   front face minus 10.52 mm. This is the interface standard's envelope, not one plug's
+#   measured length -- conservative by construction, which is the side to err on for a
+#   collision that happens at first mating.
+# - The front face's height above the board: 13.70 mm, the BNC's own entry in
+#   enclosure/gen_enclosure.py's PART_HEIGHTS_MM (TE customer drawing C-1478204 Rev C).
+#
+# So the nut's lowest mated edge is 13.70 - 10.52 = 3.18 mm above the board, and no part
+# taller than that may have its courtyard inside a circle of 14.50/2 + 1.0 = 8.25 mm round the
+# BNC's axis. Heights come from PART_HEIGHTS_MM itself (part_heights_mm() below), so a part
+# re-selected there moves this rule with it. tests/test_placement.py::
+# test_no_tall_part_stands_under_the_bnc_plugs_coupling_nut checks the committed board.
+BNC_FOOTPRINT = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
+BNC_PLUG_NUT_OD_MM = 14.50            # MilesTek MTCN0001 Rev 1, widest of the three sourced
+BNC_NUT_CLEARANCE_S_MIN_MM = 10.52    # MIL-STD-348B Fig. 301-2, dim S min, Note 2
+BNC_NUT_KEEPOUT_MARGIN_MM = 1.0       # controller ruling, Task 6 fix round 2
+#: When a keep-out pushes an EMPTY shelf row down, the row restarts at the circle's clearing Y
+#: rounded UP to this step (shelf_fill()). MEASURED, not derived. The averaging-caps row is the
+#: one row it moves (circle clears at y = 16.75), and five row tops were routed on 2026-12-06,
+#: the board otherwise identical:
+#:     16.751  the exact clearing Y                          MARK_V unrouted
+#:     16.775  cap pads on the router's 0.125 mm grid         RMS_X unrouted
+#:     16.875                                                 RMS_Y unrouted
+#:     17.0    this step                                      88/88, attempt 3 of 4
+#:     17.6    stepping by the shelf's own 1.2 mm pad         MARK_V, RMS_X unrouted
+#: The routing is chaotic in placement (task-6-report.md); this is the value that closes it, and
+#: it only ever moves a row further from the nut, never nearer.
+KEEPOUT_ROW_STEP_MM = 0.5
+
+_ENCLOSURE_SRC = Path(__file__).resolve().parents[2] / "enclosure" / "gen_enclosure.py"
+
+
+def part_heights_mm() -> dict[str, tuple[float, str]]:
+    """enclosure/gen_enclosure.py's PART_HEIGHTS_MM -- `{footprint lib id: (height above the
+    board's top face, source)}` -- read from that file's own source rather than imported,
+    because importing the enclosure generator imports build123d, and the board generator must
+    not need the CAD stack. Only the two assignments the dict depends on (`_STOCK` and
+    `PART_HEIGHTS_MM`) are executed; the table stays where it lives and is the one source of
+    truth for both the lid and this keep-out."""
+    import ast
+
+    tree = ast.parse(_ENCLOSURE_SRC.read_text())
+    wanted = [n for n in tree.body if isinstance(n, ast.Assign)
+              and any(isinstance(t, ast.Name) and t.id in ("_STOCK", "PART_HEIGHTS_MM")
+                      for t in n.targets)]
+    assert len(wanted) == 2, (
+        f"expected _STOCK and PART_HEIGHTS_MM in {_ENCLOSURE_SRC}, found {len(wanted)}")
+    ns: dict = {}
+    exec(compile(ast.Module(body=wanted, type_ignores=[]), str(_ENCLOSURE_SRC), "exec"), ns)
+    return ns["PART_HEIGHTS_MM"]
+
+
+def bnc_nut_keepout(axis_xy: tuple[float, float]) -> tuple[float, float, float, float]:
+    """(cx, cy, radius, max_height): the coupling-nut keep-out round a BNC whose axis (pad 1,
+    the centre pin) is at `axis_xy`. See the block comment above for every number."""
+    jack_h, _src = part_heights_mm()[BNC_FOOTPRINT]
+    nut_low = jack_h - BNC_NUT_CLEARANCE_S_MIN_MM
+    assert nut_low > 0, f"the nut's lowest edge {nut_low:.2f} mm is not above the board"
+    return (axis_xy[0], axis_xy[1], BNC_PLUG_NUT_OD_MM / 2 + BNC_NUT_KEEPOUT_MARGIN_MM, nut_low)
+
+
+def rect_circle_gap(box: tuple[float, float, float, float], cx: float, cy: float) -> float:
+    """Distance from (cx, cy) to the nearest point of the axis-aligned `box` (0 inside it)."""
+    x0, y0, x1, y1 = box
+    return math.hypot(max(x0 - cx, 0.0, cx - x1), max(y0 - cy, 0.0, cy - y1))
+
+
+def _circular_radius_if_degenerate(crtyd: tuple[float, float, float, float]) -> float | None:
+    """If `crtyd` is the degenerate (centre-point, edge-point) box footprint_courtyard()
+    returns for a CIRCULAR courtyard (see module docstring, "A CIRCULAR-COURTYARD GOTCHA"),
+    returns its true radius; otherwise None (crtyd is a real, non-degenerate rectangle).
+    Shared by local_courtyard() (below, footprint-local, used before any placement exists)
+    and real_bbox() (further below, board-placed) so both apply the identical correction."""
+    x0, y0, x1, y1 = crtyd
+    if abs(x1 - x0) < 1e-6 or abs(y1 - y0) < 1e-6:
+        return math.dist((x0, y0), (x1, y1))
+    return None
+
+
+def local_courtyard(lib: str, mod: str) -> tuple[float, float, float, float] | None:
+    """Footprint-LOCAL courtyard bbox, corrected for the circular-courtyard gotcha this
+    module's own docstring documents -- used by shelf_fill() below, which must know a part's
+    TRUE extent to pack its neighbours against, before any placement (and so before
+    real_bbox()'s own placed-position correction) exists.
+
+    Found packing TP2 (`TestPoint:TestPoint_Pad_D2.5mm`, added to detector_items by this same
+    change): its raw courtyard is `(0.0, 0.0, 1.75, 0.0)`, the identical degenerate shape as
+    MountingHole_2.2mm_M2's own (module docstring) -- a centre point plus one point on the
+    circle's edge, not the true 3.5mm-diameter circle. Uncorrected, shelf_fill() packed C40,
+    R42 and R43 hard against a courtyard it believed was 1.75mm wide by 0mm tall, overlapping
+    all three -- caught only by self_check()'s own (already-corrected) collision pass, after
+    the whole board was already packed. Mounting holes never hit this because they are placed
+    individually, outside shelf_fill(), with hole_bbox() doing this same correction by hand
+    (main(), below) for the obstacle-avoidance shelf_fill() itself is given; TP2 is the first
+    circular-courtyard part actually packed BY shelf_fill(), which is why this was never
+    needed here before now.
+    """
+    crtyd = footprint_courtyard(lib, mod)
+    if crtyd is None:
+        return None
+    r = _circular_radius_if_degenerate(crtyd)
+    if r is None:
+        return crtyd
+    cx, cy, _ex, _ey = crtyd  # the degenerate box's first point is the circle's own centre
+    return (cx - r, cy - r, cx + r, cy + r)
+
+
+@dataclass(frozen=True)
+class Cluster:
+    """Parts that must stay together, packed by shelf_fill() as ONE item.
+
+    `members` are (ref, dx, dy, rot) relative to the cluster origin; `box` is the union of
+    the members' own courtyards in that same frame. shelf_fill() treats `box` exactly as it
+    treats a single footprint's courtyard -- tallest-first sort, row wrap, obstacle
+    avoidance -- and lays every member at origin + (dx, dy). It exists because the packer has
+    no adjacency term at all: anything that has to sit AT another part's pins, rather than
+    merely in the same region, cannot be left to it as loose items. That is how the three
+    LTC1966 channels' support caps ended up 9-31 mm from their pins.
+    """
+    name: str
+    members: tuple[tuple[str, float, float, float], ...]
+    box: tuple[float, float, float, float]
+
+
+#: Courtyard-to-courtyard gap inside a Cluster, mm. Small on purpose -- the point of a
+#: cluster is adjacency -- but nonzero, so self_check() never sees two courtyards touch, and
+#: wide enough with the pads' own set-back that one 0.2 mm track at 0.15 mm clearance still
+#: passes between an 0603's pad and an MSOP-8's (0.745 mm of pad-to-pad gap; 0.5 needed).
+CLUSTER_GAP = 0.15
+
+
+def ltc1966_cluster(footprints: dict, u: str, cc: str, c_b: str, c_byp: str) -> Cluster:
+    """One LTC1966 with the three caps that belong at its pins (gen_shook_detector.py's
+    `_place_rms_axis`): the input coupling cap `cc` (pad 2 = `RMSIN_<axis>`, to IN1 = pin 2),
+    the bias bypass `c_b` (pad 1 = `BIAS_<axis>`, to IN2 = pin 3) and the VDD bypass `c_byp`
+    (pad 1 = `+5V5`, to VDD = pin 7).
+
+    Every offset is DERIVED from the library footprints' own courtyards and pad positions,
+    none typed:
+
+    - `cc` and `c_b` stack on the converter's LEFT, straddling the midpoint of pins 2 and 3.
+      `cc` at rot 0 already faces pin 2 with its `RMSIN` pad; `c_b` is turned 180 deg so its
+      `BIAS` pad, not its `AGND` pad, is the one next to pin 3.
+    - `c_byp` sits ABOVE the converter, right-aligned to its courtyard, turned 180 deg so its
+      `+5V5` pad is the outer (right) one -- pin 7 escapes right and up into it -- and its
+      `AGND` pad sits over pin 8, which is also ground.
+
+    WHY ABOVE, NOT BESIDE PIN 7. Beside it (the first version) made the cluster 12.6 mm wide:
+    three of them plus a film averaging cap no longer fit one 41 mm detector row, the third
+    wrapped, and the row of 0603s it displaced spilled one part onto a row of its own --
+    +1.2 mm of region height, which pushed REGION_POWER 0.1 mm off the board. Above, the
+    cluster is ~9.5 mm wide and ~5.1 mm tall; all three share a row with the film cap.
+    """
+    def lm(ref):
+        return footprints[ref].split(":", 1)
+    ux0, uy0, ux1, uy1 = local_courtyard(*lm(u))
+    upads = footprint_pads(*lm(u))
+    cap_fps = {footprints[r] for r in (cc, c_b, c_byp)}
+    assert len(cap_fps) == 1, f"{u}'s support caps use differing footprints {cap_fps}"
+    cx0, cy0, cx1, cy1 = local_courtyard(*lm(cc))
+    assert abs(cx0 + cx1) < 1e-9 and abs(cy0 + cy1) < 1e-9, (
+        f"{footprints[cc]} courtyard is not centred on its origin; the 180 deg turn of "
+        f"{c_b} below assumes it is")
+    half_w, half_h = cx1, cy1
+
+    def pin_y(n):
+        (pos,) = upads[n]
+        return pos[1]
+    left_x = ux0 - CLUSTER_GAP - half_w
+    mid23 = (pin_y("2") + pin_y("3")) / 2
+    above_y = uy0 - CLUSTER_GAP - half_h
+    members = (
+        (u, 0.0, 0.0, 0),
+        (cc, left_x, mid23 - half_h - CLUSTER_GAP / 2, 0),
+        (c_b, left_x, mid23 + half_h + CLUSTER_GAP / 2, 180),
+        (c_byp, ux1 - half_w, above_y, 180),
+    )
+    boxes = [(ux0, uy0, ux1, uy1)] + [
+        (dx - half_w, dy - half_h, dx + half_w, dy + half_h) for _r, dx, dy, _rot in members[1:]]
+    box = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+           max(b[2] for b in boxes), max(b[3] for b in boxes))
+    return Cluster(name=f"{u} cluster", members=members, box=box)
+
+
+def ic_side_cluster(footprints: dict, ic: str, left_cols: list[list[str]],
+                    right_cols: list[list[str]]) -> Cluster:
+    """An IC with its own passives in columns beside it, packed by shelf_fill() as ONE item
+    (NP-F power, 2026-12-06: the LP2951 with its input cap, feedback divider, ESR resistor
+    and output cap -- the packer, which sorts tallest-first, would otherwise scatter the
+    0603s a row or more away from the SOIC-8 they serve).
+
+    Each column is stacked top-down from the IC's own courtyard top, CLUSTER_GAP apart;
+    `right_cols` run outward to the right of the IC's courtyard, `left_cols` outward to the
+    left. Every offset is derived from the library courtyards, none typed. Members keep
+    rotation 0, so a part's own courtyard box is exactly what the offsets were derived from.
+    """
+    def crt(ref):
+        lib, mod = footprints[ref].split(":", 1)
+        c = local_courtyard(lib, mod)
+        assert c, f"{ref} ({footprints[ref]}) draws no courtyard"
+        return c
+
+    ux0, uy0, ux1, uy1 = crt(ic)
+    members = [(ic, 0.0, 0.0, 0)]
+    boxes = [(ux0, uy0, ux1, uy1)]
+
+    def stack(cols, direction):
+        edge = ux1 if direction > 0 else ux0
+        for col in cols:
+            cboxes = [crt(r) for r in col]
+            col_w = max(c[2] - c[0] for c in cboxes)
+            left = edge + CLUSTER_GAP if direction > 0 else edge - CLUSTER_GAP - col_w
+            y = uy0
+            for ref, (cx0, cy0, cx1, cy1) in zip(col, cboxes):
+                dx, dy = left - cx0, y - cy0
+                members.append((ref, dx, dy, 0))
+                boxes.append((dx + cx0, dy + cy0, dx + cx1, dy + cy1))
+                y += (cy1 - cy0) + CLUSTER_GAP
+            edge = left + col_w if direction > 0 else left
+
+    stack(right_cols, +1)
+    stack(left_cols, -1)
+    box = (min(bx[0] for bx in boxes), min(bx[1] for bx in boxes),
+           max(bx[2] for bx in boxes), max(bx[3] for bx in boxes))
+    return Cluster(name=f"{ic} cluster", members=tuple(members), box=box)
+
+
+def row_cluster(footprints: dict, name: str, items: list[tuple[str, int]]) -> Cluster:
+    """Parts in one row, left to right in the given order, CLUSTER_GAP apart and top-aligned,
+    packed by shelf_fill() as ONE item. Each item is (ref, rot) with rot 0 or 90: the box a
+    rotated part occupies is derived from its library courtyard through the same transform
+    kicad_pcb.place_point() applies (+Y down, positive rotation counter-clockwise), so the
+    offsets are never typed. NP-F power (2026-12-06): the holdover bank -- four D8 cells and
+    the ALD810025 balancer turned 90 deg -- is one 8.5 mm-tall strip this way, where the
+    balancer alone would make its row 10.4 mm tall."""
+    members, boxes, x = [], [], 0.0
+    for ref, rot in items:
+        lib, mod = footprints[ref].split(":", 1)
+        cx0, cy0, cx1, cy1 = local_courtyard(lib, mod)
+        assert rot in (0, 90), f"{ref}: row_cluster handles rot 0 or 90, not {rot}"
+        if rot == 90:  # (lx, ly) -> (ly, -lx)
+            cx0, cy0, cx1, cy1 = cy0, -cx1, cy1, -cx0
+        dx, dy = x - cx0, -cy0
+        members.append((ref, dx, dy, rot))
+        boxes.append((x, 0.0, x + cx1 - cx0, cy1 - cy0))
+        x += (cx1 - cx0) + CLUSTER_GAP
+    box = (0.0, 0.0, max(bx[2] for bx in boxes), max(bx[3] for bx in boxes))
+    return Cluster(name=name, members=tuple(members), box=box)
+
+
+def grid_cluster(footprints: dict, name: str, cols: list[list[list[str]]]) -> Cluster:
+    """Parts in columns, left to right; each column a stack of rows, top-down; each row
+    parts side by side -- everything CLUSTER_GAP apart, top- and left-aligned, rotation 0,
+    every offset derived from the library courtyards, none typed. Packed by shelf_fill() as
+    ONE item. Swap marker (plan Task 4): ic_side_cluster() stacks single parts; this lets two
+    0603s share a row under a wider IC, which is what makes the hold timer (a 7.7 mm film box,
+    the TLV7032 and nine small parts) 14.2 x 11.8 mm."""
+    def crt(ref):
+        lib, mod = footprints[ref].split(":", 1)
+        c = local_courtyard(lib, mod)
+        assert c, f"{ref} ({footprints[ref]}) draws no courtyard"
+        return c
+
+    members, boxes, x = [], [], 0.0
+    for col in cols:
+        y, col_w = 0.0, 0.0
+        for row in col:
+            rx, row_h = x, 0.0
+            for ref in row:
+                cx0, cy0, cx1, cy1 = crt(ref)
+                members.append((ref, rx - cx0, y - cy0, 0))
+                boxes.append((rx, y, rx + cx1 - cx0, y + cy1 - cy0))
+                rx += (cx1 - cx0) + CLUSTER_GAP
+                row_h = max(row_h, cy1 - cy0)
+            col_w = max(col_w, rx - CLUSTER_GAP - x)
+            y += row_h + CLUSTER_GAP
+        x += col_w + CLUSTER_GAP
+    box = (0.0, 0.0, max(bx[2] for bx in boxes), max(bx[3] for bx in boxes))
+    return Cluster(name=name, members=tuple(members), box=box)
+
+
+def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=(), keepouts=()):
     """Pack `items` (ref strings) left-to-right starting at (x0, y0), wrapping to a new
     row (below the tallest item placed so far) whenever the next one would cross
     x0+max_w. Each item's placement point is derived from ITS OWN real library courtyard
@@ -239,39 +598,87 @@ def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=()):
     in a gap between them. Before placing an item, if its candidate box would overlap any
     obstacle, the packer advances past the obstacle (same row if there is still room, a
     new row otherwise) instead of silently placing a footprint on top of a hole.
-    """
-    def height_of(ref: str) -> float:
-        lib, mod = footprints[ref].split(":", 1)
-        crtyd = footprint_courtyard(lib, mod)
-        assert crtyd, f"{ref} ({lib}:{mod}) draws no courtyard -- shelf_fill can't pack it"
-        return crtyd[3] - crtyd[1]
 
-    def blocked_by(box):
+    `keepouts`: HEIGHT-LIMITED circles (cx, cy, r, max_h, owner) -- a region only parts no taller
+    than `max_h` (enclosure/gen_enclosure.py's PART_HEIGHTS_MM, by footprint; a cluster counts
+    as its tallest member) may occupy: the BNC plug's coupling nut (bnc_nut_keepout()). A
+    taller item whose box would reach inside one advances, like an obstacle, to the first X
+    at which it clears the circle at its own Y; a shorter one ignores it, and so does `owner`,
+    the part the circle is drawn round (the BNC is not under its own plug's nut).
+    """
+    def box_of(item) -> tuple[float, float, float, float]:
+        if isinstance(item, Cluster):
+            return item.box
+        lib, mod = footprints[item].split(":", 1)
+        crtyd = local_courtyard(lib, mod)
+        assert crtyd, f"{item} ({lib}:{mod}) draws no courtyard -- shelf_fill can't pack it"
+        return crtyd
+
+    def height_of(item) -> float:
+        bx = box_of(item)
+        return bx[3] - bx[1]
+
+    heights = part_heights_mm() if keepouts else {}
+
+    def tallest(item) -> float:
+        refs = [m[0] for m in item.members] if isinstance(item, Cluster) else [item]
+        return max(heights[footprints[r]][0] for r in refs)
+
+    # the box-top Y below which every keep-out that blocked this item on its current row stops
+    # mattering; reset whenever the item starts a row
+    keepout_clear_y = None
+
+    def blocked_by(box, item):
+        nonlocal keepout_clear_y
         bx0, by0, bx1, by1 = box
         hits = [
             ox1 for ox0, oy0, ox1, oy1 in obstacles
             if bx0 < ox1 and ox0 < bx1 and by0 < oy1 and oy0 < by1
         ]
+        for kx, ky, kr, kh, owner in keepouts:
+            if item != owner and tallest(item) > kh and rect_circle_gap(box, kx, ky) < kr:
+                dy = max(by0 - ky, 0.0, ky - by1)
+                # the X at which this box's left edge clears the circle at this Y, less the
+                # pad the caller adds back -- the circle already carries its own margin
+                hits.append(kx + math.sqrt(max(kr * kr - dy * dy, 0.0)) - pad + 1e-6)
+                keepout_clear_y = max(keepout_clear_y or 0.0,
+                                      math.ceil((ky + kr) / KEEPOUT_ROW_STEP_MM - 1e-9)
+                                      * KEEPOUT_ROW_STEP_MM)
         return max(hits) if hits else None
 
     x, y, row_h, first = x0, y0, 0.0, True
     for ref in sorted(items, key=height_of, reverse=True):
-        lib, mod = footprints[ref].split(":", 1)
-        bx0, by0, bx1, by1 = footprint_courtyard(lib, mod)
+        bx0, by0, bx1, by1 = box_of(ref)
         w, h = bx1 - bx0, by1 - by0
         if not first and (x + w > x0 + max_w):
             x, y, row_h = x0, y + row_h + pad, 0.0
+        keepout_clear_y = None
         for _ in range(8):  # bounded: a legitimate board has few obstacles per region
             cx, cy = x - bx0, y - by0
-            past = blocked_by((cx + bx0, cy + by0, cx + bx1, cy + by1))
+            past = blocked_by((cx + bx0, cy + by0, cx + bx1, cy + by1), ref)
             if past is None:
                 break
             x = past + pad
             if x + w > x0 + max_w:
-                x, y, row_h = x0, y + row_h + pad, 0.0
+                step = row_h + pad
+                if row_h == 0.0 and keepout_clear_y is not None and keepout_clear_y > y:
+                    # an EMPTY row pushed off its own line by a keep-out circle: a pad-sized
+                    # step means nothing here (there is no row above it to clear), so step
+                    # to whichever comes first -- the next pad, or the Y at which the item's
+                    # top edge passes below the circle -- not past it
+                    step = min(pad, keepout_clear_y - y)
+                x, y, row_h = x0, y + step, 0.0
+                keepout_clear_y = None
         else:
             raise AssertionError(f"{ref}: could not find an obstacle-clear spot after 8 tries")
-        lay_fn(ref, round(cx, 3), round(cy, 3))
+        if isinstance(ref, Cluster):
+            for mref, dx, dy, rot in ref.members:
+                if rot:
+                    lay_fn(mref, round(cx + dx, 3), round(cy + dy, 3), rot=rot)
+                else:
+                    lay_fn(mref, round(cx + dx, 3), round(cy + dy, 3))
+        else:
+            lay_fn(ref, round(cx, 3), round(cy, 3))
         x += w + pad
         row_h = max(row_h, h)
         first = False
@@ -295,13 +702,22 @@ def real_bbox(b: Board, footprints: dict, ref: str) -> tuple[float, float, float
     crtyd = footprint_courtyard(lib, mod)
     if crtyd is None:
         return None
-    x0, y0, x1, y1 = crtyd
-    if abs(x1 - x0) < 1e-6 or abs(y1 - y0) < 1e-6:
+    r = _circular_radius_if_degenerate(crtyd)
+    if r is not None:
         # Degenerate -- circular courtyard. Rebuild from the real placement point (never
-        # from b.courtyards[ref], which inherits the same degenerate corners) and the
-        # true radius (distance between the two raw points footprint_courtyard() found).
-        cx, cy, _rot = b.ref_positions[ref]
-        r = math.dist((x0, y0), (x1, y1))
+        # from b.courtyards[ref], which inherits the same degenerate corners) and the true
+        # radius -- same correction local_courtyard() applies before placement, above, for
+        # the same underlying gotcha.
+        #
+        # The circle's centre is the raw box's FIRST point, in footprint-local coordinates --
+        # NOT the placement point. They coincide for TP2 and the mounting holes, which is all
+        # this ever met until NP-F power (2026-12-06) placed the first circular courtyard
+        # centred OFF its origin: Capacitor_THT:CP_Radial_D8.0mm_P3.50mm, origin on pad 1,
+        # circle centred between the pads at local (1.75, 0). Read as centred on the origin,
+        # self_check() saw each bank cell 1.75 mm left of where it really is and reported a
+        # collision with its neighbour that did not exist (and would have missed one that did).
+        px, py, prot = b.ref_positions[ref]
+        cx, cy = place_point(px, py, prot, crtyd[0], crtyd[1])
         return (cx - r, cy - r, cx + r, cy + r)
     return b.courtyards[ref]
 
@@ -359,6 +775,29 @@ def board_edge_local_y(lib: str, mod: str) -> float | None:
         f"there is no single edge to place this footprint against."
     )
     return ys.pop()
+
+
+def self_check_bnc_nut_keepout(b: Board, footprints: dict, bnc_ref: str) -> None:
+    """Every placed part, not only the ones the detector shelf packed: none taller than the
+    BNC plug nut's lowest mated edge may have its courtyard inside the nut's keep-out circle
+    (bnc_nut_keepout()). By height and distance, never by designator."""
+    bx, by, _rot = b.ref_positions[bnc_ref]
+    kx, ky, kr, kh = bnc_nut_keepout((bx, by))
+    heights = part_heights_mm()
+    under = []
+    for ref in sorted(b.ref_positions):
+        if ref == bnc_ref:
+            continue
+        h = heights[footprints[ref]][0]
+        box = real_bbox(b, footprints, ref)
+        if box is not None and h > kh and rect_circle_gap(box, kx, ky) < kr:
+            under.append(f"{ref} ({h} mm, courtyard {rect_circle_gap(box, kx, ky):.2f} mm "
+                         f"from the axis)")
+    assert not under, (
+        f"parts taller than the BNC plug nut's lowest mated edge ({kh:.2f} mm) inside its "
+        f"{kr:.2f} mm keep-out: {under}")
+    print(f"BNC nut keep-out: r={kr:.2f} mm round ({kx}, {ky}), parts over {kh:.2f} mm "
+          f"excluded -- clear")
 
 
 def self_check(b: Board, footprints: dict, sensor_ref: str, hole_refs: list[str]) -> None:
@@ -463,24 +902,38 @@ def main() -> int:
         footprints.update(sch.footprints)
         values.update(sch.values)
         role_refs[name] = refs
-    assert len(footprints) == 129, f"expected 129 unique component references, got {len(footprints)}"
+    # Derived from the netlist rather than a literal count: a hard-coded 129 (this board's
+    # real count when Task 10 first wrote this file) went stale silently the moment Phase 2
+    # added thirteen parts, firing this assert before placement even started rather than
+    # catching the actual defect -- a part present in a sheet generator (and so in `nets`,
+    # `footprints` above) but absent from one of this file's own placement lists below,
+    # which is invisible to a count check against `footprints` and only shows up once the
+    # written board is compared against the netlist (see tests/test_placement.py::
+    # test_every_netlist_component_is_placed_on_the_board). `nets` (parsed above from the
+    # same netlist) rather than a second parse_netlist(DEFAULT_NET_PATH) call -- same value,
+    # one read of the file.
+    expected = len(nets)
+    assert len(footprints) == expected, (
+        f"{len(footprints)} footprints placed against {expected} components in the "
+        "netlist -- a part is in a sheet generator but not in this file's placement list"
+    )
 
     b = Board(project="shook", width=W, height=H, sch_filename="shook.kicad_sch")
 
-    def lay(ref: str, x: float, y: float) -> None:
+    def lay(ref: str, x: float, y: float, rot: float = 0) -> None:
         """Place `ref` at (x, y), rot=0 (see module docstring, "PLACEMENT STRATEGY" --
         this is a pre-routing placement pass; Step 4's human router is free to reorient
         anything). Footprint/value come from the merged sheet-generator data above; nets
         come straight from the exported netlist's own {pad: net} map for this reference,
         or {} for a reference the netlist doesn't mention at all (shouldn't happen for
-        any of the 129 real components -- would happen for a mounting hole, which is why
-        those are placed via b.place() directly, not through this helper)."""
+        any real component -- would happen for a mounting hole, which is why those are
+        placed via b.place() directly, not through this helper)."""
         lib_id = footprints[ref]
         assert lib_id, f"{ref} has no footprint assigned"
         libname, modname = lib_id.split(":", 1)
         b.place(
             libname, modname, ref, values.get(ref, ""),
-            x, y, rot=0, pad_nets=nets.get(ref, {}),
+            x, y, rot=rot, pad_nets=nets.get(ref, {}),
         )
 
     # === Board outline =====================================================
@@ -495,7 +948,7 @@ def main() -> int:
         hole_refs.append(href)
         b.place(*MOUNTING_HOLE_FP, href, "M2 captive-bolt clearance", hx, hy, rot=0)
         footprints[href] = ":".join(MOUNTING_HOLE_FP)  # so real_bbox()/self_check() can
-        # look holes up the same way as every one of the 129 real components.
+        # look holes up the same way as every one of the real components.
 
     def bbox_of(ref: str) -> tuple[float, float, float, float]:
         lib, mod = footprints[ref].split(":", 1)
@@ -520,38 +973,213 @@ def main() -> int:
     sensor_rest = [
         *fr["sensor_c"], fr["jp_range"], fr["tp_temp"],
         fr["u_opamp"], *fr["vbias_r"], fr["vbias_c"], fr["opamp_byp_c"],
-        *fr["filter_r"], *fr["filter_c"],
+        *fr["filter_r"], *fr["filter_c"], *fr["rfi_r"], *fr["rfi_c"],
     ]  # everything on this sheet except U5 itself: decoupling, RANGE jumper, ACC_TEMP
     # test point, the quad op-amp realising the three HP stages plus its own bias/bypass
-    # network, and the three axis filter stages' own 2R+2C each -- one sorted shelf,
+    # network, the three axis filter stages' own 2R+2C each, and the Sec.4.4 axis RF
+    # filters (rfi_r/rfi_c, R14/R17/R20 + C16/C19/C22 -- Phase 2 Task 5) that sit right
+    # beside them on the same per-axis path -- one sorted shelf,
     # started clear below U5's own 8.4mm courtyard (which reaches to y=22.2) -- see
     # SENSOR_SHELF_Y0_MM's own comment, above, for what else this figure has to clear.
     y_sensor_end = shelf_fill(lay, footprints, sensor_rest, sx0, SENSOR_SHELF_Y0_MM, sx1 - sx0)
     assert y_sensor_end <= sy1, f"sensor region ran to y={y_sensor_end:.1f}, region ends {sy1}"
 
-    # === Detector + Output edge (all 54 of detector.kicad_sch's references) ===
-    # R45 (series), D5 (clamp) and J3 (BNC) -- floorplan.md's own "Output edge" -- are
-    # included in this SAME sorted shelf rather than packed separately: three small parts
-    # tacked onto an already-sorted 51-part pack cost far less board area than giving them
-    # their own region and paying shelf_fill()'s per-call row-wrap overhead a second time
-    # (see that function's own docstring for the measured effect of fragmenting one pack
-    # into several). "Protection at the connector" (floorplan.md's rationale) is about
-    # those three staying adjacent to each other, not about which call placed them, and
-    # tallest-first packing does not break adjacency within the input list.
+    # === Detector + Output edge (all 57 of detector.kicad_sch's references, was 54 before
+    # Phase 2 added FB1/C40/TP2 here -- see floorplan.md's Detector region row) ===
+    # R48 (series), FB1/C40 (Sec.4.3 ferrite/shunt, Phase 2 Task 4), D6 (clamp) and J3 (BNC)
+    # -- floorplan.md's own "Output edge" -- are included in this SAME sorted shelf rather
+    # than packed separately: small parts tacked onto an already-sorted pack cost far less
+    # board area than giving them their own region and paying shelf_fill()'s per-call
+    # row-wrap overhead a second time (see that function's own docstring for the measured
+    # effect of fragmenting one pack into several). "Protection at the connector"
+    # (floorplan.md's rationale) is about this group staying adjacent to each other, not
+    # about which call placed them, and tallest-first packing does not break adjacency
+    # within the input list. (R48/D6, not R45/D5: Phase 2 inserted parts ahead of both in
+    # generation order -- see floorplan.md's own renumbering note.)
+    #
+    # TP2 is the one exception -- see the reservation right after this shelf_fill() call.
     dt = role_refs["detector"]
     dx0, dy0, dx1, dy1 = REGION_DETECTOR
+
+    # THE THREE RMS CHANNELS ARE PACKED AS CLUSTERS, not as loose parts -- see
+    # ltc1966_cluster(). Each converter's three pin-local caps (input coupling, bias
+    # bypass, VDD bypass) travel with it; its film averaging cap `c_ave` (7.2 x 7.2 mm THT)
+    # stays out of the cluster, because it is on the RMS output node, not a pin-local bypass,
+    # and it is taller than the whole cluster -- the three ride together instead (film_bank).
+    _axis_c = dt["axis_c"]
+    assert len(_axis_c) == 4 * len(dt["ltc"]), (
+        f"expected (cc, c_b, c_ave, c_byp) per converter, got {_axis_c} for {dt['ltc']}")
+    _rms_clusters, _rms_film = [], []
+    for _i, _u in enumerate(dt["ltc"]):
+        _cc, _c_b, _c_ave, _c_byp = _axis_c[4 * _i:4 * _i + 4]
+        _rms_clusters.append(ltc1966_cluster(footprints, _u, _cc, _c_b, _c_byp))
+        _rms_film.append(_c_ave)
+    # THE SWAP MARKER'S SPDT TRAVELS WITH THE OUTPUT BUFFER (plan Task 4). Its common is
+    # BUF_IN, the buffer's +in (MCP6004 pin 12, the right-hand row of the SOIC-14), so it
+    # sits in a column at the buffer's right edge with its bypass cap and the MARK_V divider
+    # under it -- the 11.7 mm cluster still fits row 1 beside J3 and U_MAX. That pushes JP2
+    # (8.6 mm tall) out of row 1, where on its own it would lead row 2 and cost 3.3 mm of
+    # region height; turned 90 deg it is 3.5 mm tall and drops into a row of diodes instead
+    # (region end 39.56, was 39.42). A shunt header has no orientation requirement.
+    # THE THREE AVERAGING CAPS ARE ONE ROW (NP-F power Task 6). Their footprint grew from the
+    # W 4.5 mm placeholder to the WIMA MKS 2 2.2 uF body (7.7 mm courtyard square,
+    # gen_shook_detector.FOOTPRINT_C_AVE), which made them the tallest items after row 1.
+    # Packed loose, pad-spaced, the third met H3 (BOLT_XY_MM[2]) and was pushed past it, RV1
+    # wrapped, and the region ran to y=47.2 against 45.0. As one row_cluster, CLUSTER_GAP apart,
+    # the three end left of H3 and RV1 takes the far side of the hole on the same row. The
+    # three must match across axes (sheet note AVERAGING CAPACITOR BANK); side by side they
+    # also share one thermal environment.
+    film_bank = row_cluster(footprints, "averaging caps", [(c, 0) for c in _rms_film])
+    _cmp_byp, _sw_byp = dt["mark_byp_c"]
+    # THE BUFFER'S OWN LOW-PASS AND SERIES RESISTOR RIDE WITH IT (NP-F power Task 6). Packed
+    # loose, the 0603s of the output low-pass (`lpf`: R1 OUT_SUM->LPF_A, R2 LPF_A->LPF_B,
+    # C1 LPF_A->OUT_FILT, C2 LPF_B->AGND -- nets of U11's own pins 7-10, the bottom pin on
+    # each side) and the 100R series resistor (BUF_OUT, pins 13/14) were the shortest items in
+    # the list and landed in the region's LAST row, ~30 mm from the SOIC-14 they close a loop
+    # around; the first routing with the balancer's pads read correctly left LPF_B and
+    # SHOOK_OUT (and HP_Z, crossing the same rows) unrouted. Two layouts were routed and
+    # rejected, measured: the low-pass as a second column OUTSIDE the SPDT's left OUT_FILT and
+    # SWAP unrouted (the SPDT's far pin row boxed in); as a column BETWEEN U11 and the SPDT it
+    # routed completely but put the SPDT's centre 9.46 mm from U11's, over the 8.0 mm that
+    # keeps BUF_IN -- the buffer's high-impedance +input -- short
+    # (tests/test_placement_generator.py::test_the_marker_switch_sits_next_to_the_output_buffer).
+    # Under U11 does not fit either: two rows of 0603s under the SOIC-14 make the cluster
+    # 12.4 mm tall, taller than J3's 11.0, so it -- not J3 -- leads row 1 and J3 leaves the
+    # corner TP2's slot is reserved beside. So: ONE column at U11's right pin row, the SPDT at
+    # its head exactly where it was (columns are left-aligned, so its centre does not move),
+    # and the small parts two abreast beneath it -- top to bottom in U11's own pin order:
+    # the SPDT (BUF_IN, pin 12) with its bypass and the 100R series resistor (BUF_OUT, pins
+    # 13/14), the MARK_V divider, then the low-pass (LPF_B pin 10, OUT_FILT pins 8/9).
+    # 13.6 x 9.8 mm: under J3's 11.0, so row 1 is no taller. Being now taller than U10 (9.16),
+    # it packs before U10, directly right of J3's protection column -- which shortens the
+    # OUT_PROT run from the series resistor to the ferrite, the one trace the chain cannot
+    # avoid crossing row 1 with.
+    _lp_r1, _lp_r2, _lp_c1, _lp_c2 = dt["lpf"]
+    buffer_cluster = grid_cluster(footprints, f"{dt['u_sum']} buffer", [
+        [[dt["u_sum"]]],
+        [[dt["u_mark_sw"]], [_sw_byp, dt["r_series"]], list(dt["mark_r"]),
+         [_lp_r1, _lp_r2], [_lp_c1, _lp_c2]],
+    ])
+    jp_fs_turned = row_cluster(footprints, f"{dt['jp_fs']} turned", [(dt["jp_fs"], 90)])
     detector_items = [
-        *dt["ltc"], *dt["axis_r"], *dt["axis_c"],
+        *_rms_clusters, *dt["axis_r"], film_bank,
         dt["u_max"], *dt["max_d"], dt["r_bleed"], dt["max_byp_c"],
-        *dt["r_sum"], *dt["sumv_gain_r"], dt["u_sum"],
-        *dt["comb_r"], dt["rv_gain"], dt["r_fs"], dt["jp_fs"],
-        *dt["ped_r"], *dt["lpf"], dt["sum_byp_c"],
-        dt["r_series"], dt["d_clamp"], dt["j_bnc"],
-    ]
+        *dt["r_sum"], *dt["sumv_gain_r"], buffer_cluster,
+        *dt["comb_r"], dt["rv_gain"], dt["r_fs"], jp_fs_turned,
+        *dt["ped_r"], dt["sum_byp_c"],
+        dt["j_bnc"],
+    ]  # dt["tp_shield"] (TP2) and the connector-side protection column (the output clamp,
+    # the RF ferrite and its shunt cap) are NOT in this list -- see below.
+
+    # THE SHIELD-BOND PAD'S OWN SLOT, RESERVED BEFORE THIS SHELF PACKS (spec Sec.4.1;
+    # floorplan.md's "Phase 3 placement constraints"; Phase 3 Task 4). "One tie point...
+    # any second tie point silently recreates the loop" -- TP2 has to sit beside J3, not
+    # merely somewhere in the same region. Folded into detector_items with the other 55
+    # references, shelf_fill()'s tallest-first sort has no adjacency term at all and
+    # measurably put them 31.6mm apart (this task's own before-measurement; reproduced by
+    # putting tp_shield back into the list above and deleting this block).
+    #
+    # WHY THIS IS A RESERVED SLOT, NOT A JOINT CLUSTER LIKE THE DOUBLER'S (below). J3
+    # (11.0mm courtyard) is the SINGLE tallest item in the entire 57-reference detector
+    # list (verified directly: the next tallest, U10/U11, is 9.16mm), so shelf_fill()'s
+    # tallest-first sort places it first, unconditionally, at this region's own top-left
+    # corner -- true whether or not TP2 is in the same list. A first attempt pulled J3 OUT
+    # of detector_items to pack it jointly with TP2 (the reserve-then-pack technique the
+    # power corner's doubler cluster then used); that measurably cost 2.86mm of extra region height, not the sub-1mm this
+    # region can spend (floorplan.md's own "~0.6mm spendable" figure) -- because removing
+    # J3 shrank row 1's own height from 11.0mm to 9.16mm (U10/U11 becoming its tallest
+    # members instead), which shifted every later row up by that difference and changed
+    # which row lands on the H3 mounting hole, cascading into a measurably worse pack.
+    # Leaving J3 IN detector_items keeps row 1 at its real 11.0mm height and every row
+    # below it exactly where it already was; only TP2's own reserved slot is new.
+    j3_lib, j3_mod = footprints[dt["j_bnc"]].split(":", 1)
+    j3_x0, j3_y0, j3_x1, _j3_y1 = local_courtyard(j3_lib, j3_mod)
+    j3_x, j3_y = dx0 - j3_x0, dy0 - j3_y0  # derived, not typed -- (57.5, 8.5) today
+
+    tp_lib, tp_mod = footprints[dt["tp_shield"]].split(":", 1)
+    tp_x0, tp_y0, tp_x1, tp_y1 = local_courtyard(tp_lib, tp_mod)
+    # One pad-width past J3's own right edge, top-aligned to the same row -- exactly the
+    # slot shelf_fill() itself would give a second row-1 item placed right after J3.
+    tp_x = (j3_x + j3_x1) + 1.2 - tp_x0
+    tp_y = dy0 - tp_y0
+    tp_reserved = (tp_x + tp_x0, tp_y + tp_y0, tp_x + tp_x1, tp_y + tp_y1)
+
+    # THE CONNECTOR-SIDE PROTECTION COLUMN, UNDER TP2 (NP-F power Task 6). floorplan.md's
+    # "Output edge" rationale is protection AT THE CONNECTOR -- the clamp diode (SHOOK_OUT to
+    # both rails) and the Sec.4.3 RF ferrite and shunt cap -- yet packed loose the clamp was
+    # the tallest item of the diode row (~22 mm from J3) and the ferrite and shunt the
+    # shortest, in the last rows (~30 mm away). Stacked left-aligned under TP2, CLUSTER_GAP
+    # apart, all three sit beside the connector in J3's own row, in height row 1's 11 mm
+    # already pays for (TP2 3.5 + clamp 3.4 + ferrite 1.7 + shunt 1.46 + gaps = 10.5 mm).
+    # Taking the clamp out of the diode row also drops that row from 3.4 to 2.3 mm, which is
+    # what keeps this region inside the 41.0 mm the power corner can tolerate now that the
+    # averaging caps are their real 7.7 mm size (see film_bank above).
+    prot_slots = []
+    _y = tp_reserved[3]
+    for _ref in (dt["d_clamp"], dt["fb_out"], dt["c_out_rf"]):
+        _lib, _mod = footprints[_ref].split(":", 1)
+        _cx0, _cy0, _cx1, _cy1 = local_courtyard(_lib, _mod)
+        _x = tp_reserved[0] - _cx0
+        _py = _y + CLUSTER_GAP - _cy0
+        prot_slots.append((_ref, _x, _py, (_x + _cx0, _py + _cy0, _x + _cx1, _py + _cy1)))
+        _y = _py + _cy1
+    assert _y <= dy0 + (_j3_y1 - j3_y0), (
+        f"the protection column under TP2 reaches y={_y:.2f}, below J3's row (which ends at "
+        f"y={dy0 + _j3_y1 - j3_y0:.2f}) -- it would no longer sit beside J3")
+
+    # The coupling-nut keep-out round the BNC (see bnc_nut_keepout()): its axis is pad 1, the
+    # centre pin, which is this footprint's own origin. The reserved protection column under
+    # TP2 is inside it and is all shorter than the nut's lowest edge (checked board-wide by
+    # self_check_bnc_nut_keepout() after placement, not assumed here).
+    assert footprints[dt["j_bnc"]] == BNC_FOOTPRINT, footprints[dt["j_bnc"]]
+    nut_keepout = bnc_nut_keepout((j3_x, j3_y))
     y_detector_end = shelf_fill(
-        lay, footprints, detector_items, dx0, dy0, dx1 - dx0, obstacles=[hole_bbox(2)],
+        lay, footprints, detector_items, dx0, dy0, dx1 - dx0,
+        obstacles=[hole_bbox(2), tp_reserved, *(slot[3] for slot in prot_slots)],
+        keepouts=[(*nut_keepout, dt["j_bnc"])],
     )  # BOLT_XY_MM[2] == (78, 18) falls inside this region -- H3.
     assert y_detector_end <= dy1, f"detector region ran to y={y_detector_end:.1f}, region ends {dy1}"
+
+    # J3's REAL landing place, confirmed rather than assumed before TP2 is placed beside
+    # it: if a future footprint substitution ever makes J3 no longer the tallest detector
+    # item, it would land somewhere shelf_fill() chose instead of the corner this
+    # reservation assumed, and tp_reserved above would then guard the wrong square of
+    # board -- this is what catches that rather than silently mis-placing TP2 next to
+    # empty space (or into whatever the obstacle-avoidance routed into it instead).
+    assert b.ref_positions[dt["j_bnc"]][:2] == (round(j3_x, 3), round(j3_y, 3)), (
+        f"J3 landed at {b.ref_positions[dt['j_bnc']][:2]}, not the {(round(j3_x, 3), round(j3_y, 3))} "
+        f"this reservation assumed -- J3 is no longer the tallest item in detector_items, so "
+        f"TP2's reserved slot is no longer beside it"
+    )
+    lay(dt["tp_shield"], round(tp_x, 3), round(tp_y, 3))
+    for _ref, _x, _py, _box in prot_slots:
+        lay(_ref, round(_x, 3), round(_py, 3))
+    _tp_j3_d = math.dist(b.ref_positions[dt["tp_shield"]][:2], b.ref_positions[dt["j_bnc"]][:2])
+    assert _tp_j3_d < 15.0, (
+        f"TP2 (shield tie) is {_tp_j3_d:.2f}mm from J3's shell bond -- spec Sec.4.1 wants one "
+        f"co-located tie point, not a second ground reference at the far end of a trace. "
+        f"tests/test_placement_generator.py asserts the same threshold against the written "
+        f"board, independently of how this placement was produced."
+    )
+
+    # === Swap-marker hold timer (REGION_MARKER) ==============================
+    # Everything of the marker except the SPDT group above. See REGION_MARKER for why it is
+    # here and what it is kept clear of.
+    _ref_hi, _ref_lo, _ref_fb = dt["mark_sense_r"]
+    _hold_r, _hold_c = dt["hold_rc"]
+    _th_hi, _th_lo = dt["hold_th_r"]
+    hold_cluster = grid_cluster(footprints, "swap-marker hold timer", [
+        [[_hold_c], [dt["hold_d"]], [_hold_r, _th_hi]],
+        [[dt["u_mark_cmp"]], [_ref_hi, _ref_lo], [_ref_fb, _th_lo], [_cmp_byp]],
+    ])
+    # The rail-failure override (Task 5 ruling C1; see REGION_MARKER): the TLV7041 with its
+    # VBAT divider and bypass cap beside it.
+    rail_fail_cluster = ic_side_cluster(footprints, dt["u_rail_fail"], left_cols=[],
+                                        right_cols=[[*dt["rail_fail_r"], dt["rail_fail_c"]]])
+    mx0, my0, mx1, my1 = REGION_MARKER
+    y_marker_end = shelf_fill(lay, footprints, [hold_cluster, rail_fail_cluster], mx0, my0,
+                              mx1 - mx0)
+    assert y_marker_end <= my1, f"the marker hold timer ran to y={y_marker_end:.2f}, region ends {my1}"
 
     # === Power corner ========================================================
     # Its own y0 is chained off y_detector_end (+ a real gap) rather than a hand-picked
@@ -559,85 +1187,150 @@ def main() -> int:
     # actually needed above -- a fixed REGION_POWER top edge is exactly the kind of number
     # that silently stops being true the moment REGION_DETECTOR's own content (or the
     # obstacle it routes around) changes.
+    #
+    # NP-F POWER (2026-12-06, plan Task 2). The doubler cluster, the LDO's reserved slot
+    # beside it and the Sec.4.2 LC-radius asserts are gone with the doubler. What remains is
+    # one pack: the pack entry, ideal diode, holdover bank and balancer, the LDO (as a
+    # cluster with its own passives -- see ic_side_cluster()) and the reference, around H4.
     pw = role_refs["power"]
     px0, _py0_nominal, px1, py1 = REGION_POWER
     py0 = max(_py0_nominal, y_detector_end + 2.0)
 
-    # The doubler cluster's own footprint is computed and RESERVED first, anchored at
-    # this region's own far corner (max X, max Y -- diagonally opposite the sensor corner
-    # near the board origin, the farthest a part in this region can be from ACC_XY_MM).
-    # power_rest (below) is then packed with this box as an OBSTACLE, so it flows around
-    # the doubler rather than being stacked strictly beneath it -- stacking sequentially
-    # (pack power_rest first, place the doubler in the space left over) cost an extra
-    # ~7mm of otherwise-unnecessary height when this was tried: the doubler's own 4 parts
-    # don't need the full region width, and reserving its corner up front lets power_rest
-    # use the space beside it instead of only the space below it. See floorplan.md, "Why
-    # the doubler is in the far corner."
-    dbl_items = [pw["u_dbl"], *pw["dbl_c"], pw["d1"]]
-    dbl_boxes = [bbox_of(r) for r in dbl_items]
-    dbl_w = sum(b_[2] - b_[0] + 1.2 for b_ in dbl_boxes) - 1.2
-    dbl_h = max(b_[3] - b_[1] for b_ in dbl_boxes)
-    dbl_x0, dbl_y0 = px1 - dbl_w - 1.0, py1 - dbl_h - 1.0
-    dbl_reserved = (dbl_x0, dbl_y0, dbl_x0 + dbl_w + 1.0, dbl_y0 + dbl_h + 1.0)
+    # Two passes, the same reserve-then-pack pattern this file uses elsewhere. The tall
+    # strip -- the pack connector and the holdover bank (four 8.5 mm D8 cells and their
+    # balancer, one row_cluster) -- is RESERVED along the board's bottom edge first; every
+    # other power part then packs above it, around H4 and the sensor shelf's band. A single
+    # tallest-first pack puts the 10.4 mm balancer, J1 and the cells in the first row and
+    # leaves the bottom of the region to row-wrap waste: measured at 33 mm wide it ran to
+    # y=83.8, and at every boundary from x=45 to x=31 to y=72.4.
+    #
+    # Each IC's own passives travel with it as a Cluster, so the packer cannot scatter them:
+    # the LDO (ESR resistor and output cap at OUT, input cap and feedback divider at IN/FB),
+    # the ideal diode (P-FET with its controller and gate resistor, then the BSS138 return,
+    # the bleed that returns through it and the GND_SW clamp), the pack entry (TVS, then the ferrite and entry
+    # cap, then the sense divider), and the reference with its two caps.
+    ldo_cluster = ic_side_cluster(
+        footprints, pw["u_ldo"],
+        # LP2951 SOIC-8: OUT (1) is the top-left pin, IN (8) and FEEDBACK (7) the top-right
+        # two (TI SLVS582L pin diagram). The ESR resistor and output cap go left, at OUT; the
+        # input cap and the feedback divider go right, at IN and FEEDBACK.
+        left_cols=[[pw["ldo_esr_r"], pw["ldo_c"][1]]],
+        right_cols=[[pw["ldo_in_c"], pw["ldo_r"][0]], [pw["ldo_c"][0], pw["ldo_r"][1]]],
+    )
+    u_id, q_id, r_gs, q_gate = pw["ideal_diode"]
+    r_sense_hi, r_sense_lo, r_bleed = pw["pack_sense_r"]
+    id_cluster = ic_side_cluster(footprints, q_id, left_cols=[],
+                                 right_cols=[[u_id, r_gs], [q_gate, r_bleed],
+                                             [*pw["gnd_clamp"], *pw["gnd_snub"]]])
+    entry_cluster = ic_side_cluster(footprints, pw["tvs"], left_cols=[],
+                                    right_cols=[[pw["ferrite"], pw["entry_c"]],
+                                                [r_sense_hi, r_sense_lo]])
+    ref_cluster = ic_side_cluster(footprints, pw["u_ref"], left_cols=[], right_cols=[pw["ref_c"]])
+    bank_cluster = row_cluster(footprints, "holdover bank",
+                               [(pw["bank_bal"][0], 90), *((c, 0) for c in pw["bank_c"])])
 
-    power_rest = [
-        *pw["cell_conn"], pw["q1"], pw["pullup_r"],
-        pw["u_chg"], pw["ts_r"], pw["iset_r"], pw["vcell_c"], pw["chgstat_pu_r"], pw["vin_c"],
-        pw["u_ldo"], *pw["ldo_r"], pw["ldo_esr_r"], *pw["ldo_c"],
-        pw["u_ref"], *pw["ref_c"], *pw["vbusdet_r"],
-    ]  # everything on power.kicad_sch except the doubler cluster (above) and the two
-    # parts that physically belong on the Experimenter face instead (SW1, J2 -- floorplan.md).
+    band_items = [*pw["pack_conn"], bank_cluster]
+    band_h = max(bank_cluster.box[3] - bank_cluster.box[1],
+                 *(bbox_of(r)[3] - bbox_of(r)[1] for r in pw["pack_conn"]))
+    band_y0 = py1 - 0.5 - band_h   # 0.5 mm off the board edge, as REGION_EXPFACE's own shelf ends
+    y_band_end = shelf_fill(lay, footprints, band_items, px0, band_y0, px1 - px0)
+    assert y_band_end <= py1 - 0.5 + 1e-9, (
+        f"the pack-connector/bank strip wrapped (ends y={y_band_end:.2f}): REGION_POWER is "
+        f"{px1 - px0:.1f} mm wide and the strip needs one row"
+    )
+    _band_boxes = [real_bbox(b, footprints, r) for r in
+                   (*pw["pack_conn"], *pw["bank_bal"], *pw["bank_c"])]
+    band_reserved = (min(bx[0] for bx in _band_boxes) - 1.2, min(bx[1] for bx in _band_boxes) - 1.2,
+                     max(bx[2] for bx in _band_boxes) + 1.2, max(bx[3] for bx in _band_boxes) + 1.2)
+
+    power_items = [*pw["inrush"], id_cluster, ldo_cluster, entry_cluster, ref_cluster]
+    # Everything on power.kicad_sch except SW1, which floorplan.md places on the
+    # Experimenter face (see exp_items below), and the strip above.
+    power_obstacles = [hole_bbox(3), band_reserved]  # BOLT_XY_MM[3]==(78,52) (H4)
+    if px0 < REGION_SENSOR[2]:
+        # This region starts left of REGION_SENSOR's right edge, so for x < sx1 it shares a
+        # column with the sensor shelf, which ends at y_sensor_end -- below this region's
+        # own py0. Keep out of that band by the same 0.5 mm REGION_EXPFACE keeps (its ey0).
+        power_obstacles.append((REGION_SENSOR[0], REGION_SENSOR[1], REGION_SENSOR[2],
+                                y_sensor_end + 0.5))
     y_power_end = shelf_fill(
-        lay, footprints, power_rest, px0, py0, px1 - px0,
-        obstacles=[hole_bbox(3), dbl_reserved],  # BOLT_XY_MM[3]==(78,52) (H4) + the doubler
+        lay, footprints, power_items, px0, py0, px1 - px0, obstacles=power_obstacles,
     )
+    assert y_power_end <= band_reserved[1], (
+        f"the power parts above the bank strip ran to y={y_power_end:.2f}, into the strip's "
+        f"reservation at y={band_reserved[1]:.2f}"
+    )
+    y_power_end = y_band_end
     assert y_power_end <= py1, f"power region ran to y={y_power_end:.1f}, region ends {py1}"
-    assert dbl_y0 >= py0, (
-        f"doubler cluster at y={dbl_y0:.1f} starts above this region's own top ({py0:.1f}) "
-        f"-- REGION_POWER is too short for both power_rest and the doubler"
-    )
-    shelf_fill(lay, footprints, dbl_items, dbl_x0, dbl_y0, dbl_w + 1.0)
 
     # === Experimenter face (nothing here faces the animal) ==================
     ind = role_refs["indicators"]
-    ex0, ey0, ex1, ey1 = REGION_EXPFACE
+    ex0, _ey0_nominal, ex1, ey1 = REGION_EXPFACE
+    # Its own y0 is chained off y_sensor_end (+ a real gap), the same pattern REGION_POWER
+    # already uses against y_detector_end, above, and for the same reason: REGION_SENSOR and
+    # REGION_EXPFACE share a Y-band (see this module's own REGION_* comments) with only a
+    # sliver of nominal overlap tolerance between them. 0.5 is a packing buffer, not the
+    # real safety net: self_check() below verifies every real courtyard pairwise.
+    ey0 = max(_ey0_nominal, y_sensor_end + 0.5)
 
-    # J2 is RESERVED at the board edge before anything else here is packed, the same
-    # pattern as the doubler cluster above and for a stronger reason: its position is not a
-    # packing preference, it is a constraint the footprint itself states. J2 is a HORIZONTAL
-    # receptacle -- the plug arrives parallel to the board -- so its mouth has to be on the
-    # outline or no plug can reach it. shelf_fill() packed it as an ordinary part until
-    # 2026-08-15 and left it 14.95mm inside the edge, which no ERC, DRC or test could see
-    # (see board_edge_local_y(), and tests/test_placement.py for the general assertion).
+    # The three gauge LEDs (gauge_led, value APT3216SGC) get their OWN dedicated
+    # shelf_fill() run and are then RESERVED, so exp_items packs around them: adjacent in
+    # iteration order is not adjacent in placed position, and folded into exp_items they
+    # can straddle an obstacle and strand one segment away from the rest. A dedicated call
+    # is what makes "one bar behind one cutout" (floorplan.md) a property of the placement.
+    # ind["gauge_led"] is in GAUGE_CHANNELS order, i.e. ascending designator order.
     #
-    # The Y is DERIVED from the footprint's own marker, never typed as a literal: if the
-    # footprint is ever swapped the number follows it instead of silently becoming wrong,
-    # which is exactly how the J3 BNC change went wrong once already.
-    j2_ref = pw["j2"]
-    j2_lib, j2_mod = footprints[j2_ref].split(":", 1)
-    j2_edge_y = board_edge_local_y(j2_lib, j2_mod)
-    assert j2_edge_y is not None, (
-        f"{j2_ref} ({j2_lib}:{j2_mod}) draws no board-edge marker, so this reservation "
-        f"cannot know where its mating face is. If it is now a VERTICAL receptacle it no "
-        f"longer needs one -- pack it with exp_items again and delete this block."
+    # NP-F POWER (2026-12-06): the bar was four LEDs -- the charge-status LED made the
+    # fourth -- reserved in the band J2 (the USB-C receptacle, itself reserved at the board
+    # edge) occupied. J2 and the charge-status LED left with USB charging. The bar keeps the
+    # same place on the panel -- this region's bottom-left corner, 0.5 mm off the board edge
+    # -- now derived from the region and the LED's own courtyard instead of from J2's.
+    led_run = list(ind["gauge_led"])
+    _led_h = max(bbox_of(r)[3] - bbox_of(r)[1] for r in led_run)
+    led_y0 = ey1 - 0.5 - _led_h
+    shelf_fill(lay, footprints, led_run, ex0, led_y0, ex1 - ex0, obstacles=[hole_bbox(1)])
+    # H2 (BOLT_XY_MM[1], y 49.55..54.45) is far above this band; passed anyway so a footprint
+    # change that moves the bar cannot silently land a LED on the hole.
+    _led_boxes = [real_bbox(b, footprints, r) for r in led_run]
+    assert all(bx is not None for bx in _led_boxes), "a gauge LED draws no courtyard"
+    led_reserved = (min(bx[0] for bx in _led_boxes) - 1.2, min(bx[1] for bx in _led_boxes) - 1.2,
+                    max(bx[2] for bx in _led_boxes) + 1.2, max(bx[3] for bx in _led_boxes) + 1.2)
+    assert (min(bx[0] for bx in _led_boxes) >= ex0
+            and max(bx[2] for bx in _led_boxes) <= ex1
+            and max(bx[3] for bx in _led_boxes) <= ey1), (
+        f"the gauge-LED bar's own courtyards span x {min(bx[0] for bx in _led_boxes):.2f}.."
+        f"{max(bx[2] for bx in _led_boxes):.2f}, y to {max(bx[3] for bx in _led_boxes):.2f} -- "
+        f"outside REGION_EXPFACE ({ex0}, {ey0:.2f}, {ex1}, {ey1})"
     )
-    j2_x0, j2_y0, j2_x1, j2_y1 = footprint_courtyard(j2_lib, j2_mod)
-    j2_at_y = H - j2_edge_y            # mating face flush with the board's own outline
-    j2_at_x = ex0 - j2_x0 + 24.0       # inboard of SW1's corner, clear of the H2 obstacle
-    lay(j2_ref, round(j2_at_x, 3), round(j2_at_y, 3))
-    j2_reserved = (j2_at_x + j2_x0 - 1.2, j2_at_y + j2_y0 - 1.2,
-                   j2_at_x + j2_x1 + 1.2, j2_at_y + j2_y1 + 1.2)
+    # "One bar behind one cutout" asserted HERE as well as in tests/test_placement_generator.py,
+    # resolved through role_refs, never typed designators.
+    _led_xy = [b.ref_positions[r][:2] for r in led_run]
+    assert len({round(y, 6) for _x, y in _led_xy}) == 1, (
+        f"the gauge LEDs are on {len({round(y, 6) for _x, y in _led_xy})} different rows "
+        f"({_led_xy}) -- they are meant to read as one bar, not as separate indicators"
+    )
+    _led_span = max(x for x, _y in _led_xy) - min(x for x, _y in _led_xy)
+    assert _led_span < 25.0, f"the gauge LEDs span {_led_span:.2f}mm in x, not one bar"
 
+    # The gauge comparator with its twelve 0603s (VBAT_SENSE divider, bypass, threshold
+    # ladder, LED series resistors) in columns beside it, one Cluster -- five to a column,
+    # which is what fits the SOIC-14's own 9.16 mm courtyard height. Packed loose, eleven
+    # 0603s cost this region two extra rows it does not have once REGION_POWER takes the
+    # width the holdover bank needs (see REGION_POWER).
+    gauge_smalls = [*ind["vbat_sense_r"], ind["gauge_byp_c"], *ind["gauge_ref_r"],
+                    *ind["gauge_led_r"]]
+    gauge_cluster = ic_side_cluster(
+        footprints, ind["u_gauge"], left_cols=[],
+        right_cols=[gauge_smalls[i:i + 5] for i in range(0, len(gauge_smalls), 5)],
+    )
     exp_items = [
-        pw["switch"][0], *pw["cc_r"], pw["vbus_in_c"],                 # SW1 + J2's CC/bypass
-        ind["test_btn"], ind["u_gauge"], *ind["vbat_sense_r"], ind["gauge_byp_c"],  # SW2 + gauge comparator
-        *ind["gauge_led"], *ind["gauge_ref_r"], *ind["gauge_led_r"],   # 3x gauge LED + R
-        ind["chg_r"], *ind["chg_led"],                                  # charge-status LED
-        ind["usb_base_r"], ind["q_usb"], ind["usb_led_r"], *ind["usb_led"],  # USB-CONNECTED LED
-    ]  # J2 itself is placed above, at the edge -- it is no longer packed here.
+        pw["switch"][0],   # SW1: a power-sheet part that floorplan.md places on this face
+        ind["test_btn"], gauge_cluster,   # SW2 (TEST) + the gauge comparator and its passives
+        # -- the LEDs themselves are led_run, above, not this list.
+    ]
     y_exp_end = shelf_fill(
         lay, footprints, exp_items, ex0, ey0, ex1 - ex0,
-        obstacles=[hole_bbox(1), j2_reserved],
+        obstacles=[hole_bbox(1), led_reserved],
     )  # BOLT_XY_MM[1] == (24, 52) falls inside this region -- H2.
     assert y_exp_end <= ey1, f"experimenter-face region ran to y={y_exp_end:.1f}, region ends {ey1}"
 
@@ -654,9 +1347,10 @@ def main() -> int:
     PCB_PATH.write_text(board_text)
     print(f"wrote {PCB_PATH} ({PCB_PATH.stat().st_size} bytes)")
     print(f"{len(b.net_codes) - 1} nets, {len(b.footprints_text)} footprints placed "
-          f"(129 components + {len(hole_refs)} mounting holes)")
+          f"({expected} components + {len(hole_refs)} mounting holes)")
 
     self_check(b, footprints, u_sensor, hole_refs)
+    self_check_bnc_nut_keepout(b, footprints, role_refs["detector"]["j_bnc"])
 
     # Read the file back and re-measure the one distance this whole task's coupling
     # depends on -- see module docstring and gen_mule_pcb.py's own precedent ("measures

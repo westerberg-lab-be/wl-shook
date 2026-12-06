@@ -48,7 +48,8 @@ circuit off of.
 - **`hardware/shook/fp-lib-table`** — the footprint-side equivalent: `Resistor_SMD`,
   `Capacitor_SMD`, `Diode_SMD`, `Package_SO` (SOIC/TSSOP, the finest pitch the BOM allows),
   `Package_TO_SOT_SMD` (regulators and the precision reference), `Connector_Coaxial` (the BNC
-  output), `Connector_USB` (the USB-C charge port), plus a `wl-shook` entry for this project's
+  output), `Connector_USB` (the USB-C charge port, removed with NP-F power on 2026-12-06 — no
+  footprint on the board uses it now), plus a `wl-shook` entry for this project's
   own footprints (the ADXL354C's castellated LCC, at minimum). Extend it the same way, as later
   sheets place parts in package families not yet listed here.
 - **`hardware/lib/wl-shook.kicad_sym`** and **`hardware/lib/wl-shook.pretty/`** — this project's
@@ -286,6 +287,7 @@ mathematics, and the calibration procedure are in spec §3, §4 and §8 — not 
 | Output impedance | 100 Ω series, protected |
 | Polarity | Non-inverted |
 | Grounding | Floating — battery only, no supply drawn from the rig |
+| Swap marker (added 2026-12-06) | 0.125 V nominal (≈124 mV realized) ± 25 mV while no NP-F pack is seated and for ~2 s (1.5–3.0 s worst case) after one is — `docs/interface-note.md`; NP-F spec §6 |
 
 ## Regenerating
 
@@ -302,7 +304,11 @@ kicad-cli sch erc --exit-code-violations -o hardware/shook/erc.rpt hardware/shoo
 ```
 
 Each `gen_*.py` above is deterministic and idempotent (safe to re-run after any edit to the
-generator itself) but is NOT idempotent across a `kicad-cli sch upgrade` in between: upgrade
+generator itself). **The board is byte-reproducible end to end** — place, route, fill, fill
+writes the same file every time — because `kicad_pcb.uid(key)` keys each board UUID on content;
+pcbnew sorts by UUID on save, so random UUIDs used to reshuffle the file on every run. (The
+schematic side still mints random UUIDs in `kicad_sch.uid()`; that was not changed.) The
+schematic generators are NOT idempotent across a `kicad-cli sch upgrade` in between: upgrade
 rewrites the file in place (bumping its version string, reformatting some whitespace, and
 re-ordering sibling `(sheet ...)` blocks arbitrarily) — re-running `gen_shook.py` after upgrading
 overwrites that rewrite with fresh generator output again, which is fine, just not a no-op diff.
@@ -344,14 +350,27 @@ kicad-cli pcb export drill -o hardware/shook/fab/ hardware/shook/shook.kicad_pcb
 #       chosen on a parameter that is NOT their headline value -- L2 and FB1 on DCR
 #       (the +5V5 headroom budget and the published 100ohm output impedance), L1 on DC
 #       current rating (its return winding carries the full ~500mA charge current).
+#       [2026-12-06: NP-F power removed L1, L2 and the USB charge path; the columns stay
+#       because FB1 (current rating, impedance) and FB2 (DCR) still use them.]
 #       tests/test_bom.py asserts those properties exist on the SCHEMATIC; without these
 #       two fields the artifact a purchaser actually reads carried no limit at all.
-# The command below is the one that produced the committed shook-bom.csv (eleven columns).
+#   (6) NP-F power (2026-12-06) added parts chosen on parameters the eleven columns did not
+#       carry: the holdover cells on DC ESR and leakage (the hold time and the OFF drain are
+#       derived from them; their 2.7 V rating goes in Voltage), the entry TVS on standoff
+#       and clamp voltage, the entry ferrite on its impedance floor. ESR_max, I_leak_max,
+#       V_standoff, V_clamp_max and Z_min carry them; tests/test_bom.py reads them back out
+#       of the CSV and compares them to hardware/gen/npf_budget.py.
+#   (7) --group-by Value,Footprint merges parts that share both but not a part number. NP-F
+#       power Task 6 gave the three LTC1966 averaging caps the WIMA MKS 2 2.2uF body the swap
+#       marker's hold cap already used; grouped on Value,Footprint the four became one row
+#       carrying the hold cap's MPN, 63V rating and both Dielectric notes -- a purchasing row
+#       claiming a part number for three parts that have none. MPN joins the grouping key.
+# The command below is the one that produced the committed shook-bom.csv (sixteen columns).
 # Re-run it after ANY schematic regeneration; do not reach for a shorter form.
 kicad-cli sch export bom \
-  --fields "Reference,Value,Tolerance,Voltage,Dielectric,DCR_max,I_rated_min,Footprint,MPN,Manufacturer,QUANTITY" \
-  --labels "Reference,Value,Tolerance,Voltage,Dielectric,DCR_max,I_rated_min,Footprint,MPN,Manufacturer,Qty" \
-  --group-by Value,Footprint \
+  --fields "Reference,Value,Tolerance,Voltage,Dielectric,DCR_max,I_rated_min,ESR_max,I_leak_max,V_standoff,V_clamp_max,Z_min,Footprint,MPN,Manufacturer,QUANTITY" \
+  --labels "Reference,Value,Tolerance,Voltage,Dielectric,DCR_max,I_rated_min,ESR_max,I_leak_max,V_standoff,V_clamp_max,Z_min,Footprint,MPN,Manufacturer,Qty" \
+  --group-by Value,Footprint,MPN \
   -o hardware/shook/shook-bom.csv hardware/shook/shook.kicad_sch
 ```
 
@@ -362,21 +381,34 @@ lock files, the footprint-info cache — not fab outputs.
 
 ## Routing (Task 11 Step 4)
 
-Four steps, and **the order matters** — each one's output is the next one's input, and
-skipping the fill makes the DRC report meaningless rather than merely incomplete.
+**The order matters** — each step's output is the next one's input, and skipping a fill makes
+the DRC report meaningless rather than merely incomplete.
+
+> **Do NOT run `kicad-cli pcb upgrade` between placement and routing.** The "Regenerating"
+> section above and `gen_shook_pcb.py`'s own prerequisite list both end with an upgrade, and
+> both are right about a **placement-only** workflow. Concatenating them with this sequence is
+> not, and it cost Phase 3 Task 9 a complete route. An upgrade (like a pcbnew re-save) deletes
+> the board's numeric `(net <code> "<name>")` table — measured: 97 rows before, 0 after — and
+> gives every footprint its own `(embedded_fonts no)` line. The router writes net references as
+> *codes* and injects copper before that same marker, so on an upgraded board it would write
+> invented codes and inject the copper **inside the first footprint**. Both are now asserted
+> against (`assert_freshly_generated()` before the route; `inject_copper()`'s line-anchored,
+> uniqueness-checked marker), so this fails loudly instead of producing a plausible wrong board
+> — but the fix is to route the file `gen_shook_pcb.py` writes. `fill_zones.py` brings the board
+> to the current format afterwards anyway.
 
 ```bash
 python3 hardware/gen/gen_shook_pcb.py          # placement (wipes any existing copper)
-python3 -u hardware/gen/shook_router.py        # tracks, vias, the AGND zone outline. ~30-45 min
+python3 -u hardware/gen/shook_router.py        # tracks, vias, the two AGND plane outlines
 #            ^^ -u matters: without it Python buffers stdout when redirected to a log,
-#               so a 40-minute run shows nothing at all until it finishes
+#               so the whole run shows nothing at all until it finishes
 
-# fill the pour with KiCad's OWN filler -- note the interpreter
+# fill both planes with KiCad's OWN filler -- note the interpreter
 /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/3.9/bin/python3 \
     hardware/gen/fill_zones.py
 
-# reconnect any ground drop the signal routing stranded on a pour fragment, then RE-FILL
-python3 hardware/gen/stitch_ground_islands.py
+# NO STITCH PASS on the 4-layer board -- see below. The second fill still runs: it keeps the
+# documented order, it is cheap, and a no-op fill proves the board is stable under one.
 /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/3.9/bin/python3 \
     hardware/gen/fill_zones.py
 
@@ -386,23 +418,41 @@ python3 -c "import sys; sys.path.insert(0,'hardware/gen'); \
   print(r.write_routing_report(drc_json=Path('/tmp/drc.json')))"
 ```
 
-**Why the stitch pass, and why it needs the fill before it.** A pour on a two-layer board is not
-a plane — it is whatever copper survives between the bottom-layer tracks, and those tracks cut
-it. Here they cut it into eight pieces: one body of ~4656 mm² and seven fragments of
-0.6–24.6 mm². Ground vias are dropped **before** the signals (a via needs its own spot on both
-layers; five AGND pads had no path to the plane when drops went last), which means they are
-dropped onto an empty `B.Cu` — and the signals routed afterwards slice the plane out from under
-vias that were perfectly placed at the time. A drop left on a 10 mm² island is an **open
-circuit on a ground pad**, and the pour makes it invisible: the board looks connected in every
-rendering. `stitch_ground_islands.py` reads the polygons KiCad *actually* filled — not a
-prediction — which is why it has to run after a fill, and why a second fill has to follow it.
+**Why there is no stitch pass any more, and what replaced believing it.** On the two-layer board
+a pour was not a plane — it was whatever copper survived between the bottom-layer tracks, and
+those tracks cut it into eight pieces: one body of ~4656 mm² and seven fragments of 0.6–24.6 mm².
+A ground via left on a 10 mm² island was an **open circuit on a ground pad** that every rendering
+showed as connected, and `stitch_ground_islands.py` repaired it from the polygons KiCad *actually*
+filled. *(Pointing the new `zone_fill_summary()` at the committed Phase 1 board reports **7**
+polygons — one body of 4678.9 mm² and six fragments of 0.6–24.6 mm² — because that board is the
+POST-stitch state. The eight-piece count above is what the pass was handed. Recorded because it
+is also the proof that the new parser can see fragmentation at all: a "1 polygon per plane" result
+below is a measurement, not a function that can only ever answer one.)*
 
-**Why the fill is not optional.** `AGND` is carried by a pour, not by tracks — 22% of every
-connection on this board. `shook_router.py` emits the zone as an outline with no fill polygons
-on purpose: computing a fill is a polygon boolean against every pad, track and via on the
-layer, and a hand-rolled version silently produces almost-right copper, which is the worst
-possible outcome for a ground plane. KiCad ships `pcbnew` as an importable module, so
-`fill_zones.py` runs the same filler the GUI's *Edit ▸ Fill All Zones* does.
+Task 6 moved the planes to `In1.Cu`/`In2.Cu`, which the router never routes on (spec §5.1), so
+nothing cuts them. Two things follow. First, the stitcher has nothing to repair. Second — and
+this is why it is skipped rather than merely redundant — **it is layer-blind**: its
+`filled_islands()` pools every `filled_polygon` from the first `(zone` to end-of-file and
+discards the layer, so with two zones it calls the smaller *plane* a fragment of the larger one
+and tries to stitch two layers that were never disconnected. The same applies to the router's own
+`repair_pour_islands()`, now gated off behind `REPAIR_POUR_ISLANDS = False`.
+
+**Neither was taken on trust.** `routing.md`'s *"Ground planes as filled"* table is generated on
+every routing change by `zone_fill_summary()` — layer-aware, per zone — and states how many
+polygons each plane filled as. One polygon per plane means continuous copper and nothing to
+stitch; more than one would falsify the argument above and is a stop-and-investigate, not a
+thing to run a layer-blind tool at. Read that table rather than this paragraph.
+
+**Why the fills are not optional.** They are load-bearing for *connectivity*: `AGND` is a pour
+net, not a tracked one. Each SMD ground pad gets only a short stub and a via down to the planes,
+so **without a filled plane every SMD ground pad is open** — never plot gerbers from an unfilled
+board. (This paragraph used to say the opposite — that every net including `AGND` was tracked and
+the board was complete without the planes. It was never true of this router.) They are also
+load-bearing for *verification*. `shook_router.py` emits both zones as outlines with no fill
+polygons on purpose — computing a fill is a polygon boolean against every pad, track and via on
+the layer, and a hand-rolled version silently produces almost-right copper, the worst possible
+outcome for a ground plane. KiCad ships `pcbnew` as an importable module, so `fill_zones.py`
+runs the same filler the GUI's *Edit ▸ Fill All Zones* does.
 
 `kicad-cli pcb drc` does **not** fill zones. Run it on an unfilled board and it reports every
 ground via as dangling and every ground pad as unconnected — a report structurally incapable of
@@ -423,7 +473,8 @@ from the router's own tallies — the two can disagree, and did.
 **do not proceed to Task 10 (layout) without design-review.md's own Sign-off section
 completed by a person**, per the plan. The review carries forward every still-open item from
 Tasks 0a/3–8 that bears on ordering or layout (the MSOP-8-vs-"SOIC/TSSOP" reading, the
-unverified switch throw-pairing, the still-provisional gauge thresholds) rather than treating a
+unverified switch throw-pairing — moot since NP-F power replaced the switch on 2026-12-06 — the
+still-provisional gauge thresholds) rather than treating a
 clean ERC/test run as the whole story — see that file directly rather than a summary here.
 **ADXL354 pin-1 handedness was on that list and is now closed** (row 11, resolved 2026-08-15
 against ADI's own eval-board design files; see "Pin 1 orientation" above) — it was the only

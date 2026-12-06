@@ -7,7 +7,7 @@ dependencies = []
 
 [project.optional-dependencies]
 cad = ["build123d>=0.5"]
-dev = ["pytest>=8.0", "build123d>=0.5"]
+dev = ["pytest>=8.0", "build123d>=0.5", "numpy"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -18,3 +18,4 @@ include = ["wl_shook*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["committed_board: reads hardware/shook/shook.kicad_pcb or routing.md, so it is stale while the schematic is ahead of the board (Tasks 2–5)"]

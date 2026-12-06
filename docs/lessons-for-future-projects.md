@@ -448,7 +448,16 @@ bounds it; a single-obstacle ablation identifies it.
 
 ---
 
-## 7. The ground pour is not a plane, and the thing that fixes routing is what breaks it
+## 7. The ground pour is not a plane — on two layers
+
+> **Scope, added 2026-09-13 after this board moved to four layers.** Everything in this section is
+> true *of a two-layer stackup*, and it is the reason two separate repair mechanisms were built.
+> On four layers with poured inner planes the premise is void — nothing routed can cut a layer
+> nothing routes on — and both mechanisms become dead weight, one of them actively harmful. The
+> bound is at the end of the section. **The lesson is not "this was wrong"; it is "check which
+> stackup your lesson was learned on before carrying it forward."** Neither repair mechanism
+> announced that it had stopped being necessary; both went on firing, and one went on reporting
+> failures that were not failures.
 
 On a two-layer board the pour is **whatever copper survives between the bottom-layer tracks**.
 Here they cut it into **eight pieces**: one body of 4656 mm² and seven fragments of 0.6–24.6 mm².
@@ -491,6 +500,16 @@ file the pipeline generates is wrong for the same file after another tool re-sav
   wrote exactly one. After the layout tool re-saved the board there were **134** — one inside
   every footprint — and the first match was inside a connector. The assert passed, the write
   succeeded, and the file was unloadable.
+- **And the worse variant of the same bug: an anchor that is a SUBSTRING of a longer form.** The
+  fix for the above still matched on text. A footprint's own indented `\t\t(embedded_fonts no)`
+  *contains* the board-level `\t(embedded_fonts no)`, so the "safe" anchor matched inside the
+  first footprint anyway — and 1402 segments, 450 vias and both ground planes were written one
+  level deep inside it. **This time nothing was unloadable.** The board opened, both zone fills
+  succeeded, DRC ran and reported no new class of error, and the guard written specifically to
+  catch this passed, because it too was a substring test. It was found only by someone reading
+  the file. The general form: **anchor on a parse, or at minimum on a line-anchored pattern —
+  never on a bare `in` against text you did not write.** A containment test cannot distinguish a
+  thing from a thing nested inside another thing, and indentation is exactly that difference.
 - **Identifier tables vanish.** Copper is written as `(net 66)` by the generator and
   `(net "SUMV_AVG")` by the tool. A re-saved board has **zero** top-level net declarations — the
   numeric table is gone — so an appended bare code resolves to whatever that number now means.
@@ -572,9 +591,15 @@ Ordered so the expensive-to-reverse checks come before the work that depends on 
    routing attempt.
 6. **Routing: preferred layer directions from the first attempt.** Measure against DRC. Add
    nothing else until you have measured.
-7. **Fill the planes, check the pour is ONE region, repair, fill again, then DRC.** A pour is not
-   a plane — bottom-layer tracks cut it into islands, and a ground via on an island is an open
-   circuit the pour hides. Generate the report *from the board*, never from the router's tallies.
+7. **Fill the planes, check each plane filled as ONE region, fill again, then DRC.** On two
+   layers a pour is not a plane — bottom-layer tracks cut it into islands, and a ground via on an
+   island is an open circuit the pour hides, so a repair pass belongs between the fills. On four
+   layers with poured, never-routed inner planes no *track* can cut them, so on this board it did
+   not happen — but it is not impossible: anti-pads around a dense via field can merge into a
+   slot that splits a plane. The repair pass should still be *removed* rather than left running
+   (see §7's scope note), because the per-plane polygon count below is the real guard. Either way the **check** is the step that
+   matters and it is cheap: count the filled polygons per zone, layer-aware, and make it an
+   assertion. Generate the report *from the board*, never from the router's tallies.
 8. **Procurement check with real part numbers** — it will find BOM defects nothing else can, such
    as through-hole part numbers on SMD footprints, or a jumper with no shunt on the BOM.
 9. **Bring-up checks that name what has never been measured**, and be explicit that analysis is
@@ -589,8 +614,12 @@ Included because a lessons document that only lists wins is itself a check that 
 - **Nothing has been fabricated, assembled or measured.** Every figure is derived or from a
   datasheet. Not one is a measurement.
 - **PathFinder was not made to work** — right algorithm, unresolved implementation.
-- **39 DRC unconnected items remain** on the routed board, and my fanout implementation is a known
-  net negative.
+- **My fanout implementation is a known net negative.** (The 4-layer board's last unconnected
+  item, `RMSIN_Y`, is closed — and how is a lesson of its own: it was diagnosed as congestion,
+  correctly, on the evidence that every net routes alone on an empty board. That evidence rules
+  out a router bug; it does not rule out *placement causing the congestion*. A shelf packer with
+  no adjacency term had put the net's coupling cap 5.5 mm off its own pin. Moving the cap closed
+  it. When one net fails in a dense region, measure its pads' distance before tuning the router.)
 - **No battery cell has been chosen**, which keeps the gauge thresholds provisional and the runtime
   estimate unanchored.
 - **One supply-stability question passes on analysis only.** Nothing has measured the loop.

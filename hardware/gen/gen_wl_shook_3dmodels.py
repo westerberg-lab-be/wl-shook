@@ -1,5 +1,6 @@
 """Generator for hardware/lib/wl-shook.3dshapes/ADXL354_LCC14.step -- the 3D body for the
-one custom footprint on this board (Task 11 Step 3b).
+one custom footprint on this board (Task 11 Step 3b) -- and, since NP-F power Task 6, for
+SW_Slide_SPDT_E-Switch_EG1218.step (see build_eg1218() at the end).
 
 WHY THIS IS GENERATED RATHER THAN DOWNLOADED
 
@@ -195,19 +196,79 @@ def self_check(part) -> None:
     )
 
 
+# ---------------------------------------------------------------------------
+# E-Switch EG1218 SPDT slide switch -- SW1, the main power switch since NP-F power
+# (2026-12-06). No stock KiCad model exists for it (KiCad 10.0.5 ships EG1224/EG2219, both
+# right-angle), and the board-wide test that every real component carries a 3D body
+# (tests/test_footprint.py) found it bodiless at NP-F power Task 6. Same discipline as the
+# ADXL354 above: dimensions from E-Switch drawing P040040 Rev C (10/30/07), the source
+# npf_budget.PARTS["sw1"] and gen_wl_shook_footprints.py's EG1218_* constants cite. The
+# footprint's own constants are imported, not retyped, so the body cannot drift from the land
+# pattern it sits on. Leads are not modelled: the drawing's terminal length is not needed for
+# a render or for anything above the board.
+# ---------------------------------------------------------------------------
+from gen_wl_shook_footprints import (  # noqa: E402
+    EG1218_BODY_L, EG1218_BODY_W, EG1218_PITCH,
+)
+
+EG1218_STEP_NAME = "SW_Slide_SPDT_E-Switch_EG1218.step"
+EG1218_BODY_H = 5.40        # VERBATIM  body height, side view
+EG1218_ACT_H = 2.00         # VERBATIM  actuator height above the body
+EG1218_ACT_W = 1.00         # DERIVED   the actuator slot's width as the footprint's F.Fab
+#                           #           draws it (gen_wl_shook_footprints.build_eg1218()).
+EG1218_ACT_L = 2.00         # APPROXIMATED. The knob's own length along the slot is not
+#                           #           dimensioned here; drawn at its mid-travel position,
+#                           #           centred on terminal 2. Height, not length, is what a
+#                           #           lid clearance check needs, and the height is verbatim.
+
+
+def build_eg1218():
+    """Body centred on terminal 2 (the footprint's own convention), sitting on z=0, with the
+    actuator on top. The footprint origin is terminal 1, so the body centre is at
+    x = EG1218_PITCH."""
+    from build123d import Align, Box, Pos
+
+    a = (Align.CENTER, Align.CENTER, Align.MIN)
+    body = Pos(EG1218_PITCH, 0, 0) * Box(EG1218_BODY_L, EG1218_BODY_W, EG1218_BODY_H, align=a)
+    act = Pos(EG1218_PITCH, 0, EG1218_BODY_H) * Box(EG1218_ACT_L, EG1218_ACT_W, EG1218_ACT_H,
+                                                    align=a)
+    return body + act
+
+
+def self_check_eg1218(part) -> None:
+    bb = part.bounding_box()
+    assert part.volume > 0, "produced an empty solid"
+    cx = EG1218_PITCH
+    for lo, hi, want_lo, want_hi, axis in (
+        (bb.min.X, bb.max.X, cx - EG1218_BODY_L / 2, cx + EG1218_BODY_L / 2, "X"),
+        (bb.min.Y, bb.max.Y, -EG1218_BODY_W / 2, EG1218_BODY_W / 2, "Y"),
+        (bb.min.Z, bb.max.Z, 0.0, EG1218_BODY_H + EG1218_ACT_H, "Z"),
+    ):
+        assert abs(lo - want_lo) < 1e-6 and abs(hi - want_hi) < 1e-6, (
+            f"EG1218 {axis} extent ({lo:.4f}, {hi:.4f}), expected ({want_lo}, {want_hi})")
+    want_v = (EG1218_BODY_L * EG1218_BODY_W * EG1218_BODY_H
+              + EG1218_ACT_L * EG1218_ACT_W * EG1218_ACT_H)
+    assert abs(part.volume - want_v) < 1e-3, (
+        f"EG1218 volume {part.volume:.3f} mm^3, expected {want_v:.3f} -- the actuator is not "
+        f"fused on top of the body")
+
+
 def main() -> None:
     from build123d import export_step
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    part = build_adxl354_lcc14()
-    self_check(part)
-    out_path = OUT_DIR / STEP_NAME
-    export_step(part, str(out_path))
-    assert out_path.exists() and out_path.stat().st_size > 0, "export_step wrote nothing"
-    print(
-        f"wrote {out_path} ({out_path.stat().st_size} bytes), "
-        f"volume {part.volume:.3f}mm^3, {BODY_SQ}x{BODY_SQ}x{BODY_H}mm"
-    )
+    for name, build, check in (
+        (STEP_NAME, build_adxl354_lcc14, self_check),
+        (EG1218_STEP_NAME, build_eg1218, self_check_eg1218),
+    ):
+        part = build()
+        check(part)
+        out_path = OUT_DIR / name
+        export_step(part, str(out_path))
+        assert out_path.exists() and out_path.stat().st_size > 0, "export_step wrote nothing"
+        bb = part.bounding_box()
+        print(f"wrote {out_path} ({out_path.stat().st_size} bytes), volume {part.volume:.3f}mm^3, "
+              f"{bb.max.X - bb.min.X:.2f}x{bb.max.Y - bb.min.Y:.2f}x{bb.max.Z - bb.min.Z:.2f}mm")
 
 
 if __name__ == "__main__":

@@ -551,6 +551,8 @@ where KiCad loads the board and puts copper on a layer nobody intended."
 
 The existing function emits **one** `AGND` pour on `B.Cu`, deliberately **unfilled** — its docstring explains that KiCad computes fill polygons on open and that a hand-rolled polygon boolean *"is exactly the kind of thing that silently produces slightly-wrong copper"*. **Keep that decision.** Emit the planes unfilled for the same reason, and keep the docstring's argument for why that is safe: every net including `AGND` is routed with real tracks, so connectivity never depends on the pour.
 
+> **Correction, 2026-12-06 (Task 9 review):** the argument quoted in the previous sentence is false and was false when this plan was written. `AGND` is in `POUR_NETS` and is *not* routed with tracks — its SMD pads get a stub and a via to the planes — so on this board the filled planes **are** `AGND`'s connectivity. Emitting the zones unfilled is still right (for the hand-rolled-polygon reason), but only because `fill_zones.py` fills them before DRC and before any fab output. The commit message quoted below repeats the same false claim; it is left as written because it is history.
+
 - [ ] **Step 1: Write the failing test**
 
 ```python
@@ -700,6 +702,11 @@ Update `hardware/README.md`'s routing workflow to match whatever is true afterwa
 `docs/CHECKPOINT.md` records that Task 11 Steps 1–2 were never started, and that this absence has been load-bearing: it is what made every board-side deferral safe, because no fabrication artifact was ever generated from a board that disagreed with the schematic. **That condition is now satisfied** — Task 9's assertion proves the board and schematic agree.
 
 Step 2's three eyeball checks were already run on 2026-09-12 and all three pass (`CHECKPOINT.md` has the table). **Re-run them against the regenerated board**, because the re-place may have moved things: the ADXL354 over a mounting hole, its pads reaching past the package outline, and the doubler away from the sensor corner.
+
+> **2026-12-06 (NP-F power).** The third check is moot: there is no doubler on the board any more,
+> and no switcher of any kind. This task waited for the NP-F power plan
+> (`docs/superpowers/plans/2026-12-06-wl-shook-npf-power.md`) and is now unblocked; the board it
+> runs against is the NP-F board (88/88 nets, 0 unconnected on the filled board).
 
 - [ ] Generate gerbers, drill and position files into `hardware/shook/fab/`.
 - [ ] Render top and bottom and re-run the three visual checks.

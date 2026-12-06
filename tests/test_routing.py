@@ -13,11 +13,14 @@ What these guard instead are the two things DRC cannot see:
    footprints were placed. It was caught by one number in a summary line. A test that simply
    insists the board has tracks, vias and a filled pour makes that failure impossible to ship.
 
-2. **Where the switching nets went.** `floorplan.md` puts the LM2660 doubler as far from the
-   sensor as the outline allows, because it is the only switcher in the box and the printed
+2. **Where the switching nets went.** `floorplan.md` put the LM2660 doubler as far from the
+   sensor as the outline allowed, because it was the only switcher in the box and the printed
    shell provides no Faraday cage (spec §7.4). One careless trace undoes that, and **DRC does
-   not care where a net goes** — no rule in it is about distance from an unrelated part.
+   not care where a net goes** — no rule in it is about distance from an unrelated part. The
+   NP-F power change (2026-12-06) removed the doubler and added no switcher, so the router's
+   `SWITCHING_NETS` is empty; the test below keeps it honest in both directions.
 """
+import json
 import math
 import re
 import sys
@@ -30,6 +33,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from hardware.gen.shook_router import (  # noqa: E402
+    RETIRED_SWITCHING_NETS,
     SWITCHING_NETS,
     SWITCHING_SLACK_MM,
     parse_segments as _segments,
@@ -48,49 +52,172 @@ def board():
     return BOARD.read_text()
 
 
+@pytest.mark.committed_board
 def test_the_board_actually_has_copper_on_it(board):
     """The guard for the zero-segment run described above."""
     segments = _segments(board)
     vias = len(re.findall(r"^\t\(via\b", board, re.M))
     assert len(segments) > 500, (
-        f"only {len(segments)} track segments on a board with 82 routable nets -- the router "
+        f"only {len(segments)} track segments on a board with 89 routable nets -- the router "
         f"reported success and produced nothing, which is exactly how this failed before"
     )
-    assert vias > 50, f"only {vias} vias on a two-layer board -- suspiciously few"
+    assert vias > 50, (
+        f"only {vias} vias -- suspiciously few. Every SMD ground pad reaches the inner planes "
+        f"through one, so this count cannot be small on a filled 4-layer board"
+    )
     total = sum(math.dist((a, b), (c, d)) for a, b, c, d, _w, _l, _n in segments)
     assert total > 1000, f"total track length is {total:.0f}mm, which cannot route this board"
 
 
-def test_both_layers_are_used(board):
-    """A two-layer board routed entirely on one layer means the router never found the
-    second, which is a silent capability loss rather than an error."""
-    layers = {s[5] for s in _segments(board)}
-    assert layers == {"F.Cu", "B.Cu"}, f"copper only on {layers}"
+@pytest.mark.committed_board
+def test_both_routed_layers_are_used_and_only_those(board):
+    """Exactly `F.Cu` and `B.Cu` carry tracks -- no fewer, and no more.
 
-
-def test_the_ground_pour_exists_and_is_filled(board):
-    """`AGND` is carried by the pour, not by tracks, so an unfilled pour is an open circuit
-    across most of the board -- and it looks completely normal in the file.
-
-    `hardware/gen/fill_zones.py` fills it with KiCad's own filler; this asserts that step was
-    not skipped. `filled_polygon` blocks are what fill actually produces; a zone with only a
-    `polygon` outline is an empty one.
+    Two assertions in one equality, and on a 4-layer board they guard opposite mistakes.
+    *No fewer*: a board routed entirely on one layer means the router never found the second,
+    which is a silent capability loss rather than an error (the original reason for this test).
+    *No more*: a track on `In1.Cu` or `In2.Cu` would mean the router had started cutting a
+    ground plane -- spec Sec.5.1 is explicit that the inner layers are poured, not searched,
+    and it is the premise the whole 4-layer move rests on. Zero track length on them is the
+    designed result, which `routing.md`'s own by-layer table says in prose.
     """
-    zones = re.findall(r"^\t\(zone\b", board, re.M)
-    assert len(zones) == 1, f"expected exactly one zone (the AGND pour), found {len(zones)}"
-    # `(net_name "AGND")` as the router writes it, or `(net "AGND")` once pcbnew re-saves it.
-    assert re.search(r'\(net(?:_name)? "AGND"\)', board), "the zone is not on AGND"
-    assert "filled_polygon" in board, (
-        "the AGND pour has no filled_polygon -- it was never filled. Run:\n"
-        "  /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/"
-        "3.9/bin/python3 hardware/gen/fill_zones.py"
+    layers = {s[5] for s in _segments(board)}
+    assert layers == {"F.Cu", "B.Cu"}, (
+        f"tracks are on {sorted(layers)}. Missing one of F.Cu/B.Cu means half the routing "
+        f"space went unused; an In1.Cu or In2.Cu track means a signal was routed across a "
+        f"ground plane, which is the thing this stackup exists to make impossible."
     )
 
 
-def test_the_doubler_switching_nets_stayed_in_their_corner(board):
-    """Measured on the finished copper, not asserted about the router's intent."""
+@pytest.mark.committed_board
+def test_the_two_ground_planes_exist_and_are_filled(board):
+    """TWO zones now, one per inner layer, and this test used to assert exactly one.
+
+    It was not `xfail`-marked, because it passed on the frozen 2-layer board right up until
+    Phase 3 Task 9 regenerated it -- `len(zones) == 1` was true of the artifact and false of
+    the design from Task 6 onward. Updated here, at the regeneration, rather than relaxed:
+    the count is still exact, it is just 2, and the layers are named.
+
+    `hardware/gen/fill_zones.py` fills both with KiCad's own filler; this asserts that step
+    was not skipped. `filled_polygon` blocks are what a fill actually produces; a zone with
+    only a `polygon` outline is an empty one.
+    """
+    summary = R.zone_fill_summary(board)
+    assert len(summary) == 2, (
+        f"expected exactly two zones (the In1.Cu and In2.Cu ground planes), found "
+        f"{len(summary)}: {[(z['net'], z['layer']) for z in summary]}"
+    )
+    assert {z["layer"] for z in summary} == {"In1.Cu", "In2.Cu"}, (
+        f"the ground planes are on {sorted(z['layer'] for z in summary)}, not the two inner "
+        f"layers. B.Cu is a routed signal layer now (spec Sec.2.3)."
+    )
+    assert {z["net"] for z in summary} == {"AGND"}, (
+        f"a ground plane is on {sorted(z['net'] for z in summary)} -- one ground, not two "
+        f"domains (spec's floating, battery-only scheme)"
+    )
+    for z in summary:
+        assert z["polygons"] >= 1 and z["area_mm2"] > 0, (
+            f"the {z['layer']} plane has no filled_polygon -- it was never filled. Run:\n"
+            "  /Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/"
+            "3.9/bin/python3 hardware/gen/fill_zones.py"
+        )
+
+
+@pytest.mark.committed_board
+def test_each_ground_plane_filled_as_exactly_one_polygon(board):
+    """THE PHASE 3 TASK 9 EXPERIMENT, kept as a guard instead of left as a one-off run.
+
+    Task 9 skipped `stitch_ground_islands.py` on a structural argument -- the planes are inner
+    layers the router never routes on (spec Sec.5.1), so no track cuts them and there are no
+    islands to stitch -- and was instructed to falsify that argument rather than believe it.
+    One filled polygon per plane is the falsifiable form of it. More than one means something
+    genuinely fragments an inner plane, which nothing in the current model predicts, and it is
+    a stop-and-investigate rather than a thing to run a layer-blind stitcher at.
+
+    The check is LAYER-AWARE, which is the whole point: `stitch_ground_islands.py`'s own
+    `filled_islands()` pools every filled polygon from the first `(zone` to end-of-file and
+    discards the layer, so on a two-zone board it declares the smaller PLANE a fragment of the
+    larger one. `zone_fill_summary()` keeps them apart.
+
+    That this can FAIL is not assumed either: run `zone_fill_summary()` against the Phase 1
+    board (`git show <phase-1-sha>:hardware/shook/shook.kicad_pcb`) and it reports 7 polygons
+    for that board's single B.Cu pour -- one body of 4678.9 mm² and six fragments of
+    0.6-24.6 mm². The parser can see fragmentation; it is this board that has none.
+    """
+    offenders = [z for z in R.zone_fill_summary(board) if z["polygons"] != 1]
+    assert not offenders, (
+        "a ground plane filled as more than one polygon:\n  "
+        + "\n  ".join(f"{z['layer']} ({z['net']}): {z['polygons']} polygons, areas "
+                      f"{[round(a, 1) for a in z['areas_mm2']]} mm²" for z in offenders)
+        + "\n\nSTOP. This falsifies the argument Phase 3 Task 9 skipped the island stitcher "
+          "on. Understand what fragments an inner plane before repairing it, and do not run "
+          "stitch_ground_islands.py at it -- that pass is layer-blind and would treat the "
+          "other plane as the fragment."
+    )
+
+
+@pytest.mark.committed_board
+def test_pack_sense_stays_clear_of_the_high_pass_nodes(board):
+    """NP-F power's long quiet node, measured on the finished copper (Task 6 controller ruling).
+
+    `PACK_SENSE` is the pack-sense divider's ~750 kOhm midpoint, routed from the pack entry in
+    the Power corner to the swap marker's comparator in REGION_MARKER -- a path whose ends lie
+    either side of the sensor shelf. The ruling: it must not route through the shelf's
+    high-pass nodes; if it does, fix it by placement or net order, never by hand. A clean DRC
+    cannot see this (it only knows clearance), so it is measured here.
+
+    The floor applies to the HIGH-IMPEDANCE high-pass nodes, FA_* and FB_* (filter-internal,
+    inside the shelf). HP_* are unity-follower outputs -- driven -- and must themselves cross
+    the channel PACK_SENSE runs down; shook_router.DRIVEN_HP_NET_RE says why, and routing.md
+    reports their approach."""
+    q = R.quiet_node_separation(board)
+    assert q["segments"] > 0, "PACK_SENSE has no copper -- the measurement checked nothing"
+    assert q["closest_mm"] >= R.QUIET_NODE_MIN_SEPARATION_MM, (
+        f"PACK_SENSE comes {q['closest_mm']:.2f} mm (edge to edge, same layer) from "
+        f"{q['closest_to']}, under the {R.QUIET_NODE_MIN_SEPARATION_MM} mm floor. Fix it by "
+        f"placement or net order (shook_router.net_order), never by hand.")
+
+
+def test_the_separation_measure_sees_a_parallel_run():
+    """Positive control for the measurement above: two parallel tracks 0.5 mm apart on the
+    same layer must measure 0.5 - 0.2 = 0.3 mm edge to edge; on different layers, not at all;
+    and a driven HP_* output is not in the floored set."""
+    def seg(x1, y1, x2, y2, layer, net):
+        return (f'\t(segment\n\t\t(start {x1} {y1})\n\t\t(end {x2} {y2})\n'
+                f'\t\t(width 0.2)\n\t\t(layer "{layer}")\n\t\t(net "{net}")\n\t)\n')
+    same = seg(0, 0, 10, 0, "F.Cu", "PACK_SENSE") + seg(0, 0.5, 10, 0.5, "F.Cu", "FA_X")
+    q = R.quiet_node_separation(same)
+    assert q["closest_mm"] == pytest.approx(0.3, abs=1e-9) and q["closest_to"] == "FA_X", q
+    other = seg(0, 0, 10, 0, "F.Cu", "PACK_SENSE") + seg(0, 0.5, 10, 0.5, "B.Cu", "FA_X")
+    assert R.quiet_node_separation(other)["closest_to"] is None
+    crossing = seg(0, 0, 10, 0, "F.Cu", "PACK_SENSE") + seg(5, -3, 5, 3, "F.Cu", "FB_Z")
+    assert R.quiet_node_separation(crossing)["closest_mm"] < 0
+    driven = seg(0, 0, 10, 0, "F.Cu", "PACK_SENSE") + seg(0, 0.5, 10, 0.5, "F.Cu", "HP_X")
+    assert R.quiet_node_separation(driven)["closest_to"] is None
+    assert R.quiet_node_separation(driven, victims=R.DRIVEN_HP_NET_RE)["closest_to"] == "HP_X"
+
+
+@pytest.mark.committed_board
+def test_every_switching_net_stayed_in_its_corner(board):
+    """Measured on the finished copper, not asserted about the router's intent.
+
+    Was `test_the_doubler_switching_nets_stayed_in_their_corner`, which ended "do not delete
+    this test, find the new names". NP-F power (2026-12-06) removed the doubler and there are
+    no new names: every IC that change added is certified non-switching
+    (`npf_budget.NON_SWITCHING`, tests/test_netlist.py), so `SWITCHING_NETS` is empty. The
+    test keeps both halves: with names declared it measures them as before; with none
+    declared it fails if the doubler's own nets are on the board anyway -- a switcher back
+    without its constraint -- so the empty tuple cannot quietly coexist with one."""
     pads = read_pads(board)
     segments = _segments(board)
+    if not SWITCHING_NETS:
+        on_board = {p.net for p in pads}
+        back = sorted(set(RETIRED_SWITCHING_NETS) & on_board)
+        assert RETIRED_SWITCHING_NETS, "nothing to look for -- the guard is vacuous"
+        assert not back, (
+            f"{back} are on the board while shook_router.SWITCHING_NETS is empty: a switcher "
+            f"is back without its locality constraint. Declare its nets there.")
+        return
 
     checked = 0
     for net in SWITCHING_NETS:
@@ -113,12 +240,12 @@ def test_the_doubler_switching_nets_stayed_in_their_corner(board):
         )
         checked += 1
     assert checked, (
-        f"none of {SWITCHING_NETS} were found on the board. Either the doubler is gone or "
-        f"its nets were renamed; do not delete this test, find the new names -- it is the "
-        f"only EMI constraint anything here enforces."
+        f"none of {SWITCHING_NETS} were found on the board. Either the switcher is gone or "
+        f"its nets were renamed; find the new names, or empty SWITCHING_NETS with the reason."
     )
 
 
+@pytest.mark.committed_board
 def test_every_track_belongs_to_a_real_net(board):
     """A segment on net 0 is copper attached to nothing, which DRC reports as dangling but
     which is worth catching at the source: it means the router emitted geometry it could not
@@ -129,6 +256,33 @@ def test_every_track_belongs_to_a_real_net(board):
         f"track segments on nets {sorted(bad)} that no pad on this board belongs to -- "
         f"copper attached to nothing"
     )
+
+
+# ---------------------------------------------------------------------------
+# Task 6 (Phase 3, 4 layers): ground planes on the inner layers.
+#
+# This tests what the function EMITS, the same way the tests below test the router's model on
+# synthetic input rather than the board. It was written that way because the committed board
+# was frozen at its 2-layer state until Task 9; Task 9 has now regenerated it, and the
+# board-level counterpart lives above
+# (`test_the_two_ground_planes_exist_and_are_filled`). Both are kept: this one fails if the
+# generator regresses even before anyone re-routes, that one fails if the committed artifact
+# stops matching the generator.
+# ---------------------------------------------------------------------------
+from hardware.gen.shook_router import render_ground_planes  # noqa: E402
+
+
+def test_render_ground_planes_emits_one_zone_per_inner_layer():
+    """Spec Sec.2.3: In1.Cu references F.Cu and In2.Cu references B.Cu. One plane would leave
+    one signal layer without a reference, which is SU-001 -- the finding the 4-layer move
+    exists to clear (spec Sec.5.4: "GP-001 (x41) and SU-001 clear structurally -- every signal
+    on either outer layer references an unbroken plane"). B.Cu is a routed signal layer now,
+    not a pour.
+    """
+    txt = render_ground_planes(96.0, 66.0, {"AGND": 13})
+    assert txt.count("(zone") == 2
+    assert '"In1.Cu"' in txt and '"In2.Cu"' in txt
+    assert '"B.Cu"' not in txt, "B.Cu is a routed signal layer now, not a pour"
 
 
 # ---------------------------------------------------------------------------
@@ -208,6 +362,7 @@ def test_hard_blocked_regions_stay_blocked_for_every_net():
     (0,   (12.0 + 1.0, 20.0 + 2.0)),
     (90,  (12.0 + 2.0, 20.0 - 1.0)),
     (180, (12.0 - 1.0, 20.0 - 2.0)),
+    (270, (12.0 - 2.0, 20.0 + 1.0)),
 ])
 def test_pad_placement_handles_footprint_rotation(rot, expected):
     """A rotation error moves every pad of a rotated footprint by the same wrong amount, so
@@ -217,6 +372,13 @@ def test_pad_placement_handles_footprint_rotation(rot, expected):
     KiCad rotates a footprint's children CLOCKWISE in its own +Y-down board frame, so a pad at
     local (1, 2) on a footprint at (12, 20) rotated 90 degrees lands at (14, 19), not (10, 21).
     17 of this board's 133 footprints are placed at 90 degrees.
+
+    The fixture writes the pad the way KiCad does: its X/Y footprint-local, its ANGLE absolute
+    (library angle 0 + the footprint's rotation; kicad_pcb.py constraint 6). It used to give
+    the pad no angle at all on a rotated footprint -- a file KiCad never writes -- and so it
+    passed a reader that added the footprint's rotation to the pad's and swapped a real
+    board's rotated pads twice, i.e. not at all (NP-F power Task 6: the balancer, a SOIC-16
+    turned 90 degrees, routed straight through its own pads).
     """
     fp = f'''(footprint "Test:Part"
 \t\t(layer "F.Cu")
@@ -225,7 +387,7 @@ def test_pad_placement_handles_footprint_rotation(rot, expected):
 \t\t\t(at 0 0 0)
 \t\t)
 \t\t(pad "1" smd rect
-\t\t\t(at 1.0 2.0)
+\t\t\t(at 1.0 2.0 {rot})
 \t\t\t(size 0.8 0.4)
 \t\t\t(layers "F.Cu" "F.Mask" "F.Paste")
 \t\t\t(net 5 "TESTNET")
@@ -239,8 +401,8 @@ def test_pad_placement_handles_footprint_rotation(rot, expected):
         f"pad at local (1,2) on a footprint at (12,20) rotated {rot} landed at "
         f"({p.x}, {p.y}), expected {expected}"
     )
-    # ...and a 90-degree rotation must swap the pad's own width and height
-    if rot == 90:
+    # ...and a 90- or 270-degree rotation must swap the pad's own width and height, once
+    if rot % 180 == 90:
         assert (p.w, p.h) == pytest.approx((0.4, 0.8)), (p.w, p.h)
     else:
         assert (p.w, p.h) == pytest.approx((0.8, 0.4)), (p.w, p.h)
@@ -312,6 +474,310 @@ def test_the_router_refuses_a_via_where_only_a_track_fits():
     )
 
 
+# ---------------------------------------------------------------------------
+# Task 7 (Phase 3, 4 layers): via anti-pads in the clearance model.
+#
+# On two layers a via passed through nothing. On four it passes through both ground planes
+# (Task 6), and each needs a clearance void around the barrel -- an anti-pad -- or the via
+# shorts to the plane. Because the planes are emitted UNFILLED, a DRC run on the unfilled
+# board cannot see an undersized one: the clearance model tested here is the only gate.
+# ---------------------------------------------------------------------------
+
+
+def test_a_via_gets_an_antipad_in_both_ground_planes():
+    """On four layers a via passes through both planes. Without an anti-pad it shorts to
+    ground -- and because the planes are emitted unfilled, DRC on the unfilled board cannot
+    see it. The clearance model is the only gate."""
+    assert R.ANTIPAD_D >= R.VIA_PAD + 2 * R.CLEARANCE
+
+
+def test_an_antipad_needs_more_room_than_a_via():
+    """The mask a via is checked against on a 4-layer board must be strictly larger than the
+    mask that only accounts for its own routed-layer pad -- the same property
+    `test_a_via_needs_more_room_than_a_track` proves for VIA_PAD over a track's width, one
+    size class up.
+
+    This tests `forbidden_for()`, the underlying size relation, and is deliberately kept as
+    such: it says ANTIPAD_D really is the bigger radius. WHICH obstacles it is applied to is a
+    separate question, answered by `forbidden_via()` and by the test below.
+    """
+    g = R.Grid(12.0, 12.0)
+    g.stamp_rect(R.F_CU, 6.03, 6.07, 0.8, 0.95, 7)   # a 0603 pad, off-grid, foreign net
+    via = g.forbidden_for(nid=3, width=R.VIA_PAD)
+    antipad = g.forbidden_for(nid=3, width=R.ANTIPAD_D)
+
+    assert (antipad | via == antipad).all(), (
+        "somewhere an antipad-sized via is allowed where a VIA_PAD-sized one is not, which "
+        "is geometrically impossible"
+    )
+    assert antipad.sum() > via.sum(), (
+        "the antipad mask is no larger than the plain via mask -- ANTIPAD_D is not actually "
+        "bigger than VIA_PAD in the clearance model"
+    )
+
+
+def test_forbidden_via_spends_antipad_room_only_on_copper_that_pierces_the_planes():
+    """**Phase 3 Task 9: the anti-pad radius applies to through objects, not to everything.**
+
+    Task 7's argument is exact and is about ONE class of obstacle -- a foreign via or
+    through-hole pad punches its own anti-pad through `In1.Cu`/`In2.Cu`, and
+    `VIA_PAD/2 + CLEARANCE + ANTIPAD_D/2 = ANTIPAD_D` is what leaves the two anti-pad circles
+    tangent rather than overlapping. A foreign TRACK or SMD pad punches nothing through either
+    plane, so it has no anti-pad to stay clear of and the rule against it is ordinary
+    clearance, `CLEARANCE + VIA_PAD/2`.
+
+    Asserted both ways on one geometry, because either half alone is satisfiable by a mistake:
+    a check that always used ANTIPAD_D passes the first assertion, and one that always used
+    VIA_PAD passes the second.
+    """
+    def _mask(pierces: bool):
+        g = R.Grid(12.0, 12.0)
+        g.stamp_rect(R.F_CU, 6.0, 6.0, 0.6, 0.6, 7)      # foreign copper, one via-pad wide
+        if pierces:
+            g.mark_pierce_rect(6.0, 6.0, 0.6, 0.6)       # ...and it is a barrel
+        return g, g.forbidden_via(nid=3)
+
+    g, piercing = _mask(True)
+    _g2, surface = _mask(False)
+
+    assert (piercing | surface == piercing).all(), (
+        "somewhere the piercing mask ALLOWS a via the surface mask forbids -- the two radii "
+        "are the wrong way round"
+    )
+    assert piercing.sum() > surface.sum(), (
+        "forbidden_via() reserves the same room against a bare track as against a via "
+        "barrel. Either `pierces` is never stamped, or both branches use the same radius."
+    )
+
+    # And the GAP between the two radii is the specific one the reasoning names, not merely
+    # positive. Measured as a difference rather than as two absolute distances on purpose:
+    # an absolute distance from the copper's centre also carries `stamp_rect()`'s own
+    # over-cover (it marks every cell the rectangle TOUCHES, so a 0.6mm bar occupies 0.75mm
+    # of grid) plus the dilation disc's rounding up to a whole number of cells. Both of those
+    # are shared by the two masks and cancel in the difference; what is left is exactly the
+    # quantity under test.
+    ix, iy0 = g.cell(6.0, 6.0)
+
+    def _first_free(mask):
+        return next(dy for dy in range(0, 40) if not mask[R.F_CU, iy0 + dy, ix]) * R.GRID
+
+    extra = _first_free(piercing) - _first_free(surface)
+    expected = (R.ANTIPAD_D - R.VIA_PAD) / 2          # 0.15mm of extra radius, by definition
+    assert abs(extra - expected) <= R.GRID, (
+        f"piercing copper reserves {extra:.3f}mm more room than surface copper; Task 7's "
+        f"arithmetic makes that {expected:.3f}mm (to one {R.GRID}mm grid cell). Either the "
+        f"wrong radius is applied to one of the two classes, or ANTIPAD_D has moved without "
+        f"this reasoning being revisited."
+    )
+
+
+def test_the_pierces_mask_is_stamped_at_every_site_that_makes_a_hole():
+    """`forbidden_via()` is only as good as the mask it reads, and that mask is stamped at
+    three separate sites. A missed one does not fail loudly -- it silently downgrades an
+    obstacle to surface copper and the anti-pad spacing quietly stops applying to it.
+
+    The three sites, each asserted here:
+
+    1. `build_grid()`, for a DRILLED pad. Gated on `p.drill > 0`, the same test `mark_hole()`
+       already uses, and deliberately NOT on `p.is_th` or on "stamped to both layers":
+       `build_grid()` also stamps no-net SMD pads to both layers, and they pierce nothing.
+    2. `Router._commit()`, for a via it places.
+    3. `_rebuild()`, replaying the via list after a rip-up. This is the one that would rot
+       unnoticed: `build_grid()` rebuilds `pierces` from the pads only, so without the replay
+       every via placed before a rip-up comes back as ordinary surface copper.
+    """
+    smd = R.Pad("R1", "1", "N", 3.0, 3.0, 0.8, 0.95, "F.Cu", False, drill=0.0)
+    tht = R.Pad("J1", "1", "N", 8.0, 8.0, 1.5, 1.5, "*.Cu", True, drill=0.8)
+    pads = [smd, tht]
+    net_ids = {"N": 1}
+
+    g = R.build_grid(pads, net_ids, 12.0, 12.0)
+    ix_t, iy_t = g.cell(tht.x, tht.y)
+    ix_s, iy_s = g.cell(smd.x, smd.y)
+    assert g.pierces[iy_t, ix_t], "a drilled pad is not marked as piercing (site 1)"
+    assert not g.pierces[iy_s, ix_s], (
+        "an SMD pad is marked as piercing -- it has no drill and punches nothing through "
+        "In1.Cu/In2.Cu, so this would spend anti-pad room on it"
+    )
+
+    # Site 2: a via placed by _commit(), reached through its real caller.
+    router = R.Router(g, net_ids)
+    router._commit("N", [(R.F_CU, 20, 20), (R.B_CU, 20, 20)], R.W_SIGNAL)
+    vx, vy = router.vias[0][0], router.vias[0][1]
+    ix_v, iy_v = g.cell(vx, vy)
+    assert g.pierces[iy_v, ix_v], "a via placed by _commit() is not marked as piercing (site 2)"
+
+    # Site 3: the same via must survive a rebuild.
+    R._rebuild(router, pads, 12.0, 12.0)
+    assert router.g.pierces[iy_v, ix_v], (
+        "a via's barrel was lost from the pierces mask across _rebuild() -- after any rip-up "
+        "it would be treated as surface copper and stop reserving anti-pad room (site 3)"
+    )
+    assert router.g.pierces[iy_t, ix_t], "the drilled pad was lost across _rebuild()"
+
+
+def _sealed_gap(g, cx, cy, offset, length, pierces: bool):
+    """Two foreign bars sealing a corridor on BOTH layers, `offset` mm either side of (cx, cy).
+
+    `pierces` is what Phase 3 Task 9 added and is the whole point of these fixtures now: the
+    same geometry is a hard stop for a via when the bars are through objects and is passable
+    when they are surface copper. Before Task 9 the bars were bare `stamp_rect()` copper --
+    i.e. surface copper -- and the tests below asserted that a via could NOT pass them, which
+    is the behaviour the over-broad model produced and not the behaviour that is correct.
+    """
+    for layer in (R.F_CU, R.B_CU):
+        g.stamp_rect(layer, cx, cy - offset, length, 0.4, 7)
+        g.stamp_rect(layer, cx, cy + offset, length, 0.4, 7)
+    if pierces:
+        g.mark_pierce_rect(cx, cy - offset, length, 0.4)
+        g.mark_pierce_rect(cx, cy + offset, length, 0.4)
+
+
+def _assert_gap_is_at_the_boundary(g, cx, cy, offset, length):
+    """Fixture self-check, both ways: this corridor must admit a via past SURFACE bars and
+    refuse one past PIERCING bars. Fail loudly, not silently, if the window ever moves."""
+    ix, iy = g.cell(cx, cy)
+
+    gp = R.Grid(g.nx * R.GRID - R.GRID, g.ny * R.GRID - R.GRID)
+    _sealed_gap(gp, cx, cy, offset, length, pierces=True)
+    assert gp.forbidden_via(3)[R.F_CU, iy, ix] or gp.forbidden_via(3)[R.B_CU, iy, ix], (
+        "the gap admits a via even past PIERCING bars -- fixture is wrong, narrow the offset"
+    )
+
+    gs = R.Grid(g.nx * R.GRID - R.GRID, g.ny * R.GRID - R.GRID)
+    _sealed_gap(gs, cx, cy, offset, length, pierces=False)
+    assert not (gs.forbidden_via(3)[R.F_CU, iy, ix] or gs.forbidden_via(3)[R.B_CU, iy, ix]), (
+        "the gap refuses a via even past SURFACE bars -- fixture is wrong, widen the offset; "
+        "as written the test below cannot tell the two radii apart"
+    )
+
+
+def test_route_net_reserves_the_antipad_diameter_for_a_via():
+    """The constant alone proves nothing if nothing reserves it -- this exercises
+    `Router.route_net()` itself, not a hand-built mask, so it only passes once the grid's
+    real via-placement check uses ANTIPAD_D.
+
+    Same construction as `test_the_router_refuses_a_via_where_only_a_track_fits` (a gap
+    sealed on both layers, sized so the ONLY possible connection is a via at the gap's own
+    (x, y)) but measured against the VIA_PAD-vs-ANTIPAD_D boundary instead of the
+    track-vs-via one: at a 0.90mm half-gap, a VIA_PAD-sized check admits a via there and an
+    ANTIPAD_D-sized one does not (measured: the window is ~0.84-0.94mm).
+
+    **UPDATED AT PHASE 3 TASK 9, and it is now a two-sided guard.** The bars used to be bare
+    `stamp_rect()` copper, i.e. SURFACE copper, and this test asserted a via could not pass
+    them. That was the over-broad model's behaviour, not the correct one: a track or SMD pad
+    punches no anti-pad through the planes, so there is nothing for the new via's anti-pad to
+    stay tangent to. The bars are now marked as through objects, which is the case Task 7's
+    arithmetic actually governs -- and the surface-copper case is asserted too, in the other
+    direction, so this cannot pass again by reserving ANTIPAD_D against everything.
+    """
+    nid = 3
+    gap_y = 6.0
+    offset = 0.90
+    g = R.Grid(12.0, 12.0)
+    _sealed_gap(g, 6.0, gap_y, offset, 14.0, pierces=True)
+    _assert_gap_is_at_the_boundary(g, 6.0, gap_y, offset, 14.0)
+
+    router = R.Router(g, {"TESTNET": nid})
+    pad_top = R.Pad("X1", "1", "TESTNET", 6.0, gap_y, 0.3, 0.3, "F.Cu", False)
+    pad_bot = R.Pad("X2", "1", "TESTNET", 6.0, gap_y, 0.3, 0.3, "B.Cu", False)
+    router.route_net("TESTNET", [pad_top, pad_bot], R.W_SIGNAL)
+
+    assert router.failed, (
+        "route_net() dropped a via past PIERCING bars that only clear a VIA_PAD-sized check "
+        "-- ANTIPAD_D is defined but not reserved against through objects"
+    )
+
+    # The other direction: identical geometry, surface copper, and the via must now fit.
+    g2 = R.Grid(12.0, 12.0)
+    _sealed_gap(g2, 6.0, gap_y, offset, 14.0, pierces=False)
+    router2 = R.Router(g2, {"TESTNET": nid})
+    router2.route_net("TESTNET", [pad_top, pad_bot], R.W_SIGNAL)
+    assert not router2.failed, (
+        "route_net() refused a via past SURFACE bars at the same spacing. A track or SMD pad "
+        "has no anti-pad in In1.Cu/In2.Cu, so ANTIPAD_D is not the rule against it -- this "
+        "is the over-constraint Phase 3 Task 9 removed, coming back."
+    )
+
+
+def test_drop_to_pour_reserves_the_antipad_diameter_for_a_via():
+    """Review finding: `route_net()`'s own wiring was tested, but `drop_to_pour()` and
+    `repair_pour_islands()` -- the other two call sites Task 7 changed -- had no coverage at
+    all, so a regression in either would have passed the whole suite. This one covers
+    `drop_to_pour()`, the call site that places the FIRST via for every AGND pad.
+
+    Same fixture technique as `test_route_net_reserves_the_antipad_diameter_for_a_via`,
+    including its Phase 3 Task 9 update: the sealing bars are through objects, because that is
+    the class Task 7's tangency argument governs, and the surface-copper case is asserted in
+    the other direction so the test cannot pass by over-reserving against everything.
+    """
+    nid = 3
+    gap_y = 6.0
+    offset = 0.90
+    g = R.Grid(12.0, 12.0)
+    _sealed_gap(g, 6.0, gap_y, offset, 14.0, pierces=True)
+    _assert_gap_is_at_the_boundary(g, 6.0, gap_y, offset, 14.0)
+
+    pad = R.Pad("J1", "1", "AGND", 6.0, gap_y, 0.3, 0.3, "F.Cu", False)
+    router = R.Router(g, {"AGND": nid})
+    stats = router.drop_to_pour("AGND", [pad], reach_mm=3.0)
+    assert stats["failed"] == ["J1.1"], (
+        "drop_to_pour() dropped a via past PIERCING bars that only clear a VIA_PAD-sized "
+        f"check -- ANTIPAD_D is not reserved against through objects here -- got {stats}"
+    )
+
+    g2 = R.Grid(12.0, 12.0)
+    _sealed_gap(g2, 6.0, gap_y, offset, 14.0, pierces=False)
+    stats2 = R.Router(g2, {"AGND": nid}).drop_to_pour("AGND", [pad], reach_mm=3.0)
+    assert stats2["failed"] == [], (
+        "drop_to_pour() refused a via past SURFACE bars at the same spacing -- the Phase 3 "
+        f"Task 9 over-constraint is back -- got {stats2}"
+    )
+
+
+def test_repair_pour_islands_reserves_the_antipad_diameter_for_a_via():
+    """The same wiring gap, through the third and last call site Task 7 changed.
+
+    A small board (14mm x 3mm) so the gap corridor itself is B.Cu's only sizeable free
+    region -- `pour_components()` calls it 'main' without needing extra foreign copper
+    stamped elsewhere just to make the corridor dominate. With no prior `drop_to_pour()`
+    call, this net has no routed copper at all, so `repair_pour_islands()` treats the pad as
+    trivially stranded (an empty existing-copper set can never satisfy "already reaches
+    main") and always attempts a repair -- exactly the code path this test needs to reach.
+
+    Phase 3 Task 9 updated this the same way as its two siblings -- piercing bars for the
+    assertion Task 7's argument supports, surface bars for the complementary one -- and left
+    the function itself reachable here even though `REPAIR_POUR_ISLANDS` now gates its call
+    site off. The method is called directly, so the gate does not hide it: if Task 10 ever
+    re-enables it, this guard is still live.
+    """
+    nid = 3
+    gap_y = 1.5
+    offset = 0.90
+    pad = R.Pad("J1", "1", "AGND", 7.0, gap_y, 0.3, 0.3, "F.Cu", False)
+
+    g = R.Grid(14.0, 3.0)
+    _sealed_gap(g, 7.0, gap_y, offset, 20.0, pierces=True)
+    _assert_gap_is_at_the_boundary(g, 7.0, gap_y, offset, 20.0)
+
+    stats = R.Router(g, {"AGND": nid}).repair_pour_islands("AGND", [pad], reach_mm=6.0)
+    assert "J1.1" in stats["stranded"], (
+        f"fixture is wrong -- expected a trivial strand (no prior routed copper), got {stats}"
+    )
+    assert stats["failed"] == ["J1.1"], (
+        "repair_pour_islands() dropped a via past PIERCING bars that only clear a "
+        f"VIA_PAD-sized check -- ANTIPAD_D is not reserved here -- got {stats}"
+    )
+
+    g2 = R.Grid(14.0, 3.0)
+    _sealed_gap(g2, 7.0, gap_y, offset, 20.0, pierces=False)
+    stats2 = R.Router(g2, {"AGND": nid}).repair_pour_islands("AGND", [pad], reach_mm=6.0)
+    assert stats2["failed"] == [], (
+        "repair_pour_islands() refused a via past SURFACE bars at the same spacing -- the "
+        f"Phase 3 Task 9 over-constraint is back -- got {stats2}"
+    )
+
+
 # ---------------------------------------------------------------------------------------
 # Pad SHAPE. `size` is a bounding box, not the copper -- see Pad.contains().
 # ---------------------------------------------------------------------------------------
@@ -348,6 +814,7 @@ def test_pad_contains_uses_the_real_shape_not_the_bounding_box(shape, w, h, poin
     assert p.contains(*point) is expected
 
 
+@pytest.mark.committed_board
 def test_no_track_ends_inside_a_pads_bounding_box_but_off_its_copper(board):
     """The general form of the defect, asserted against the real board.
 
@@ -396,3 +863,186 @@ def test_no_track_ends_inside_a_pads_bounding_box_but_off_its_copper(board):
         "pads whose only track endpoints lie between the bounding box and the real copper:\n  "
         + "\n  ".join(sorted(set(stranded)))
     )
+
+
+# ---------------------------------------------------------------------------
+# Task 8 (Phase 3, 4 layers): design rules.
+#
+# `write_design_rules()` writes into `shook.kicad_pro`, not the board -- tested here against
+# a temp project file, never the committed one.
+# ---------------------------------------------------------------------------
+
+
+def test_write_design_rules_declares_four_layers_and_keeps_the_net_class_clearance(tmp_path):
+    """The two assertions this task's brief states in prose: the project file declares a
+    4-layer copper count, and the net-class clearance is still CLEARANCE.
+
+    The first is asserted against `write_design_rules()`'s own return value, not a
+    `shook.kicad_pro` JSON key -- investigated first (see that function's docstring):
+    `board.design_settings` has no field for copper layer count anywhere in KiCad's own
+    schema, checked against both the real committed project file and KiCad 10.0.5's own
+    libkicommon binary. Layer count is a `.kicad_pcb`-only concept (Task 5's `kicad_pcb.py`
+    already writes it correctly); inventing a same-shaped JSON key here that KiCad would
+    silently ignore is exactly the failure this function's own docstring already warns
+    about, one paragraph up: a value that looks checked and is not.
+
+    The second -- both `min_clearance` (the rule-checker's floor) and the Default net
+    class's own `clearance` (what DRC actually applies between two nets) -- reflects the
+    docstring's second recorded lesson: setting only one of them left DRC reporting a
+    violation against KiCad's own default net class while the file claimed the board was
+    designed to 0.15mm.
+    """
+    project = tmp_path / "test.kicad_pro"
+    result = R.write_design_rules(project)
+
+    assert result["copper_layers"] == 4
+
+    written = json.loads(project.read_text())
+    rules = written["board"]["design_settings"]["rules"]
+    default = next(c for c in written["net_settings"]["classes"] if c["name"] == "Default")
+
+    assert rules["min_clearance"] == R.CLEARANCE
+    assert default["clearance"] == R.CLEARANCE
+
+
+# ---------------------------------------------------------------------------
+# Task 9 (Phase 3): the injection anchor.
+#
+# A regression test for a defect that cost this task a complete route and produced a board
+# that looked entirely normal. Tested against synthetic board text, never the committed
+# board: the committed board is the ONE state where the bug cannot be observed, because a
+# correctly injected board and a correctly-hardened injector agree on it.
+# ---------------------------------------------------------------------------
+
+
+class _FakeRouter:
+    """Enough of `Router` for `inject_copper()`: it only reads `.segments` and `.vias`."""
+    #          x1,  y1,   x2,  y2,  layer,   width, net -- render_segments()'s own order
+    segments = [(1.0, 2.0, 3.0, 2.0, R.F_CU, 0.2, "AGND")]
+    vias = [(4.0, 5.0, "AGND")]
+
+
+def _board_text(footprint_embedded_fonts: int, net_table: bool = True) -> str:
+    """A minimal board in one of the three states the real file is ever in.
+
+    `footprint_embedded_fonts=0, net_table=True` is what `gen_shook_pcb.py` writes. One
+    `(embedded_fonts no)` per footprint plus no net table is what BOTH `kicad-cli pcb upgrade`
+    and a pcbnew re-save produce -- measured on the real board, see
+    `assert_freshly_generated()`'s own table.
+    """
+    fps = "".join(
+        '\t(footprint "Test:FP"\n\t\t(layer "F.Cu")\n\t\t(embedded_fonts no)\n\t)\n'
+        for _ in range(footprint_embedded_fonts)
+    )
+    table = '\t(net 0 "")\n\t(net 13 "AGND")\n' if net_table else ""
+    return ('(kicad_pcb\n\t(version 20241229)\n' + table + fps
+            + "\t(embedded_fonts no)\n)\n")
+
+
+def test_inject_copper_puts_copper_at_the_top_level_of_a_freshly_generated_board():
+    """The good case, asserted on STRUCTURE rather than on "it did not crash".
+
+    The bug this guards did not crash, did not unbalance the file and did not change the
+    summary line. The only observable was indentation: the copper went in at two tabs,
+    inside a footprint, instead of at one tab beside them.
+    """
+    out = R.inject_copper(_board_text(0), _FakeRouter(), {"AGND": 13}, 96.0, 66.0)
+    assert "\n\t(segment\n" in out, "no top-level `(segment` -- copper was not injected at all"
+    assert "\n\t\t(segment\n" not in out, (
+        "a `(segment` is indented two tabs, i.e. nested inside a footprint. That is the "
+        "Task 9 defect: paren-balanced, plausible-looking, and structurally wrong."
+    )
+    assert "\n\t(zone\n" in out and "\n\t\t(zone\n" not in out
+    # ...and the anchor itself survives exactly once, still at the top level.
+    assert len(re.findall(r"^\t\(embedded_fonts no\)$", out, re.M)) == 1
+
+
+def test_inject_copper_still_finds_the_right_line_on_a_resaved_board():
+    """The anchor alone does NOT reject a re-saved board, and that is deliberate.
+
+    A re-saved board has one top-level `(embedded_fonts no)` and 133 footprint-level ones, so
+    the line-anchored pattern resolves it correctly and unambiguously. Asserting refusal here
+    would be asserting a side effect of the OLD bug rather than a property worth having --
+    what makes a re-saved board unroutable is the missing net table, which
+    `assert_freshly_generated()` is responsible for and which the next test covers.
+    """
+    out = R.inject_copper(_board_text(3), _FakeRouter(), {"AGND": 13}, 96.0, 66.0)
+    assert "\n\t(segment\n" in out and "\n\t\t(segment\n" not in out
+
+
+def test_inject_copper_refuses_a_board_with_no_anchor_at_all():
+    """Zero matches is a serialisation change, and the message must send the reader at the
+    anchor rather than at the workflow -- a different fix from the re-save case."""
+    with pytest.raises(AssertionError, match="exactly ONE board-level"):
+        R.inject_copper("(kicad_pcb\n\t(version 20241229)\n)\n",
+                        _FakeRouter(), {"AGND": 13}, 96.0, 66.0)
+
+
+def test_a_resaved_or_upgraded_board_is_refused_before_the_route_starts():
+    """`assert_freshly_generated()`: the guard that says "do not route this file".
+
+    The hazard is the numeric net table, not the indentation. Both `kicad-cli pcb upgrade` and
+    `fill_zones.py`'s pcbnew re-save delete it; `read_board_nets()` then invents a fresh code
+    assignment from pad names, and the router writes those invented codes into the file as
+    `(net N)`. `docs/CHECKPOINT.md` records that exact mechanism silently splitting an
+    unrelated net. Checked before the route because a route costs minutes and the answer does
+    not change during one.
+    """
+    assert R.assert_freshly_generated(_board_text(0, net_table=True)) == 2
+    with pytest.raises(AssertionError, match="no numeric"):
+        R.assert_freshly_generated(_board_text(146, net_table=False))
+
+
+@pytest.mark.committed_board
+def test_the_committed_board_carries_its_copper_at_the_top_level(board):
+    """The same property, asserted on the artifact that gets fabricated.
+
+    The synthetic tests above prove the injector is right; this proves the committed file
+    actually came out of it. They are not redundant -- the board could have been produced by
+    an older injector, or hand-edited, and this is the one that would notice.
+    """
+    assert re.search(r"^\t\(segment\b", board, re.M), "no top-level track segments"
+    assert not re.search(r"^\t\t\(segment\b", board, re.M), (
+        "the committed board carries track segments nested two levels deep -- they are "
+        "inside a footprint. Re-run the router on a freshly generated placement; do not "
+        "upgrade a board between placement and routing."
+    )
+    assert not re.search(r"^\t\t\(zone\b", board, re.M), "a zone is nested inside a footprint"
+
+
+def test_router_copper_uuids_are_derived_from_the_copper():
+    """Same copper in, same UUIDs out; different copper, different UUIDs. See
+    test_placement_generator.py::test_placement_is_byte_reproducible for why this matters
+    (pcbnew sorts tracks by UUID within a net, so a random UUID reorders the file)."""
+    from hardware.gen.shook_router import render_segments, render_vias, render_ground_planes
+    codes = {"A": 1, "B": 2, "AGND": 3}
+    segs = [(1.0, 2.0, 3.0, 2.0, 0, 0.2, "A"), (1.0, 2.0, 3.0, 2.0, 1, 0.2, "A"),
+            (1.0, 2.0, 3.0, 2.0, 0, 0.2, "B")]
+    vias = [(5.0, 5.0, "A"), (6.0, 5.0, "A")]
+    assert render_segments(segs, codes) == render_segments(segs, codes)
+    assert render_vias(vias, codes) == render_vias(vias, codes)
+    assert render_ground_planes(96.0, 66.0, codes) == render_ground_planes(96.0, 66.0, codes)
+    uu = re.findall(r'\(uuid "([^"]+)"\)', render_segments(segs, codes) + render_vias(vias, codes))
+    assert len(uu) == len(set(uu)) == 5, uu
+
+
+@pytest.mark.committed_board
+def test_every_uuid_on_the_committed_board_is_unique():
+    """Content-keyed UUIDs collide if two items share a key. KiCad tolerates a duplicate
+    KIID silently in places, so this is checked on the real file rather than trusted."""
+    uu = re.findall(r'\(uuid "([^"]+)"\)', BOARD.read_text())
+    dup = sorted({u for u in uu if uu.count(u) > 1}) if len(uu) != len(set(uu)) else []
+    assert not dup, f"{len(dup)} duplicated UUIDs on the board, e.g. {dup[:3]}"
+
+
+def test_identical_copper_is_emitted_once():
+    """Content-keyed UUIDs collide if the router emits the same segment or via twice, and
+    pcbnew then keeps the duplicate KIID AND saves the pair in a nondeterministic order
+    (measured by the post-Task-9 review) -- silently breaking byte-reproducibility. An exact
+    duplicate is the same copper, so it is dropped at emission rather than written."""
+    from hardware.gen.shook_router import render_segments, render_vias
+    codes = {"A": 1}
+    seg = (1.0, 2.0, 3.0, 2.0, 0, 0.2, "A")
+    assert render_segments([seg, seg], codes) == render_segments([seg], codes)
+    via = (5.0, 5.0, "A")
+    assert render_vias([via, via], codes) == render_vias([via], codes)

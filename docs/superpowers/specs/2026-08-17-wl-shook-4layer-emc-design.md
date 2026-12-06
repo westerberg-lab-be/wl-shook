@@ -6,6 +6,15 @@ It amends [`2026-08-13-wl-shook-design.md`](2026-08-13-wl-shook-design.md) — r
 this document and the 2026-08-13 spec disagree, **this one is newer and wins**; where it is silent,
 the original stands unchanged.
 
+> **Superseded in part, 2026-12-06 — NP-F power.**
+> [`2026-12-06-wl-shook-npf-power-design.md`](2026-12-06-wl-shook-npf-power-design.md) removed
+> the USB-C port, the charger (`U1`, BQ21040), the charge interlock and the LM2660 doubler. Every
+> passage below about them is history: §3.4 (`U1` sourcing), §3.6 (`C4`/`C5` doubler reservoir
+> bias), §4.2 (doubler containment), §4.5 (`J2` USB-C choke and TVS), and their rows in the BOM
+> tables. The 4-layer stackup, the output RF filter (§4.3) and the front-end filters (§4.4)
+> stand. Designators in this document predate the NP-F regeneration. The text is kept as
+> written.
+
 **Nothing in here has been built, fabricated or measured.** As with every other figure in this
 repository, every number below is derived, sourced from a datasheet, or computed from first
 principles. Not one is a measurement. Several are explicitly flagged as *requiring* verification
@@ -289,6 +298,15 @@ change wearing a router change's clothes.
 | `shook_router.py` | Via clearance model gains plane anti-pads |
 | `stitch_ground_islands.py` | Largely obsoleted — solid planes have no islands to stitch |
 | `write_design_rules()` | 4-layer process rules |
+
+> **File-reference correction, 2026-09-13 (Phase 3 Task 5).** The `gen_shook_pcb.py` row above
+> names the wrong file. The `(layers ...)` block and the `(stackup ...)` (layer list, stackup
+> definition, and board thickness) are all in **`hardware/gen/kicad_pcb.py`**'s board header
+> template (`Board.render()`), not in `gen_shook_pcb.py` — `gen_shook_pcb.py` calls into that
+> template (via `Board(...)`) but does not itself define any layer, stackup or thickness content.
+> An implementer following this table as written would open a file that contains none of the
+> three things the row says changed. The row's substance is otherwise correct and unchanged —
+> layer list, stackup definition and board thickness do all change together, in that one file.
 
 Routing regenerates deterministically (`_strip_existing_copper` → `inject_copper`), so there is no
 migration of existing tracks to manage.

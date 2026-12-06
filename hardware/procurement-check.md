@@ -40,6 +40,21 @@ re-verified directly against the regenerated `shook-bom.csv` on 2026-09-12, not 
 held from the 2026-08-17 pass.** Three rows changed part as a result (see "5. Reference
 designators moved" below); none of the other twenty were affected.
 
+**Updated 2026-09-12 (Phase 3 Task 1).** `L2`'s own row below is re-selected. The
+`SRR1210A-101M` named above was never checked against the region it had to physically fit
+in on the board, because Phase 2 is schematic-only and `gen_shook_pcb.py` did not yet know
+`L2` existed at all — exactly the gap the Magnetics section's own "what this check did not
+look at" paragraph, below, already named as open. Phase 3 Task 1 closed that gap and found
+the part failed it: a 12×12×10mm inductor does not fit in `REGION_POWER` (34×23mm) alongside
+this rail's own doubler IC, its own reservoir/pump caps, the charger, LDO and reference —
+needing roughly 12mm more region width than any adjacent region has to spare, confirmed
+empirically, not estimated. Re-selected to `SRN6045TA-101M`: DCR 0.456 Ω, still inside the
+2.0 Ω ceiling this part was always supposed to be chosen against, in a 6.0×6.0×4.5mm package
+instead of 12×12×10mm. `FB1` and `L1` — the other two parts this same "what this check did
+not look at" gap named — were also checked against the board in Phase 3 Task 1 and do fit
+their assigned regions without issue; only `L2` needed re-selection. The Magnetics row and
+the API cross-check section below are both updated to the new part.
+
 ---
 
 ## Read this first: four things that are wrong in the BOM as it stands
@@ -256,15 +271,23 @@ figure below was read from the manufacturer's own datasheet (document number and
 named), not from a distributor's parametric summary field, per this file's own standing rule.
 
 **What this section's check did NOT look at, matching this file's own finding-2 lesson:**
-none of the three parts below has been checked against the routed PCB, because none of them is
-on it yet — Phase 2 is schematic-only by its own constraints, and `gen_shook_pcb.py`'s
-`role_refs` dictionaries do not yet know these references exist (carried to Phase 3 as an entry
-criterion). A schematic-correct, datasheet-verified MPN is not the same claim as "this footprint
-is clear on the board," the exact gap finding 2 and finding 4 both name for earlier parts.
+none of the three parts below had been checked against the routed PCB when this section was
+first written, because none of them was on it yet — Phase 2 is schematic-only by its own
+constraints, and `gen_shook_pcb.py`'s `role_refs` dictionaries did not yet know these
+references existed (carried to Phase 3 as an entry criterion). A schematic-correct,
+datasheet-verified MPN is not the same claim as "this footprint is clear on the board," the
+exact gap finding 2 and finding 4 both name for earlier parts.
+
+**Phase 3 Task 1 ran that check for all three, 2026-09-12.** `FB1` and `L1` fit their
+assigned regions without issue (confirmed via the regenerated board's own `self_check()`,
+zero unexpected collisions). `L2` did not: the original `SRR1210A-101M` (12×12×10mm) does not
+fit in `REGION_POWER` (34×23mm) alongside this rail's own doubler IC, reservoir/pump caps, the
+charger, LDO and reference, once actually checked — needing roughly 12mm more region width
+than any adjacent region has to spare. `L2`'s row below reflects the part that replaced it.
 
 | Ref | Value on BOM | MPN | Mfr | Notes | Stock | Price | Lead time | Checked |
 |---|---|---|---|---|---|---|---|---|
-| `L2` | 100uH | **`SRR1210A-101M`** | Bourns | **Chosen on DCR ≤ 2.0 Ω (spec Sec.4.2), not on 100 µH alone** — the doubler's +5V5 headroom budget closes on paper at 174 mV and this inductor's DCR is a direct line item in it. Verified against Bourns's own datasheet ("SRR1210A Series - Shielded Power Inductors", Rev. 09/24), Electrical Specifications table, row `SRR1210A-101M`: DCR 0.135 Ω max (comfortably inside the 2.0 Ω ceiling), Tol ±20% (matches the BOM's own Tolerance field), Irms 2.5 A / Isat 2.2 A. **The footprint this file's schematic originally named (`Inductor_SMD:L_1210_3225Metric`, the small 3.2×2.5mm chip-inductor case) was corrected during this same check** — no 100 µH part in that package meets 2.0 Ω DCR (every one found runs 3.2–3.5 Ω; see `gen_shook_power.py`'s own `FOOTPRINT_L` comment for the search). The genuine 12×12×10mm `SRR1210A` power-inductor footprint (already in the installed KiCad library, named for this exact series) is what the original comment's "large enough" language was reaching for | 1,679 | $1.47 (qty-1, cut tape) | | 2026-09-12 (API) |
+| `L2` | 100uH | **`SRN6045TA-101M`** | Bourns | **Chosen on DCR ≤ 2.0 Ω (spec Sec.4.2), not on 100 µH alone** — the doubler's +5V5 headroom budget closes on paper at 174 mV and this inductor's DCR is a direct line item in it. **Re-selected 2026-09-12 (Phase 3 Task 1), replacing `SRR1210A-101M`**: that part met the DCR ceiling (0.135 Ω) but its 12×12×10mm footprint does not fit `REGION_POWER` on the board once actually checked (see the section note above) — a floorplan-region check the original 2026-09-12 (Phase 2) pass could not run, because the board did not know `L2` existed yet. Verified against DigiKey's own listing for `SRN6045TA-101M` (2026-09-12, read in full): DCR 0.456 Ω max (still comfortably inside the 2.0 Ω ceiling), Tol ±20% (matches the BOM's own Tolerance field), Irms 920 mA / Isat 1.33 A, package 6.0×6.0×4.5mm — a quarter the footprint area of `SRR1210A-101M` and under half its height. The original small-chip-footprint correction from the first 2026-09-12 pass (`Inductor_SMD:L_1210_3225Metric`, 3.2×2.5mm — no 100 µH part there meets 2.0 Ω DCR) still stands; only the *second* choice, the 12×12mm genuine-1210 part, is what changed here | 39,634 | $0.47 (qty-1, cut tape) | | 2026-09-12 (API) |
 | `FB1` | 600R@100MHz | **`742792040`** | Würth Elektronik | **Chosen on DCR ≤ 0.5 Ω (spec Sec.4.3), not on 600 Ω @ 100 MHz alone** — this ferrite sits in series with the published 100 Ω output impedance (`docs/interface-note.md`) and a high-DCR substitution would silently move that figure. Verified against Würth's own datasheet ("WE-CBF SMT EMI Suppression Ferrite Bead", order code 742792040, Rev 003.010, 2020-09-30), Electrical Properties table: R_DC @ 20°C = 0.15 Ω max (comfortably inside the 0.5 Ω ceiling), Z @ 100MHz = 600 Ω ±25%, Rated Current 1500mA (ΔT=20K). 0805, matches the schematic's own footprint exactly | 353,205 | $0.23 (qty-1) | | 2026-09-12 (API) |
 | `L1` | CM choke (USB) | **`744224`** | Würth Elektronik | **Chosen on DC current rating (spec Sec.4.5), not on inductance or impedance alone** — after the Task 6 fix round threaded the USB return through this part's second winding, that winding carries the full ~500mA USB charge current as its return path, not just leakage. Verified against Würth's own datasheet ("WE-SL2 SMT Common Mode Line Filter", order code 744224, Rev 007.003, 2023-04-12): Rated Current I_R = 1200mA max (ΔT=40K), clearing 500mA with margin; DCR 0.13 Ω max; Rated Voltage 80V; Filter Type "Power, Signal Line" (this specific SKU, not just the series, is rated for a power line). AEC-Q200 Grade 1. **Reading this datasheet also found a real wiring defect, now fixed in `gen_shook_power.py` — see below** | 14,185 | $2.63 (qty-1, cut tape) | | 2026-09-12 (API) |
 
@@ -372,7 +395,8 @@ qty-1**. `L1`/`L2`/`FB1` (Phase 2's other three added parts) stay outside this s
 matching the rule stated above: this rollup is semiconductors-and-connectors only, and this
 project classifies `L`/`FB` as passives (see `tests/test_bom.py`'s `PASSIVE_PREFIXES`) even
 though this file now names real MPNs for the three in the Magnetics section — their prices
-($1.47 + $0.23 + $2.63 qty-1, $4.33 combined) are recorded there, not folded into this figure.
+($0.47 + $0.23 + $2.63 qty-1, $3.33 combined, `L2` re-selected 2026-09-12 Phase 3 Task 1) are
+recorded there, not folded into this figure.
 `U5` (`ADXL354CEZ`, $64.40) and the three `LTC1966CMS8#PBF` parts (3 × $10.43 = $31.29) together
 are still **$95.69 of the $111.17 — about 86 %** — concentrated in two lines' worth of parts out
 of nineteen. This is a qty-1 API price, not a quote, and it excludes passives, mechanical items,
@@ -436,13 +460,17 @@ restriction lifted, the API answered immediately.
 
 | Part | This file claims | DigiKey returns | |
 |---|---|---|---|
-| `L2` `SRR1210A-101M` | DCR 0.135 Ω max; ±20 %; Irms 2.5 A / Isat 2.2 A; 100 µH | 135 mΩ max; ±20 %; 2.5 A / 2.2 A; 100 µH | exact |
+| `L2` `SRN6045TA-101M` | DCR 0.456 Ω max; ±20 %; Irms 920 mA / Isat 1.33 A; 100 µH | 456 mΩ max; ±20 %; 920 mA / 1.33 A; 100 µH | exact |
 | `FB1` `742792040` | R_DC 0.15 Ω max; Z 600 Ω @ 100 MHz; 0805 | 150 mΩ max; 600 Ω @ 100 MHz; 0805 | exact |
 | `L1` `744224` | I_R 1200 mA max; DCR 0.13 Ω max; 80 V | 1.2 A max; 130 mΩ max; 80 V DC | exact |
 | `D1` `SMAJ6.0A-13-F` | standoff 6.0 V; clamp 10.3 V @ 38.8 A; $0.53 qty-1 | 6 V typ; 10.3 V max @ Ipp 38.8 A; 400 W; $0.53 | exact |
 
-All four are **Active**, none EOL or discontinued, all in stock at qty-1 (1 679 / 353 205 / 14 185 /
-203 874). Unit prices qty-1: $1.47 / $0.23 / $2.63 / $0.53.
+**`L2`'s row is the 2026-09-12 (Phase 3 Task 1) re-run**, against `SRN6045TA-101M` rather
+than the `SRR1210A-101M` this cross-check originally ran against — see the Magnetics
+section above for why. The other three rows are unchanged from the original pass.
+
+All four are **Active**, none EOL or discontinued, all in stock at qty-1 (39 634 / 353 205 / 14 185 /
+203 874). Unit prices qty-1: $0.47 / $0.23 / $2.63 / $0.53.
 
 **One figure differs in basis, not in value.** This file records the ferrite's rated current as
 1500 mA (ΔT = 20 K), read from Würth's own datasheet; DigiKey lists "Current Rating (Max) = 2 A". Würth
@@ -452,13 +480,18 @@ but the two numbers are not the same measurement, and either clears this design'
 **Two consequences worth recording, both favourable:**
 
 - **The `+5V5` headroom budget is more comfortable than it is written.** `gen_shook_power.py` costs the
-  budget 20 mV against the *specified ceiling* of DCR ≤ 2.0 Ω. The part actually chosen is 0.135 Ω, so the
-  real cost at 10 mA is **1.35 mV** and the margin is ~172.6 mV rather than the recorded 154 mV. The
-  annotation is deliberately written against the ceiling, which is the right direction to be wrong in: a
-  compliant substitution cannot invalidate it.
+  budget 20 mV against the *specified ceiling* of DCR ≤ 2.0 Ω. The part actually chosen
+  (`SRN6045TA-101M`, re-selected 2026-09-12 Phase 3 Task 1) is 0.456 Ω, so the real cost at 10 mA is
+  **4.56 mV** and the margin is ~169.4 mV rather than the recorded 154 mV. The annotation is
+  deliberately written against the ceiling, which is the right direction to be wrong in: a compliant
+  substitution cannot invalidate it.
 - **The published 100 Ω output impedance is barely touched.** `FB1` at 0.15 Ω against a 0.5 Ω ceiling makes
   the series element 100.15 Ω nominal — inside the ±1 Ω the 1 % resistor already carries, which the ceiling
   alone did not guarantee.
 
-The Middlebrook figure in `gen_shook_power.py` already uses the real 0.135 Ω rather than the ceiling
-(Q ≈ 23.4, peak |Z_out| ≈ 74 Ω, margin ≈ 18 dB); this check confirms the DCR that figure rests on.
+The Middlebrook figure in `gen_shook_power.py` already uses the real 0.456 Ω rather than the ceiling
+(Q ≈ 6.93, peak |Z_out| ≈ 21.9 Ω, margin ≈ 28.6 dB); this check confirms the DCR that figure rests
+on. **Before the 2026-09-12 Phase 3 Task 1 re-selection**, this margin was ≈18 dB against
+`SRR1210A-101M`'s 0.135 Ω — a lower-DCR part damps this LC less well, the inversion
+`gen_shook_power.py`'s own comment records, and the re-selection improved this margin as an
+unplanned side effect of a change made for board area alone.
