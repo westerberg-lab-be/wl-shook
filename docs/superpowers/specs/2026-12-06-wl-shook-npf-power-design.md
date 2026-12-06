@@ -164,6 +164,13 @@ parts or a cell arrangement that needs none.
   **≈ 5.73 V at its input** plus the new series drops (ideal diode, ferrite DCR, inrush element).
   This number, **V_min_LDO**, is the floor of the holdover window and is re-derived as one
   budget, not assumed.
+
+  > **Correction, 2026-12-06 (Task 1 review).** The sentence above over-counts. During holdover
+  > the pack is gone and the bank feeds `VBAT` through `SW1` alone: the ideal diode, the ferrite
+  > and the inrush element sit between the pack and the bank, out of the discharge path. So
+  > V_min_LDO adds **only `SW1`'s contact drop** to the ≈ 5.73 V, which is what
+  > `hardware/gen/npf_budget.py`'s `v_min_ldo()` implements (5.7262 V). The original sentence is
+  > left as written.
 - **Battery gauge.** `gen_shook_indicators.py`'s `GAUGE_CHANNELS` targets **3.50 / 3.70 / 3.90 V**
   per cell (set by the 2026-08-15 ruling to follow the Li discharge curve). **[builder's call,
   made at design time]** Halve the `VBAT_SENSE` divider ratio and leave the threshold ladder
@@ -212,6 +219,13 @@ bound stays a floor on the design load until it is measured.
 - `t_hold` = **15 s** (the owner's upper figure);
 - `V_start` = the GAUGE1 threshold (**7.0 V**) minus the inrush element's drop;
 - `V_min_LDO` from §4.3 (≈ 5.73 V plus series drops).
+
+> **Correction, 2026-12-06 (Task 1 review).** The two bullets above over-count. During holdover
+> the pack and its series parts (ideal diode, inrush element, ferrite) are out of the discharge
+> path, so **`V_start` is GAUGE1's realized threshold measured at `VBAT`** — which is the bank —
+> **with no inrush-drop subtraction**, and `V_min_LDO` adds only `SW1`'s contact drop (see the
+> §4.3 note). `hardware/gen/npf_budget.py` implements it this way (`v_start()`,
+> `v_min_ldo()`). The original bullets are left as written.
 
 At 10 mA and a ~1.2 V window this gives **≈ 0.125 F**. Derate for supercapacitor capacitance
 tolerance (commonly −20 %), ageing over the design life, and ESR drop at the load current: the

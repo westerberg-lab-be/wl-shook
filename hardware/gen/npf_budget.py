@@ -145,6 +145,13 @@ PARTS: dict[str, Part] = {
         "TI SCDS248E (Sep 2022): §6.3 VCC 0-12 V; §6.7 (VCC 5 V +/-10 %) Ron 12.5 ohm max "
         "(-40..85 C), INC/INO(OFF) +/-50 nA max, VINH 2.4 V min, VINL 0.8 V max, ICC 1 uA max; "
         "§6.6 (12 V) Ron 8 ohm max."),
+    # Hold-timer set diode (added in fix round 1; see the hold-timer block for why not a
+    # Schottky). Same part as the detector's D2-D4, so KiCad's stock Diode:1N4148W symbol.
+    "hold_diode": Part(
+        "hold_diode", "1N4148W-7-F", "Diodes Incorporated", "Diode_SMD:D_SOD-123",
+        "Diodes Inc. DS30086 Rev. 32-2 (BAV16W/1N4148W), Electrical Characteristics @ TA 25 C: "
+        "VF 0.715 V max @ IF 1.0 mA; IRM 25 nA max @ VR 20 V, 30 uA max @ VR 25 V and TJ 150 C; "
+        "V(BR)R 100 V min. Ordering Information: 1N4148W-7-F, SOD123."),
     # The plate. Passive: Adafruit's page says it is "just the plastic holder and cable
     # assembly" -- no converter, which matters: the SmallRig-class NP-F plates carry 12 V boost
     # converters and would bring a switcher back into the box. UNVERIFIED in two respects,
@@ -245,7 +252,7 @@ LOAD_MA: dict[str, float] = {
         sum(V_REF3V0 / (r + 100e3) for r in (243e3, 226e3, 210e3)) * 1e3,
     "divider marker 23.2k/1.00k @ +3V0REF": V_REF3V0 / (23.2e3 + 1.00e3) * 1e3,
     "divider pack-present reference 237k/174k @ +3V0REF": V_REF3V0 / (237e3 + 174e3) * 1e3,
-    "divider hold threshold 1.00M/1.00M @ +5V5 max": V5V5_MAX / 2.00e6 * 1e3,
+    "divider hold threshold 1.00M/249k @ +5V5 max": V5V5_MAX / 1.249e6 * 1e3,
     # Pack side: these draw from the pack, never from the bank during a swap (the ideal diode
     # blocks), but are counted anyway.
     "divider pack-sense 3.01M/1.00M @ 8.4 V": V_PACK_MAX / (3.01e6 + 1.00e6) * 1e3,
@@ -403,56 +410,128 @@ def pack_f_fall_time_s() -> float:
     return tau * math.log((V_PACK_MAX - v_inf) / (PACK_PRESENT_FALL_V - v_inf))
 
 
-# Hold timer (second TLV7032 channel). HOLD is set fast (diode) while the pack is absent and
-# discharges through HOLD_R into the low comparator output once it returns; the marker holds
-# while HOLD is above HOLD_TH (a 1:1 divider of +5V5, so the ratio, not +5V5, sets the time).
+# Hold timer (second TLV7032 channel). While the pack is absent the pack-present channel's
+# output (PACK_ABSENT) is high and charges HOLD_C through the set diode (PARTS["hold_diode"])
+# and, in parallel, through HOLD_R. Once the pack returns that output is low; the diode is
+# reverse-biased and HOLD discharges through HOLD_R into it. The marker holds while HOLD is above
+# HOLD_TH, a divider of +5V5 (so the ratio, not +5V5, sets the time).
+#
+# Setting is NOT complete in milliseconds (fix round 1, 2026-12-06, after review). Only the
+# first part is fast: the diode closes the gap to within one forward drop quickly, but the last
+# forward drop is closed by HOLD_R alone (the diode's own current falls away logarithmically and
+# is not counted), with tau = HOLD_R x HOLD_C. So the level HOLD starts discharging from
+# depends on how long the pack was out, and the hold after a short absence is shorter. Modelled,
+# as a lower bound for the 'min' corner, in three phases from HOLD = 0 V:
+#   1. detection: nothing happens until PACK_F has fallen to the pack-present falling threshold
+#      (pack_f_fall_time_s(), worst case);
+#   2. fast set: while the gap to V_OH exceeds HOLD_D_VF_MAX_V the diode carries at least
+#      HOLD_D_VF_AT_A (the datasheet maximum Vf is stated at that current, and the comparator
+#      sources 3 mA within its VOH spec), so HOLD rises at least HOLD_D_VF_AT_A / C;
+#   3. residual: the remaining HOLD_D_VF_MAX_V decays through HOLD_R (and the film's insulation
+#      resistance, which pulls the other way) with tau = R x C.
+# During the hold the reverse-biased diode leaks HOLD_D_IR_MAX_A out of HOLD, in parallel with
+# HOLD_R; at most 5.609 V is across it, under the 20 V the maximum is stated at.
+#
+# Diode: 1N4148W, a silicon switching diode, not a Schottky. A BAT54's lower Vf (320 mV max at
+# 1 mA, Diodes DS11005 Rev. 35-2) would shrink the residual, but its reverse leakage (2.0 uA max
+# at 25 V) through ~0.6 Mohm is ~1.2 V -- the timer's whole margin. The 1N4148W's 25 nA max is
+# ~14 mV there. Both figures are at 25 C; with these values the 'min' corner at a 1 s absence
+# stays >= 1.5 s up to ~400 nA, i.e. ~16x the 25 C maximum, which is the headroom for warm
+# ambient.
+#
+# Values changed in the same fix round (were HOLD_R 1.30 Mohm, 1.00M/1.00M threshold): with the
+# 1:1 divider no single HOLD_R met min >= 1.5 s at a 1 s absence AND nominal 2.0 +/- 0.2 s. A
+# lower threshold makes the time less sensitive to the starting level (dT/dV_start = R C / V_start
+# at any ratio, and R C shrinks as ln(1/ratio) grows).
+#
 # HOLD_C: WIMA MKS2 2.2 uF 63 VDC, tolerance code J = +/-5 % (WIMA MKS 2 datasheet, General
 # Data and part-number completion; insulation 1250 s (Mohm x uF) for C > 0.33 uF at 63 VDC).
-HOLD_R = 1.30e6
+HOLD_R = 576e3
 HOLD_R_TOL = 0.01
 HOLD_C = 2.2e-6
 HOLD_C_TOL = 0.05
 HOLD_C_LEAK_OHM = 1250.0 / 2.2   # Mohm: 1250 s / 2.2 uF
-HOLD_TH_RATIO = 0.5
-HOLD_TH_R_TOL = 0.01             # two 1.00 Mohm 1 % resistors
+HOLD_TH_R_HI = 1.00e6            # +5V5 -> HOLD_TH
+HOLD_TH_R_LO = 249e3             # HOLD_TH -> AGND
+HOLD_TH_RATIO = HOLD_TH_R_LO / (HOLD_TH_R_HI + HOLD_TH_R_LO)
+HOLD_TH_R_TOL = 0.01             # both 1 %
+HOLD_D_VF_MAX_V = 0.715          # DS30086 Rev. 32-2, Electrical Characteristics: VF 0.715 V max @ 1 mA
+HOLD_D_VF_AT_A = 1.0e-3
+HOLD_D_IR_MAX_A = 25e-9          # DS30086 Rev. 32-2: IR 25 nA max @ VR 20 V (TA 25 C)
 CMP_VIO_MAX_V = 0.008            # SLVSE13J §5.9
 CMP_VHYS_MAX_V = 0.025           # SLVSE13J §5.9
 CMP_VOH_DROP_MAX_V = 0.35        # SLVSE13J §5.9: VOH 4.65 V min @ 5 V, 3 mA (bound; load is uA)
 CMP_VOL_MAX_V = 0.35             # SLVSE13J §5.9: VOL 350 mV max @ 3 mA (bound)
+T_ABSENCE_SWAP_S = T_HOLD_SWAP_S  # a deliberate swap: the 15 s the bank is sized for
 
 
-def _t_hold(r, c, vcc, v_oh_drop, v_ol, ratio, th_offset) -> float:
+def hold_set_v(r: float, c: float, v_oh: float, t_set: float) -> float:
+    """Lower bound on HOLD after the pack-present output has been high for `t_set` seconds,
+    starting from 0 V (phases 2 and 3 of the model above). 0 V if it never went high."""
+    if t_set <= 0.0:
+        return 0.0
+    v_knee = v_oh - HOLD_D_VF_MAX_V
+    t_fast = c * v_knee / HOLD_D_VF_AT_A
+    if t_set <= t_fast:
+        return HOLD_D_VF_AT_A * t_set / c
     r_leak = HOLD_C_LEAK_OHM * 1e6
     r_eff = r * r_leak / (r + r_leak)
-    v_start = vcc - v_oh_drop
-    v_final = v_ol * r_leak / (r + r_leak)
+    v_inf = v_oh * r_leak / (r + r_leak)
+    return v_inf - (v_inf - v_knee) * math.exp(-(t_set - t_fast) / (r_eff * c))
+
+
+def _t_hold(r, c, vcc, v_oh_drop, v_ol, ratio, th_offset, v_start, i_leak) -> float:
+    r_leak = HOLD_C_LEAK_OHM * 1e6
+    r_eff = r * r_leak / (r + r_leak)
+    v_final = r_eff * (v_ol / r - i_leak)
     v_th = ratio * vcc + th_offset
+    if v_start <= v_th:
+        return 0.0
     return r_eff * c * math.log((v_start - v_final) / (v_th - v_final))
 
 
-def t_hold_s(worst: str) -> float:
-    """Marker hold after the pack-present edge, at the nominal point or at the worst corner
-    across R, C, threshold-divider tolerance, comparator offset and hysteresis, output levels
-    and +5V5 (5.340-5.609 V). Assumes the pack was absent long enough for HOLD to set fully,
-    which the set diode makes a matter of milliseconds."""
+def _hold_th_ratio_bounds() -> tuple[float, float]:
+    t = HOLD_TH_R_TOL
+    lo = HOLD_TH_R_LO * (1 - t) / (HOLD_TH_R_HI * (1 + t) + HOLD_TH_R_LO * (1 - t))
+    hi = HOLD_TH_R_LO * (1 + t) / (HOLD_TH_R_HI * (1 - t) + HOLD_TH_R_LO * (1 + t))
+    return lo, hi
+
+
+def t_hold_s(worst: str, absence_s: float = T_ABSENCE_SWAP_S) -> float:
+    """Marker hold after the pack returns from an absence of `absence_s` seconds, at the nominal
+    point or at the worst corner across R, C, threshold-divider tolerance, comparator offset and
+    hysteresis, output levels and +5V5 (5.340-5.609 V).
+
+    'min' starts the discharge from hold_set_v()'s lower bound (worst-case detection delay,
+    diode residual at its 1 mA maximum Vf, recovery through HOLD_R only) and adds the diode's
+    reverse leakage. 'max' starts it from the full output-high level with no leakage: the diode
+    residual can only shorten the hold. 'nom' uses the same residual model with nominal values
+    (the datasheet tabulates no typical Vf at these currents, so its maximum is used there too);
+    after a 15 s swap the residual is gone and 'nom' is the plain R C time. An absence shorter
+    than the detection delay is not seen at all and gives 0."""
+    t_det = pack_f_fall_time_s()
     if worst == "nom":
-        return _t_hold(HOLD_R, HOLD_C, 0.5 * (V5V5_MIN + V5V5_MAX), 0.0, 0.0, HOLD_TH_RATIO, 0.0)
+        vcc = 0.5 * (V5V5_MIN + V5V5_MAX)
+        v_start = hold_set_v(HOLD_R, HOLD_C, vcc, absence_s - t_det)
+        return _t_hold(HOLD_R, HOLD_C, vcc, 0.0, 0.0, HOLD_TH_RATIO, 0.0, v_start, 0.0)
     if worst not in ("min", "max"):
         raise ValueError(f"worst must be 'min', 'nom' or 'max', not {worst!r}")
-    # 1:1 divider of two equal resistors at +/-t: R_lo/(R_hi+R_lo) spans (1-t)/2 .. (1+t)/2.
-    k_lo = (1 - HOLD_TH_R_TOL) / 2
-    k_hi = (1 + HOLD_TH_R_TOL) / 2
     off = CMP_VIO_MAX_V + CMP_VHYS_MAX_V / 2
-    corners = itertools.product(
+    ts = []
+    for r, c, vcc, drop, v_ol, k, o in itertools.product(
         (HOLD_R * (1 - HOLD_R_TOL), HOLD_R * (1 + HOLD_R_TOL)),
         (HOLD_C * (1 - HOLD_C_TOL), HOLD_C * (1 + HOLD_C_TOL)),
         (V5V5_MIN, V5V5_MAX),
         (0.0, CMP_VOH_DROP_MAX_V),
         (0.0, CMP_VOL_MAX_V),
-        (k_lo, k_hi),
+        _hold_th_ratio_bounds(),
         (-off, off),
-    )
-    ts = [_t_hold(*c) for c in corners]
+    ):
+        if worst == "min":
+            v_start = hold_set_v(r, c, vcc - drop, absence_s - t_det)
+            ts.append(_t_hold(r, c, vcc, drop, v_ol, k, o, v_start, HOLD_D_IR_MAX_A))
+        else:
+            ts.append(_t_hold(r, c, vcc, drop, v_ol, k, o, vcc - drop, 0.0))
     return min(ts) if worst == "min" else max(ts)
 
 
@@ -499,4 +578,6 @@ if __name__ == "__main__":  # a readable dump of the whole budget
     print(f"pack present       rise {PACK_PRESENT_RISE_V:.4f} V (at +5V5 min "
           f"{pack_present_rise_v(V5V5_MIN):.4f}), fall {PACK_PRESENT_FALL_V:.4f} V; "
           f"PACK_F fall {pack_f_fall_time_s()*1e3:.1f} ms")
-    print(f"hold               {t_hold_s('min'):.3f} / {t_hold_s('nom'):.3f} / {t_hold_s('max'):.3f} s")
+    for a in (0.1, 1.0, T_ABSENCE_SWAP_S):
+        print(f"hold after {a:4.1f} s  {t_hold_s('min', a):.3f} / {t_hold_s('nom', a):.3f} / "
+              f"{t_hold_s('max', a):.3f} s")

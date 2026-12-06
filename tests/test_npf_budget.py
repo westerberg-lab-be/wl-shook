@@ -51,3 +51,17 @@ def test_every_new_ic_is_certified_non_switching():
 def test_every_part_carries_a_datasheet_citation():
     for p in B.PARTS.values():
         assert p.mpn and p.manufacturer and p.datasheet
+
+
+def test_hold_window_holds_for_a_deliberate_swap_of_one_second_or_more():
+    for absence in (1.0, 15.0):
+        assert B.t_hold_s("min", absence_s=absence) >= 1.5
+        assert B.t_hold_s("max", absence_s=absence) <= 3.0
+
+
+def test_hold_after_a_short_knock_out_is_still_at_least_a_second():
+    assert B.t_hold_s("min", absence_s=0.1) >= 1.0
+
+
+def test_nominal_hold_after_a_fifteen_second_swap_is_two_seconds():
+    assert abs(B.t_hold_s("nom", absence_s=15.0) - 2.0) <= 0.2

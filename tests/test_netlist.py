@@ -1084,6 +1084,7 @@ def test_component_fields_parser_reads_the_mpn():
     """`parse_component_fields()` returns each component's `(fields ...)` block. Found by what
     the part IS (the LDO's SOIC-8 footprint and its LP2951 Value), not by its designator, which
     the generators renumber whenever a sheet's part list changes."""
+    _ensure_netlist()  # shook.net is git-ignored: export it here, never rely on test order
     fields = parse_component_fields(NETLIST)
     values = parse_component_values(NETLIST)
     ldo = [ref for ref, v in values.items() if v.startswith("LP2951")]
