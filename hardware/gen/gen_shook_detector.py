@@ -1,6 +1,6 @@
 """Generator for hardware/shook/sheets/detector.kicad_sch -- Task 6 of
-docs/superpowers/plans/2026-08-13-wl-shook.md (.superpowers/sdd/2026-08-13-wl-shook/
-task-6-brief.md): the wl-shook DETECTOR sheet. **This sheet is the device** -- everything
+docs/superpowers/plans/2026-08-13-wl-shook.md (its "task brief", cited below, was a
+working copy of that plan's Task 6 text, not kept in the repository): the wl-shook DETECTOR sheet. **This sheet is the device** -- everything
 else on the board supports it. Three true-RMS-to-DC converters (one per axis), a
 precision-max/sum combiner, a two-stage weighted summing amplifier (trimmed span gain --
 with a solder-selectable 1.0g/0.25g full-scale gain jumper, JP2, added fix round 1 -- then

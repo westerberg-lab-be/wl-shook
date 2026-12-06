@@ -39,6 +39,8 @@ Inputs the spec implies but no happy-path test exercises, most likely first. Eac
 4. **Switching OFF with a pack seated.** Expect the output to fall promptly (bank is upstream of `SW1`), and the pack to see only the ≤ 20 µA budget. → Task 5, `test_switching_off_drops_the_output_within_one_second`; Task 1, `test_off_state_drain_is_within_twenty_microamps`.
 5. **The plate's contacts after the pack is removed** — a finger touches them. Expect them dead (< 0.5 V within 1 s), never back-fed from the bank. → Task 5, `test_plate_contacts_go_dead_once_the_pack_is_off`.
 
+   > **Scope, 2026-12-06 (final review).** That test, and so "never back-fed", covers `SW1` **ON** only. With `SW1` OFF and the pack out, the LTC4412HV is still powered from the charged bank and its ground current returns only through the 100 k bleed and the 4.01 MΩ sense divider, so `PACK_RAW` may sit at a µA-limited ~0.4 V to several volts — derived, not simulated. Open; a bench item in the original spec's §8.2a. The item above is left as written.
+
 ---
 
 ## Net names (fixed here so every task uses the same ones)

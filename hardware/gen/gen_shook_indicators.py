@@ -1,6 +1,6 @@
 """Generator for hardware/shook/sheets/indicators.kicad_sch -- Task 7 of
-docs/superpowers/plans/2026-08-13-wl-shook.md (.superpowers/sdd/2026-08-13-wl-shook/
-task-7-brief.md): the wl-shook INDICATORS AND CONTROLS sheet, the LAST of the four
+docs/superpowers/plans/2026-08-13-wl-shook.md (its "task brief", cited below, was a
+working copy of that plan's Task 7 text, not kept in the repository): the wl-shook INDICATORS AND CONTROLS sheet, the LAST of the four
 schematic sheets. A momentary battery gauge (quad comparator, three LEDs, gated
 entirely by a TEST button).
 
@@ -246,8 +246,8 @@ imperial size -- the "3216" in the part number IS the metric package size, not t
 common "0805" this task's brief text loosely suggested; corrected here against the real
 datasheet rather than assumed from the part family's naming pattern).
 
-*** BOM-CLOSURE FIX (2026-08-17, task-4-brief.md, .superpowers/sdd/2026-08-17-wl-shook-
-phase1-bom-closure/), CORRECTED (fix round 1) *** This generator originally named
+*** BOM-CLOSURE FIX (2026-08-17, Task 4 of
+docs/superpowers/plans/2026-08-17-wl-shook-phase1-bom-closure.md), CORRECTED (fix round 1) *** This generator originally named
 "APTL3216SGC" here. THAT PART NUMBER IS REAL, NOT INVENTED -- Kingbright's own
 datasheet for it (Spec No. DSAH7934/1203004620 Rev V.3B, dated 06/30/2021, retrieved
 directly from kingbrightusa.com and read in full during this correction) exists and

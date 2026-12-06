@@ -768,8 +768,8 @@ class Board:
         # with KiCad 10.0.5's own `pcbnew` Python module (`pcbnew.CreateEmptyBoard()` then
         # `.SetCopperLayerCount(4)`), written with `pcbnew.SaveBoard()` -- the same
         # board-serialization code the GUI's own Save runs -- emits exactly
-        # `(0 "F.Cu")(4 "In1.Cu")(6 "In2.Cu")(2 "B.Cu")`. Full transcript in
-        # .superpowers/sdd/2026-09-12-wl-shook-phase3-4layer-board/task-5-report.md. Getting
+        # `(0 "F.Cu")(4 "In1.Cu")(6 "In2.Cu")(2 "B.Cu")` (Phase 3 Task 5, 2026-09-12; the probe
+        # was throwaway and its output is that one line). Getting
         # this wrong is the quiet failure mode: KiCad loads a mis-numbered board without
         # complaint and silently assigns copper to a layer nobody intended, unlike a rules
         # block in the wrong file, which write_design_rules()'s own docstring records KiCad

@@ -961,6 +961,13 @@ PLATE_HOLE_Z0_MM = _LID_TOP_Z_MM + PLATE_NUT_SLOT_W_MM / 2 + PLATE_NUT_CLEARANCE
 #: of which put the 66 vertical, so whichever way the real plate's 66 runs, it mounts --
 #: possibly turned 90 degrees, which turns its slide direction, not its fit. The 66 is put
 #: vertical because it puts the pack 1.5 mm lower.
+#: RETENTION (final-review fix I3, 2026-12-06; documentation only, no geometry changes): the
+#: rotation that is chosen at assembly is NOT free. The wing is vertical, so the plate must be
+#: turned so the pack slides in DOWNWARD -- inserted from above, travelling toward the chair
+#: face -- and gravity holds it seated (this assumes the box is mounted chair face down, z up,
+#: as the wing's static check above does). Upward is never acceptable: the pack falls out.
+#: Horizontal only with a latch that holds the pack; whether Adafruit 2089 has a latch is
+#: UNVERIFIED (its page shows photos only). A first-article check (original spec §8.2a).
 PLATE_PITCH_Y_MM, PLATE_PITCH_Z_MM = max(PLATE_HOLE_PITCH_MM), min(PLATE_HOLE_PITCH_MM)
 PLATE_CENTRE_Z_MM = PLATE_HOLE_Z0_MM + PLATE_PITCH_Z_MM / 2
 #: `(y, z)` of the four holes, millimetres, in the BASE's frame (y across the +X face, z up

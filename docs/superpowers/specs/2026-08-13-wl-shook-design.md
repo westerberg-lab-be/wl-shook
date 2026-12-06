@@ -545,6 +545,20 @@ on an assumption no published document settles.
 - **Plate fasteners.** The plate's thickness at its holes is unpublished, so the screw length is
   chosen at first article. Check the captive nuts in the base's wing stay put with the plate
   off.
+- **Plate contacts with `SW1` OFF (added 2026-12-06, final review).** Charge the bank (pack
+  seated, `SW1` ON), switch `SW1` OFF, remove the pack, and meter `PACK_RAW` (the plate's +
+  contact) to `AGND` with a ≥ 10 MΩ meter, at once and after a minute. The "contacts dead"
+  result (< 0.5 V within 1 s, simulated) is for `SW1` ON only. With `SW1` OFF the LTC4412HV
+  stays powered from the bank and its ground current can return only through the 100 k bleed
+  and the 4.01 MΩ sense divider, so `PACK_RAW` may sit anywhere from ~0.4 V to several volts,
+  µA-limited — derived, not simulated. Record the voltage; no criterion is set (NP-F spec §4.2
+  item 3, scope note).
+- **Plate orientation and pack retention (added 2026-12-06, final review).** Mount the plate so
+  the pack slides in downward and gravity seats it (`enclosure/README.md`, "The pitch
+  orientation, and which way the pack slides"). Confirm whether Adafruit 2089 has a latch
+  (unverified); with the box mounted as on the chair, shake it by hand and check the pack
+  neither walks out nor loses contact (no marker on the BNC). A horizontal slide is acceptable
+  only with a latch that passes this.
 
 ### 8.3 The test that exists because of decision 2
 

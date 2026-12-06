@@ -1,5 +1,5 @@
 """Generator for hardware/shook/shook.kicad_pcb -- Task 10 Steps 1-3
-(.superpowers/sdd/2026-08-13-wl-shook/task-10-brief.md): the wl-shook board outline,
+of docs/superpowers/plans/2026-08-13-wl-shook.md: the wl-shook board outline,
 every footprint placed per hardware/shook/floorplan.md, the four captive-bolt mounting
 holes, and every pad's net assigned directly from the schematic's own exported netlist.
 
@@ -255,7 +255,8 @@ SENSOR_SHELF_Y0_MM = 25.0
 #: at (24, 18)) reaches x = 29.75. x0 = 34.0 clears all three by >= 4.25 mm, and y1 stops
 #: above SENSOR_SHELF_Y0_MM. tests/test_placement_generator.py asserts both against the
 #: enclosure's own constants. The hold timer is slow DC logic -- PACK_SENSE (a static
-#: divider), HOLD (1.27 s), and outputs that switch only at a swap -- so its distance from the
+#: divider), HOLD (tau = R x C = 1.27 s; the hold it sets is 2.04 s nominal, 1.61-2.68 s worst
+#: case, npf_budget.t_hold_s()), and outputs that switch only at a swap -- so its distance from the
 #: output buffer costs nothing; only the SPDT has to sit at the buffer (see main()).
 #:
 #: y1 MOVED 15.0 -> 24.0 (Task 5 controller ruling C1, 2026-12-06) for the rail-failure

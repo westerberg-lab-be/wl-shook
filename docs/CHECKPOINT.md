@@ -31,11 +31,11 @@ Every number here was read from the files on 2026-12-06, after the last commit o
 | BOM | `shook-bom.csv`: **74 lines, 152 components** (`sum(Qty)`); 31 lines carry an MPN. Sixteen columns, grouped by Value, Footprint and MPN (command in `hardware/README.md`). **Not locked**; stock, price and lead time empty |
 | Board | 4 layers (`F.Cu` signal / `In1.Cu` ground / `In2.Cu` ground / `B.Cu` signal). **156 footprints** (152 components + 4 mounting holes). **88 of 88 nets routed; DRC of the committed, filled board: 0 unconnected.** Remaining DRC findings, all accepted with reasons in `hardware/shook/routing.md`: `silk_overlap` 194, `silk_over_copper` 110, `courtyards_overlap` 1 and `npth_inside_courtyard` 1 (the deliberate `H1`/`U5` bolt-under-sensor pair). 1467 segments, 3821 mm of track, 516 vias; each ground plane filled as one polygon. Two full regenerations are byte-identical. Routing closed on attempt 3 of 4 — a thin margin; expect a placement change to need care |
 | Power | Sony NP-F 2S pack on an external plate → `SMAJ11A` TVS → ferrite + 1 µF → LTC4412HV ideal diode + AO4407A → 4.7 Ω inrush → four 1 F supercapacitors in series (ALD810025 balancing) → `SW1` (E-Switch EG1218) → `VBAT` → LP2951 → `+5V5`. No switcher, no USB, no charger anywhere |
-| Budgets (derived) | `hardware/gen/npf_budget.py` (`python3 hardware/gen/npf_budget.py` prints them): design load 10 mA; `V_min_LDO` 5.726 V; bank needs 0.126 F, has 0.158 F at end of life; inrush ≤ 1.88 A, 49 mV drop; OFF drain 11.8 µA of 20 µA; marker 124 mV; hold 1.61–2.68 s |
+| Budgets (derived) | `hardware/gen/npf_budget.py` (`python3 hardware/gen/npf_budget.py` prints them): design load 10 mA; `V_min_LDO` 5.726 V; bank needs 0.126 F, has 0.158 F at end of life; inrush ≤ 1.88 A, 49 mV drop; OFF drain 11.8 µA of 20 µA; marker 124 mV; hold 1.61–2.68 s for absences ≥ 0.1 s (shorter between the ~60 ms detection edge and ~70 ms: `knockout_hold_edge_s()`); worst-case swap cue 6.516 V → 11.4 s at 10 mA, ≥ 19.9 s at the 5.94 mA datasheet load, end of life (`gauge1_cue_min_v()`, `holdover_eol_s()`) |
 | Simulation | ngspice, `tests/test_spice.py` (runs only where ngspice is installed), results in `hardware/spice/results.md` — **simulated, not measured** |
 | Output contract | Unchanged, plus the **swap marker**: 0.125 V ± 25 mV while no pack is seated and ~2 s after one is (`docs/interface-note.md`) |
 | Enclosure | Base + lid only. NP-F plate (Adafruit 2089, provisional) on a wing on the base's +X wall with captive nuts; bay, hatch and USB port gone; base 109.8 × 96 × 111.95 mm. **Un-mirrored in Y on 2026-12-06**: since enclosure Task 12 the bosses had missed the board's holes (KiCad's board frame is y-down) — `enclosure/README.md`, "NP-F power" |
-| Tests | **216 passed**, 0 xfailed, 0 skipped (`python3 -m pytest -q`, with ngspice installed) |
+| Tests | **218 passed**, 0 xfailed, 0 skipped (`python3 -m pytest -q`, with ngspice installed; 2026-12-06, after the final-review fixes) |
 
 ## What NP-F power decided (2026-12-06)
 
@@ -47,16 +47,28 @@ Tasks 1–8, all complete. In short:
   original spec's §5, decision 7 and the USB/charge §6 rows carry dated supersession notes.
 - **Hot swap.** The bank is upstream of `SW1` and sized for 15 s from the lowest gauge bar
   (GAUGE1, 6.98 V realized), at end of life. The gauge reads 2S through a halved divider.
+  *Final review, 2026-12-06:* at the cue's worst-case low (6.516 V) the end-of-life bank gives
+  11.4 s at the 10 mA floor and ≥ 19.9 s at the datasheet load, so 15 s at end of life relies on
+  the floor being pessimistic (derived; design-review row 20). The bank stays charged with `SW1`
+  OFF and the pack out (8.8 J at 8.4 V): meter it before reaching in (`enclosure/README.md`).
 - **Swap marker** on the existing BNC: comparator A on `PACK_SENSE` → `PACK_ABSENT`; a hold
   timer (1N4148W set diode ∥ 576 k, 2.2 µF film); comparator B → `SWAP`; a TS12A12511 puts
-  `MARK_V` (≈124 mV) on the output buffer's input. Absences under ~60 ms are not marked; no
-  marker at power-on with a pack seated.
+  `MARK_V` (≈124 mV) on the output buffer's input. Absences under ~60 ms are not marked; those
+  between ~60 and ~70 ms are marked but may hold less than 1 s (the detection-edge exception,
+  NP-F spec §6.1 ruling note); no marker at power-on with a pack seated.
 - **Rail-failure override** (added on simulated evidence): a TLV7041 on `VBAT` pulls `MARK_V` to
   ground before `+5V5` leaves regulation, so an overlong swap reads dead, not as a swap.
 - **LTC1966 input coupling 1 µF → 0.1 µF**, so the output returns to rest after a swap at the
   0.25 g setting too (simulated in-band change −0.49 % at 2 Hz).
 - **LTC4412HV GATE protection**: BAT54 clamp plus 100 Ω / 1 µF snubber, `GND_SW` → `PACK_ID`.
 - **`SW1`** is an EG1218, 9.5 mm below the lid's surface: a tool or fingernail switch.
+- **Plate contacts** are shown dead after removal with `SW1` ON only (simulated); with `SW1` OFF
+  and the bank charged `PACK_RAW` may sit at a µA-limited ~0.4 V to several volts (derived,
+  open; design-review row 19). The LTC4412HV GATE is inside its full rating in all four
+  pack/switch states, on paper (row 19).
+- **Plate retention:** mount the plate so the pack slides in downward; Adafruit 2089's latch is
+  unverified (`enclosure/README.md`). **Lead polarity:** meter the cut lead before crimping,
+  `J1` pin 1 = pack + (`enclosure/README.md`).
 - **Board**: BNC plug-nut keep-out (nothing taller than 3.18 mm within 8.25 mm of the BNC axis;
   MIL-STD-348B dimension S).
 - Review rows 18–24 in `hardware/shook/design-review.md`; first-built-unit bench steps in the
@@ -94,9 +106,9 @@ One line each; the reasoning is where each points.
 - **NP-F plate choice and rating:** Adafruit 2089 is provisional — no current rating published, F970 not named, no dimensioned drawing.
 - **Inrush data:** the 1.88 A bound comes from `J1`'s 2 A rating because Sony publishes no pack-protection data.
 - **`SW1` needs a tool or fingernail** through a 10.1 × 5.6 mm lid slot; a printed slider cap needs a retention nobody has specified.
-- **Packs with their own USB port:** `wl-juicer`'s local, unpushed branch `wl-juicer-build` (design spec §7.3, owner ruling R-L56 4) disqualifies any NP-F pack with a USB or other port, because a cable on a seated pack re-creates the mains bond this box's USB port used to; nothing in `wl-shook` says the same yet.
+- **Packs with their own USB port — your ruling:** `wl-juicer`'s local, unpushed branch `wl-juicer-build` (design spec §7.3, owner ruling R-L56 4) disqualifies any NP-F pack with a USB or other port, because a cable on a seated pack re-creates the mains bond this box's USB port used to. Since 2026-12-06 (final review) `docs/interface-note.md`'s grounding row and swap rule say the same for `wl-shook` — port-less packs only, never a cable in a seated pack's port — **pending your ruling** (design-review §6 item 9).
 - **`wl-sync`, real-time swap detection:** a level detector for the 0.125 V marker on `wl-sync`'s side, if swaps must be acted on live. Recording needs nothing. A request to raise there, not built here.
-- **`wl-juicer`, recording NP-F:** its `main` and `origin/wl-juicer-build` (`fab3534`, 2026-11-07) still give a 2S2P pack; only the **local, unpushed** `wl-juicer-build` (69 commits ahead of `origin/wl-juicer-build` as of 2026-12-06) takes two NP-F packs (§7.3). The item is that branch being pushed and reaching `main`. That same §7.3 cites this repository's interface note for the USB hazard, which this plan removed from the note (it survives in git history and the original spec §5.4).
+- **`wl-juicer`, recording NP-F:** its `main` and `origin/wl-juicer-build` (`fab3534`, 2026-11-07) still give a 2S2P pack; only the **local, unpushed** `wl-juicer-build` (69 commits ahead of `origin/wl-juicer-build` as of 2026-12-06) takes two NP-F packs (§7.3). The item is that branch being pushed and reaching `main`. That same §7.3 cites this repository's interface note for the USB hazard; this plan had removed it from the note, and since 2026-12-06 (final review) the note states it again for ported packs ("Grounding with an NP-F pack").
 - **`wl-works`, the checklist line:** `wl-shook USB … DISCONNECTED` was handed over in this repository's interface note but has not been carried into any `wl-works` branch as of 2026-12-06 (`git grep -i -w wl-shook` over every ref finds nothing). When a pre-session checklist is written there, it should carry `wl-shook pack … SWAP AT 1 BAR, BETWEEN TRIALS` (`docs/interface-note.md`), not the USB line. Not changed from here.
 - **Phase 3 Task 10** (retire the island stitcher) is still pending; **Phase 3 Task 11** (fab outputs) is now unblocked.
 - **Bench items on the first built unit** — the original spec's §8.2a, listed next.
@@ -113,7 +125,11 @@ All in the original spec's §8.2a, with criteria and the simulated figure each i
 - the plate screw length (plate thickness at the holes is unpublished) and the captive nuts' retention with the plate off;
 - the plate's current rating and F970 fit (Adafruit 2089 unverified);
 - the 1.88 A inrush bound (no Sony protection data);
-- the BAT54 clamp's margin at cold (25 °C figure only); and, not yet checked on paper, the LTC4412HV GATE ~8 V above its own GND with the pack absent and the bank charged (design-review row 19).
+- the BAT54 clamp's margin at cold (25 °C figure only);
+- `PACK_RAW` with `SW1` OFF, pack out, bank charged (derived ~0.4 V to several volts, µA-limited; no criterion set);
+- plate orientation and pack retention: the pack slides in downward; whether Adafruit 2089 latches is unverified.
+
+The LTC4412HV GATE ~8 V above its own GND with the pack absent and the bank charged, once listed here, is **closed on paper** (2026-12-06): GATE's rating is relative to the higher of VIN and SENSE, and there it sits below SENSE (design-review row 19).
 
 **Carried, not blocking:** the old note that `enclosure/README.md`'s lid-opening constraints were
 keyed to the designators `J3`, `SW1`, `SW2` is discharged. `J3` did drift (it is `J2` now); those

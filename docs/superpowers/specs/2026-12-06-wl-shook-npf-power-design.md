@@ -51,6 +51,16 @@ and its only path to mains earth (§4.4), and adds three new paths that this des
   contract value unchanged; the swap marker is an addition below the pedestal, not a change to
   the transfer function.
 
+  > **Qualification, 2026-12-06 (final review).** The grounding stays floating only with a
+  > **port-less** NP-F pack, and never with a cable in a seated pack's port. Pack − is `AGND`
+  > (`J1` pin 2), so a cable in a pack's own USB or other port bonds the analog ground to
+  > whatever is at its other end — possibly mains earth — and a pack charging through that port
+  > puts its charger, a switcher, on the supply. §4.4's "the one path that bonded … is gone" is
+  > true of the box, not of every pack. `wl-juicer` excludes ported packs for this reason (its
+  > local, unpushed `wl-juicer-build`, design spec §7.3, owner ruling R-L56 4). For `wl-shook`
+  > the same rule is written into `docs/interface-note.md` **pending the owner's ruling**. The
+  > original bullet is left as written.
+
 **Non-goals**
 
 - On-device charging of any kind. No USB port, no charger IC, no charge-status indicator.
@@ -132,6 +142,16 @@ In order from the pack inward:
    marker senses (§6). Its forward drop comes straight out of the holdover window (§5.3), so a
    plain Schottky (~0.3 V) is a fallback, not the default. A P-channel-FET-based controller is the
    expected class; the builder selects the part.
+
+   > **Scope, 2026-12-06 (final review).** Shown for `SW1` **ON** only: with the pack out the
+   > plate contacts fall below 0.5 V in 399 ms and settle at 0.39 V (simulated,
+   > `hardware/spice/results.md`). With `SW1` **OFF** and the pack out, the FET still blocks, but
+   > the LTC4412HV stays powered from the charged bank (`SENSE`) and its ground current, with the
+   > BSS138 off, can return only through the 100 k bleed into `PACK_F` and the 4.01 MΩ sense
+   > divider. `PACK_RAW` may then sit at a µA-limited voltage, anywhere from ~0.4 V to several
+   > volts — **derived, not simulated** (the controller model enables only above 2.5 V). That
+   > case is open and is a bench item (original spec §8.2a). No circuit change. The original
+   > text is left as written.
 4. **Inrush limiting.** Seating a fresh pack against a discharged holdover bank must not trip the
    pack's protection or arc at the contacts. Requirement, not mechanism: inrush bounded (the
    builder sets the number from the chosen pack-protection and contact data) and **steady-state
@@ -183,6 +203,15 @@ parts or a cell arrangement that needs none.
   button), per §6 of the original spec — no continuously lit LED.
 - **"Swap soon."** The lowest bar (GAUGE1, **7.0 V**) is the swap cue: **swap, between trials,
   while at least one bar lights.** The holdover is sized to start from that threshold (§5.3).
+
+  > **Note, 2026-12-06 (final review).** 6.98 V is GAUGE1's *nominal* realized threshold. At its
+  > worst-case low — 1 % dividers, REF3030 0.55 % over 0–70 °C, and the LM339's offset voltage
+  > and input currents over 0–70 °C (TI SLCS006Z §6.10, p. 10) — the cue can fire at **6.516 V**
+  > (6.654 V leaving out the input currents; 6.709 V at 25 °C without them). From there an
+  > end-of-life bank carries the 10 mA design floor for **11.4 s**, and the 5.94 mA datasheet-
+  > maximum load for **≥ 19.9 s** (`npf_budget.gauge1_cue_min_v()`, `holdover_eol_s()`; derived,
+  > not measured). So **15 s at end of life relies on the 10 mA floor being pessimistic**; the
+  > nominal sizing (§5.3) is unchanged.
 
 ### 4.4 Noise, stated
 
@@ -258,6 +287,15 @@ either neighbour across the output's own error budget), and `T_hold` = 2 s — e
 seating jolt and the fresh pack's supply step to pass at the default 187 ms averaging. At the
 1.02 s averaging-bank position a jolt's tail can outlast 2 s; the builder may make `T_hold`
 follow the averaging bank or document the limit.
+
+> **Ruling, 2026-12-06 (plan Task 1, recorded here at the final review).** The 1.5–3.0 s hold
+> window must hold for any pack absence of 1 s or more (a deliberate swap). A shorter, accidental
+> knock-out may hold less, but at least **1.0 s**. **Detection-edge exception:** an absence that
+> only just outlasts detection (the `PACK_F` fall, ≤ 59.9 ms worst case) leaves the hold timer
+> barely set, so its worst-case hold runs up from 0 s at that edge. It reaches 1.0 s at a
+> 65.6 ms absence and 1.5 s at 68.5 ms (`npf_budget.knockout_hold_edge_s()`); from 70 ms up it
+> is ≥ 1.60 s. So the ≥ 1.0 s floor holds for absences of ~70 ms or more, not for those between
+> ~60 and ~70 ms (`tests/test_npf_budget.py`). Derived, not measured.
 
 ### 6.2 Mechanism (requirements, not a circuit)
 

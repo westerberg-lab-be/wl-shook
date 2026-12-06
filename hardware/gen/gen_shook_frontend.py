@@ -1,6 +1,6 @@
 """Generator for hardware/shook/sheets/frontend.kicad_sch -- Task 5 of
-docs/superpowers/plans/2026-08-13-wl-shook.md (.superpowers/sdd/2026-08-13-wl-shook/
-task-5-brief.md): the wl-shook front-end sheet. Places the ADXL354C accelerometer and
+docs/superpowers/plans/2026-08-13-wl-shook.md (its "task brief", cited below, was a
+working copy of that plan's Task 5 text, not kept in the repository): the wl-shook front-end sheet. Places the ADXL354C accelerometer and
 three identical per-axis 2nd-order, 2 Hz Sallen-Key high-pass stages that feed Task 6's
 detector sheet.
 

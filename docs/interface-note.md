@@ -39,8 +39,8 @@ which replaced that spec's §5 on 2026-12-06. This note restates the settled con
 | High-pass corner | **2 Hz**, 2nd order (2.004 Hz as realized) |
 | Output impedance | **100 Ω series**, with clamp diodes to the rails at the connector |
 | Polarity | **Non-inverted** — more motion is more volts |
-| Grounding | **Floating.** Battery only — no supply drawn from the rig, and no mains reference while the device is running |
-| Swap marker *(added 2026-12-06)* | **0.125 V nominal (≈124 mV realized) ± 25 mV** while no pack is seated and for **~2 s (1.5–3.0 s worst-case window)** after one is — see "What the pedestal is for," below |
+| Grounding | **Floating.** Battery only — no supply drawn from the rig, and no mains reference while the device is running. **Qualified 2026-12-06:** only with a **port-less** NP-F pack, and never with a cable in a seated pack's port — see "Grounding with an NP-F pack," below. Pending the owner's ruling for `wl-shook` |
+| Swap marker *(added 2026-12-06)* | **0.125 V nominal (≈124 mV realized) ± 25 mV** while no pack is seated and for **~2 s (1.5–3.0 s worst-case window)** after one is, for any absence of ~70 ms or more — see "What the pedestal is for," below, for the shorter absences |
 
 `wl-sync`'s own breakout board already expects a 0–5 V single-ended source on its own ±5 V
 convention (`wl-sync` design spec §6.1), so the input stage on that side is a unity buffer with
@@ -63,6 +63,19 @@ note.
 >   75/85/95 kΩ, and no capacitor tolerance addresses that. Anything on the `wl-sync` side
 >   that needs the envelope timing to better than ±12% must measure it per unit rather than
 >   read it here.
+
+> **Grounding with an NP-F pack (added 2026-12-06, final review).** The USB port that once bonded
+> this box to mains is gone, but the same bond can come back through the pack. The pack's −
+> terminal is the board's `AGND` (`J1` pin 2), so anything conductive attached to a seated pack is
+> attached to the analog ground. Some NP-F packs carry their own USB port (a charge input, an
+> output, or both). A cable left in such a port bonds `AGND` to whatever is at the cable's other
+> end — a charger, and through it possibly mains earth — the instant it mates, whether or not
+> anything charges; and a pack charging through its port puts that charger, a switcher, on the
+> box's supply. Nothing on the board can see either. **Use port-less NP-F packs only, and never
+> leave a cable in a seated pack's port.** This is the rule `wl-juicer` set for its own NP-F
+> packs (its local, unpushed `wl-juicer-build` branch, design spec §7.3, owner ruling R-L56 4),
+> which cites this note for the hazard. For `wl-shook` it is **pending the owner's ruling**;
+> until then, treat it as the rule.
 
 > **One part in the signal path changed on 2026-12-06, and no figure in the table did.** The
 > LTC1966 input-coupling capacitors went from 1 µF to 0.1 µF so that the output returns to rest
@@ -99,7 +112,12 @@ records motion.
   no pack seated, or a pack was seated within the last ~2 s (1.5–3.0 s worst case; the hold
   masks the seating jolt and the fresh pack's supply step). The marker appears within ~60 ms of
   the pack leaving (derived worst case; 33 ms simulated); an absence shorter than that is not
-  marked, which is what keeps contact bounce out of the record. Switching the device on with a
+  marked, which is what keeps contact bounce out of the record. **The detection-edge exception
+  (added 2026-12-06):** the 1.5–3.0 s hold is for an absence of ~70 ms or more. An absence that
+  only just outlasts detection — between the ~60 ms edge and ~70 ms — is marked, but the hold
+  timer is barely set, so its hold can be shorter: under 1.5 s below ~68.5 ms, under 1.0 s below
+  ~65.6 ms, and 0 s at the edge itself (derived worst case, `npf_budget.knockout_hold_edge_s()`;
+  pinned by `tests/test_npf_budget.py`). Such a reading is a knock, not a swap. Switching the device on with a
   pack already seated shows no marker.
 - **≥ 0.250 V — alive, live reading.** The pedestal and everything above it, as before.
 
@@ -183,7 +201,11 @@ motion (design spec §6).
 ON, **between trials, while at least the lowest gauge bar still lights** (press `TEST`). The
 lowest bar is the swap cue: the on-board holdover is sized to carry the device for 15 s from
 that threshold with no pack seated, so the signal chain keeps its state and there is no
-power-on settling transient after the swap. Every swap appears in the NI record at 0.125 V (see
+power-on settling transient after the swap. (15 s is at the threshold's nominal 6.98 V. At its
+worst-case low and an end-of-life bank it holds only if the real load is below the 10 mA design
+floor, as the datasheet maxima say it is; a quick swap is the margin.) **Port-less packs only,
+and no cable in a seated pack's port** (added 2026-12-06; "Grounding with an NP-F pack," above;
+pending the owner's ruling). Every swap appears in the NI record at 0.125 V (see
 "What the pedestal is for," above) with no action from anyone. Waiting until no bar lights
 risks the pack running flat mid-trial. A swap that outlasts the holdover reads as dead (above);
 what the output does when a pack is seated after that has not been simulated, so treat the next
@@ -205,7 +227,9 @@ this project designed and what it has actually generated.
 **The swap-marker row (2026-12-06) is checked the same way.** 124 mV is
 `hardware/gen/npf_budget.py`'s `mark_v()`: the 23.2 k / 1.00 k divider from `+3V0REF`, which
 `hardware/spice/run.py` refuses to simulate unless the netlist still carries it. The hold window
-is `npf_budget.t_hold_s()`'s worst-case corners, 1.61–2.68 s, inside the row's 1.5–3.0 s. The
+is `npf_budget.t_hold_s()`'s worst-case corners, 1.61–2.68 s for any absence from 0.1 s to a
+15 s swap (1.60 s at 70 ms), inside the row's 1.5–3.0 s; below ~70 ms see the detection-edge
+exception above. The
 onset and overlong-swap figures are ngspice results in `hardware/spice/results.md`, labelled
 simulated there and here.
 

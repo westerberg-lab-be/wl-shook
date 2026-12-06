@@ -131,7 +131,8 @@ PARTS: dict[str, Part] = {
         "Dimensions PNP300 L 11.5+/-1.0, phiD 4.6+/-0.5, phid 0.8 mm."),
     # Holdover cells: four in series. Height 14 mm body + 1.5 mm (alpha) = 15.5 mm seated (Task 7
     # needs it); D 8 mm (8.5 mm with tolerance) on 3.5 mm lead spacing -> ~4 x 81 mm^2 = ~324 mm^2
-    # for the four, ~384 mm^2 with the balancing IC, inside the ~600 mm^2 the brief allows.
+    # for the four, ~384 mm^2 with the balancing IC, inside the ~600 mm^2 the plan's Task 1
+    # stop condition allows (docs/superpowers/plans/2026-12-06-wl-shook-npf-power.md).
     "bank_cell": Part(
         "bank_cell", "DGH105Q2R7", "Cornell Dubilier (Knowles)", "Capacitor_THT:CP_Radial_D8.0mm_P3.50mm",
         "CDE DGH series catalog (Mar-24): ratings block -- 2.7 V @ +65 C / 2.3 V @ +85 C, "
@@ -188,9 +189,9 @@ PARTS: dict[str, Part] = {
         "V(BR)R 100 V min. Ordering Information: 1N4148W-7-F, SOD123."),
     # The plate. Passive: Adafruit's page says it is "just the plastic holder and cable
     # assembly" -- no converter, which matters: the SmallRig-class NP-F plates carry 12 V boost
-    # converters and would bring a switcher back into the box. UNVERIFIED in two respects,
-    # both recorded in task-1-report.md: no contact/current rating is published, and the vendor
-    # names NP-F550/750/770/960 but not F970 (same footprint as the F960, thicker).
+    # converters and would bring a switcher back into the box. UNVERIFIED in two respects: no
+    # contact/current rating is published, and the vendor names NP-F550/750/770/960 but not
+    # F970 (same footprint as the F960, thicker).
     "npf_plate": Part(
         "npf_plate", "2089", "Adafruit Industries", "off-board (enclosure mount, Task 7)",
         "Adafruit product 2089 page (adafruit.com/products/2089, read 2026-12-06): holder + "
@@ -264,7 +265,8 @@ LOAD_MA: dict[str, float] = {
     # condition and inside the part's 6.0 V operating range).
     "MCP6004-I/SL": 12 * 0.170,
     # ADXL354 Rev. B Table 1 (Farnell mirror 4097455), Supply current, measurement mode,
-    # VSUPPLY: 150 uA TYP -- no maximum is published. Carried at the typical; see report.
+    # VSUPPLY: 150 uA TYP -- no maximum is published. Carried at the typical, the only figure
+    # the datasheet gives (and the 10 mA floor, not this sum, sets the design load).
     "ADXL354CEZ": 0.150,
     # REF30 SBVS032K §6.6 (REF30, the MPN the netlist carries): IQ 59 uA max -40..125 C.
     "REF3030AIDBZR": 0.059,

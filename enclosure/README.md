@@ -1439,9 +1439,29 @@ from the outer face to the nearest opening:
   four screws undone from the plate side. Each nut stays in its slot unless pushed out
   sideways. Neither job disturbs the other, and changing the plate never re-seats the clamp
   pillar.
-- **The pitch orientation.** The plate fits its rectangular pattern in four rotations, two of
-  which put the 66 vertical. So the plate mounts whichever way its own 66 runs. A 90° turn
-  changes the slide direction, not the fit.
+  - **The holdover bank is live with the lid off (added 2026-12-06).** Four 1 F cells in series
+    (`C2`–`C5`, 0.25 F) sit upstream of `SW1`, so switching OFF and removing the pack does
+    **not** discharge them. At 8.4 V they hold ½CV² = **8.8 J** (11.5 J at the cells' +30 %
+    capacitance tolerance; derived from `npf_budget`'s bank constants, not measured), and they
+    leak down over hours to days, not seconds. At 8.4 V this is not a shock hazard; it is a
+    short-circuit one: the string's 1.6 Ω DC ESR lets a dropped screwdriver or tweezers across
+    `VHOLD` and `AGND` draw ~5 A, enough to spark and burn a trace. **Before reaching in to move
+    `JP1` or `JP2`:** remove the pack, then meter `VHOLD` to `AGND` (across the bank string);
+    treat the board as live until it reads near 0 V, and use plastic tweezers on the jumpers.
+    The time to discharge it through the device's own load (pack out, `SW1` ON) has not been
+    derived below the LDO's 5.73 V floor, so do not rely on a waiting time — meter it.
+- **The pitch orientation, and which way the pack slides (retention added 2026-12-06).** The
+  plate fits its rectangular pattern in four rotations, two of which put the 66 vertical. So
+  the plate mounts whichever way its own 66 runs. A 90° turn changes the slide direction, not
+  the fit — **but the slide direction is not free.** The wing is vertical, so mount the plate
+  so the pack slides in **downward**, inserted from above and travelling toward the chair face,
+  and gravity holds it seated. This assumes the box is mounted chair face down (z up), as the
+  wing's static check below does; if the owner's bracket mounts it otherwise, re-choose the
+  rotation for the real "down". An upward slide is never acceptable: the pack falls out. A
+  horizontal slide is acceptable only with a latch that holds the pack against the chair's
+  motion, and **whether Adafruit 2089 has a latch at all is UNVERIFIED** (its page shows photos
+  only). Plate orientation and pack retention are a first-article check (original spec
+  §8.2a).
 - **The pack.** `PACK_ENVELOPE_MAX_MM = (70.8, 39.3, 60.0)` is the **maximum per axis** across
   the sources read on 2026-12-06:
 
@@ -1499,6 +1519,22 @@ moves J1 stops the build instead of cutting a hole in the wrong wall.
   the housing section is open through the wall, that wall stands above the aperture, that
   saddle material lies under the channel, that the tunnel is open, and that a skin lies between
   tunnel and lead. Setting the skin to zero fails it.
+
+**Crimping the cut lead to `J1`: polarity is not keyed by anything you can see (added
+2026-12-06).** The plate's 215 mm lead ends in a 2.1 mm barrel plug that is cut off and the two
+wires crimped into a JST `PHR-2` housing. `J1` pin 1 is pack **+** (`PACK_RAW`) and pin 2 is pack
+**−** (`AGND`), from the netlist (`hardware/shook/shook.net`) and the board. Adafruit does not
+publish which wire is which. Reversed, the `SMAJ11A` TVS (`D1`, directly across `J1`) is
+forward-biased straight across the pack, limited only by the pack's own unpublished protection
+and the lead, and the entry capacitor is driven about a diode drop negative. So, before the
+housing first goes onto `J1`:
+
+1. Seat a charged pack on the plate. With a meter on DC volts, find the wire that reads
+   **+7 V to +8.4 V** against the other. Mark it.
+2. Crimp the marked wire into the housing's **pin 1** cavity (JST's PH drawing marks pin 1 on
+   the housing), the other into pin 2.
+3. With the pack still seated and the housing **not** on `J1`, meter the housing: pin 1
+   positive against pin 2, +7 to +8.4 V. Only then mate it to `J1`.
 
 **The lead's length is a necessary check, not a sufficient one.** The exit point on the plate
 is not published. The four-rotation freedom lets its exit go in the quadrant nearest the
