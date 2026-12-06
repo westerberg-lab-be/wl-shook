@@ -1143,3 +1143,183 @@ def test_the_bolt_hole_measure_sees_copper_at_the_old_clearance():
     assert gap - 1.1 < _FAB_NPTH_TO_COPPER_MM
     inside, _gap = _gap_to_outline(10.0, 10.0, [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)])
     assert inside
+
+
+# ---------------------------------------------------------------------------
+# fab-prep Task 8: no via in an SMD pad (kicad-happy VP-001, confirmed on the board).
+#
+# The board tents every via on both sides (`(tenting (front yes) (back yes))`, IPC-4761
+# Type I). A pad's solder-mask aperture voids that tent wherever a via reaches into it, and
+# an open 0.3 mm barrel inside a pad draws solder down the hole at reflow: a starved joint
+# on one end of a 0603 (tombstoning), on an LCC castellation, on a SOIC lead. IPC-4761
+# allows a via in a pad only filled and capped (Type VII). The kicad-happy PCB analyzer found
+# 154; measured from the board's own geometry, 156 via centres lay inside an SMD pad and 45
+# more vias overlapped a pad edge. The fix is in the router (`escape_vias_from_smd_pads()`,
+# a dog-bone pass after routing), not a fab option: Type VII is a paid process, and moving a
+# via off a pad costs nothing. A keep-out inside the search was tried first and does not
+# close this placement -- see the pass's docstring.
+# ---------------------------------------------------------------------------
+_VIA_RE = re.compile(
+    r'\(via\s+\(at ([-\d.]+) ([-\d.]+)\)\s+\(size ([-\d.]+)\)\s+\(drill ([-\d.]+)\)'
+)
+
+
+def _gap_to_pad_copper(p, x: float, y: float) -> float:
+    """Distance from (x, y) to the pad's copper edge; negative inside it. Every non-circle
+    shape is taken as its rectangle: a roundrect's copper lies inside its rectangle, so
+    this can only over-report, never miss a via that touches."""
+    if p.shape == "circle":
+        return math.hypot(x - p.x, y - p.y) - p.w / 2
+    dx, dy = abs(x - p.x) - p.w / 2, abs(y - p.y) - p.h / 2
+    if dx <= 0 and dy <= 0:
+        return max(dx, dy)
+    return math.hypot(max(dx, 0.0), max(dy, 0.0))
+
+
+def vias_reaching_into_smd_pads(board_text: str) -> list[str]:
+    """Every via whose copper touches or enters an SMD pad's copper, any net."""
+    pads = [p for p in R.read_pads(board_text) if not p.is_th]
+    vias = [tuple(float(v) for v in m.groups()) for m in _VIA_RE.finditer(board_text)]
+    assert pads and vias, (
+        f"parsed {len(pads)} SMD pads and {len(vias)} vias -- a PARSER failure, and this check "
+        f"would otherwise pass having looked at nothing"
+    )
+    out = []
+    for x, y, size, drill in vias:
+        for p in pads:
+            centre_gap = _gap_to_pad_copper(p, x, y)
+            if centre_gap - size / 2 <= 0:
+                where = ("drill inside the pad" if centre_gap < drill / 2
+                         else "ring over the pad edge")
+                out.append(f"via ({x}, {y}) {where}: {p.ref}.{p.num} ({p.net})")
+    return out
+
+
+@pytest.mark.committed_board
+def test_no_via_reaches_into_an_smd_pad(board):
+    """Exactly `VIAS_LEFT_IN_SMD_PADS` remain, the walled-in ones the escape pass cannot move
+    (an owner item, see the constant). Equality, not `<=`: fewer means the constant is stale
+    and should come down; more means a regression put vias back into pads."""
+    bad = vias_reaching_into_smd_pads(board)
+    assert len(bad) == R.VIAS_LEFT_IN_SMD_PADS, (
+        f"{len(bad)} vias reach into SMD pads, where the pad's mask aperture leaves the barrel "
+        f"open at reflow; VIAS_LEFT_IN_SMD_PADS says {R.VIAS_LEFT_IN_SMD_PADS}:\n  "
+        + "\n  ".join(bad[:40])
+    )
+
+
+def _one_pad_board(via_xy: tuple[float, float]) -> str:
+    """A minimal board: one 0603-sized SMD pad at (10, 10) and one 0.6/0.3 via."""
+    return (
+        '(kicad_pcb\n\t(footprint "Resistor_SMD:R_0603_1608Metric"\n'
+        '\t\t(layer "F.Cu")\n\t\t(at 10 10)\n'
+        '\t\t(property "Reference" "R1")\n'
+        '\t\t(pad "1" smd roundrect\n\t\t\t(at 0 0)\n\t\t\t(size 0.8 0.95)\n'
+        '\t\t\t(layers "F.Cu" "F.Mask" "F.Paste")\n\t\t\t(roundrect_rratio 0.25)\n'
+        '\t\t\t(net 1 "AGND")\n\t\t)\n\t)\n'
+        f'\t(via\n\t\t(at {via_xy[0]} {via_xy[1]})\n\t\t(size 0.6)\n\t\t(drill 0.3)\n'
+        '\t\t(layers "F.Cu" "B.Cu")\n\t\t(net 1)\n\t)\n)\n'
+    )
+
+
+@pytest.mark.parametrize("via_xy, caught", [
+    ((10.0, 10.0), True),            # dead centre: the drill is inside the pad
+    ((10.0 + 0.4 + 0.2, 10.0), True),  # centre 0.2 off the pad edge: the ring overlaps it
+    ((10.0 + 0.4 + 0.3 + 0.05, 10.0), False),  # ring stops short of the pad edge
+])
+def test_the_via_in_pad_measure_sees_what_it_is_for(via_xy, caught):
+    """Positive and negative controls for `vias_reaching_into_smd_pads()`."""
+    assert bool(vias_reaching_into_smd_pads(_one_pad_board(via_xy))) is caught
+
+
+def _pad(x=6.0, y=6.0, net="AGND"):
+    return R.Pad("C1", "2", net, x, y, 0.8, 0.95, "F.Cu", False, shape="roundrect")
+
+
+def _b_path_joins(segments, net, a, b) -> bool:
+    """True if `net`'s B.Cu segments join point a to point b (axis-aligned segments)."""
+    segs = [s for s in segments if s[4] == R.B_CU and s[6] == net]
+
+    def on(s, pt):
+        return (min(s[0], s[2]) - 1e-9 <= pt[0] <= max(s[0], s[2]) + 1e-9
+                and min(s[1], s[3]) - 1e-9 <= pt[1] <= max(s[1], s[3]) + 1e-9)
+    reached = {i for i, s in enumerate(segs) if on(s, a)}
+    frontier = list(reached)
+    while frontier:
+        i = frontier.pop()
+        for j, t in enumerate(segs):
+            if j not in reached and (on(t, segs[i][:2]) or on(t, segs[i][2:4])
+                                     or on(segs[i], t[:2]) or on(segs[i], t[2:4])):
+                reached.add(j)
+                frontier.append(j)
+    return any(on(segs[i], b) for i in reached)
+
+
+def test_the_router_alone_puts_a_ground_via_in_its_pad():
+    """The defect, reproduced on an empty grid: the cheapest place for a ground pad's via is
+    the pad itself. This is why the escape pass exists, and the RED half of its test."""
+    pad = _pad()
+    router = R.Router(R.build_grid([pad], {"AGND": 3}, 12.0, 12.0), {"AGND": 3})
+    assert router.drop_to_pour("AGND", [pad], reach_mm=3.0)["failed"] == []
+    assert R._via_reaches_pad(pad, *router.vias[0][:2]), router.vias
+
+
+def test_the_escape_pass_moves_a_ground_via_beside_its_pad():
+    pad = _pad()
+    router = R.Router(R.build_grid([pad], {"AGND": 3}, 12.0, 12.0), {"AGND": 3})
+    router.drop_to_pour("AGND", [pad], reach_mm=3.0)
+    stats = R.escape_vias_from_smd_pads(router, [pad])
+    assert stats == {"moved": 1, "stuck": []}, stats
+    assert len(router.vias) == 1
+    vx, vy, _net = router.vias[0]
+    gap = _gap_to_pad_copper(pad, vx, vy) - R.VIA_PAD / 2
+    assert gap > 0, f"via at ({vx}, {vy}): its ring still reaches the pad ({gap:.3f} mm)"
+    # and the pad is joined to it on F.Cu: some F.Cu segment ends at the via, and the F.Cu
+    # copper reaches back inside the pad
+    f = [s for s in router.segments if s[4] == R.F_CU]
+    assert any((s[0], s[1]) == (vx, vy) or (s[2], s[3]) == (vx, vy) for s in f), f
+    assert any(pad.contains(s[0], s[1]) or pad.contains(s[2], s[3]) for s in f), f
+
+
+def test_the_escape_pass_carries_a_b_cu_track_to_the_moved_via():
+    """A signal via in its pad has a B.Cu track leaving it; moving the via must not orphan it."""
+    pad = _pad(net="SIG")
+    router = R.Router(R.build_grid([pad], {"SIG": 4}, 12.0, 12.0), {"SIG": 4})
+    router.vias.append((6.0, 6.0, "SIG"))
+    router.segments.append((6.0, 6.0, 6.0, 10.0, R.B_CU, R.W_SIGNAL, "SIG"))
+    R._rebuild(router, [pad], 12.0, 12.0)
+    stats = R.escape_vias_from_smd_pads(router, [pad])
+    assert stats == {"moved": 1, "stuck": []}, stats
+    (vx, vy, _n), = router.vias
+    assert not R._via_reaches_pad(pad, vx, vy)
+    assert _b_path_joins(router.segments, "SIG", (vx, vy), (6.0, 10.0)), router.segments
+
+
+def test_the_escape_pass_reports_a_via_it_cannot_move():
+    """Control: box the pad in with hard keep-out so no site exists. The via must stay and be
+    reported, never silently dropped (a dropped via is an open circuit)."""
+    pad = _pad()
+    g = R.build_grid([pad], {"AGND": 3}, 12.0, 12.0)
+    router = R.Router(g, {"AGND": 3})
+    router.drop_to_pour("AGND", [pad], reach_mm=3.0)
+    g.hard[:] = True
+    stats = R.escape_vias_from_smd_pads(router, [pad])
+    assert stats["moved"] == 0 and stats["stuck"] == ["AGND@C1.2"], stats
+    assert len(router.vias) == 1 and R._via_reaches_pad(pad, *router.vias[0][:2])
+
+
+def test_the_smd_pad_via_keepout_covers_the_pad_and_stops_where_it_should():
+    """Own net included: a foreign pad was already kept clear by `forbidden_via()`."""
+    pad = _pad()
+    g = R.build_grid([pad], {"AGND": 3}, 12.0, 12.0)
+    keep = R.smd_pad_via_keepout(g, [pad])
+    cx, cy = g.cell(6.0, 6.0)
+    assert keep[cy, cx], "no via keep-out on the pad's own centre"
+    edge = g.cell(6.0 + 0.4 + R.VIA_PAD / 2 - R.GRID, 6.0)
+    assert keep[edge[1], edge[0]], "keep-out stops short of VIA_PAD/2: a ring could enter"
+    far = g.cell(6.0 + 0.4 + R.VIA_PAD / 2 + 2 * R.GRID, 6.0)
+    assert not keep[far[1], far[0]], "keep-out reaches further than it should"
+    assert not g.via_keepout[cy, cx], (
+        "build_grid() applies the SMD keep-out itself again; inside the search it does not "
+        "let this placement close (see escape_vias_from_smd_pads)")
+

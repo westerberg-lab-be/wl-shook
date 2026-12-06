@@ -64,19 +64,32 @@ current-capacity figure sourced from a fab or from IPC-2221.
 
 | | |
 |---|---|
-| Track segments | 1465 |
-| Total track length | 3810 mm |
+| Track segments | 2086 |
+| Total track length | 4184 mm |
 | Vias | 510 |
 | Zones | 2 |
-| &nbsp;&nbsp;on `B.Cu` | 1802 mm (47%) |
-| &nbsp;&nbsp;on `F.Cu` | 2008 mm (53%) |
-| &nbsp;&nbsp;at 0.2 mm | 3025 mm |
-| &nbsp;&nbsp;at 0.4 mm | 786 mm |
+| &nbsp;&nbsp;on `B.Cu` | 1957 mm (47%) |
+| &nbsp;&nbsp;on `F.Cu` | 2227 mm (53%) |
+| &nbsp;&nbsp;at 0.2 mm | 3345 mm |
+| &nbsp;&nbsp;at 0.4 mm | 838 mm |
 
 **The by-layer rows can only ever be `F.Cu` and `B.Cu`, and that is correct.** `In1.Cu`
 and `In2.Cu` are **poured, not routed** — solid ground planes the router never searches
 (spec §5.1) — so zero track length on them is the designed result, not two missing rows.
 Their copper is measured as filled area, below, not as track length.
+
+## Vias in SMD pads
+
+**67 SMD pads still have a via reaching into them** (measured off this board;
+`VIAS_LEFT_IN_SMD_PADS` = 69 vias). The router uses a net's own pad
+as its cheapest via site, and the board tents its vias, but the mask aperture is the pad
+itself, so a via in a pad is an open barrel at reflow (kicad-happy VP-001, fab-prep
+Task 8). `escape_vias_from_smd_pads()` moves every one it can to a dog-bone site after
+routing; these are the walled-in ones it cannot. Whether to fill and cap them (IPC-4761
+Type VII) or change the placement is the owner's call: see
+`hardware/shook/analysis/kicad-happy-review.md`.
+
+Pads: `C1.2` (AGND), `C12.2` (AGND), `C13.1` (ACC_1V8D), `C16.2` (AGND), `C20.2` (AGND), `C26.1` (HP_X), `C31.2` (AGND), `C33.1` (+5V5), `C35.2` (AGND), `C37.1` (+5V5), `C38.1` (+5V5), `C41.1` (SHOOK_OUT), `C45.1` (+5V5), `C45.2` (AGND), `C47.1` (TEST_BTN), `C47.2` (AGND), `C6.1` (+5V5), `C8.2` (AGND), `Q1.5` (PACK_F), `Q2.1` (VBAT), `R13.2` (HP_X), `R16.2` (HP_Y), `R21.1` (+5V5), `R22.2` (AGND), `R26.2` (AGND), `R32.2` (AGND), `R33.2` (COMB_AVG), `R36.2` (GTRIM_MID), `R37.1` (GTRIM_FB), `R39.2` (AGND), `R4.1` (ID_GATE), `R41.1` (PEDREF), `R42.1` (PEDFB), `R44.1` (OUT_SUM), `R50.2` (HOLD), `R53.1` (+3V0REF), `R53.2` (MARK_V), `R54.1` (MARK_V), `R54.2` (AGND), `R58.1` (VBAT_SENSE), `R58.2` (AGND), `R59.1` (+3V0REF), `R6.2` (LDO_FB), `R60.1` (GAUGE1_REF), `R60.2` (AGND), `R63.1` (GAUGE2_REF), `R65.1` (+3V0REF), `R66.1` (GAUGE3_REF), `U1.5` (ID_GATE), `U1.6` (PACK_ID), `U10.2` (MAXV), `U10.4` (+5V5), `U11.12` (BUF_IN), `U13.1` (BUF_IN), `U13.4` (+5V5), `U14.4` (+3V0REF), `U14.5` (+5V5), `U15.10` (VBAT_SENSE), `U15.11` (GAUGE3_REF), `U15.4` (VBAT_SENSE), `U15.6` (VBAT_SENSE), `U5.6` (AGND), `U7.5` (RMS_X), `U8.4` (AGND), `U8.5` (RMS_Y), `U9.1` (AGND), `U9.4` (AGND)
 
 ## Ground
 
@@ -134,8 +147,8 @@ understanding before repairing.
 
 | Zone net | Layer | Filled polygons | Area (mm²) |
 |---|---|---|---|
-| `AGND` | `In1.Cu` | **1** | 5629.3 |
-| `AGND` | `In2.Cu` | **1** | 5629.3 |
+| `AGND` | `In1.Cu` | **1** | 5629.7 |
+| `AGND` | `In2.Cu` | **1** | 5629.7 |
 
 **Every zone filled as a single polygon.** The planes are continuous; the island stitcher has nothing to do on this board.
 
@@ -161,7 +174,7 @@ high-pass filter-internal nodes are the board's most sensitive. It is static, so
 but a high-impedance trace beside a high-impedance one couples both ways. Where it
 actually went, measured off this board by `quiet_node_separation()`:
 
-- `PACK_SENSE`: 47 segments, 88.6 mm, copper within x 43.62..72.38, y 1.25..54.00 mm.
+- `PACK_SENSE`: 51 segments, 90.1 mm, copper within x 43.62..73.00, y 1.25..54.00 mm.
 - Closest same-layer approach to a high-impedance high-pass node (`FA_*`/`FB_*`, the filter-internal nodes inside the sensor shelf): **10.23 mm**, edge to edge, to FA_Y (C21.2).
 - Closest same-layer approach to a high-pass OUTPUT (`HP_*`, each a unity-follower output, so driven, not high-impedance): **0.55 mm**, to HP_X. Every `HP_*` net crosses the x = 49..52 channel between the sensor shelf and the Detector region to reach its RMS converter; so does `PACK_SENSE`. Not floored, reported.
 - `tests/test_routing.py::test_pack_sense_stays_clear_of_the_high_pass_nodes` fails the build if the `FA_*`/`FB_*` approach falls under 1.0 mm.
@@ -188,7 +201,8 @@ unfilled zone makes DRC report every ground connection as missing.
 
 ## Cost, so nobody is surprised
 
-A full route is **under four minutes** (3 min 51 s measured, Phase 3 Task 9, on an
+A full route is **under five minutes** (4 min 37 s timed in fab-prep Task 8 with the
+via-in-pad escape pass; 3 min 51 s before it, Phase 3 Task 9; both on an
 Apple-silicon laptop): up to 4 ordering attempts followed by a rip-up-and-reroute pass, each
 A*-searching a 769x529 two-layer grid for ~342 connections. **This line said
 "30-45 minutes" until it was timed** — that figure predated the preferred-axis

@@ -1,0 +1,7 @@
+# Analysis output -- regenerable from source files
+*
+!.gitignore
+# fab-prep Task 8: the review and the trimmed findings it dispositions (see the review)
+!kicad-happy-review.md
+!trim_findings.py
+!findings-*.json

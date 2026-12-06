@@ -722,6 +722,44 @@ def build_grid(pads: list[Pad], net_ids: dict[str, int], width, height) -> Grid:
     return g
 
 
+def smd_pad_via_keepout(g: Grid, pads: list[Pad]) -> "np.ndarray":
+    """Cells where no via centre may sit: within `VIA_PAD/2` of any SMD pad's copper, its own
+    net's included (fab-prep Task 8, kicad-happy VP-001) -- so a via's ring never enters a pad.
+
+    Why that radius and no more: the board's mask aperture is the pad itself
+    (`pad_to_mask_clearance 0`), so a ring that stops at the pad edge leaves the 0.3 mm drill
+    at least 0.15 mm inside the tent. That is above the 0.13 mm black-mask bridge
+    `hardware/shook/fab/jlc-dfm.kicad_dru` takes as the binding figure (PCBWay's own is
+    0.114), so the tent prints. Own-net copper needs no `CLEARANCE`; another net's is kept
+    further off by `forbidden_via()` as always. Grid quantisation adds up to a cell more.
+
+    `forbidden_via()` keeps a via off a FOREIGN pad. Nothing kept one off its OWN pad, and on
+    an empty patch of grid the pad itself is the cheapest place to change layer: `_search()`
+    and `drop_to_pour()` put 156 via centres inside SMD pads and 45 more over a pad's edge on
+    the board `escape_vias_from_smd_pads()` was written for. Through-hole pads are left out:
+    their barrel is the joint, and `mark_hole()` already spaces vias from them. Pads are
+    taken as their rectangle, as `stamp_rect()` stamps copper -- conservative for round and
+    roundrect pads.
+    """
+    from scipy import ndimage  # noqa: PLC0415 -- only the router needs scipy
+
+    smd = np.zeros((g.ny, g.nx), dtype=bool)
+    for p in pads:
+        if p.is_th:
+            continue
+        x0 = max(int(math.floor((p.x - p.w / 2) / GRID)), 0)
+        x1 = min(int(math.ceil((p.x + p.w / 2) / GRID)), g.nx - 1)
+        y0 = max(int(math.floor((p.y - p.h / 2) / GRID)), 0)
+        y1 = min(int(math.ceil((p.y + p.h / 2) / GRID)), g.ny - 1)
+        if x1 >= x0 and y1 >= y0:
+            smd[y0:y1 + 1, x0:x1 + 1] = True
+    if not smd.any():
+        return smd
+    r = int(math.ceil((VIA_PAD / 2) / GRID))
+    yy, xx = np.ogrid[-r:r + 1, -r:r + 1]
+    return ndimage.binary_dilation(smd, structure=(xx * xx + yy * yy) <= r * r)
+
+
 # ---------------------------------------------------------------------------
 # Routing
 # ---------------------------------------------------------------------------
@@ -1625,6 +1663,14 @@ def route_board(pcb_text: str, width=96.0, height=66.0, verbose=True, attempts=1
         repair_failures(router, pads, pads_by_net, width, height,
                         rounds=12, max_rip=7, verbose=verbose)
 
+    # Only once the board closes: see the pass's docstring for why it is not a keep-out.
+    esc = escape_vias_from_smd_pads(router, pads)
+    if verbose:
+        print(f"   via-in-pad escape: {esc['moved']} vias moved out of SMD pads, "
+              f"{len(esc['stuck'])} walled in")
+    if verbose and esc["stuck"]:
+        print("      still in a pad (VIAS_LEFT_IN_SMD_PADS): " + ", ".join(esc["stuck"]))
+
     return router, pads_by_net, net_codes, pour_stats
 
 
@@ -2125,6 +2171,31 @@ def quiet_node_separation(board_text: str, net: str = QUIET_NODE,
     }
 
 
+def _via_in_pad_lines(board_text: str) -> list[str]:
+    """The routing report's via-in-pad section, read off the board (fab-prep Task 8)."""
+    pads = [p for p in read_pads(board_text) if not p.is_th and p.net]
+    vias = [(float(a), float(b), n) for a, b, n in re.findall(
+        r'\(via\s+\(at ([-\d.]+) ([-\d.]+)\).*?\(net (?:\d+ )?"?([^")]*)"?\)', board_text, re.S)]
+    hits = sorted({(p.ref, p.num, p.net) for x, y, _n in vias for p in pads
+                   if _via_reaches_pad(p, x, y)})
+    lines = [
+        "## Vias in SMD pads",
+        "",
+        f"**{len(hits)} SMD pads still have a via reaching into them** (measured off this board;",
+        f"`VIAS_LEFT_IN_SMD_PADS` = {VIAS_LEFT_IN_SMD_PADS} vias). The router uses a net's own pad",
+        "as its cheapest via site, and the board tents its vias, but the mask aperture is the pad",
+        "itself, so a via in a pad is an open barrel at reflow (kicad-happy VP-001, fab-prep",
+        "Task 8). `escape_vias_from_smd_pads()` moves every one it can to a dog-bone site after",
+        "routing; these are the walled-in ones it cannot. Whether to fill and cap them (IPC-4761",
+        "Type VII) or change the placement is the owner's call: see",
+        "`hardware/shook/analysis/kicad-happy-review.md`.",
+        "",
+    ]
+    if hits:
+        lines += ["Pads: " + ", ".join(f"`{r}.{n}` ({net})" for r, n, net in hits), ""]
+    return lines
+
+
 def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = None) -> Path:
     """Write `hardware/shook/routing.md` from the FINISHED BOARD, not from the router.
 
@@ -2408,6 +2479,7 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "(spec §5.1) — so zero track length on them is the designed result, not two missing rows.",
         "Their copper is measured as filled area, below, not as track length.",
         "",
+    ] + _via_in_pad_lines(text) + [
         "## Ground",
         "",
         "`AGND` is **not** tracked. It is carried by **two solid ground planes, on `In1.Cu` and",
@@ -2487,7 +2559,8 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "",
         "## Cost, so nobody is surprised",
         "",
-        "A full route is **under four minutes** (3 min 51 s measured, Phase 3 Task 9, on an",
+        "A full route is **under five minutes** (4 min 37 s timed in fab-prep Task 8 with the",
+        "via-in-pad escape pass; 3 min 51 s before it, Phase 3 Task 9; both on an",
         "Apple-silicon laptop): up to "
         f"{ROUTE_ATTEMPTS} ordering attempts followed by a rip-up-and-reroute pass, each",
         f"A*-searching a 769x529 two-layer grid for ~{conns} connections. **This line said",
@@ -2643,6 +2716,156 @@ def repair_failures(router: "Router", pads: list[Pad], pads_by_net, width, heigh
         if not progress:
             break
     return len(unrouted())
+
+
+#: How far `escape_vias_from_smd_pads()` may carry a via away from the pad it sat in, mm.
+#: Every search it makes is boxed to this window, so a stub stays a stub: unbounded, the first
+#: version walked up to 17 mm round an obstacle and added 770 mm of track. The vias it cannot
+#: move are not out of reach -- they are walled in (see `VIAS_LEFT_IN_SMD_PADS`).
+ESCAPE_REACH_MM = 3.0
+
+#: How many vias `escape_vias_from_smd_pads()` cannot move on this board: 69 of the 201 that
+#: reached into an SMD pad (fab-prep Task 8, measured on the route log and asserted on the
+#: committed board by `tests/test_routing.py::test_no_via_reaches_into_an_smd_pad`). 60 of
+#: the 69 are one shape, measured: a pad in a pocket other nets' tracks close on `F.Cu`, where
+#: the via WAS the way out, so no stub reaches a legal site (the other 9 have a site the
+#: pass did not take: a B.Cu track that could not follow, or its conservative grid). Only
+#: moving those tracks opens the pocket,
+#: and that was measured too: ripping the via's net plus every net within 1.5 mm and
+#: rerouting them with the keep-out honoured lost a connection on every one of the first
+#: six tried (each reverted), at 30 s to 2.5 min apiece -- so that pass was not kept. What is
+#: left is an OWNER decision for Task 7's fab-look, recorded in
+#: `hardware/shook/analysis/kicad-happy-review.md`: PCBWay's filled-and-capped via-in-pad
+#: (IPC-4761 Type VII) for the board, or a placement change that stops walling these pads
+#: in. Lower this number when a change moves more; never raise it to make a test pass.
+VIAS_LEFT_IN_SMD_PADS = 69
+
+
+def _via_reaches_pad(p: Pad, x: float, y: float) -> bool:
+    """True if a via's pad (`VIA_PAD`) at (x, y) touches or overlaps SMD pad `p`'s copper,
+    taking a round pad as its circle and every other shape as its rectangle -- the same
+    measure as `tests/test_routing.py::vias_reaching_into_smd_pads()`."""
+    if p.shape == "circle":
+        gap = math.hypot(x - p.x, y - p.y) - max(p.w, p.h) / 2
+    else:
+        gap = math.hypot(max(abs(x - p.x) - p.w / 2, 0.0), max(abs(y - p.y) - p.h / 2, 0.0))
+    return gap - VIA_PAD / 2 <= 1e-9
+
+
+def vias_in_smd_pads(router: "Router", pads: list[Pad]) -> list[tuple[tuple, Pad]]:
+    """Every (via, pad) where a via of `router` reaches into an SMD pad of its own net, nearest
+    pad first, in a fixed order. A foreign pad cannot occur: `forbidden_via()` prevents it."""
+    by_net: dict[str, list[Pad]] = defaultdict(list)
+    for p in pads:
+        if not p.is_th and p.net:
+            by_net[p.net].append(p)
+    out = []
+    for v in router.vias:
+        hits = [p for p in by_net.get(v[2], ()) if _via_reaches_pad(p, v[0], v[1])]
+        if hits:
+            hits.sort(key=lambda p: math.hypot(p.x - v[0], p.y - v[1]))
+            out.append((v, hits[0]))
+    out.sort(key=lambda t: (t[0][2], t[0][0], t[0][1]))
+    return out
+
+
+def escape_vias_from_smd_pads(router: "Router", pads: list[Pad],
+                              reach_mm: float = ESCAPE_REACH_MM) -> dict:
+    """Move every via that reaches into an SMD pad out of it, dog-bone style (fab-prep Task 8,
+    kicad-happy VP-001). Runs once, after routing and repair, on copper that already closes.
+
+    **Why after, and not a keep-out in the search.** The board tents its vias (IPC-4761 Type
+    I), but a pad's mask aperture voids the tent wherever a via reaches into the pad, and an
+    open barrel in a pad draws solder down the hole at reflow; IPC-4761 allows a via in a pad
+    only filled and capped (Type VII, a paid process). The first fix put
+    `smd_pad_via_keepout()` into `build_grid()`, so the search could never choose a pad as a
+    via site. Measured against this placement it does not close: 21, 20, 25 and 20
+    unresolved over the four ordering attempts, against 9, 6 and 0 without it -- the same
+    shape fab-prep Task 4 met with a via keep-out under the back art. The router leans on
+    pads as via sites because they are the one place a via costs no extra room. So routing is
+    left exactly as it was, and this pass then relocates each offending via, one at a time,
+    to the nearest legal site, the way a person would fix it by hand:
+
+    * the old via is dropped; a new one goes where `forbidden_via()`, `via_keepout` and the
+      SMD-pad keep-out (`smd_pad_via_keepout()`) all allow, reached from the old via's centre
+      on `F.Cu` by the router's own A*, inside a `reach_mm` window (so every clearance is the
+      router's ordinary model, nothing new);
+    * any `B.Cu` track that ended at the old via is carried to the new one by a `B.Cu`-only
+      search back to the old centre;
+    * an `F.Cu` bridge from the old centre into the pad keeps the pad joined even when the old
+      via only overlapped its edge.
+
+    The old via's copper stays stamped in the grid until the pass ends, which only makes
+    later relocations more conservative, never less. A via with no legal site within
+    `reach_mm` is left where it is and reported, not hidden -- see `VIAS_LEFT_IN_SMD_PADS`
+    for how many, what they are, and who decides about them.
+    """
+    g = router.g
+    keep = smd_pad_via_keepout(g, pads)
+    stats = {"moved": 0, "stuck": []}
+    r_cells = int(reach_mm / GRID)
+    offending = vias_in_smd_pads(router, pads)
+
+    for (vx, vy, net), pad in offending:
+        nid = router.net_ids[net]
+        ox, oy = g.cell(vx, vy)
+        width = W_POWER if net in POWER_NETS else W_SIGNAL
+        # Any same-net B.Cu track whose centre line passes through the via -- not only one
+        # that ENDS there: a later branch may run straight across a via of its own net.
+        b_ends = any(s[4] == B_CU and s[6] == net
+                     and min(s[0], s[2]) - 1e-9 <= vx <= max(s[0], s[2]) + 1e-9
+                     and min(s[1], s[3]) - 1e-9 <= vy <= max(s[1], s[3]) + 1e-9
+                     for s in router.segments)
+        fvia = router.g.forbidden_via(nid)
+        legal = ~(fvia[F_CU] | fvia[B_CU] | g.via_keepout | keep)
+        # Every search below stays inside the reach window: a stub is a stub, and an
+        # unbounded A* will happily walk 17 mm round an obstacle to reach a site 1 mm away.
+        outside = np.ones((g.ny, g.nx), dtype=bool)
+        m = r_cells + 2
+        outside[max(oy - m, 0):oy + m + 1, max(ox - m, 0):ox + m + 1] = False
+        placed = False
+        for w in ((width, W_SIGNAL) if width != W_SIGNAL else (W_SIGNAL,)):
+            forb = g.forbidden_for(nid, w) | outside
+            goals = set()
+            for dx in range(-r_cells, r_cells + 1):
+                for dy in range(-r_cells, r_cells + 1):
+                    x, y = ox + dx, oy + dy
+                    if (0 <= x < g.nx and 0 <= y < g.ny and dx * dx + dy * dy <= r_cells * r_cells
+                            and legal[y, x]):
+                        goals.add((B_CU, x, y))
+            tried: set = set()
+            while goals - tried and len(tried) < 25:
+                path = router._search(net, [(F_CU, ox, oy)], goals - tried, forb,
+                                      np.stack([~legal, ~legal]))
+                if path is None:
+                    break
+                sx, sy = path[-1][1], path[-1][2]
+                back = None
+                if b_ends:
+                    back = router._search(net, [(B_CU, sx, sy)], {(B_CU, ox, oy)}, forb, None)
+                    if back is None:
+                        tried.add((B_CU, sx, sy))
+                        continue
+                bridge = router._search(net, [(F_CU, ox, oy)], set(router._cells_of(pad, nid))
+                                        or {(F_CU, ox, oy)}, forb, None)
+                if (vx, vy, net) in router.vias:
+                    router.vias.remove((vx, vy, net))
+                router._commit(net, path, w)
+                if back is not None:
+                    router._commit(net, back, w)
+                if bridge is not None:
+                    router._commit(net, bridge, w)
+                if w != width:
+                    router.narrowed.append((net, pad.ref, pad.num))
+                placed = True
+                break
+            if placed:
+                break
+        if placed:
+            stats["moved"] += 1
+        else:
+            stats["stuck"].append(f"{net}@{pad.ref}.{pad.num}")
+    return stats
 
 
 # The entry point stays at the very BOTTOM of this file, and that is not cosmetic. It was

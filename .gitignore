@@ -7,8 +7,14 @@ enclosure/out/
 
 # kicad-happy analyzer output -- regenerable JSON (schematic.json, pcb.json,
 # emc.json) written by the kicad-happy skill's schematic/pcb/emc analyzers.
-# Not tracked; nothing in this repo generates it from source control.
-hardware/shook/analysis/
+# Not tracked; nothing in this repo generates it from source control. Except what
+# fab-prep Task 8 made the record: the review, the trimmer, and its trimmed findings
+# (hardware/shook/analysis/kicad-happy-review.md says how they were produced).
+hardware/shook/analysis/*
+!hardware/shook/analysis/.gitignore
+!hardware/shook/analysis/kicad-happy-review.md
+!hardware/shook/analysis/trim_findings.py
+!hardware/shook/analysis/findings-*.json
 
 # kicad-cli sch erc's default output name. Running `kicad-cli sch erc` from the repo
 # root without an explicit -o drops shook-erc.rpt HERE, not beside the schematic, and

@@ -1,0 +1,3051 @@
+{
+ "run": "2026-12-06_after",
+ "produced_by": "hardware/shook/analysis/trim_findings.py",
+ "schematic": {
+  "schema_version": "1.4.0",
+  "kicad_version": "10.0",
+  "summary": {
+   "total_findings": 80,
+   "by_severity": {
+    "error": 4,
+    "warning": 4,
+    "info": 72
+   }
+  },
+  "findings": [
+   {
+    "rule_id": "AD-DET",
+    "severity": "info",
+    "summary": "Voltage reference U4 (REF3030EAIDBZR)",
+    "components": [
+     "U4"
+    ],
+    "nets": [
+     "+3V0REF"
+    ]
+   },
+   {
+    "rule_id": "DC-DET",
+    "severity": "info",
+    "summary": "Decoupling on +3V0REF",
+    "components": [
+     "C10",
+     "C12",
+     "C16"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "DC-DET",
+    "severity": "info",
+    "summary": "Decoupling on +5V5",
+    "components": [
+     "C29",
+     "C33",
+     "C37",
+     "C38",
+     "C42",
+     "C44",
+     "C45",
+     "C46",
+     "C9"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "DC-DET",
+    "severity": "info",
+    "summary": "Decoupling on VBAT",
+    "components": [
+     "C8"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "DO-DET",
+    "severity": "info",
+    "summary": "Decoupling coverage on +3V0REF",
+    "components": [
+     "C10",
+     "C12",
+     "C16"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "DO-DET",
+    "severity": "info",
+    "summary": "Decoupling coverage on +5V5",
+    "components": [
+     "C29",
+     "C33",
+     "C37",
+     "C38",
+     "C42",
+     "C44",
+     "C45",
+     "C46",
+     "C9"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "DO-DET",
+    "severity": "info",
+    "summary": "Decoupling coverage on VBAT",
+    "components": [
+     "C8"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "DO-DET",
+    "severity": "info",
+    "summary": "IC U14 missing decoupling on VBAT_UV",
+    "components": [
+     "U14"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "DO-DET",
+    "severity": "info",
+    "summary": "IC U15 missing decoupling on VBAT_SENSE",
+    "components": [
+     "U15"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "DO-DET",
+    "severity": "info",
+    "summary": "Regulator U3 estimated Vout=5.0V",
+    "components": [
+     "U3"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "DS-002",
+    "severity": "warning",
+    "summary": "No datasheets directory found (45/150 parts have MPNs). Sync datasheets before making pin-level claims.",
+    "components": [
+     "C1",
+     "C11",
+     "C2",
+     "C3",
+     "C4",
+     "C43",
+     "C5",
+     "C8",
+     "D1",
+     "D10",
+     "D2",
+     "D3",
+     "D4",
+     "D5",
+     "D6",
+     "D7",
+     "D8",
+     "D9",
+     "FB1",
+     "FB2"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "EP-AUD",
+    "severity": "info",
+    "summary": "ESD audit J1 (header): full coverage",
+    "components": [
+     "D1",
+     "J1"
+    ],
+    "nets": [
+     "PACK_RAW"
+    ]
+   },
+   {
+    "rule_id": "EP-AUD",
+    "severity": "info",
+    "summary": "ESD audit J2 (generic): none coverage",
+    "components": [
+     "J2"
+    ],
+    "nets": [
+     "SHOOK_OUT"
+    ]
+   },
+   {
+    "rule_id": "LA-AUD",
+    "severity": "info",
+    "summary": "LED D10 (APT3216SGC) [resistor_limited]",
+    "components": [
+     "D10",
+     "R67",
+     "U15"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "LA-AUD",
+    "severity": "info",
+    "summary": "LED D8 (APT3216SGC) [resistor_limited]",
+    "components": [
+     "D8",
+     "R61",
+     "U15"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "LA-AUD",
+    "severity": "info",
+    "summary": "LED D9 (APT3216SGC) [resistor_limited]",
+    "components": [
+     "D9",
+     "R64",
+     "U15"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "OA-DET",
+    "severity": "info",
+    "summary": "Op-amp U10 unknown",
+    "components": [
+     "U10"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "OA-DET",
+    "severity": "info",
+    "summary": "Op-amp U11 unknown",
+    "components": [
+     "U11"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "OA-DET",
+    "severity": "info",
+    "summary": "Op-amp U6 unknown",
+    "components": [
+     "U6"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "PD-DET",
+    "severity": "info",
+    "summary": "Protection D1 diode",
+    "components": [
+     "D1"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "PP-001",
+    "severity": "error",
+    "summary": "IC power pin U1.1 (VIN) has no DC path to a power rail (net 'PACK_F')",
+    "components": [
+     "U1"
+    ],
+    "nets": [
+     "PACK_F",
+     "PACK_RAW"
+    ]
+   },
+   {
+    "rule_id": "PP-001",
+    "severity": "error",
+    "summary": "IC power pin U15.3 (V+) has no DC path to a power rail (net 'TEST_BTN')",
+    "components": [
+     "U15"
+    ],
+    "nets": [
+     "TEST_BTN"
+    ]
+   },
+   {
+    "rule_id": "PP-001",
+    "severity": "error",
+    "summary": "IC power pin U2.12 (V+) has no DC path to a power rail (net 'VHOLD')",
+    "components": [
+     "U2"
+    ],
+    "nets": [
+     "VHOLD"
+    ]
+   },
+   {
+    "rule_id": "PP-DET",
+    "severity": "info",
+    "summary": "Power path U1 (LTC4412HV) [ideal_diode]",
+    "components": [
+     "U1"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "PR-DET",
+    "severity": "info",
+    "summary": "Regulator U3 LDO",
+    "components": [
+     "U3"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "PR-DET",
+    "severity": "info",
+    "summary": "Regulator U4 LDO",
+    "components": [
+     "U4"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "PU-001",
+    "severity": "warning",
+    "summary": "U1 pin STAT (__unnamed_1) missing pull-up resistor",
+    "components": [
+     "U1"
+    ],
+    "nets": [
+     "__unnamed_1"
+    ]
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R12/C17 at 530516.48Hz",
+    "components": [
+     "C17",
+     "R12"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R12/C18 at 338.63Hz",
+    "components": [
+     "C18",
+     "R12"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R13/C18 at 2.0Hz",
+    "components": [
+     "C18",
+     "R13"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R14/C19 at 2.0Hz",
+    "components": [
+     "C19",
+     "R14"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R15/C20 at 530516.48Hz",
+    "components": [
+     "C20",
+     "R15"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R15/C21 at 338.63Hz",
+    "components": [
+     "C21",
+     "R15"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R16/C21 at 2.0Hz",
+    "components": [
+     "C21",
+     "R16"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R17/C22 at 2.0Hz",
+    "components": [
+     "C22",
+     "R17"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R18/C23 at 530516.48Hz",
+    "components": [
+     "C23",
+     "R18"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R18/C24 at 338.63Hz",
+    "components": [
+     "C24",
+     "R18"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R19/C24 at 2.0Hz",
+    "components": [
+     "C24",
+     "R19"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R20/C25 at 2.0Hz",
+    "components": [
+     "C25",
+     "R20"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R13/C26 at 9.42Hz",
+    "components": [
+     "C26",
+     "R13"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R28/C28 at 0.36Hz",
+    "components": [
+     "C28",
+     "R28"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R16/C30 at 9.42Hz",
+    "components": [
+     "C30",
+     "R16"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R29/C32 at 0.36Hz",
+    "components": [
+     "C32",
+     "R29"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R19/C34 at 9.42Hz",
+    "components": [
+     "C34",
+     "R19"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R30/C36 at 0.36Hz",
+    "components": [
+     "C36",
+     "R30"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R44/C39 at 10.07Hz",
+    "components": [
+     "C39",
+     "R44"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R45/C40 at 10.07Hz",
+    "components": [
+     "C40",
+     "R45"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R50/C43 at 0.13Hz",
+    "components": [
+     "C43",
+     "R50"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R61/C47 at 1196.65Hz",
+    "components": [
+     "C47",
+     "R61"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R64/C47 at 1196.65Hz",
+    "components": [
+     "C47",
+     "R64"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RC-DET",
+    "severity": "info",
+    "summary": "RC filter R67/C47 at 1196.65Hz",
+    "components": [
+     "C47",
+     "R67"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "RS-001",
+    "severity": "warning",
+    "summary": "VBAT_SENSE has no declared source",
+    "components": [],
+    "nets": [
+     "VBAT_SENSE"
+    ]
+   },
+   {
+    "rule_id": "RS-001",
+    "severity": "warning",
+    "summary": "VBAT_UV has no declared source",
+    "components": [],
+    "nets": [
+     "VBAT_UV"
+    ]
+   },
+   {
+    "rule_id": "SI-DET",
+    "severity": "info",
+    "summary": "Sensor U5 (ADXL354C) [motion/None]",
+    "components": [
+     "U5"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "SJ-DET",
+    "severity": "info",
+    "summary": "JP1 (RANGE select (+-2g default, +-8g alt)) \u2014 closed by default, connecting AGND \u2194 ACC_RANGE",
+    "components": [
+     "JP1"
+    ],
+    "nets": [
+     "+3V0REF",
+     "ACC_RANGE",
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "SJ-DET",
+    "severity": "info",
+    "summary": "JP2 (FS select (1.0g default, 0.25g alt)) \u2014 closed by default, connecting GTRIM_FB \u2194 GTRIM_FS_COM",
+    "components": [
+     "JP2"
+    ],
+    "nets": [
+     "AGND",
+     "GTRIM_FB",
+     "GTRIM_FS_COM"
+    ]
+   },
+   {
+    "rule_id": "SS-001",
+    "severity": "error",
+    "summary": "Sourcing blocker: BOM has <50% MPN coverage (31/71 unique parts). Board is not pre-fab ready.",
+    "components": [
+     "C10",
+     "C12",
+     "C13",
+     "C14",
+     "C15",
+     "C16",
+     "C17",
+     "C18",
+     "C19",
+     "C20",
+     "C21",
+     "C22",
+     "C23",
+     "C24",
+     "C25",
+     "C26",
+     "C27",
+     "C29",
+     "C30",
+     "C31",
+     "C33",
+     "C34",
+     "C35",
+     "C37",
+     "C38",
+     "C39",
+     "C40",
+     "C41",
+     "C42",
+     "C44",
+     "C45",
+     "C46",
+     "C47",
+     "C6",
+     "C7",
+     "C9",
+     "R1",
+     "R10",
+     "R11",
+     "R12",
+     "R13",
+     "R14",
+     "R15",
+     "R16",
+     "R17",
+     "R18",
+     "R19",
+     "R2",
+     "R20",
+     "R21"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "TR-DET",
+    "severity": "info",
+    "summary": "Transistor Q1 mosfet",
+    "components": [
+     "Q1"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "TR-DET",
+    "severity": "info",
+    "summary": "Transistor Q2 mosfet",
+    "components": [
+     "Q2"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R1/R2",
+    "components": [
+     "R1",
+     "R2"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R1/R3",
+    "components": [
+     "R1",
+     "R3"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R10/R11",
+    "components": [
+     "R10",
+     "R11"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R21/R22",
+    "components": [
+     "R21",
+     "R22"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R23/R24",
+    "components": [
+     "R23",
+     "R24"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R25/R26",
+    "components": [
+     "R25",
+     "R26"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R33/R27",
+    "components": [
+     "R27",
+     "R33"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R31/R32",
+    "components": [
+     "R31",
+     "R32"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R38/R39",
+    "components": [
+     "R38",
+     "R39"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R41/R39",
+    "components": [
+     "R39",
+     "R41"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R42/R43",
+    "components": [
+     "R42",
+     "R43"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R47/R48",
+    "components": [
+     "R47",
+     "R48"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R49/R48",
+    "components": [
+     "R48",
+     "R49"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R51/R52",
+    "components": [
+     "R51",
+     "R52"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R53/R54",
+    "components": [
+     "R53",
+     "R54"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R55/R56",
+    "components": [
+     "R55",
+     "R56"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R59/R60",
+    "components": [
+     "R59",
+     "R60"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R6/R7",
+    "components": [
+     "R6",
+     "R7"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R62/R63",
+    "components": [
+     "R62",
+     "R63"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "VD-DET",
+    "severity": "info",
+    "summary": "Voltage divider R65/R66",
+    "components": [
+     "R65",
+     "R66"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "LC-007",
+    "severity": "info",
+    "summary": "Lifecycle audit not run \u2014 --lifecycle flag not passed",
+    "components": [],
+    "nets": []
+   }
+  ]
+ },
+ "pcb": {
+  "schema_version": "1.4.0",
+  "kicad_version": "10.0",
+  "summary": {
+   "total_findings": 74,
+   "by_severity": {
+    "error": 0,
+    "warning": 52,
+    "info": 22
+   }
+  },
+  "findings": [
+   {
+    "rule_id": "CC-DET",
+    "severity": "info",
+    "summary": "Power net +3V0REF: 0.2mm min trace",
+    "components": [],
+    "nets": [
+     "+3V0REF"
+    ]
+   },
+   {
+    "rule_id": "CC-DET",
+    "severity": "info",
+    "summary": "Power net +5V5: 0.2mm min trace",
+    "components": [],
+    "nets": [
+     "+5V5"
+    ]
+   },
+   {
+    "rule_id": "CC-DET",
+    "severity": "info",
+    "summary": "Power net AGND: 0.2mm min trace",
+    "components": [],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "CC-DET",
+    "severity": "info",
+    "summary": "Power net GND_SW: 0.2mm min trace",
+    "components": [],
+    "nets": [
+     "GND_SW"
+    ]
+   },
+   {
+    "rule_id": "CC-DET",
+    "severity": "info",
+    "summary": "Power net GND_SW_RC: 0.2mm min trace",
+    "components": [],
+    "nets": [
+     "GND_SW_RC"
+    ]
+   },
+   {
+    "rule_id": "CC-DET",
+    "severity": "info",
+    "summary": "Power net VBAT: 0.2mm min trace",
+    "components": [],
+    "nets": [
+     "VBAT"
+    ]
+   },
+   {
+    "rule_id": "CC-DET",
+    "severity": "info",
+    "summary": "Power net VBAT_SENSE: 0.2mm min trace",
+    "components": [],
+    "nets": [
+     "VBAT_SENSE"
+    ]
+   },
+   {
+    "rule_id": "CC-DET",
+    "severity": "info",
+    "summary": "Power net VBAT_UV: 0.2mm min trace",
+    "components": [],
+    "nets": [
+     "VBAT_UV"
+    ]
+   },
+   {
+    "rule_id": "CP-002",
+    "severity": "info",
+    "summary": "No opposite-layer copper under H1",
+    "components": [
+     "H1"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "CP-002",
+    "severity": "info",
+    "summary": "No opposite-layer copper under H2",
+    "components": [
+     "H2"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "CP-002",
+    "severity": "info",
+    "summary": "No opposite-layer copper under H3",
+    "components": [
+     "H3"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "CP-002",
+    "severity": "info",
+    "summary": "No opposite-layer copper under H4",
+    "components": [
+     "H4"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "CP-002",
+    "severity": "info",
+    "summary": "No opposite-layer copper under J1",
+    "components": [
+     "J1"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "CP-002",
+    "severity": "info",
+    "summary": "No opposite-layer copper under J2",
+    "components": [
+     "J2"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "CP-002",
+    "severity": "info",
+    "summary": "No opposite-layer copper under JP1",
+    "components": [
+     "JP1"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "CP-002",
+    "severity": "info",
+    "summary": "No opposite-layer copper under JP2",
+    "components": [
+     "JP2"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "CP-002",
+    "severity": "info",
+    "summary": "No opposite-layer copper under RV1",
+    "components": [
+     "RV1"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "CP-002",
+    "severity": "info",
+    "summary": "No opposite-layer copper under SW1",
+    "components": [
+     "SW1"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "CP-002",
+    "severity": "info",
+    "summary": "No opposite-layer copper under SW2",
+    "components": [
+     "SW2"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "CP-002",
+    "severity": "info",
+    "summary": "No opposite-layer copper under TP1",
+    "components": [
+     "TP1"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "FD-001",
+    "severity": "warning",
+    "summary": "No fiducials on F.Cu (129 SMD components) (finest pad dim 0.40mm \u2014 medium-pitch part present)",
+    "components": [],
+    "nets": []
+   },
+   {
+    "rule_id": "PM-001",
+    "severity": "warning",
+    "summary": "Courtyard overlap between U5 and H1 (0.0mm\u00b2)",
+    "components": [
+     "H1",
+     "U5"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "PM-002",
+    "severity": "warning",
+    "summary": "D10 is 0.5mm from board edge",
+    "components": [
+     "D10"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "PM-002",
+    "severity": "warning",
+    "summary": "D8 is 0.5mm from board edge",
+    "components": [
+     "D8"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "PM-002",
+    "severity": "warning",
+    "summary": "D9 is 0.5mm from board edge",
+    "components": [
+     "D9"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "PM-002",
+    "severity": "info",
+    "summary": "J1 is 0.5mm from board edge (edge-mount footprint \u2014 by-design at board edge)",
+    "components": [
+     "J1"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "TE-001",
+    "severity": "warning",
+    "summary": "Test point coverage: 2/91 nets (2%)",
+    "components": [],
+    "nets": []
+   },
+   {
+    "rule_id": "TS-DET",
+    "severity": "info",
+    "summary": "Zone stitching: AGND 80 vias",
+    "components": [],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C1:2 (untented)",
+    "components": [
+     "C1"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C12:2 (untented)",
+    "components": [
+     "C12"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C13:1 (untented)",
+    "components": [
+     "C13"
+    ],
+    "nets": [
+     "ACC_1V8D"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C16:2 (untented)",
+    "components": [
+     "C16"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C20:2 (untented)",
+    "components": [
+     "C20"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C26:1 (untented)",
+    "components": [
+     "C26"
+    ],
+    "nets": [
+     "HP_X"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C31:2 (untented)",
+    "components": [
+     "C31"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C33:1 (untented)",
+    "components": [
+     "C33"
+    ],
+    "nets": [
+     "+5V5"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C35:2 (untented)",
+    "components": [
+     "C35"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C37:1 (untented)",
+    "components": [
+     "C37"
+    ],
+    "nets": [
+     "+5V5"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C45:1 (untented)",
+    "components": [
+     "C45"
+    ],
+    "nets": [
+     "+5V5"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C45:2 (untented)",
+    "components": [
+     "C45"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C47:2 (untented)",
+    "components": [
+     "C47"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C6:1 (untented)",
+    "components": [
+     "C6"
+    ],
+    "nets": [
+     "+5V5"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C6:1 (untented)",
+    "components": [
+     "C6"
+    ],
+    "nets": [
+     "+5V5"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: C8:2 (untented)",
+    "components": [
+     "C8"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: Q1:5 (untented)",
+    "components": [
+     "Q1"
+    ],
+    "nets": [
+     "PACK_F"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: Q2:1 (untented)",
+    "components": [
+     "Q2"
+    ],
+    "nets": [
+     "VBAT"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R13:2 (untented)",
+    "components": [
+     "R13"
+    ],
+    "nets": [
+     "HP_X"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R16:2 (untented)",
+    "components": [
+     "R16"
+    ],
+    "nets": [
+     "HP_Y"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R21:1 (untented)",
+    "components": [
+     "R21"
+    ],
+    "nets": [
+     "+5V5"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R22:2 (untented)",
+    "components": [
+     "R22"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R26:2 (untented)",
+    "components": [
+     "R26"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R32:2 (untented)",
+    "components": [
+     "R32"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R39:2 (untented)",
+    "components": [
+     "R39"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R41:1 (untented)",
+    "components": [
+     "R41"
+    ],
+    "nets": [
+     "PEDREF"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R50:2 (untented)",
+    "components": [
+     "R50"
+    ],
+    "nets": [
+     "HOLD"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R53:1 (untented)",
+    "components": [
+     "R53"
+    ],
+    "nets": [
+     "+3V0REF"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R54:2 (untented)",
+    "components": [
+     "R54"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R54:1 (untented)",
+    "components": [
+     "R54"
+    ],
+    "nets": [
+     "MARK_V"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R58:2 (untented)",
+    "components": [
+     "R58"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R60:2 (untented)",
+    "components": [
+     "R60"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R60:1 (untented)",
+    "components": [
+     "R60"
+    ],
+    "nets": [
+     "GAUGE1_REF"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R65:1 (untented)",
+    "components": [
+     "R65"
+    ],
+    "nets": [
+     "+3V0REF"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: R66:1 (untented)",
+    "components": [
+     "R66"
+    ],
+    "nets": [
+     "GAUGE3_REF"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: U10:4 (untented)",
+    "components": [
+     "U10"
+    ],
+    "nets": [
+     "+5V5"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: U10:2 (untented)",
+    "components": [
+     "U10"
+    ],
+    "nets": [
+     "MAXV"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: U13:4 (untented)",
+    "components": [
+     "U13"
+    ],
+    "nets": [
+     "+5V5"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: U13:1 (untented)",
+    "components": [
+     "U13"
+    ],
+    "nets": [
+     "BUF_IN"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: U14:4 (untented)",
+    "components": [
+     "U14"
+    ],
+    "nets": [
+     "+3V0REF"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: U14:5 (untented)",
+    "components": [
+     "U14"
+    ],
+    "nets": [
+     "+5V5"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: U15:11 (untented)",
+    "components": [
+     "U15"
+    ],
+    "nets": [
+     "GAUGE3_REF"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: U15:10 (untented)",
+    "components": [
+     "U15"
+    ],
+    "nets": [
+     "VBAT_SENSE"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: U15:4 (untented)",
+    "components": [
+     "U15"
+    ],
+    "nets": [
+     "VBAT_SENSE"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: U15:6 (untented)",
+    "components": [
+     "U15"
+    ],
+    "nets": [
+     "VBAT_SENSE"
+    ]
+   },
+   {
+    "rule_id": "VP-001",
+    "severity": "warning",
+    "summary": "Via in pad: U5:6 (untented)",
+    "components": [
+     "U5"
+    ],
+    "nets": [
+     "AGND"
+    ]
+   }
+  ]
+ },
+ "cross_analysis": {
+  "schema_version": "1.4.0",
+  "summary": {
+   "total_findings": 4,
+   "by_severity": {
+    "error": 0,
+    "warning": 0,
+    "info": 4
+   }
+  },
+  "findings": [
+   {
+    "rule_id": "PS-002",
+    "severity": "info",
+    "summary": "+3V0REF plane split: 13 islands",
+    "components": [],
+    "nets": [
+     "+3V0REF"
+    ]
+   },
+   {
+    "rule_id": "PS-002",
+    "severity": "info",
+    "summary": "+5V5 plane split: 19 islands",
+    "components": [],
+    "nets": [
+     "+5V5"
+    ]
+   },
+   {
+    "rule_id": "PS-002",
+    "severity": "info",
+    "summary": "VBAT plane split: 6 islands",
+    "components": [],
+    "nets": [
+     "VBAT"
+    ]
+   },
+   {
+    "rule_id": "PS-002",
+    "severity": "info",
+    "summary": "VBAT_SENSE plane split: 5 islands",
+    "components": [],
+    "nets": [
+     "VBAT_SENSE"
+    ]
+   }
+  ]
+ },
+ "emc": {
+  "schema_version": "1.4.0",
+  "summary": {
+   "total_findings": 40,
+   "categories_checked": 8,
+   "active": 40,
+   "suppressed": 0,
+   "by_severity": {
+    "error": 5,
+    "warning": 32,
+    "info": 3
+   },
+   "emc_risk_score": 10.0
+  },
+  "findings": [
+   {
+    "rule_id": "GP-001",
+    "severity": "info",
+    "summary": "Return path analysis data not available",
+    "components": [],
+    "nets": [],
+    "title": "Return path analysis data not available"
+   },
+   {
+    "rule_id": "GP-005",
+    "severity": "warning",
+    "summary": "3 ground domains detected",
+    "components": [],
+    "nets": [
+     "?",
+     "?",
+     "?"
+    ],
+    "title": "3 ground domains detected"
+   },
+   {
+    "rule_id": "DC-001",
+    "severity": "error",
+    "summary": "Decoupling cap too far from U6",
+    "components": [
+     "U6",
+     "C22",
+     "C18"
+    ],
+    "nets": [],
+    "title": "Decoupling cap too far from U6"
+   },
+   {
+    "rule_id": "DC-001",
+    "severity": "warning",
+    "summary": "Decoupling cap moderately far from U5",
+    "components": [
+     "U5",
+     "C18",
+     "C19"
+    ],
+    "nets": [],
+    "title": "Decoupling cap moderately far from U5"
+   },
+   {
+    "rule_id": "DC-001",
+    "severity": "warning",
+    "summary": "Decoupling cap moderately far from U10",
+    "components": [
+     "U10",
+     "C40",
+     "C45"
+    ],
+    "nets": [],
+    "title": "Decoupling cap moderately far from U10"
+   },
+   {
+    "rule_id": "DC-001",
+    "severity": "warning",
+    "summary": "Decoupling cap moderately far from U1",
+    "components": [
+     "U1",
+     "C6",
+     "C8"
+    ],
+    "nets": [],
+    "title": "Decoupling cap moderately far from U1"
+   },
+   {
+    "rule_id": "DC-003",
+    "severity": "warning",
+    "summary": "Decoupling cap C4 far from via",
+    "components": [
+     "C4",
+     "U4"
+    ],
+    "nets": [],
+    "title": "Decoupling cap C4 far from via"
+   },
+   {
+    "rule_id": "DC-003",
+    "severity": "warning",
+    "summary": "Decoupling cap C32 far from via",
+    "components": [
+     "C32",
+     "U8"
+    ],
+    "nets": [],
+    "title": "Decoupling cap C32 far from via"
+   },
+   {
+    "rule_id": "DC-003",
+    "severity": "warning",
+    "summary": "Decoupling cap C21 far from via",
+    "components": [
+     "C21",
+     "U14"
+    ],
+    "nets": [],
+    "title": "Decoupling cap C21 far from via"
+   },
+   {
+    "rule_id": "DC-003",
+    "severity": "warning",
+    "summary": "Decoupling cap C32 far from via",
+    "components": [
+     "C32",
+     "U7"
+    ],
+    "nets": [],
+    "title": "Decoupling cap C32 far from via"
+   },
+   {
+    "rule_id": "DC-003",
+    "severity": "warning",
+    "summary": "Decoupling cap C28 far from via",
+    "components": [
+     "C28",
+     "U7"
+    ],
+    "nets": [],
+    "title": "Decoupling cap C28 far from via"
+   },
+   {
+    "rule_id": "IO-001",
+    "severity": "info",
+    "summary": "No EMC filtering near J1",
+    "components": [
+     "J1"
+    ],
+    "nets": [],
+    "title": "No EMC filtering near J1"
+   },
+   {
+    "rule_id": "SU-001",
+    "severity": "error",
+    "summary": "Adjacent signal layers: F.Cu, In1.Cu",
+    "components": [],
+    "nets": [],
+    "title": "Adjacent signal layers: F.Cu, In1.Cu"
+   },
+   {
+    "rule_id": "SU-001",
+    "severity": "error",
+    "summary": "Adjacent signal layers: In1.Cu, In2.Cu",
+    "components": [],
+    "nets": [],
+    "title": "Adjacent signal layers: In1.Cu, In2.Cu"
+   },
+   {
+    "rule_id": "SU-001",
+    "severity": "error",
+    "summary": "Adjacent signal layers: In2.Cu, B.Cu",
+    "components": [],
+    "nets": [],
+    "title": "Adjacent signal layers: In2.Cu, B.Cu"
+   },
+   {
+    "rule_id": "EE-001",
+    "severity": "info",
+    "summary": "Board cavity resonance frequencies",
+    "components": [],
+    "nets": [],
+    "title": "Board cavity resonance frequencies"
+   },
+   {
+    "rule_id": "BE-001",
+    "severity": "warning",
+    "summary": "Signal near board edge: PACK_ID",
+    "components": [],
+    "nets": [
+     "PACK_ID"
+    ],
+    "title": "Signal near board edge: PACK_ID"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: COMB_AVG",
+    "components": [],
+    "nets": [
+     "COMB_AVG"
+    ],
+    "title": "Missing stitching via at layer transition: COMB_AVG"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: SWAP",
+    "components": [],
+    "nets": [
+     "SWAP"
+    ],
+    "title": "Missing stitching via at layer transition: SWAP"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: GTRIM_FB",
+    "components": [],
+    "nets": [
+     "GTRIM_FB"
+    ],
+    "title": "Missing stitching via at layer transition: GTRIM_FB"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: GTRIM_MID",
+    "components": [],
+    "nets": [
+     "GTRIM_MID"
+    ],
+    "title": "Missing stitching via at layer transition: GTRIM_MID"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: VBIAS_RAW",
+    "components": [],
+    "nets": [
+     "VBIAS_RAW"
+    ],
+    "title": "Missing stitching via at layer transition: VBIAS_RAW"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: BIAS_Z",
+    "components": [],
+    "nets": [
+     "BIAS_Z"
+    ],
+    "title": "Missing stitching via at layer transition: BIAS_Z"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: MAXD_Y",
+    "components": [],
+    "nets": [
+     "MAXD_Y"
+    ],
+    "title": "Missing stitching via at layer transition: MAXD_Y"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: OUTSUM_AVG",
+    "components": [],
+    "nets": [
+     "OUTSUM_AVG"
+    ],
+    "title": "Missing stitching via at layer transition: OUTSUM_AVG"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: PACK_SENSE",
+    "components": [],
+    "nets": [
+     "PACK_SENSE"
+    ],
+    "title": "Missing stitching via at layer transition: PACK_SENSE"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: COMB",
+    "components": [],
+    "nets": [
+     "COMB"
+    ],
+    "title": "Missing stitching via at layer transition: COMB"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: FA_Y",
+    "components": [],
+    "nets": [
+     "FA_Y"
+    ],
+    "title": "Missing stitching via at layer transition: FA_Y"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: FB_X",
+    "components": [],
+    "nets": [
+     "FB_X"
+    ],
+    "title": "Missing stitching via at layer transition: FB_X"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: HP_X",
+    "components": [],
+    "nets": [
+     "HP_X"
+    ],
+    "title": "Missing stitching via at layer transition: HP_X"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: MAXV",
+    "components": [],
+    "nets": [
+     "MAXV"
+    ],
+    "title": "Missing stitching via at layer transition: MAXV"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: PACK_ID",
+    "components": [],
+    "nets": [
+     "PACK_ID"
+    ],
+    "title": "Missing stitching via at layer transition: PACK_ID"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: RMS_Y",
+    "components": [],
+    "nets": [
+     "RMS_Y"
+    ],
+    "title": "Missing stitching via at layer transition: RMS_Y"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: RMS_Z",
+    "components": [],
+    "nets": [
+     "RMS_Z"
+    ],
+    "title": "Missing stitching via at layer transition: RMS_Z"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: TEST_BTN",
+    "components": [],
+    "nets": [
+     "TEST_BTN"
+    ],
+    "title": "Missing stitching via at layer transition: TEST_BTN"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: HOLD",
+    "components": [],
+    "nets": [
+     "HOLD"
+    ],
+    "title": "Missing stitching via at layer transition: HOLD"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: MAXD_X",
+    "components": [],
+    "nets": [
+     "MAXD_X"
+    ],
+    "title": "Missing stitching via at layer transition: MAXD_X"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: OUT_PROT",
+    "components": [],
+    "nets": [
+     "OUT_PROT"
+    ],
+    "title": "Missing stitching via at layer transition: OUT_PROT"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "21+ nets missing stitching vias (truncated)",
+    "components": [],
+    "nets": [],
+    "title": "21+ nets missing stitching vias (truncated)"
+   },
+   {
+    "rule_id": "PD-001",
+    "severity": "error",
+    "summary": "+5V5 PDN anti-resonance exceeds target",
+    "components": [
+     "U3",
+     "C38",
+     "C42",
+     "C44"
+    ],
+    "nets": [
+     "+5V5"
+    ],
+    "title": "+5V5 PDN anti-resonance exceeds target"
+   }
+  ]
+ },
+ "emc_analytical": {
+  "schema_version": "1.4.0",
+  "summary": {
+   "total_findings": 39,
+   "categories_checked": 7,
+   "active": 39,
+   "suppressed": 0,
+   "by_severity": {
+    "error": 4,
+    "warning": 32,
+    "info": 3
+   },
+   "emc_risk_score": 22.0
+  },
+  "findings": [
+   {
+    "rule_id": "GP-001",
+    "severity": "info",
+    "summary": "Return path analysis data not available",
+    "components": [],
+    "nets": [],
+    "title": "Return path analysis data not available"
+   },
+   {
+    "rule_id": "GP-005",
+    "severity": "warning",
+    "summary": "3 ground domains detected",
+    "components": [],
+    "nets": [
+     "?",
+     "?",
+     "?"
+    ],
+    "title": "3 ground domains detected"
+   },
+   {
+    "rule_id": "DC-001",
+    "severity": "error",
+    "summary": "Decoupling cap too far from U6",
+    "components": [
+     "U6",
+     "C22",
+     "C18"
+    ],
+    "nets": [],
+    "title": "Decoupling cap too far from U6"
+   },
+   {
+    "rule_id": "DC-001",
+    "severity": "warning",
+    "summary": "Decoupling cap moderately far from U5",
+    "components": [
+     "U5",
+     "C18",
+     "C19"
+    ],
+    "nets": [],
+    "title": "Decoupling cap moderately far from U5"
+   },
+   {
+    "rule_id": "DC-001",
+    "severity": "warning",
+    "summary": "Decoupling cap moderately far from U10",
+    "components": [
+     "U10",
+     "C40",
+     "C45"
+    ],
+    "nets": [],
+    "title": "Decoupling cap moderately far from U10"
+   },
+   {
+    "rule_id": "DC-001",
+    "severity": "warning",
+    "summary": "Decoupling cap moderately far from U1",
+    "components": [
+     "U1",
+     "C6",
+     "C8"
+    ],
+    "nets": [],
+    "title": "Decoupling cap moderately far from U1"
+   },
+   {
+    "rule_id": "DC-003",
+    "severity": "warning",
+    "summary": "Decoupling cap C4 far from via",
+    "components": [
+     "C4",
+     "U4"
+    ],
+    "nets": [],
+    "title": "Decoupling cap C4 far from via"
+   },
+   {
+    "rule_id": "DC-003",
+    "severity": "warning",
+    "summary": "Decoupling cap C32 far from via",
+    "components": [
+     "C32",
+     "U8"
+    ],
+    "nets": [],
+    "title": "Decoupling cap C32 far from via"
+   },
+   {
+    "rule_id": "DC-003",
+    "severity": "warning",
+    "summary": "Decoupling cap C21 far from via",
+    "components": [
+     "C21",
+     "U14"
+    ],
+    "nets": [],
+    "title": "Decoupling cap C21 far from via"
+   },
+   {
+    "rule_id": "DC-003",
+    "severity": "warning",
+    "summary": "Decoupling cap C32 far from via",
+    "components": [
+     "C32",
+     "U7"
+    ],
+    "nets": [],
+    "title": "Decoupling cap C32 far from via"
+   },
+   {
+    "rule_id": "DC-003",
+    "severity": "warning",
+    "summary": "Decoupling cap C28 far from via",
+    "components": [
+     "C28",
+     "U7"
+    ],
+    "nets": [],
+    "title": "Decoupling cap C28 far from via"
+   },
+   {
+    "rule_id": "IO-001",
+    "severity": "info",
+    "summary": "No EMC filtering near J1",
+    "components": [
+     "J1"
+    ],
+    "nets": [],
+    "title": "No EMC filtering near J1"
+   },
+   {
+    "rule_id": "SU-001",
+    "severity": "error",
+    "summary": "Adjacent signal layers: F.Cu, In1.Cu",
+    "components": [],
+    "nets": [],
+    "title": "Adjacent signal layers: F.Cu, In1.Cu"
+   },
+   {
+    "rule_id": "SU-001",
+    "severity": "error",
+    "summary": "Adjacent signal layers: In1.Cu, In2.Cu",
+    "components": [],
+    "nets": [],
+    "title": "Adjacent signal layers: In1.Cu, In2.Cu"
+   },
+   {
+    "rule_id": "SU-001",
+    "severity": "error",
+    "summary": "Adjacent signal layers: In2.Cu, B.Cu",
+    "components": [],
+    "nets": [],
+    "title": "Adjacent signal layers: In2.Cu, B.Cu"
+   },
+   {
+    "rule_id": "EE-001",
+    "severity": "info",
+    "summary": "Board cavity resonance frequencies",
+    "components": [],
+    "nets": [],
+    "title": "Board cavity resonance frequencies"
+   },
+   {
+    "rule_id": "BE-001",
+    "severity": "warning",
+    "summary": "Signal near board edge: PACK_ID",
+    "components": [],
+    "nets": [
+     "PACK_ID"
+    ],
+    "title": "Signal near board edge: PACK_ID"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: COMB_AVG",
+    "components": [],
+    "nets": [
+     "COMB_AVG"
+    ],
+    "title": "Missing stitching via at layer transition: COMB_AVG"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: SWAP",
+    "components": [],
+    "nets": [
+     "SWAP"
+    ],
+    "title": "Missing stitching via at layer transition: SWAP"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: GTRIM_FB",
+    "components": [],
+    "nets": [
+     "GTRIM_FB"
+    ],
+    "title": "Missing stitching via at layer transition: GTRIM_FB"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: GTRIM_MID",
+    "components": [],
+    "nets": [
+     "GTRIM_MID"
+    ],
+    "title": "Missing stitching via at layer transition: GTRIM_MID"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: VBIAS_RAW",
+    "components": [],
+    "nets": [
+     "VBIAS_RAW"
+    ],
+    "title": "Missing stitching via at layer transition: VBIAS_RAW"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: BIAS_Z",
+    "components": [],
+    "nets": [
+     "BIAS_Z"
+    ],
+    "title": "Missing stitching via at layer transition: BIAS_Z"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: MAXD_Y",
+    "components": [],
+    "nets": [
+     "MAXD_Y"
+    ],
+    "title": "Missing stitching via at layer transition: MAXD_Y"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: OUTSUM_AVG",
+    "components": [],
+    "nets": [
+     "OUTSUM_AVG"
+    ],
+    "title": "Missing stitching via at layer transition: OUTSUM_AVG"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: PACK_SENSE",
+    "components": [],
+    "nets": [
+     "PACK_SENSE"
+    ],
+    "title": "Missing stitching via at layer transition: PACK_SENSE"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: COMB",
+    "components": [],
+    "nets": [
+     "COMB"
+    ],
+    "title": "Missing stitching via at layer transition: COMB"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: FA_Y",
+    "components": [],
+    "nets": [
+     "FA_Y"
+    ],
+    "title": "Missing stitching via at layer transition: FA_Y"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: FB_X",
+    "components": [],
+    "nets": [
+     "FB_X"
+    ],
+    "title": "Missing stitching via at layer transition: FB_X"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: HP_X",
+    "components": [],
+    "nets": [
+     "HP_X"
+    ],
+    "title": "Missing stitching via at layer transition: HP_X"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: MAXV",
+    "components": [],
+    "nets": [
+     "MAXV"
+    ],
+    "title": "Missing stitching via at layer transition: MAXV"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: PACK_ID",
+    "components": [],
+    "nets": [
+     "PACK_ID"
+    ],
+    "title": "Missing stitching via at layer transition: PACK_ID"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: RMS_Y",
+    "components": [],
+    "nets": [
+     "RMS_Y"
+    ],
+    "title": "Missing stitching via at layer transition: RMS_Y"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: RMS_Z",
+    "components": [],
+    "nets": [
+     "RMS_Z"
+    ],
+    "title": "Missing stitching via at layer transition: RMS_Z"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: TEST_BTN",
+    "components": [],
+    "nets": [
+     "TEST_BTN"
+    ],
+    "title": "Missing stitching via at layer transition: TEST_BTN"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: HOLD",
+    "components": [],
+    "nets": [
+     "HOLD"
+    ],
+    "title": "Missing stitching via at layer transition: HOLD"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: MAXD_X",
+    "components": [],
+    "nets": [
+     "MAXD_X"
+    ],
+    "title": "Missing stitching via at layer transition: MAXD_X"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "Missing stitching via at layer transition: OUT_PROT",
+    "components": [],
+    "nets": [
+     "OUT_PROT"
+    ],
+    "title": "Missing stitching via at layer transition: OUT_PROT"
+   },
+   {
+    "rule_id": "RP-001",
+    "severity": "warning",
+    "summary": "21+ nets missing stitching vias (truncated)",
+    "components": [],
+    "nets": [],
+    "title": "21+ nets missing stitching vias (truncated)"
+   }
+  ]
+ },
+ "thermal": {
+  "schema_version": "1.4.0",
+  "summary": {
+   "total_findings": 0,
+   "components_assessed": 0,
+   "active": 0,
+   "suppressed": 0,
+   "by_severity": {
+    "error": 0,
+    "warning": 0,
+    "info": 0
+   },
+   "thermal_score": null,
+   "skipped_reason": "No components had quantifiable power dissipation data (missing MPNs or no datasheet extraction cache)",
+   "total_board_dissipation_w": 0,
+   "components_analyzed": 0,
+   "components_above_85c": 0,
+   "components_above_tjmax": 0,
+   "ambient_c": 25.0
+  },
+  "findings": []
+ },
+ "spice": {
+  "schema_version": "1.4.0",
+  "simulator": "/opt/homebrew/bin/ngspice",
+  "summary": {
+   "total": 53,
+   "total_findings": 3,
+   "pass": 50,
+   "warn": 3,
+   "fail": 0,
+   "skip": 0,
+   "by_severity": {
+    "error": 0,
+    "warning": 3,
+    "info": 50
+   }
+  },
+  "findings": [
+   {
+    "rule_id": "SP-WARN",
+    "severity": "warning",
+    "summary": "rc_filter R50/C43 \u2014 SPICE converged with warnings",
+    "components": [
+     "R50",
+     "C43"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "SP-WARN",
+    "severity": "warning",
+    "summary": "transistor_circuit Q1 \u2014 SPICE converged with warnings",
+    "components": [
+     "Q1"
+    ],
+    "nets": []
+   },
+   {
+    "rule_id": "SP-WARN",
+    "severity": "warning",
+    "summary": "snubber_circuit R3/C1 \u2014 SPICE converged with warnings",
+    "components": [
+     "R3",
+     "C1"
+    ],
+    "nets": []
+   }
+  ],
+  "results": [
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R12",
+     "C17"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R12",
+     "C18"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R13",
+     "C18"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R14",
+     "C19"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R15",
+     "C20"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R15",
+     "C21"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R16",
+     "C21"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R17",
+     "C22"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R18",
+     "C23"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R18",
+     "C24"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R19",
+     "C24"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R20",
+     "C25"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R13",
+     "C26"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R28",
+     "C28"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R16",
+     "C30"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R29",
+     "C32"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R19",
+     "C34"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R30",
+     "C36"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R44",
+     "C39"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R45",
+     "C40"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R50",
+     "C43"
+    ],
+    "status": "warn"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R61",
+     "C47"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R64",
+     "C47"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "rc_filter",
+    "components": [
+     "R67",
+     "C47"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R1",
+     "R2"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R1",
+     "R3"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R10",
+     "R11"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R21",
+     "R22"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R23",
+     "R24"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R25",
+     "R26"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R33",
+     "R27"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R31",
+     "R32"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R38",
+     "R39"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R41",
+     "R39"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R42",
+     "R43"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R47",
+     "R48"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R49",
+     "R48"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R51",
+     "R52"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R53",
+     "R54"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R55",
+     "R56"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R59",
+     "R60"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R6",
+     "R7"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R62",
+     "R63"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "voltage_divider",
+    "components": [
+     "R65",
+     "R66"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "transistor_circuit",
+    "components": [
+     "Q1"
+    ],
+    "status": "warn"
+   },
+   {
+    "subcircuit_type": "transistor_circuit",
+    "components": [
+     "Q2"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "protection_device",
+    "components": [
+     "D1"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "decoupling",
+    "components": [
+     "C10",
+     "C12",
+     "C16"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "decoupling",
+    "components": [
+     "C29",
+     "C33",
+     "C37",
+     "C38",
+     "C42"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "decoupling",
+    "components": [
+     "C8"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "snubber_circuit",
+    "components": [
+     "R3",
+     "C1"
+    ],
+    "status": "warn"
+   },
+   {
+    "subcircuit_type": "inrush",
+    "components": [
+     "C29",
+     "C33",
+     "C37",
+     "C38",
+     "C42"
+    ],
+    "status": "pass"
+   },
+   {
+    "subcircuit_type": "inrush",
+    "components": [
+     "C10",
+     "C12",
+     "C16"
+    ],
+    "status": "pass"
+   }
+  ]
+ }
+}
