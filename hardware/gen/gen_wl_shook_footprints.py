@@ -540,6 +540,9 @@ def build_eg1218() -> str:
         "switch slide SPDT E-Switch EG1218",
         els,
         attr="through_hole",
+        # Built by gen_wl_shook_3dmodels.build_eg1218() from the same drawing (NP-F power
+        # Task 6: the footprint was the board's only real component without a 3D body).
+        model="${KIPRJMOD}/../lib/wl-shook.3dshapes/SW_Slide_SPDT_E-Switch_EG1218.step",
     )
 
 
@@ -557,6 +560,15 @@ PNP300_PAD, PNP300_DRILL = 2.4, 1.2
 PNP300_L_MAX = 11.5 + 1.0
 PNP300_D_MAX = 4.6 + 0.5
 PNP300_CRTYD_MARGIN = 0.25  # KiCad library convention for THT bodies
+#: Silkscreen-to-pad gap, mm, measured from the pad's copper to the near EDGE of the silk
+#: line (not its centre). The worst-case body ends 1.37 mm from each pad centre -- only
+#: 0.17 mm past the 2.4 mm pad -- so a silk outline drawn just outside the body crosses the
+#: pad's own annulus (NP-F power Task 2 drew it there: silk edge x = 1.25 against a pad that
+#: ends at x = 1.2, read by DRC as silk over copper). Each end of the outline is therefore
+#: broken where it passes a pad, leaving this gap; the long edges at y = +/-(r + 0.12) clear
+#: the 1.2 mm pad radius by more than a millimetre and are drawn whole.
+PNP300_SILK_PAD_GAP = 0.2
+PNP300_SILK_W = 0.12
 
 
 def build_pnp300() -> str:
@@ -569,7 +581,16 @@ def build_pnp300() -> str:
     els.append(fp_rect(bx0, -r, bx1, r, "F.Fab", 0.1))
     els.append(fp_line(0, 0, bx0, 0, "F.Fab", 0.1))
     els.append(fp_line(PNP300_PITCH, 0, bx1, 0, "F.Fab", 0.1))
-    els.append(fp_rect(bx0 - 0.12, -r - 0.12, bx1 + 0.12, r + 0.12, "F.SilkS", 0.12))
+    sw = PNP300_SILK_W
+    sx0, sx1, sy = bx0 - sw, bx1 + sw, r + sw
+    els.append(fp_line(sx0, -sy, sx1, -sy, "F.SilkS", sw))
+    els.append(fp_line(sx0, sy, sx1, sy, "F.SilkS", sw))
+    # The two ends, each broken around its pad: the gap's half-height is the pad radius plus
+    # PNP300_SILK_PAD_GAP plus half the line width, so the line's own edge keeps the gap.
+    gap = PNP300_PAD / 2 + PNP300_SILK_PAD_GAP + sw / 2
+    for sx in (sx0, sx1):
+        els.append(fp_line(sx, -sy, sx, -gap, "F.SilkS", sw))
+        els.append(fp_line(sx, gap, sx, sy, "F.SilkS", sw))
     x0 = min(-PNP300_PAD / 2, bx0) - m
     x1 = max(PNP300_PITCH + PNP300_PAD / 2, bx1) + m
     y = max(PNP300_PAD / 2, r) + m
@@ -601,6 +622,50 @@ def check_tht(modname: str, text: str, expected: dict[str, tuple[float, float]])
            tuple(float(v) for v in at_re.search(pd).groups()) for pd in pads}
     assert got == expected, f"{modname}: pads {got} != {expected}"
     assert '"F.CrtYd"' in text, f"{modname}: no courtyard"
+    check_silk_clears_pads(modname, text)
+
+
+def check_silk_clears_pads(modname: str, text: str) -> None:
+    """No F.SilkS line (or edge of an F.SilkS rectangle) may come within its own half-width
+    of a pad's copper. The pad is taken as a disc of radius = half its diagonal for a square
+    pad (conservative) or half its size for a round one; the distance is from the pad centre
+    to the nearest point of the segment. Added with the PNP300 fix (NP-F power Task 6): its
+    first outline passed 0.05 mm outside the pads' extent with a 0.12 mm line, which only
+    DRC on a routed board ever saw."""
+    import math
+    block = _find_balanced(text, text.find(f'(footprint "{modname}"'))
+    kids = _split_children(block)
+    at_re = re.compile(r"\(at\s+(-?[\d.]+)\s+(-?[\d.]+)\)")
+    size_re = re.compile(r"\(size\s+([\d.]+)\s+([\d.]+)\)")
+    se_re = re.compile(r"\(start\s+(-?[\d.]+)\s+(-?[\d.]+)\)\s*\(end\s+(-?[\d.]+)\s+(-?[\d.]+)\)")
+    wid_re = re.compile(r"\(width\s+([\d.]+)\)")
+    pads = []
+    for pd in (c for c in kids if _child_tag(c) == "pad"):
+        x, y = (float(v) for v in at_re.search(pd).groups())
+        w, h = (float(v) for v in size_re.search(pd).groups())
+        square = re.match(r'\(pad\s+"[^"]*"\s+\w+\s+(rect|roundrect)', pd) is not None
+        pads.append((x, y, math.hypot(w, h) / 2 if square else max(w, h) / 2))
+    segs = []
+    for c in kids:
+        if '"F.SilkS"' not in c or _child_tag(c) not in ("fp_line", "fp_rect"):
+            continue
+        x1, y1, x2, y2 = (float(v) for v in se_re.search(c).groups())
+        hw = float(wid_re.search(c).group(1)) / 2
+        if _child_tag(c) == "fp_line":
+            segs.append((x1, y1, x2, y2, hw))
+        else:
+            segs += [(x1, y1, x2, y1, hw), (x2, y1, x2, y2, hw),
+                     (x2, y2, x1, y2, hw), (x1, y2, x1, y1, hw)]
+    assert segs, f"{modname}: draws no F.SilkS lines -- nothing was checked"
+    for x1, y1, x2, y2, hw in segs:
+        dx, dy = x2 - x1, y2 - y1
+        for px, py, pr in pads:
+            t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy)
+                                                     / (dx * dx + dy * dy)))
+            d = math.hypot(x1 + t * dx - px, y1 + t * dy - py)
+            assert d >= pr + hw, (
+                f"{modname}: silk ({x1},{y1})-({x2},{y2}) passes {d:.3f} mm from the pad at "
+                f"({px},{py}), inside its {pr:.3f} mm extent plus the line's half-width {hw}")
 
 
 def main() -> None:

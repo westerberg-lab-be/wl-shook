@@ -860,9 +860,9 @@ def main() -> int:
 
     # THE THREE RMS CHANNELS ARE PACKED AS CLUSTERS, not as loose parts -- see
     # ltc1966_cluster(). Each converter's three pin-local caps (input coupling, bias
-    # bypass, VDD bypass) travel with it; its film averaging cap `c_ave` (7.2 x 4.5 mm THT)
-    # stays a loose item, because it is on the RMS output node, not a pin-local bypass, and
-    # it is taller than the whole cluster.
+    # bypass, VDD bypass) travel with it; its film averaging cap `c_ave` (7.2 x 7.2 mm THT)
+    # stays out of the cluster, because it is on the RMS output node, not a pin-local bypass,
+    # and it is taller than the whole cluster -- the three ride together instead (film_bank).
     _axis_c = dt["axis_c"]
     assert len(_axis_c) == 4 * len(dt["ltc"]), (
         f"expected (cc, c_b, c_ave, c_byp) per converter, got {_axis_c} for {dt['ltc']}")
@@ -878,19 +878,55 @@ def main() -> int:
     # (8.6 mm tall) out of row 1, where on its own it would lead row 2 and cost 3.3 mm of
     # region height; turned 90 deg it is 3.5 mm tall and drops into a row of diodes instead
     # (region end 39.56, was 39.42). A shunt header has no orientation requirement.
+    # THE THREE AVERAGING CAPS ARE ONE ROW (NP-F power Task 6). Their footprint grew from the
+    # W 4.5 mm placeholder to the WIMA MKS 2 2.2 uF body (7.7 mm courtyard square,
+    # gen_shook_detector.FOOTPRINT_C_AVE), which made them the tallest items after row 1.
+    # Packed loose, pad-spaced, the third met H3 (BOLT_XY_MM[2]) and was pushed past it, RV1
+    # wrapped, and the region ran to y=47.2 against 45.0. As one row_cluster, CLUSTER_GAP apart,
+    # the three end left of H3 and RV1 takes the far side of the hole on the same row. The
+    # three must match across axes (sheet note AVERAGING CAPACITOR BANK); side by side they
+    # also share one thermal environment.
+    film_bank = row_cluster(footprints, "averaging caps", [(c, 0) for c in _rms_film])
     _cmp_byp, _sw_byp = dt["mark_byp_c"]
-    buffer_cluster = ic_side_cluster(footprints, dt["u_sum"], left_cols=[],
-                                     right_cols=[[dt["u_mark_sw"], _sw_byp, *dt["mark_r"]]])
+    # THE BUFFER'S OWN LOW-PASS AND SERIES RESISTOR RIDE WITH IT (NP-F power Task 6). Packed
+    # loose, the 0603s of the output low-pass (`lpf`: R1 OUT_SUM->LPF_A, R2 LPF_A->LPF_B,
+    # C1 LPF_A->OUT_FILT, C2 LPF_B->AGND -- nets of U11's own pins 7-10, the bottom pin on
+    # each side) and the 100R series resistor (BUF_OUT, pins 13/14) were the shortest items in
+    # the list and landed in the region's LAST row, ~30 mm from the SOIC-14 they close a loop
+    # around; the first routing with the balancer's pads read correctly left LPF_B and
+    # SHOOK_OUT (and HP_Z, crossing the same rows) unrouted. Two layouts were routed and
+    # rejected, measured: the low-pass as a second column OUTSIDE the SPDT's left OUT_FILT and
+    # SWAP unrouted (the SPDT's far pin row boxed in); as a column BETWEEN U11 and the SPDT it
+    # routed completely but put the SPDT's centre 9.46 mm from U11's, over the 8.0 mm that
+    # keeps BUF_IN -- the buffer's high-impedance +input -- short
+    # (tests/test_placement_generator.py::test_the_marker_switch_sits_next_to_the_output_buffer).
+    # Under U11 does not fit either: two rows of 0603s under the SOIC-14 make the cluster
+    # 12.4 mm tall, taller than J3's 11.0, so it -- not J3 -- leads row 1 and J3 leaves the
+    # corner TP2's slot is reserved beside. So: ONE column at U11's right pin row, the SPDT at
+    # its head exactly where it was (columns are left-aligned, so its centre does not move),
+    # and the small parts two abreast beneath it -- top to bottom in U11's own pin order:
+    # the SPDT (BUF_IN, pin 12) with its bypass and the 100R series resistor (BUF_OUT, pins
+    # 13/14), the MARK_V divider, then the low-pass (LPF_B pin 10, OUT_FILT pins 8/9).
+    # 13.6 x 9.8 mm: under J3's 11.0, so row 1 is no taller. Being now taller than U10 (9.16),
+    # it packs before U10, directly right of J3's protection column -- which shortens the
+    # OUT_PROT run from the series resistor to the ferrite, the one trace the chain cannot
+    # avoid crossing row 1 with.
+    _lp_r1, _lp_r2, _lp_c1, _lp_c2 = dt["lpf"]
+    buffer_cluster = grid_cluster(footprints, f"{dt['u_sum']} buffer", [
+        [[dt["u_sum"]]],
+        [[dt["u_mark_sw"]], [_sw_byp, dt["r_series"]], list(dt["mark_r"]),
+         [_lp_r1, _lp_r2], [_lp_c1, _lp_c2]],
+    ])
     jp_fs_turned = row_cluster(footprints, f"{dt['jp_fs']} turned", [(dt["jp_fs"], 90)])
     detector_items = [
-        *_rms_clusters, *dt["axis_r"], *_rms_film,
+        *_rms_clusters, *dt["axis_r"], film_bank,
         dt["u_max"], *dt["max_d"], dt["r_bleed"], dt["max_byp_c"],
         *dt["r_sum"], *dt["sumv_gain_r"], buffer_cluster,
         *dt["comb_r"], dt["rv_gain"], dt["r_fs"], jp_fs_turned,
-        *dt["ped_r"], *dt["lpf"], dt["sum_byp_c"],
-        dt["r_series"], dt["fb_out"], dt["c_out_rf"],
-        dt["d_clamp"], dt["j_bnc"],
-    ]  # dt["tp_shield"] (TP2) is NOT in this list -- see below.
+        *dt["ped_r"], dt["sum_byp_c"],
+        dt["j_bnc"],
+    ]  # dt["tp_shield"] (TP2) and the connector-side protection column (the output clamp,
+    # the RF ferrite and its shunt cap) are NOT in this list -- see below.
 
     # THE SHIELD-BOND PAD'S OWN SLOT, RESERVED BEFORE THIS SHELF PACKS (spec Sec.4.1;
     # floorplan.md's "Phase 3 placement constraints"; Phase 3 Task 4). "One tie point...
@@ -925,9 +961,32 @@ def main() -> int:
     tp_y = dy0 - tp_y0
     tp_reserved = (tp_x + tp_x0, tp_y + tp_y0, tp_x + tp_x1, tp_y + tp_y1)
 
+    # THE CONNECTOR-SIDE PROTECTION COLUMN, UNDER TP2 (NP-F power Task 6). floorplan.md's
+    # "Output edge" rationale is protection AT THE CONNECTOR -- the clamp diode (SHOOK_OUT to
+    # both rails) and the Sec.4.3 RF ferrite and shunt cap -- yet packed loose the clamp was
+    # the tallest item of the diode row (~22 mm from J3) and the ferrite and shunt the
+    # shortest, in the last rows (~30 mm away). Stacked left-aligned under TP2, CLUSTER_GAP
+    # apart, all three sit beside the connector in J3's own row, in height row 1's 11 mm
+    # already pays for (TP2 3.5 + clamp 3.4 + ferrite 1.7 + shunt 1.46 + gaps = 10.5 mm).
+    # Taking the clamp out of the diode row also drops that row from 3.4 to 2.3 mm, which is
+    # what keeps this region inside the 41.0 mm the power corner can tolerate now that the
+    # averaging caps are their real 7.7 mm size (see film_bank above).
+    prot_slots = []
+    _y = tp_reserved[3]
+    for _ref in (dt["d_clamp"], dt["fb_out"], dt["c_out_rf"]):
+        _lib, _mod = footprints[_ref].split(":", 1)
+        _cx0, _cy0, _cx1, _cy1 = local_courtyard(_lib, _mod)
+        _x = tp_reserved[0] - _cx0
+        _py = _y + CLUSTER_GAP - _cy0
+        prot_slots.append((_ref, _x, _py, (_x + _cx0, _py + _cy0, _x + _cx1, _py + _cy1)))
+        _y = _py + _cy1
+    assert _y <= dy0 + (_j3_y1 - j3_y0), (
+        f"the protection column under TP2 reaches y={_y:.2f}, below J3's row (which ends at "
+        f"y={dy0 + _j3_y1 - j3_y0:.2f}) -- it would no longer sit beside J3")
+
     y_detector_end = shelf_fill(
         lay, footprints, detector_items, dx0, dy0, dx1 - dx0,
-        obstacles=[hole_bbox(2), tp_reserved],
+        obstacles=[hole_bbox(2), tp_reserved, *(slot[3] for slot in prot_slots)],
     )  # BOLT_XY_MM[2] == (78, 18) falls inside this region -- H3.
     assert y_detector_end <= dy1, f"detector region ran to y={y_detector_end:.1f}, region ends {dy1}"
 
@@ -943,6 +1002,8 @@ def main() -> int:
         f"TP2's reserved slot is no longer beside it"
     )
     lay(dt["tp_shield"], round(tp_x, 3), round(tp_y, 3))
+    for _ref, _x, _py, _box in prot_slots:
+        lay(_ref, round(_x, 3), round(_py, 3))
     _tp_j3_d = math.dist(b.ref_positions[dt["tp_shield"]][:2], b.ref_positions[dt["j_bnc"]][:2])
     assert _tp_j3_d < 15.0, (
         f"TP2 (shield tie) is {_tp_j3_d:.2f}mm from J3's shell bond -- spec Sec.4.1 wants one "

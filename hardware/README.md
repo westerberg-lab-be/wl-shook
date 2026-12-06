@@ -356,12 +356,17 @@ kicad-cli pcb export drill -o hardware/shook/fab/ hardware/shook/shook.kicad_pcb
 #       and clamp voltage, the entry ferrite on its impedance floor. ESR_max, I_leak_max,
 #       V_standoff, V_clamp_max and Z_min carry them; tests/test_bom.py reads them back out
 #       of the CSV and compares them to hardware/gen/npf_budget.py.
+#   (7) --group-by Value,Footprint merges parts that share both but not a part number. NP-F
+#       power Task 6 gave the three LTC1966 averaging caps the WIMA MKS 2 2.2uF body the swap
+#       marker's hold cap already used; grouped on Value,Footprint the four became one row
+#       carrying the hold cap's MPN, 63V rating and both Dielectric notes -- a purchasing row
+#       claiming a part number for three parts that have none. MPN joins the grouping key.
 # The command below is the one that produced the committed shook-bom.csv (sixteen columns).
 # Re-run it after ANY schematic regeneration; do not reach for a shorter form.
 kicad-cli sch export bom \
   --fields "Reference,Value,Tolerance,Voltage,Dielectric,DCR_max,I_rated_min,ESR_max,I_leak_max,V_standoff,V_clamp_max,Z_min,Footprint,MPN,Manufacturer,QUANTITY" \
   --labels "Reference,Value,Tolerance,Voltage,Dielectric,DCR_max,I_rated_min,ESR_max,I_leak_max,V_standoff,V_clamp_max,Z_min,Footprint,MPN,Manufacturer,Qty" \
-  --group-by Value,Footprint \
+  --group-by Value,Footprint,MPN \
   -o hardware/shook/shook-bom.csv hardware/shook/shook.kicad_sch
 ```
 

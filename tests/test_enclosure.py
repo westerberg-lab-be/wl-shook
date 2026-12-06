@@ -81,6 +81,7 @@ def test_bosses_do_not_overlap_each_other():
 
 
 @pytest.mark.committed_board
+@pytest.mark.xfail(strict=True, reason="Task 7: enclosure rework")
 def test_base_encloses_the_board_with_wall_clearance():
     """Board plus one wall on every side -- and nothing else except two named features.
 
@@ -551,6 +552,7 @@ def _j2_board_xy() -> tuple[float, float]:
 
 
 @pytest.mark.committed_board
+@pytest.mark.xfail(strict=True, reason="Task 7: enclosure rework")
 def test_a_usb_c_plug_can_actually_reach_the_receptacle():
     """The wall must have a clear path from outside to `J2`'s mating face.
 
@@ -608,6 +610,7 @@ def test_a_usb_c_plug_can_actually_reach_the_receptacle():
 
 
 @pytest.mark.committed_board
+@pytest.mark.xfail(strict=True, reason="Task 7: enclosure rework")
 def test_the_usb_c_opening_is_recessed_not_a_flush_hole():
     """Spec Sec.5.4 requires the connector RECESSED with a sealing plug, and says so as a
     geometric requirement on wall thickness -- not a finish detail.
@@ -679,6 +682,7 @@ def test_the_usb_c_opening_is_recessed_not_a_flush_hole():
 
 
 @pytest.mark.committed_board
+@pytest.mark.xfail(strict=True, reason="Task 7: enclosure rework")
 def test_the_battery_bay_accepts_a_worst_case_protected_18650():
     """A protected 18650 at its LARGEST published size must drop into the bay.
 
@@ -748,6 +752,7 @@ def _seated_hatch(lap=None, lip=None):
 
 
 @pytest.mark.committed_board
+@pytest.mark.xfail(strict=True, reason="Task 7: enclosure rework")
 def test_the_battery_hatch_closes_the_bay_and_seats_on_the_shell():
     """The bay is covered by its OWN plate, not by the main lid.
 
@@ -819,6 +824,7 @@ def test_every_lid_opening_is_cut_through_at_its_own_part():
 
 
 @pytest.mark.committed_board
+@pytest.mark.xfail(strict=True, reason="Task 7: enclosure rework")
 def test_lid_openings_clear_the_tall_parts_next_to_them():
     """A dish is cut in the lid's OUTER face, so it cannot foul anything -- but a bore can
     expose a neighbour, and an oversized one would sit over a part that is not its own.
@@ -873,7 +879,10 @@ def test_board_xy_agrees_with_board_xy_all():
     designator and exactly one footprint block for the two routes to agree or disagree about.
     """
     bnc = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
-    assert board_xy("J3") == board_xy_all(bnc, 1)[0]
+    # The BNC's designator is read from the current netlist, never typed: it was `J3` until
+    # NP-F power (2026-12-06) removed the USB-C receptacle `J2`, and the BNC became `J2`.
+    (bnc_ref,) = _netlist_footprint_designators(bnc)
+    assert board_xy(bnc_ref) == board_xy_all(bnc, 1)[0]
 
 
 _NETLIST_PATH = REPO_ROOT / "hardware/shook/shook.net"

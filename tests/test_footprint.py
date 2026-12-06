@@ -279,3 +279,19 @@ def test_the_3d_body_takes_its_pin_1_corner_from_the_footprint():
         f"the 3D body puts pin 1 at ({p1x}, {p1y}); ADI's own EVAL-ADXL354Z puts it on the "
         f"left wall, upper half"
     )
+
+
+def test_the_power_switch_body_matches_its_drawing():
+    """SW1's generated body (NP-F power Task 6), checked like U5's: the solid, not just the
+    reference to it. 11.60 x 4.00 x 5.40 mm plus a 2.00 mm actuator, centred on terminal 2,
+    on the board plane -- E-Switch drawing P040040 Rev C, through the footprint's own
+    constants so body and land pattern cannot disagree."""
+    pytest.importorskip("build123d")
+    from hardware.gen import gen_wl_shook_3dmodels as m3  # noqa: PLC0415
+
+    part = m3.build_eg1218()
+    m3.self_check_eg1218(part)
+    bb = part.bounding_box()
+    assert (bb.max.X - bb.min.X, bb.max.Y - bb.min.Y) == pytest.approx((11.60, 4.00), abs=1e-6)
+    assert (bb.min.Z, bb.max.Z) == pytest.approx((0.0, 7.40), abs=1e-6)
+    assert (bb.min.X + bb.max.X) / 2 == pytest.approx(2.50, abs=1e-6), "not centred on pad 2"

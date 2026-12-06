@@ -19,8 +19,9 @@ zero dangling vias" in prose, which is a report stating a result it did not read
 What it does not do: no length
 matching, no impedance control, no thermal relief on tracked pads (pads joined to a
 plane get KiCad's default relief, 0.5 mm gap and spokes), no teardrops, no copper balancing,
-and no understanding of what any signal means. Net-class widths, the two inner ground
-planes, and the doubler ordering constraint are the only electrical knowledge in it.
+and no understanding of what any signal means. Net-class widths and the two inner
+ground planes are the only electrical knowledge in it (the switching-net ordering
+constraint is still there, and empty: see below).
 
 ## Design rules
 
@@ -28,7 +29,7 @@ planes, and the doubler ordering constraint are the only electrical knowledge in
 |---|---|---|
 | Clearance | 0.15 mm | See the note below this table |
 | Track width, signal | 0.2 mm | |
-| Track width, power | 0.4 mm | +3V0REF, +5V5, LDO_OUT_ESR, VBAT, VBUS, VBUS_CHG, VPUMP |
+| Track width, power | 0.4 mm | +3V0REF, +5V5, BANK_1, BANK_2, BANK_3, LDO_OUT_ESR, PACK_F, PACK_ID, PACK_RAW, VBAT, VHOLD |
 | Via | 0.6 mm pad / 0.3 mm drill | |
 | Edge clearance | 0.5 mm | |
 | Routing grid | 0.125 mm | |
@@ -39,28 +40,38 @@ figure, cited on a board that is now 4-layer, and carrying no record of where it
 from. Both halves are corrected by removal rather than by swapping the digit: nobody
 here has retrieved a 4-layer figure from either fab, so 0.15 mm is stated as
 **this design's own choice**, not as a margin against a vendor limit. What justifies it
-is internal and checkable: the board carries 6–10 mA, its fastest edge is the 80 kHz
-charge pump, and `write_design_rules()` writes this same number into `shook.kicad_pro`
+is internal and checkable: the board's design load is about 10 mA, it carries no
+switching regulator or charge pump, and `write_design_rules()` writes this same number
+into `shook.kicad_pro`
 so `kicad-cli pcb drc` checks what was designed to. Confirm it against the chosen fab's
 own published capability before ordering, and record the retrieval channel beside it the
 way `hardware/part-selection.md` does for every sourced number.
 
 These were 0.2 / 0.25 / 0.5 mm at first and left 10 of 82 nets unroutable. Nothing
-required those numbers — the board carries 6–10 mA and its fastest edge is the 80 kHz
-charge pump. Buying fab tolerance the design cannot use cost it ten nets.
+required those numbers — the board then carried 6–10 mA and its fastest edge was the
+80 kHz charge pump of a doubler it no longer has. Buying fab tolerance the design cannot
+use cost it ten nets.
+
+**The power width carries one transient the old design did not have.** The NP-F pack's
+path — `PACK_RAW` through the ferrite, the ideal-diode FET and the inrush resistor to
+`VHOLD`, then down the four series bank cells — carries the bank's charging current when
+a pack is seated on an empty bank: bounded by `npf_budget.inrush_peak_a()` at 1.881 A
+(1.709 A simulated, `hardware/spice/results.md`), decaying over about a second. Those
+nets are in the 0.4 mm class with the rails; that is a choice made here, not a
+current-capacity figure sourced from a fab or from IPC-2221.
 
 ## What is on the board
 
 | | |
 |---|---|
-| Track segments | 1097 |
-| Total track length | 3765 mm |
-| Vias | 444 |
+| Track segments | 1414 |
+| Total track length | 3677 mm |
+| Vias | 496 |
 | Zones | 2 |
-| &nbsp;&nbsp;on `B.Cu` | 1793 mm (48%) |
-| &nbsp;&nbsp;on `F.Cu` | 1972 mm (52%) |
-| &nbsp;&nbsp;at 0.2 mm | 3160 mm |
-| &nbsp;&nbsp;at 0.4 mm | 604 mm |
+| &nbsp;&nbsp;on `B.Cu` | 1702 mm (46%) |
+| &nbsp;&nbsp;on `F.Cu` | 1975 mm (54%) |
+| &nbsp;&nbsp;at 0.2 mm | 2889 mm |
+| &nbsp;&nbsp;at 0.4 mm | 788 mm |
 
 **The by-layer rows can only ever be `F.Cu` and `B.Cu`, and that is correct.** `In1.Cu`
 and `In2.Cu` are **poured, not routed** — solid ground planes the router never searches
@@ -123,29 +134,37 @@ understanding before repairing.
 
 | Zone net | Layer | Filled polygons | Area (mm²) |
 |---|---|---|---|
-| `AGND` | `In1.Cu` | **1** | 5697.4 |
-| `AGND` | `In2.Cu` | **1** | 5697.4 |
+| `AGND` | `In1.Cu` | **1** | 5647.1 |
+| `AGND` | `In2.Cu` | **1** | 5647.1 |
 
 **Every zone filled as a single polygon.** The planes are continuous; the island stitcher has nothing to do on this board.
 
-## The one electrical constraint the router enforces
+## The switching-net constraint, and why it checks nothing today
 
-`floorplan.md` puts the LM2660 doubler as far from the sensor corner as the outline
-allows: it is the only switcher in the box, and the printed shell is not itself a
-Faraday cage. **Correcting an earlier version of this line:** it used to end there, and
-read as though nothing shielded the box. Phase 2 changed that — spec §7.4's copper-foil
-liner was promoted from a prose mitigation to a designed-in feature (4-layer/EMC spec
-§4.1): a single shield-bond pad, `TP2` (`SHIELD tie (foil liner)`), co-located with the
-BNC shell bond so the liner has exactly one tie point and no loop can form inside the
-box, plus the liner's own keep-out geometry in `enclosure/gen_enclosure.py`. The shield
-is real, and it is an ENCLOSURE feature bonded to board ground at one pad — it is not
-board copper and it does nothing about a switching node routed across the board to the
-sensor corner. So the conclusion is unchanged. Routing can undo the placement in one
-careless trace, and nothing else here
-would notice — DRC does not care where a net goes. So `PUMP_P`/`PUMP_N` are routed
-first, and `assert_switching_nets_stayed_local()` then **measures** the finished copper
-and fails the build if either spans more than 4.0 mm beyond its own
-pad cluster.
+Until the NP-F power change (2026-12-06) `floorplan.md` put the LM2660 doubler as far
+from the sensor corner as the outline allowed — the only switcher in the box, and a
+printed shell whose copper-foil liner (spec §7.4, bonded once at `TP2` beside the BNC)
+does nothing about a switching node routed across the board. Routing could undo that
+placement in one careless trace and DRC would not notice, so the doubler's
+`PUMP_P`/`PUMP_N` were routed first and `assert_switching_nets_stayed_local()`
+**measured** the finished copper, failing the build if either spanned more than
+4.0 mm beyond its own pad cluster.
+
+The 2S pack runs the LP2951 directly; the doubler is gone and nothing replaced it —
+every IC the NP-F design added is certified non-switching (`npf_budget.NON_SWITCHING`,
+asserted by `tests/test_netlist.py`). `SWITCHING_NETS` is therefore **empty**, and the only thing the check still does is fail the build if the doubler's own nets (`RETIRED_SWITCHING_NETS`) reappear on a board with nothing declared.
+
+**What replaced it as a routing concern is a quiet node, not a noisy one.** `PACK_SENSE`
+— the pack-sense divider's ~750 kΩ midpoint — runs from the pack entry in the power
+corner to the swap marker's comparator in `REGION_MARKER`, past the sensor shelf whose
+high-pass filter-internal nodes are the board's most sensitive. It is static, so it radiates nothing,
+but a high-impedance trace beside a high-impedance one couples both ways. Where it
+actually went, measured off this board by `quiet_node_separation()`:
+
+- `PACK_SENSE`: 29 segments, 92.2 mm, copper within x 43.62..72.38, y 1.25..54.88 mm.
+- Closest same-layer approach to a high-impedance high-pass node (`FA_*`/`FB_*`, the filter-internal nodes inside the sensor shelf): **10.23 mm**, edge to edge, to FA_Y (C21.2).
+- Closest same-layer approach to a high-pass OUTPUT (`HP_*`, each a unity-follower output, so driven, not high-impedance): **0.55 mm**, to HP_X. Every `HP_*` net crosses the x = 49..52 channel between the sensor shelf and the Detector region to reach its RMS converter; so does `PACK_SENSE`. Not floored, reported.
+- `tests/test_routing.py::test_pack_sense_stays_clear_of_the_high_pass_nodes` fails the build if the `FA_*`/`FB_*` approach falls under 1.0 mm.
 
 ## DRC
 
@@ -158,8 +177,8 @@ unfilled zone makes DRC report every ground connection as missing.
 
 | Type | Count | Status |
 |---|---|---|
-| `silk_over_copper` | 33 | accepted, see below |
-| `silk_overlap` | 23 | accepted, see below |
+| `silk_overlap` | 194 | accepted, see below |
+| `silk_over_copper` | 110 | accepted, see below |
 | `courtyards_overlap` | 1 | accepted, see below |
 | `npth_inside_courtyard` | 1 | accepted, see below |
 | `unconnected_items` | 0 | none |
@@ -168,14 +187,14 @@ unfilled zone makes DRC report every ground connection as missing.
 
 - **`courtyards_overlap` (1)** — H1 and U5 overlap ON PURPOSE -- the mounting bolt sits directly under the accelerometer to close the mechanical load path (spec 7.2). tests/test_geometry.py asserts this coincidence; it is a design decision, not a collision.
 - **`npth_inside_courtyard` (1)** — Same H1/U5 pair, stated the other way round by DRC.
-- **`silk_overlap` (23)** — Cosmetic, same reasoning.
-- **`silk_over_copper` (33)** — Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not affect copper, and on a board this dense some reference designators have nowhere clear to sit. Worth a pass by a human before fab if legibility matters.
+- **`silk_overlap` (194)** — Cosmetic, same reasoning. Most of the count since NP-F power (136 of 194 at Task 6) is the four 1 F bank cells (`Capacitor_THT:CP_Radial_D8.0mm_P3.50mm`, stock): each cell's own reference text sits over the ~34 short silk strokes that footprint draws as its polarity hatching, and DRC counts every stroke. One label per cell; moving the four labels clears them.
+- **`silk_over_copper` (110)** — Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not affect copper, and on a board this dense some reference designators have nowhere clear to sit. Worth a pass by a human before fab if legibility matters.
 
 ## Cost, so nobody is surprised
 
 A full route is **under four minutes** (3 min 51 s measured, Phase 3 Task 9, on an
 Apple-silicon laptop): up to 4 ordering attempts followed by a rip-up-and-reroute pass, each
-A*-searching a 769x529 two-layer grid for ~306 connections. **This line said
+A*-searching a 769x529 two-layer grid for ~342 connections. **This line said
 "30-45 minutes" until it was timed** — that figure predated the preferred-axis
 discipline and was never re-measured after it. **Two-layer is correct on a
 4-layer board and is not a leftover:** `In1.Cu`/`In2.Cu` are poured, not routed, so the

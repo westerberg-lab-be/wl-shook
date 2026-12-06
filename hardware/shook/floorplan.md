@@ -13,13 +13,57 @@ coincides exactly with `ACC_XY_MM`, the ADXL354's own package centre. See "Senso
 `wl_shook/geometry.py`'s own module docstring for why that coincidence is load-bearing rather
 than incidental.
 
+## NP-F power (2026-12-06) -- what changed on this board, read this first
+
+The NP-F power design (`.superpowers/sdd/2026-12-06-wl-shook-npf-power/`) replaced the 18650
+cell, its USB-C charger and the LM2660 doubler with a hot-swappable Sony NP-F pack, an ideal-diode
+entry and a four-cell 1 F holdover bank. The board was regenerated, routed and filled on it at
+plan Task 6. Older sections below are kept as the record of how the floorplan got here; where one
+of them describes a part or a constraint that no longer exists, it now says so at its head. The
+short list:
+
+* **The doubler corner is gone.** There is no switcher on this board any more (`shook_router.py`'s
+  `SWITCHING_NETS` is empty and its test asserts the retired `PUMP_P`/`PUMP_N` are absent). "Why
+  the doubler is in the far corner" and the §4.2 pump/LC rows of the Phase 3 constraints table are
+  retired, not live.
+* **The USB edge is gone.** `J2` was the USB-C receptacle pinned to `y = 66`; USB charging left
+  with the 18650. Nothing on the board is a horizontal edge connector today. **`J2` is now the
+  BNC** (it was `J3`): every `J3` below that means the BNC means `J2` on the current board.
+* **`REGION_EXPFACE`/`REGION_POWER` boundary moved, `x1`/`x0` 59.0/60.0 → 38.0/39.0** (plan
+  Task 2), handing 21 mm of the bottom band to the Power corner. The Power corner's new content is
+  ~770 mm² of courtyard against the 735 mm² the old 33 x 23 mm box held; the Experimenter face lost
+  `J2`, the CM choke, the USB TVS, the CC resistors, the charge-status LED and the whole
+  USB-CONNECTED indicator. The window is narrow at both edges, measured: below `x1 = 37.15` `SW2`
+  no longer fits beside `H2`; above `x0 = 39.9` the pack-connector + bank strip no longer fits one
+  row. `gen_shook_pcb.py`'s `REGION_EXPFACE` comment carries the numbers.
+* **A fifth region, the swap marker, sits in the Sensor corner's top band** -- see the
+  `Swap marker` row below and the corrected note at the end of "Why the Experimenter face was
+  reshaped."
+* **Detector region (plan Task 6):** three placement changes, each measured.
+  1. The three 2.2 µF averaging film caps (`C28`, `C32`, `C36`, now WIMA MKS 2 7.2 x 7.2 x 13 mm
+     bodies, `Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2`) pack as one row
+     cluster at `y = 19.05` instead of loose. Loose, the region ran to 47.2 against its 45.0
+     ceiling.
+  2. **A connector-side protection column under `TP2`**, in the BNC's own 11 mm row: the BAT54S
+     clamp `D6` (66.13, 8.35), the §4.3 RF ferrite `FB2` (65.95, 11.05) and its shunt `C41`
+     (65.68, 12.78), `CLUSTER_GAP` apart. Packed loose, `D6` landed ~22 mm from the BNC and
+     `FB2`/`C41` in the last rows ~30 mm away -- the opposite of the Output-edge rationale below
+     -- and with the balancer's pads read correctly the router could not complete `SHOOK_OUT`.
+  3. **The output buffer's low-pass and 100R series resistor ride with it**, two abreast in one
+     column at `U11`'s right pin row, under the swap marker's SPDT `U13` (whose position relative
+     to `U11` is unchanged: 6.57 mm centre to centre, inside the 8.0 mm that keeps `BUF_IN` short).
+     Loose, the low-pass 0603s landed in the last row, ~30 mm from `U11`, and `LPF_B` did not
+     route. Two other layouts were routed and rejected (`gen_shook_pcb.py` records both).
+  The detector now ends at **38.03** (was 40.87 before NP-F power).
+
 ## Regions
 
 | Region | Contents | Rationale |
 |---|---|---|
 | Sensor corner | ADXL354C (`U5`) directly over the bolt at `ACC_XY_MM`; its bias network (`R12`, `R13`, `C13`), decoupling (`C10`-`C12`), RANGE jumper (`JP1`), ACC_TEMP test point (`TP1`); the quad op-amp (`U6`) and its own bypass (`C14`) implementing the three 2 Hz high-pass stages, with each axis's own high-pass R/C pair adjacent to it (the six 169 kΩ/0.47 µF pairs -- `R15,R16,R18,R19,R21,R22` with `C17,C18,C20,C21,C23,C24`, non-contiguous -- **not** `R14`-`R19`/`C15`-`C20` as this row said until 2026-09-12; see the note below the table) | Short, stiff mechanical load path (spec Sec.7.2) -- see "Why the bolt sits where the sensor is," below; short, high-impedance runs from the sensor's own analog outputs to the first thing that buffers them |
-| Detector | Three RMS converters (`U7`-`U9`), the max network (`U10`, `D3`-`D5`, `R29`), the summing/combiner amp (`U11`) with its gain trim (`RV1`) and FS-select jumper (`JP2`), and the output low-pass filter (`R46`, `R47`, `C38`, `C39`) | Sits between the sensor corner and the output edge, on the signal's own path -- no detour. The bulk of this board's component count (detector.kicad_sch places **57** references as of Phase 2, was 54 -- Task 1 added `TP2`, Task 4 added `FB1`/`C40`; **51** of them physically live here, unchanged from Phase 1, the other **6** belong to the Output edge below — was 3 (`R45`,`D5`,`J3`, now renumbered), Phase 2 added three more there; re-derived 2026-09-12 against the regenerated netlist, not counted by hand — see that row) |
-| Output edge | The output buffer's 100R series resistor (`R48`), the Sec.4.3 RF ferrite and shunt cap (`FB1`, `C40`, Phase 2 Task 4, outside the 100R element), the shield-bond tie point (`TP2`, Phase 2 Task 1 -- see "Phase 3 placement constraints," below), the BAT54S clamp pair (`D6`), and the BNC itself (`J3`) | Exposed connector, protection right at the connector -- the series resistor, ferrite/shunt and clamp diodes are only useful if nothing uninsulated sits between them and the jack they protect |
+| Swap marker (`REGION_MARKER`, `(34, 3, 49, 24)`, NP-F power) | The hold timer of the 0.125 V swap marker: the TLV7032 dual comparator (`U12`), its 2.2 µF film hold capacitor (`C43`), its `PACK_REF` threshold divider (`R47`/`R48`), the `PACK_ABSENT`→`HOLD` network (`R49`, `R50`, `D7`), the `HOLD_TH` divider (`R51`/`R52`) and bypass (`C44`), and the Task 5 rail-failure override (TLV7041 `U14`, its `VBAT_UV` divider `R55`/`R56`, bypass `C46`). Content runs `y = 3` → **20.64**. The marker's SPDT (`U13`, TS12A12511) is **not** here: it sits at the output buffer in the Detector region | **XY-disjoint from everything the Sensor corner's top band is reserved for, so no part height matters.** The lid's clamp pillar fat stage (`PILLAR_FAT_D_MM` 8.0 at `sensor_clamp_centre()` = (24.0, 13.625)) reaches `x = 28.0`; `U5`'s courtyard `x = 28.2`; the captive-bolt boss (`BOSS_D_MM` 11.5 at (24, 18)) `x = 29.75`. `x0 = 34.0` clears all three by ≥ 4.25 mm, and `y1 = 24` stops above `SENSOR_SHELF_Y0_MM` (25.0). `tests/test_placement_generator.py::test_the_marker_region_stays_clear_of_the_sensor_clamp` asserts both against the enclosure's own constants. The hold timer is slow DC logic (a static `PACK_SENSE` divider, a 1.27 s hold, outputs that switch only at a swap), so its distance from the output buffer costs nothing |
+| Detector | Three RMS converters (`U7`-`U9`), the max network (`U10`, `D3`-`D5`, `R29`), the summing/combiner amp (`U11`) with its gain trim (`RV1`) and FS-select jumper (`JP2`), and the output low-pass filter (`R46`, `R47`, `C38`, `C39`). **NP-F power:** designators in this row are Phase 2's; read the current ones from `shook-bom.csv`. The three averaging film caps now pack as one row (`C28`, `C32`, `C36` at `y = 19.05`), and the marker's SPDT `U13` sits here, at the output buffer, with the buffer's low-pass (`R44`, `R45`, `C39`, `C40`) and series resistor (`R46`) in the same column | Sits between the sensor corner and the output edge, on the signal's own path -- no detour. The bulk of this board's component count (detector.kicad_sch places **57** references as of Phase 2, was 54 -- Task 1 added `TP2`, Task 4 added `FB1`/`C40`; **51** of them physically live here, unchanged from Phase 1, the other **6** belong to the Output edge below — was 3 (`R45`,`D5`,`J3`, now renumbered), Phase 2 added three more there; re-derived 2026-09-12 against the regenerated netlist, not counted by hand — see that row) |
+| Output edge | The output buffer's 100R series resistor (`R48`), the Sec.4.3 RF ferrite and shunt cap (`FB1`, `C40`, Phase 2 Task 4, outside the 100R element), the shield-bond tie point (`TP2`, Phase 2 Task 1 -- see "Phase 3 placement constraints," below), the BAT54S clamp pair (`D6`), and the BNC itself (`J3`). **NP-F power: the BNC is now `J2`** (at `(57.5, 8.5)`), `TP2` sits one pad-width past its right edge at `(65.95, 4.75)`, and **under `TP2` a reserved column holds the clamp `D6`, the ferrite `FB2` and the shunt `C41`** -- the parts this row's rationale is about, now beside the jack rather than wherever the packer put them. The series resistor (`R46`) rides with the buffer instead: the long run across row 1 is `OUT_PROT`, behind the 100R | Exposed connector, protection right at the connector -- the series resistor, ferrite/shunt and clamp diodes are only useful if nothing uninsulated sits between them and the jack they protect |
 
 > **Every designator in the table above was re-verified against the regenerated `shook.net`/
 > `shook-bom.csv` on 2026-09-12 (Phase 2 Task 8), because `next_ref()`/`find_max_refs()` assign
@@ -46,9 +90,16 @@ than incidental.
 > `Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical`, a vertical PCB-mount BNC whose pads all
 > lie within ±3.17 mm of its origin. Full account in `design-review.md` row 13;
 > `tests/test_placement.py` asserts the general case.
-| Power corner | Cell connector (`J1`), charge-inhibit interlock (`Q1`, `R3`), charger (`U1` and its passives), the LM2660 doubler (`U2`, `C4`, `C5`, `D2` -- **not** `D1`, which Phase 2 Task 6 made the USB-input TVS; see the Experimenter face row) plus its Sec.4.2 output LC (`L2`, `C6`, Phase 2 Task 3, values TBD-by-analysis closed -- see "Phase 3 placement constraints," below), the LP2951 LDO (`U3` and its passives) and the REF3030 precision reference (`U4` and its passives) | **The doubler sits as far from the sensor corner as the outline allows** -- see "Why the doubler is in the far corner," below; `L2`/`C6` carry their own placement constraint below -- between `U2` and `U3`, not routed across the board and back |
-| Experimenter face | Main power switch (`SW1`), USB-C receptacle (`J2`) with its CC pull-downs (`R1`, `R2`) and entry bypass (`C1`), the Sec.4.5 CM choke and TVS (`L1`, `D1`, Phase 2 Task 6 -- `D1` is this part, not the doubler's rectifier; see the Power corner row above), TEST button (`SW2`), the comparator (`U12`) that drives the momentary gauge, and all five indicator LEDs (`D7`-`D9` gauge, `D10` charge-status, `D11` USB-CONNECTED -- was `D6`-`D8`/`D9`/`D10` before Phase 2) with their series/reference resistors. The four `APT3216SGC` LEDs (`D7`-`D10`: the gauge plus charge-status, which share one value and are meant to read as one bar behind one panel cutout -- `tests/test_placement.py::test_the_four_gauge_leds_are_contiguous`) **are** a contiguous run as of Phase 3 Task 3b: span 17.28mm, common y=58.18, ascending designator order, read back out of a regenerated board rather than asserted from the packing arithmetic. Task 3 had already placed them correctly and been unable to finish the region (a ~2.1mm shortfall it declined to close by inventing a floorplan change); Task 3b closed it by **reshaping this region rather than resizing it** -- see "Why the Experimenter face was reshaped," below. | **Global constraint: nothing faces the animal** -- see "Why every indicator faces the experimenter," below. Within that, this face is laid out left-to-right as **[gauge bar] … [TEST/POWER] … [USB]**: the two things the enclosure has to reach at a fixed place -- the port that must be ON the `y = 66` wall, and the four LEDs that must read as one bar -- are reserved at opposite ends of one band before the rest of the face is packed around them |
+| Power corner (**NP-F power, `REGION_POWER` = (39, 43, 93, 66)**) | NP-F pack connector (`J1`) and its entry protection -- SMAJ11A TVS (`D1`), ferrite (`FB1`), entry cap (`C1`), the 3.01M/1.00M `PACK_SENSE` divider (`R1`, `R2`) and 100k bleed (`R3`); the ideal diode -- AO4407A (`Q1`), LTC4412HV (`U1`), gate resistor (`R4`), the OFF-clamp BSS138 (`Q2`) and BAT54T1G (`D2`), the `GND_SW` snubber (`R9`, `C11`); the holdover bank -- 4.7 Ω PNP300 inrush resistor (`R5`), four 1 F D8 cells (`C2`-`C5`) and their ALD810025 balancer (`U2`); the LP2951 LDO (`U3`) and REF3030 (`U4`) with their passives. Packed as a shelf from `y = 43.0` to **55.62**, then the pack-connector + bank strip as one row from **56.9** to **65.5** | Pack entry to the bank is the inrush path (`npf_budget.inrush_peak_a()` = 1.881 A), routed at 0.4 mm (`shook_router.POWER_NETS`); it is all in this one corner. No switcher remains. **Superseded below:** |
+| ~~Power corner (Phase 3)~~ | Cell connector (`J1`), charge-inhibit interlock (`Q1`, `R3`), charger (`U1` and its passives), the LM2660 doubler (`U2`, `C4`, `C5`, `D2` -- **not** `D1`, which Phase 2 Task 6 made the USB-input TVS; see the Experimenter face row) plus its Sec.4.2 output LC (`L2`, `C6`, Phase 2 Task 3, values TBD-by-analysis closed -- see "Phase 3 placement constraints," below), the LP2951 LDO (`U3` and its passives) and the REF3030 precision reference (`U4` and its passives) | **The doubler sits as far from the sensor corner as the outline allows** -- see "Why the doubler is in the far corner," below; `L2`/`C6` carry their own placement constraint below -- between `U2` and `U3`, not routed across the board and back |
+| Experimenter face (**NP-F power, `REGION_EXPFACE` = (3, 43.3, 38, 66)**) | Main power switch (`SW1`, E-Switch EG1218 SPDT slide), TEST button (`SW2`), the LM339 gauge comparator (`U15`) with its `VBAT_SENSE` divider (`R57`/`R58`), three `+3V0REF` threshold dividers (`R59`/`R60`, `R62`/`R63`, `R65`/`R66`), the LED resistors (`R61`, `R64`, `R67`) and `TEST_BTN`'s cap (`C47`), and the three `APT3216SGC` gauge LEDs (`D8`-`D10`, a contiguous run at `y = 64.37`, `x` = 5.28, 11.04, 16.80 -- `tests/test_placement.py::test_the_gauge_leds_are_contiguous` reads the count from the netlist). Content starts at `y = 46.18` (the sensor shelf ends at 45.68) and ends at **61.54**, the LEDs' reserved bar at 63.24-65.5. No USB port, no charge-status LED, no USB-CONNECTED LED | Nothing faces the animal; every remaining indicator and control is a lid penetration. **Superseded below:** |
+| ~~Experimenter face (Phase 3)~~ | Main power switch (`SW1`), USB-C receptacle (`J2`) with its CC pull-downs (`R1`, `R2`) and entry bypass (`C1`), the Sec.4.5 CM choke and TVS (`L1`, `D1`, Phase 2 Task 6 -- `D1` is this part, not the doubler's rectifier; see the Power corner row above), TEST button (`SW2`), the comparator (`U12`) that drives the momentary gauge, and all five indicator LEDs (`D7`-`D9` gauge, `D10` charge-status, `D11` USB-CONNECTED -- was `D6`-`D8`/`D9`/`D10` before Phase 2) with their series/reference resistors. The four `APT3216SGC` LEDs (`D7`-`D10`: the gauge plus charge-status, which share one value and are meant to read as one bar behind one panel cutout -- `tests/test_placement.py::test_the_four_gauge_leds_are_contiguous`) **are** a contiguous run as of Phase 3 Task 3b: span 17.28mm, common y=58.18, ascending designator order, read back out of a regenerated board rather than asserted from the packing arithmetic. Task 3 had already placed them correctly and been unable to finish the region (a ~2.1mm shortfall it declined to close by inventing a floorplan change); Task 3b closed it by **reshaping this region rather than resizing it** -- see "Why the Experimenter face was reshaped," below. | **Global constraint: nothing faces the animal** -- see "Why every indicator faces the experimenter," below. Within that, this face is laid out left-to-right as **[gauge bar] … [TEST/POWER] … [USB]**: the two things the enclosure has to reach at a fixed place -- the port that must be ON the `y = 66` wall, and the four LEDs that must read as one bar -- are reserved at opposite ends of one band before the rest of the face is packed around them |
 
+> **RETIRED at NP-F power (2026-12-06): the USB-C receptacle no longer exists, and `J2` is now
+> the BNC.** The board-edge-marker mechanism (`board_edge_local_y()`) and its test stay for the
+> next horizontal edge connector; the test now carries a positive control so it cannot pass by
+> checking nothing. The note below is the record.
+>
 > **`J2` is pinned to the `y = 66` edge, and that is a constraint rather than a preference.**
 > Corrected 2026-08-15. Everything else on this face mates or actuates *upward* -- the slide
 > switch (`SW_CK_JS202011CQN_DPDT_Straight`, the C-suffix straight variant, whose `F.Fab` body is
@@ -135,6 +186,19 @@ written when the board had 129 parts and was stale in every row: it gave the Sen
 as `(3, 3, 49, 45)` when the constant had already been `47`, and its content as `y=43.0` when
 Phase 2's six axis RF filters had taken it to `45.68`.
 
+**Re-measured 2026-12-06 (NP-F power Task 6), 152 parts + 4 mounting holes**, from
+`gen_shook_pcb.py`'s own output and the written board:
+
+| Region | Box (x0, y0, x1, y1) | Real content extent | Slack |
+|---|---|---|---|
+| Sensor corner | (3, 3, 49, 47) | shelf runs y=25.0 → **45.68** (unchanged) | 1.32mm |
+| Swap marker | (34, 3, 49, 24) | y=3 → **20.64** | 3.36mm |
+| Detector (+ Output edge) | (52, 3, 93, 45) | to y=**38.03** | 6.97mm nominal; the Power corner's `y0 = max(43.0, detector_end + 2.0)` stays at 43.0 until the detector passes 41.0, so 2.97mm is spendable |
+| Power corner | (**39**, 43, 93, 66) | shelf 43.0 → **55.62**; pack-connector + bank strip **56.9** → **65.5** | 0.08mm between the shelf and the strip's reservation at 55.7; 0.5mm to the board edge |
+| Experimenter face | (3, 43.3, **38**, 66) | starts y=**46.18**, runs to y=**61.54**; LED bar reserved at 63.24-65.5 | 0.5mm to the board edge |
+
+The Phase 3 table that follows is the record of the board before NP-F power:
+
 | Region | Box (x0, y0, x1, y1) | Real content extent | Slack |
 |---|---|---|---|
 | Sensor corner | (3, 3, 49, **47**) | shelf runs y=25.0 → **45.68** | 1.32mm to its own ceiling -- but see below: its *end*, not its ceiling, is what the Experimenter face gets |
@@ -179,6 +243,10 @@ grounded mounting hole to bond *to* even if the floating design allowed one.)
 
 ## Why the doubler is in the far corner
 
+> **RETIRED at NP-F power (2026-12-06).** The LM2660 doubler and its pump/LC are gone; there is no
+> switcher on this board. `+5V5` now comes from the holdover bank through the ideal diode and the
+> LDO. The section is kept as the record of why the old Power corner was shaped as it was.
+
 `U2` (LM2660, the charge-pump doubler that makes the +5V5 rail, wired as a positive doubler — NOT the inverter its datasheet's default circuit shows) is the only switcher
 in this design -- everything else is a linear regulator, a reference, or an op-amp. The enclosure
 is 3D-printed resin: there is no die-cast metal shell to act as a Faraday cage, and the only
@@ -198,6 +266,10 @@ placement here already does the coarse part of that job: there is no path from t
 sensor corner that does not cross the entire board.
 
 ## Why every indicator faces the experimenter
+
+> **NP-F power (2026-12-06):** the light-emitting parts are now only the three gauge LEDs
+> `D8`-`D10`. The charge-status LED and the `WP7113ID` USB-CONNECTED indicator left with USB
+> charging, and there is no USB port on this face. The constraint below is unchanged.
 
 `gen_shook_indicators.py`'s own module docstring carries this exactly so this floorplan would act
 on it rather than rediscover it: *"All indicators face the experimenter. None face the animal."*
@@ -299,7 +371,12 @@ clamp pillar and USB port against `BOARD_OUTLINE_MM`), and `y = 66` is the board
 reservations removed entirely the face still ends at 65.36, because the binding fact is that its
 fourth row exists at all. **The next part added to this face does not fit.** The space to take it
 from exists but is not this generator's to take: the Sensor corner's lower band (`x 3..49`,
-`y 3..25`) is 1012 mm² holding `U5`'s 70.6 mm² and nothing else, and it is reserved by
+`y 3..25`) is 1012 mm² holding `U5`'s 70.6 mm² and nothing else **[CORRECTED 2026-12-06: no
+longer true. NP-F power placed the swap marker's hold timer and rail-failure override (14 parts,
+`REGION_MARKER` = `(34, 3, 49, 24)`) in this band's right-hand end. It does so without the
+Z-profile reasoning this paragraph declines: the marker box is XY-disjoint from the pillar, from
+`U5`'s courtyard and from the boss -- see the `Swap marker` row in "Regions." The rest of the
+band, `x 3..34`, still holds only `U5`, and the paragraph's reasoning still governs it.]**, and it is reserved by
 `SENSOR_SHELF_Y0_MM` clearing not only the captive-bolt boss (`BOSS_D_MM` 11.5 at `ACC_XY_MM`) but
 the lid's clamp pillar, whose fat stage (`PILLAR_FAT_D_MM` 8.0, on an axis `PILLAR_CENTRE_R_MM`
 below the sensor's centre) reaches down to `y = 9.625`. Reclaiming any of it means reasoning about
@@ -338,9 +415,9 @@ the assertion that should be written alongside it.
 
 | Constraint | Source | Test to write in Phase 3 |
 |---|---|---|
-| The shield-bond pad (`TP2`) is placed adjacent to `J3`'s shell bond — one tie point, co-located | spec §4.1 | assert the pad's distance to `J3` is under a stated limit |
-| `PUMP_P`/`PUMP_N` enclose minimum loop area; the pump cap (`C4`) sits hard against `U2` | spec §4.2 | assert the pump capacitor's centre is within a stated radius of `U2` |
-| The §4.2 LC (`L2`, `C6`) sits between `U2` and `U3`, not routed across the board and back | spec §4.2 | assert `L2`, `C6` and `U3` are mutually within a stated radius |
+| The shield-bond pad (`TP2`) is placed adjacent to `J3`'s shell bond (the BNC; `J2` since NP-F power) — one tie point, co-located | spec §4.1 | assert the pad's distance to `J3` is under a stated limit |
+| ~~`PUMP_P`/`PUMP_N` enclose minimum loop area; the pump cap (`C4`) sits hard against `U2`~~ **RETIRED at NP-F power: no doubler** | spec §4.2 | ~~assert the pump capacitor's centre is within a stated radius of `U2`~~ |
+| ~~The §4.2 LC (`L2`, `C6`) sits between `U2` and `U3`, not routed across the board and back~~ **RETIRED at NP-F power: no doubler, no LC** | spec §4.2 | ~~assert `L2`, `C6` and `U3` are mutually within a stated radius~~ |
 
 **Why the loop-area one cannot be delegated to the router.** `shook_router.py` minimizes a
 cost function over its own grid; it has no term for radiated emission, and a route that is

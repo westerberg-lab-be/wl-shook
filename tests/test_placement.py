@@ -52,6 +52,11 @@ from hardware.gen.shook_router import read_pads  # noqa: E402
 
 BOARD = REPO_ROOT / "hardware/shook/shook.kicad_pcb"
 
+#: A stock footprint known to draw a board-edge marker (`Dwgs.User`, local Y +3.4): the
+#: horizontal USB-C receptacle this board carried until NP-F power. The positive control for
+#: the edge-connector test, now that no placed part draws one.
+_EDGE_MARKER_CONTROL = ("Connector_USB", "USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal")
+
 #: How far a declared board-edge marker may sit from the real outline before the connector
 #: it belongs to stops being an edge connector. A mating face is either on the edge or it is
 #: not; this is a tolerance for representation, not a design allowance.
@@ -149,10 +154,15 @@ def test_a_connector_that_declares_a_board_edge_is_placed_on_one():
                 f"end at its mating face; here {gap:.2f}mm of PCB stands in front of it."
             )
 
-    assert checked, (
-        "found no board-edge markers on any placed footprint. This board has a horizontal "
-        "USB-C receptacle, whose stock footprint draws one -- so zero is a PARSER failure, "
-        "not a clean board, and this assertion would otherwise pass having checked nothing."
+    # NP-F power (2026-12-06) removed the board's one horizontal connector, the USB-C
+    # receptacle `J2`, so `checked` is legitimately 0 today. The guard this assertion used to
+    # be -- "zero is a PARSER failure, not a clean board" -- is kept as a positive control
+    # instead: the same parser must still see the marker on that receptacle's own stock
+    # footprint, so a zero here means "no edge connector", never "the parser went blind".
+    assert board_edge_local_y(*_EDGE_MARKER_CONTROL) is not None, (
+        f"board_edge_local_y() finds no board-edge marker on {':'.join(_EDGE_MARKER_CONTROL)}, "
+        f"whose stock footprint draws one at local Y +3.4 -- the PARSER is broken, and the "
+        f"{checked} edge connector(s) found on this board prove nothing"
     )
     assert not offenders, (
         "connectors whose footprint declares a board edge, placed away from one:\n  "
@@ -206,11 +216,18 @@ def test_every_footprints_courtyard_encloses_its_own_pads():
     wrong as an input to a courtyard-based collision check, and the placement code must then
     account for the pad explicitly.
     """
+    # The courtyard is read through gen_shook_pcb.local_courtyard(), which turns a CIRCULAR
+    # courtyard -- returned by footprint_courtyard() as a degenerate centre-to-edge box -- into
+    # its true circle's box. The raw box passed for TP2 and the mounting holes only because
+    # their circles are centred on pad 1; NP-F power's D8 bank cells
+    # (Capacitor_THT:CP_Radial_D8.0mm_P3.50mm) centre theirs between the pads, and the raw box
+    # (1.75, 0)-(6.0, 0) then "excluded" pad 1 from a courtyard that in fact encloses it.
+    from hardware.gen.gen_shook_pcb import local_courtyard
     text = BOARD.read_text()
     bad = []
     for libmod in sorted({m.group(1) for m in re.finditer(r'\(footprint "([^"]+)"', text)}):
         lib, mod = libmod.split(":", 1)
-        courtyard = footprint_courtyard(lib, mod)
+        courtyard = local_courtyard(lib, mod)
         if not courtyard:
             continue
         x0, y0, x1, y1 = courtyard
@@ -274,10 +291,14 @@ def test_every_netlist_component_is_placed_on_the_board():
 
 
 @pytest.mark.committed_board
-def test_the_four_gauge_leds_are_contiguous():
+def test_the_gauge_leds_are_contiguous():
     """floorplan.md's own "one panel cutout, one purpose" reasoning. Resolved by
     VALUE, not designator: Phase 2's insertions renumbered the D-prefix and the
     board and schematic disagree about which number these are.
+
+    Was `test_the_four_gauge_leds_are_contiguous`. NP-F power (2026-12-06) removed the fourth
+    APT3216SGC, the charge-status LED, with the charger; the count is now read from the netlist
+    rather than typed, so the next change to the bar cannot leave a stale literal behind.
 
     MARKER REMOVED AT PHASE 3 TASK 9. This was `xfail(strict=True)` for two reasons at
     once, and the regeneration cleared both: the frozen board predated the contiguity
@@ -294,9 +315,16 @@ def test_the_four_gauge_leds_are_contiguous():
     on this value, because the value is precisely what moved across this regeneration.
     Resolving by value is right here -- a test may go red for one task -- and was wrong
     there, where production geometry twenty other tests call cannot."""
+    from hardware.gen.check_shook_netlist import DEFAULT_NET_PATH, parse_component_values
     leds = [(ref, x, y) for ref, _libmod, x, y, _rot, value in _placed_footprints(BOARD.read_text())
             if value == "APT3216SGC"]
-    assert len(leds) == 4, f"expected four gauge LEDs, found {[r for r, _, _ in leds]}"
+    # The count is the netlist's, not a literal: four until NP-F power (2026-12-06), when the
+    # fourth -- the charge-status LED -- left with the charger. Three today.
+    declared = sorted(r for r, v in parse_component_values(DEFAULT_NET_PATH).items()
+                      if v == "APT3216SGC")
+    assert len(declared) >= 3, f"the netlist declares only {declared} gauge LEDs"
+    assert sorted(r for r, _, _ in leds) == declared, (
+        f"gauge LEDs on the board {[r for r, _, _ in leds]} are not the netlist's {declared}")
     # A COMMON ROW, checked before the span. Added 2026-09-13 (Phase 3 Task 3b review): the
     # span check alone does not test contiguity, and saying so is the point -- four LEDs at
     # (5,10), (10,20), (15,30), (20,40) span 15mm in x and pass it, while being a diagonal
@@ -317,6 +345,80 @@ def test_the_four_gauge_leds_are_contiguous():
         f"gauge LEDs span {span:.2f}mm in x -- they are meant to read as one bar "
         f"behind one cutout, not as separate indicators"
     )
+
+
+def _placed_courtyard(libmod: str, x: float, y: float, rot: float):
+    """A placed footprint's courtyard as an absolute `(x0, y0, x1, y1)` box, through the same
+    `place_point()` transform the board uses -- or None if the footprint draws none. A
+    circular courtyard (which `footprint_courtyard()` returns as a degenerate centre-to-edge
+    box, gen_shook_pcb.py's "CIRCULAR-COURTYARD GOTCHA") becomes its true circle's box, about
+    its own centre: the D8 bank cells' circle is centred between their pads, not on pad 1."""
+    from hardware.gen.gen_shook_pcb import _circular_radius_if_degenerate
+    lib, mod = libmod.split(":", 1)
+    c = footprint_courtyard(lib, mod)
+    if c is None:
+        return None
+    r = _circular_radius_if_degenerate(c)
+    if r is not None:
+        cx, cy = place_point(x, y, rot, c[0], c[1])
+        return (cx - r, cy - r, cx + r, cy + r)
+    pts = [place_point(x, y, rot, px, py) for px in (c[0], c[2]) for py in (c[1], c[3])]
+    return (min(p[0] for p in pts), min(p[1] for p in pts),
+            max(p[0] for p in pts), max(p[1] for p in pts))
+
+
+#: The pack entry and holdover chain (NP-F power, 2026-12-06): the pack lead, the node behind
+#: the entry ferrite, and the bank's top. Every part the netlist puts on any of them.
+_ENTRY_CHAIN_NETS = ("PACK_RAW", "PACK_F", "VHOLD")
+
+
+@pytest.mark.committed_board
+def test_holdover_bank_and_entry_chain_are_on_the_committed_board():
+    """Every part on `PACK_RAW`, `PACK_F` or `VHOLD` -- read from the netlist, never named --
+    is on the committed board, with a courtyard that lies on the board, encloses its own
+    pads, and overlaps no other part's courtyard.
+
+    The generator-side tests prove where gen_shook_pcb.py WOULD put these parts; this one
+    reads the artifact that goes to fab. It matters most for the bank: four D8 cells with
+    circular courtyards centred off their origin, which this project's courtyard helpers got
+    wrong once already (gen_shook_pcb.py's real_bbox(), NP-F Task 2)."""
+    from hardware.gen.check_shook_netlist import DEFAULT_NET_PATH, parse_netlist
+    nets = parse_netlist(DEFAULT_NET_PATH)
+    chain = sorted(ref for ref, pads in nets.items()
+                   if set(pads.values()) & set(_ENTRY_CHAIN_NETS))
+    on_net = {n: sorted(r for r, pads in nets.items() if n in pads.values())
+              for n in _ENTRY_CHAIN_NETS}
+    assert all(len(v) >= 2 for v in on_net.values()), f"a chain net has under two parts: {on_net}"
+
+    placed = {ref: (libmod, x, y, rot) for ref, libmod, x, y, rot, _v
+              in _placed_footprints(BOARD.read_text())}
+    missing = [r for r in chain if r not in placed]
+    assert not missing, f"entry/holdover parts in the netlist but not on the board: {missing}"
+
+    bx0, by0, bx1, by1 = _board_outline()
+    boxes = {r: _placed_courtyard(*placed[r]) for r in placed}
+    pads_by_ref: dict[str, list] = {}
+    for p in _pads():
+        pads_by_ref.setdefault(p.ref, []).append(p)
+
+    problems = []
+    for ref in chain:
+        box = boxes[ref]
+        if box is None:
+            problems.append(f"{ref} ({placed[ref][0]}) draws no courtyard")
+            continue
+        x0, y0, x1, y1 = box
+        if not (bx0 <= x0 and x1 <= bx1 and by0 <= y0 and y1 <= by1):
+            problems.append(f"{ref} courtyard {box} leaves the board outline")
+        for p in pads_by_ref.get(ref, []):
+            if not (x0 - 1e-6 <= p.x <= x1 + 1e-6 and y0 - 1e-6 <= p.y <= y1 + 1e-6):
+                problems.append(f"{ref}.{p.num} at ({p.x}, {p.y}) lies outside {ref}'s courtyard {box}")
+        for other, ob in boxes.items():
+            if other == ref or ob is None:
+                continue
+            if x0 < ob[2] and ob[0] < x1 and y0 < ob[3] and ob[1] < y1:
+                problems.append(f"{ref} courtyard {box} overlaps {other}'s {ob}")
+    assert not problems, "entry/holdover chain placement:\n  " + "\n  ".join(problems)
 
 
 

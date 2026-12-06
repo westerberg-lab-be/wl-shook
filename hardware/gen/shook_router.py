@@ -24,8 +24,10 @@ unrouted.
 WHAT IT DOES NOT DO, so nobody has to discover it from the output:
 
   * **No differential pairs, no length matching, no impedance control.** This board needs
-    none -- its fastest edge is an 80 kHz charge-pump switching node and everything else is
-    sub-10 Hz analog -- but a future revision that needs them will not get them here.
+    none -- it carries no switching regulator or charge pump (the LM2660 doubler left with the
+    NP-F power change, 2026-12-06, and spec Sec.2 of that change forbids adding one), so
+    everything is sub-10 Hz analog or logic that changes state only at a pack swap -- but a
+    future revision that needs them will not get them here.
   * **No thermal relief on TRACKED pads.** A track meets its pad directly. At this board's
     power levels (6-10 mA typical) that is fine, and it is better for the analog nodes. Pads
     joined to a ground PLANE do get relief -- `render_ground_planes()`'s `connect_pads` sets no
@@ -33,24 +35,25 @@ WHAT IT DOES NOT DO, so nobody has to discover it from the output:
   * **No teardrops, no via stitching, no copper balancing.**
   * **It does not know what a signal MEANS.** Net-class widths and the ordering constraints
     below are the only electrical knowledge it has. It will happily run a quiet analog trace
-    beside a switching node if the grid allows it -- which is exactly why the doubler nets
-    are routed first and then measured, rather than left to the general pass.
+    beside a switching node if the grid allows it -- which is why, while the board carried
+    the doubler, its nets were routed first and then measured rather than left to the
+    general pass.
 
-THE ONE PIECE OF REAL ELECTRICAL REASONING IN HERE
+THE SWITCHING-NET CONSTRAINT, AND WHY IT IS EMPTY TODAY
 
-`floorplan.md` puts the LM2660 doubler in the far corner from the sensor deliberately: it is
-the only switcher in the box, the printed shell provides no Faraday cage (spec 7.4), and the
-accelerometer's analog outputs are high-impedance. Routing can undo that placement decision
-in one careless trace. So:
+Until NP-F power (2026-12-06) `floorplan.md` put the LM2660 doubler in the far corner from
+the sensor -- the only switcher in the box, high-impedance accelerometer outputs, no Faraday
+cage in a printed shell -- and this router kept that placement decision from being undone by
+routing: the pump's flying-capacitor nets were routed FIRST, and
+`assert_switching_nets_stayed_local()` then measured the finished copper and failed the build
+if either spanned more than `SWITCHING_SLACK_MM` beyond its own pad cluster.
 
-  * The pump's own switching nodes -- `PUMP_P` and `PUMP_N`, the LM2660's flying-capacitor
-    pins, read off the real netlist rather than guessed -- are routed FIRST, while the board
-    is empty and they can be kept as short as their placement allows.
-  * `assert_switching_nets_stayed_local()` then measures the finished copper and fails the
-    build if either net spans more than `SWITCHING_SLACK_MM` beyond its own pad cluster.
-    That is the check that matters: routing them first is a hope, measuring them afterwards
-    is a guarantee, and nothing else in this project would ever notice the difference --
-    DRC does not care where a net goes, and no other test reads track geometry.
+The doubler is gone and nothing replaced it: every IC the NP-F design added is certified
+non-switching (`npf_budget.NON_SWITCHING`, asserted by
+tests/test_netlist.py::test_every_power_sheet_ic_is_certified_non_switching). So
+`SWITCHING_NETS` is empty and the mechanism is kept, not deleted: name a net there and it is
+routed first and measured again. `RETIRED_SWITCHING_NETS` makes the empty tuple safe -- if
+the doubler's own nets ever reappear on a board while nothing is declared, the build fails.
 
 Everything else is ordinary: power nets first (widest, most constrained), then the rest
 shortest-first, which is the standard heuristic for reducing blocking.
@@ -158,10 +161,18 @@ VIA_COST = 10            # A* penalty for a layer change, in grid steps (2.5mm o
                          # resource rather than the free one, and a cost that encourages them is
                          # exactly backwards. Back to 10: prefer a 2.5mm detour over a via.
 
-#: Nets carrying supply current, routed wide. VBAT/VBUS feed the charger; +5V5 and +3V0REF
-#: are the analog rails everything else references.
+#: Nets carrying supply current, routed wide. +5V5 and +3V0REF are the analog rails everything
+#: else references; VBAT feeds them. NP-F power (2026-12-06) replaced VBUS/VBUS_CHG (the USB
+#: charger) and VPUMP (the doubler) with the pack's own path, every net of which carries the
+#: whole supply current and the bank's charging current: PACK_RAW (J1) -> FB1 -> PACK_F ->
+#: the ideal-diode FET -> PACK_ID -> the inrush resistor -> VHOLD, the bank's top, then down
+#: the four series cells through BANK_3/BANK_2/BANK_1. The inrush into an empty bank is
+#: bounded by npf_budget.inrush_peak_a() (1.881 A; 1.709 A simulated, hardware/spice/
+#: results.md) and decays over about a second; these nets get the same 0.4 mm as every other
+#: supply net.
 POWER_NETS = frozenset({
-    "VBAT", "VBUS", "VBUS_CHG", "+5V5", "+3V0REF", "LDO_OUT_ESR", "VPUMP",
+    "PACK_RAW", "PACK_F", "PACK_ID", "VHOLD", "BANK_3", "BANK_2", "BANK_1",
+    "VBAT", "+5V5", "+3V0REF", "LDO_OUT_ESR",
 })
 
 #: Nets carried by a copper pour rather than by tracks. Each pad instead gets a short stub
@@ -232,21 +243,26 @@ POUR_NETS = frozenset({"AGND"})
 #: and five AGND pads had none left when the drops went last.
 REPAIR_POUR_ISLANDS = False
 
-#: The LM2660's flying-capacitor nodes -- the only fast-switching copper on this board. Read
-#: off the real netlist, not guessed: `U2` (LM2660) pins 2 and 4 run to `C4` (47 uF) and
-#: nowhere else, so each is a genuine two-pad net whose entire job is to swing at 80 kHz.
-#: `VDBL_RAW` is the doubled OUTPUT -- DC with ripple rather than a switching edge, and it
-#: has to reach `U3` across the power corner, so it is not confined the same way.
+#: Fast-switching nets to route first and keep local -- EMPTY since NP-F power (2026-12-06).
+#: They were the LM2660 doubler's flying-capacitor nodes, `PUMP_P`/`PUMP_N`, two-pad nets
+#: swinging at 80 kHz, the only switching copper this board ever carried. The doubler left
+#: with the 2S pack (which runs the LP2951 directly), and spec Sec.2 of that change forbids
+#: adding any switcher, so there is nothing to name here. See the module docstring.
 #:
-#: `assert_switching_nets_stayed_local()` fails loudly if none of these names exist, so a net
-#: rename cannot silently turn the constraint off -- the failure mode this project keeps
-#: finding: a check that still runs, still passes, and no longer checks anything.
-SWITCHING_NETS = ("PUMP_P", "PUMP_N")
+#: If a name is ever listed, `assert_switching_nets_stayed_local()` fails loudly unless it
+#: exists, so a rename cannot silently turn the constraint off -- the failure mode this
+#: project keeps finding: a check that still runs, still passes, and no longer checks anything.
+SWITCHING_NETS: tuple[str, ...] = ()
+
+#: The doubler's own switching nets. While `SWITCHING_NETS` is empty, a board on which either
+#: of these reappears fails the build: it would mean the switcher came back without its
+#: locality constraint.
+RETIRED_SWITCHING_NETS = ("PUMP_P", "PUMP_N")
 
 #: How far a switching net may stray from its own cluster's bounding box, mm. Not a sourced
-#: figure -- a deliberately tight budget that the doubler cluster's own placement
-#: (floorplan.md reserves it at the power corner's far corner) should meet with room to
-#: spare. If this ever has to be relaxed, that is a placement problem, not a routing one.
+#: figure -- a deliberately tight budget that the doubler cluster's own placement (floorplan.md
+#: reserved it at the power corner's far corner, until NP-F power) met with room to spare. If
+#: this ever has to be relaxed, that is a placement problem, not a routing one.
 SWITCHING_SLACK_MM = 4.0
 
 #: How many net-ORDERING attempts `main()` gives `route_board()`. Named rather than passed as
@@ -360,10 +376,21 @@ _RRATIO_RE = re.compile(r"\(roundrect_rratio ([\d.]+)\)")
 def read_pads(pcb_text: str) -> list[Pad]:
     """Every pad on the board, in absolute board coordinates.
 
-    Only 0/90/180 degree rotations occur on this board (checked -- `main()` asserts it), so a
+    Only multiples of 90 degrees occur on this board (checked -- `main()` asserts it), so a
     rotated pad rectangle stays axis-aligned and rotation reduces to swapping w and h at 90.
     A general router would need the rotated bounding box; this one refuses to guess instead,
     which is why `assert_axis_aligned()` exists.
+
+    **A pad's own `(at X Y ANGLE)` ANGLE is already ABSOLUTE** -- library angle plus footprint
+    rotation, in the board frame -- while its X/Y stay footprint-local (kicad_pcb.py's module
+    docstring, constraint 6, established from pcbnew-authored boards; `Board.place()` writes
+    it that way and pcbnew re-saves it that way). So the swap is decided by the pad's angle
+    ALONE. This used to add the footprint's rotation on top, which counted it twice: a pad
+    in a 90-degree footprint reads `(at x y 90)`, 90 + 90 = 180, and no swap. Nothing showed
+    it while the only 90-degree footprints carried square pads (JP2's 1.7 x 1.7 header) or
+    near-square 0603s. NP-F power's balancer -- a SOIC-16 turned 90 degrees in the holdover
+    bank strip, 1.95 x 0.6 mm pads -- was routed as if every pad lay along X instead of Y:
+    15 shorts and 9 unconnected items, every one at that part, in the first DRC.
     """
     pads: list[Pad] = []
     for m in re.finditer(r'\(footprint "', pcb_text):
@@ -392,8 +419,7 @@ def read_pads(pcb_text: str) -> list[Pad]:
             # footprint rotation is CLOCKWISE in KiCad's +Y-down frame
             ax = fx + px * ca + py * sa
             ay = fy - px * sa + py * ca
-            total_rot = (frot + prot) % 180
-            if total_rot == 90:
+            if prot % 180 == 90:   # absolute already -- see the docstring
                 w, h = h, w
             lm = _LAYERS_RE.search(child)
             layers = lm.group(1) if lm else ""
@@ -1314,25 +1340,37 @@ def switching_net_extent(segments, vias, pads_by_net) -> dict[str, tuple[float, 
     return out
 
 
-def assert_switching_nets_stayed_local(extents: dict[str, tuple[float, float]]) -> None:
-    """The doubler's placement advantage must survive routing.
+def assert_switching_nets_stayed_local(extents: dict[str, tuple[float, float]],
+                                       board_nets=frozenset()) -> None:
+    """A switcher's placement advantage must survive routing.
 
-    `floorplan.md` puts the LM2660 as far from the sensor corner as the outline allows,
-    because it is the only switcher in the box and the printed shell provides no Faraday
-    cage. A single trace wandering out of that corner throws the decision away, and nothing
-    else in this project would notice -- DRC does not care where a net goes, and no test
-    reads track geometry. This is that check.
+    `floorplan.md` used to put the LM2660 as far from the sensor corner as the outline
+    allowed, because it was the only switcher in the box and the printed shell provides no
+    Faraday cage. A single trace wandering out of that corner throws the decision away, and
+    nothing else in this project would notice -- DRC does not care where a net goes. This is
+    that check.
+
+    With `SWITCHING_NETS` empty (NP-F power: no switcher on the board) it checks the one
+    thing that can still go wrong: that none of `RETIRED_SWITCHING_NETS` is among
+    `board_nets`, i.e. that a switcher has not come back without being declared here.
     """
+    if not SWITCHING_NETS:
+        back = sorted(set(RETIRED_SWITCHING_NETS) & set(board_nets))
+        assert not back, (
+            f"{back} are on the board but SWITCHING_NETS is empty -- the doubler's switching "
+            f"nets came back without their locality constraint. Declare them in SWITCHING_NETS."
+        )
+        return
     assert extents, (
-        f"none of {SWITCHING_NETS} exist in the netlist -- either the doubler was removed "
+        f"none of {SWITCHING_NETS} exist in the netlist -- either the switcher was removed "
         f"or its nets were renamed. Do not just delete this check: find the new names, or "
         f"the only EMI constraint this router enforces silently stops applying."
     )
     for net, (cluster, routed) in sorted(extents.items()):
         assert routed <= cluster + SWITCHING_SLACK_MM, (
             f"switching net {net} routes over a {routed:.2f}mm span from a {cluster:.2f}mm "
-            f"pad cluster -- more than {SWITCHING_SLACK_MM}mm of detour. The doubler's "
-            f"far-corner placement (floorplan.md) is being undone by routing."
+            f"pad cluster -- more than {SWITCHING_SLACK_MM}mm of detour. The switcher's "
+            f"placement (floorplan.md) is being undone by routing."
         )
 
 
@@ -1355,7 +1393,7 @@ def read_board_nets(pcb_text: str) -> dict[str, int]:
     `gen_shook_pcb.py` writes a numeric table (`(net 5 "ACC_X")`). Once pcbnew re-saves the
     board -- which `fill_zones.py` does -- that table is gone entirely and nets are referenced
     by name on each pad. Reading only the numeric form returned an EMPTY dict on such a board
-    and rendering then died with `KeyError: 'PUMP_P'`.
+    and rendering then died with `KeyError: 'PUMP_P'` (the doubler's net, since removed).
 
     This is the third parser in this project to break on that same difference (after
     `parse_segments` and the pad-net regex), which is the useful lesson: any regex written
@@ -1372,9 +1410,10 @@ def read_board_nets(pcb_text: str) -> dict[str, int]:
 def net_order(pads_by_net: dict[str, list[Pad]], priority: frozenset = frozenset()) -> list[str]:
     """Routing order, and the reasoning is the whole point of the function.
 
-    1. **Switching nets first.** `PUMP_P`/`PUMP_N` get an empty board so they can be as short
-       as their placement allows. This is the only ordering choice made for an electrical
-       reason rather than a packing one.
+    1. **Switching nets first.** `SWITCHING_NETS` get an empty board so they can be as short
+       as their placement allows -- the only ordering choice made for an electrical reason
+       rather than a packing one. Empty since NP-F power removed the doubler (`PUMP_P`/
+       `PUMP_N`); see the module docstring.
     2. **Power next.** Widest tracks, so they are the hardest to fit; giving them an
        uncongested board is the standard heuristic. AGND is NOT in this order: it is a
        `POUR_NETS` net, given stub-and-via drops to the planes before any signal is routed
@@ -1767,7 +1806,7 @@ def main() -> int:
         text, width, height, attempts=ROUTE_ATTEMPTS)
 
     extents = switching_net_extent(router.segments, router.vias, pads_by_net)
-    assert_switching_nets_stayed_local(extents)
+    assert_switching_nets_stayed_local(extents, board_nets=pads_by_net.keys())
     for net, (cluster, routed) in sorted(extents.items()):
         print(f"   switching net {net}: pads span {cluster:.2f}mm, "
               f"copper spans {routed:.2f}mm (budget {cluster + SWITCHING_SLACK_MM:.2f}mm)")
@@ -1951,6 +1990,94 @@ def zone_fill_summary(board_text: str) -> list[dict]:
 REPORT_PATH = Path(__file__).resolve().parent.parent / "shook" / "routing.md"
 
 
+#: The sensor shelf's high-pass nodes that are HIGH-IMPEDANCE: each axis's two filter-internal
+#: nodes (FA_*: between the two series caps; FB_*: the op-amp's +input side), 169 kOhm /
+#: 0.47 uF at 2 Hz, before anything buffers them -- the most coupling-sensitive copper on the
+#: board, and what `PACK_SENSE` (QUIET_NODE) must stay away from. HP_* are NOT in this set:
+#: each is a unity-follower OUTPUT (U6 pins 1/2, 6/7, 8/9 tie output to -input), i.e. driven
+#: by an op-amp, and each must leave the shelf and cross the x = 49..52 channel to its RMS
+#: converter's coupling cap in the Detector region -- the same channel PACK_SENSE runs down.
+#: Their approach is measured and reported (DRIVEN_HP_NET_RE), not floored.
+HIGH_PASS_NET_RE = re.compile(r"^(FA|FB)_[XYZ]$")
+DRIVEN_HP_NET_RE = re.compile(r"^HP_[XYZ]$")
+#: NP-F power's long high-impedance route: the pack-sense divider's ~750 kOhm midpoint, from
+#: the pack entry in the Power corner to the swap marker's comparator in REGION_MARKER.
+QUIET_NODE = "PACK_SENSE"
+#: The least edge-to-edge distance PACK_SENSE copper may come to a high-pass node on the same
+#: layer. 1.0 mm is ~6.7x this board's 0.15 mm clearance: far enough that the mutual
+#: capacitance of a parallel run is a small fraction of the same run at minimum clearance,
+#: which is the only proximity a router minimising length would otherwise produce. It is a
+#: guard against the router threading PACK_SENSE through the shelf, not an analysed limit.
+QUIET_NODE_MIN_SEPARATION_MM = 1.0
+
+
+def _seg_seg_distance(a: tuple[float, float, float, float],
+                      b: tuple[float, float, float, float]) -> float:
+    """Exact minimum distance between two 2-D line segments (0 if they cross)."""
+    def pt_seg(px, py, x1, y1, x2, y2):
+        dx, dy = x2 - x1, y2 - y1
+        ll = dx * dx + dy * dy
+        t = 0.0 if ll == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / ll))
+        return math.hypot(x1 + t * dx - px, y1 + t * dy - py)
+
+    def orient(ax, ay, bx, by, cx, cy):
+        return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+    (x1, y1, x2, y2), (x3, y3, x4, y4) = a, b
+    d1, d2 = orient(x3, y3, x4, y4, x1, y1), orient(x3, y3, x4, y4, x2, y2)
+    d3, d4 = orient(x1, y1, x2, y2, x3, y3), orient(x1, y1, x2, y2, x4, y4)
+    if ((d1 > 0) != (d2 > 0)) and ((d3 > 0) != (d4 > 0)) and 0 not in (d1, d2, d3, d4):
+        return 0.0
+    return min(pt_seg(x1, y1, x3, y3, x4, y4), pt_seg(x2, y2, x3, y3, x4, y4),
+               pt_seg(x3, y3, x1, y1, x2, y2), pt_seg(x4, y4, x1, y1, x2, y2))
+
+
+def quiet_node_separation(board_text: str, net: str = QUIET_NODE,
+                          victims: re.Pattern = HIGH_PASS_NET_RE) -> dict:
+    """Where `net`'s routed copper went relative to the `victims` nets, MEASURED.
+
+    Returns the closest SAME-LAYER copper-edge-to-copper-edge approach between any of `net`'s
+    track segments and any victim track segment or victim pad, plus the bounding box and
+    length of `net`'s copper. A pad is modelled as a stadium -- a segment along its long axis
+    widened by its short side -- which is exact for oval pads and within a fraction of the
+    short side for rectangular ones (it rounds their corners off). Copper on the other outer
+    layer is screened by the 4-layer stack's two AGND planes and is not counted.
+    """
+    segs = parse_segments(board_text)
+    pads = read_pads(board_text)
+    mine = [s for s in segs if s[6] == net]
+    vic_segs = [s for s in segs if victims.match(s[6] or "")]
+    vic_pads = [p for p in pads if victims.match(p.net or "")]
+    best = (math.inf, None)
+    for x1, y1, x2, y2, w, layer, _n in mine:
+        for vx1, vy1, vx2, vy2, vw, vlayer, vnet in vic_segs:
+            if vlayer != layer:
+                continue
+            d = _seg_seg_distance((x1, y1, x2, y2), (vx1, vy1, vx2, vy2)) - (w + vw) / 2
+            if d < best[0]:
+                best = (d, vnet)
+        for p in vic_pads:
+            if not (p.is_th or layer in p.layers):
+                continue
+            # the pad as a segment along its long axis, widened by its short side
+            if p.w >= p.h:
+                ps = (p.x - (p.w - p.h) / 2, p.y, p.x + (p.w - p.h) / 2, p.y); pw = p.h
+            else:
+                ps = (p.x, p.y - (p.h - p.w) / 2, p.x, p.y + (p.h - p.w) / 2); pw = p.w
+            d = _seg_seg_distance((x1, y1, x2, y2), ps) - (w + pw) / 2
+            if d < best[0]:
+                best = (d, f"{p.net} ({p.ref}.{p.num})")
+    xs = [v for s in mine for v in (s[0], s[2])]
+    ys = [v for s in mine for v in (s[1], s[3])]
+    return {
+        "segments": len(mine),
+        "length_mm": sum(math.dist(s[:2], s[2:4]) for s in mine),
+        "bbox": (min(xs), min(ys), max(xs), max(ys)) if mine else None,
+        "closest_mm": best[0],
+        "closest_to": best[1],
+    }
+
+
 def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = None) -> Path:
     """Write `hardware/shook/routing.md` from the FINISHED BOARD, not from the router.
 
@@ -1987,6 +2114,32 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         by_layer[layer] += d
         by_width[w] += d
 
+    _q = quiet_node_separation(text)
+    _qd = quiet_node_separation(text, victims=DRIVEN_HP_NET_RE)
+    if _q["segments"]:
+        _bx = _q["bbox"]
+        quiet_lines = [
+            f"- `{QUIET_NODE}`: {_q['segments']} segments, {_q['length_mm']:.1f} mm, copper "
+            f"within x {_bx[0]:.2f}..{_bx[2]:.2f}, y {_bx[1]:.2f}..{_bx[3]:.2f} mm.",
+            f"- Closest same-layer approach to a high-impedance high-pass node (`FA_*`/`FB_*`, "
+            f"the filter-internal nodes inside the sensor shelf): "
+            f"**{_q['closest_mm']:.2f} mm**, edge to edge, to {_q['closest_to']}."
+            if _q["closest_to"] else
+            "- It shares no layer with any high-impedance high-pass node's copper.",
+            f"- Closest same-layer approach to a high-pass OUTPUT (`HP_*`, each a unity-"
+            f"follower output, so driven, not high-impedance): **{_qd['closest_mm']:.2f} mm**, "
+            f"to {_qd['closest_to']}. Every `HP_*` net crosses the x = 49..52 channel between "
+            f"the sensor shelf and the Detector region to reach its RMS converter; so does "
+            f"`{QUIET_NODE}`. Not floored, reported."
+            if _qd["closest_to"] else
+            "- It shares no layer with any high-pass output's copper.",
+            "- `tests/test_routing.py::test_pack_sense_stays_clear_of_the_high_pass_nodes` "
+            "fails the build if the `FA_*`/`FB_*` approach falls under "
+            f"{QUIET_NODE_MIN_SEPARATION_MM} mm.",
+        ]
+    else:
+        quiet_lines = [f"- `{QUIET_NODE}` has no routed copper on this board."]
+
     # DRC types this board accepts, with the reason. Kept as data rather than prose so the
     # report cannot claim something is accepted without saying why, and so a reader can
     # disagree with a specific line rather than with a vibe.
@@ -2003,7 +2156,11 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
             "affect copper, and on a board this dense some reference designators have nowhere "
             "clear to sit. Worth a pass by a human before fab if legibility matters.",
         "silk_overlap":
-            "Cosmetic, same reasoning.",
+            "Cosmetic, same reasoning. Most of the count since NP-F power (136 of 194 at Task 6) "
+            "is the four 1 F bank cells (`Capacitor_THT:CP_Radial_D8.0mm_P3.50mm`, stock): each "
+            "cell's own reference text sits over the ~34 short silk strokes that footprint draws "
+            "as its polarity hatching, and DRC counts every stroke. One label per cell; moving "
+            "the four labels clears them.",
         "lib_footprint_issues":
             "Library-table bookkeeping, not geometry.",
         "starved_thermal":
@@ -2146,8 +2303,9 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "What it does not do: no length",
         "matching, no impedance control, no thermal relief on tracked pads (pads joined to a",
         "plane get KiCad's default relief, 0.5 mm gap and spokes), no teardrops, no copper balancing,",
-        "and no understanding of what any signal means. Net-class widths, the two inner ground",
-        "planes, and the doubler ordering constraint are the only electrical knowledge in it.",
+        "and no understanding of what any signal means. Net-class widths and the two inner",
+        "ground planes are the only electrical knowledge in it (the switching-net ordering",
+        "constraint is still there, and empty: see below).",
         "",
         "## Design rules",
         "",
@@ -2166,15 +2324,25 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "from. Both halves are corrected by removal rather than by swapping the digit: nobody",
         f"here has retrieved a 4-layer figure from either fab, so {CLEARANCE} mm is stated as",
         "**this design's own choice**, not as a margin against a vendor limit. What justifies it",
-        "is internal and checkable: the board carries 6–10 mA, its fastest edge is the 80 kHz",
-        "charge pump, and `write_design_rules()` writes this same number into `shook.kicad_pro`",
+        "is internal and checkable: the board's design load is about 10 mA, it carries no",
+        "switching regulator or charge pump, and `write_design_rules()` writes this same number",
+        "into `shook.kicad_pro`",
         "so `kicad-cli pcb drc` checks what was designed to. Confirm it against the chosen fab's",
         "own published capability before ordering, and record the retrieval channel beside it the",
         "way `hardware/part-selection.md` does for every sourced number.",
         "",
         "These were 0.2 / 0.25 / 0.5 mm at first and left 10 of 82 nets unroutable. Nothing",
-        "required those numbers — the board carries 6–10 mA and its fastest edge is the 80 kHz",
-        "charge pump. Buying fab tolerance the design cannot use cost it ten nets.",
+        "required those numbers — the board then carried 6–10 mA and its fastest edge was the",
+        "80 kHz charge pump of a doubler it no longer has. Buying fab tolerance the design cannot",
+        "use cost it ten nets.",
+        "",
+        "**The power width carries one transient the old design did not have.** The NP-F pack's",
+        "path — `PACK_RAW` through the ferrite, the ideal-diode FET and the inrush resistor to",
+        "`VHOLD`, then down the four series bank cells — carries the bank's charging current when",
+        "a pack is seated on an empty bank: bounded by `npf_budget.inrush_peak_a()` at 1.881 A",
+        "(1.709 A simulated, `hardware/spice/results.md`), decaying over about a second. Those",
+        f"nets are in the {W_POWER} mm class with the rails; that is a choice made here, not a",
+        "current-capacity figure sourced from a fab or from IPC-2221.",
         "",
         "## What is on the board",
         "",
@@ -2243,24 +2411,34 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "the perforation ever went so far as to split a plane; on this board it did not.",
         "",
     ] + plane_lines + [
-        "## The one electrical constraint the router enforces",
+        "## The switching-net constraint, and why it checks nothing today",
         "",
-        "`floorplan.md` puts the LM2660 doubler as far from the sensor corner as the outline",
-        "allows: it is the only switcher in the box, and the printed shell is not itself a",
-        "Faraday cage. **Correcting an earlier version of this line:** it used to end there, and",
-        "read as though nothing shielded the box. Phase 2 changed that — spec §7.4's copper-foil",
-        "liner was promoted from a prose mitigation to a designed-in feature (4-layer/EMC spec",
-        "§4.1): a single shield-bond pad, `TP2` (`SHIELD tie (foil liner)`), co-located with the",
-        "BNC shell bond so the liner has exactly one tie point and no loop can form inside the",
-        "box, plus the liner's own keep-out geometry in `enclosure/gen_enclosure.py`. The shield",
-        "is real, and it is an ENCLOSURE feature bonded to board ground at one pad — it is not",
-        "board copper and it does nothing about a switching node routed across the board to the",
-        "sensor corner. So the conclusion is unchanged. Routing can undo the placement in one",
-        "careless trace, and nothing else here",
-        "would notice — DRC does not care where a net goes. So `PUMP_P`/`PUMP_N` are routed",
-        "first, and `assert_switching_nets_stayed_local()` then **measures** the finished copper",
-        f"and fails the build if either spans more than {SWITCHING_SLACK_MM} mm beyond its own",
-        "pad cluster.",
+        "Until the NP-F power change (2026-12-06) `floorplan.md` put the LM2660 doubler as far",
+        "from the sensor corner as the outline allowed — the only switcher in the box, and a",
+        "printed shell whose copper-foil liner (spec §7.4, bonded once at `TP2` beside the BNC)",
+        "does nothing about a switching node routed across the board. Routing could undo that",
+        "placement in one careless trace and DRC would not notice, so the doubler's",
+        "`PUMP_P`/`PUMP_N` were routed first and `assert_switching_nets_stayed_local()`",
+        f"**measured** the finished copper, failing the build if either spanned more than",
+        f"{SWITCHING_SLACK_MM} mm beyond its own pad cluster.",
+        "",
+        "The 2S pack runs the LP2951 directly; the doubler is gone and nothing replaced it —",
+        "every IC the NP-F design added is certified non-switching (`npf_budget.NON_SWITCHING`,",
+        "asserted by `tests/test_netlist.py`). "
+        + (f"`SWITCHING_NETS` names {', '.join(f'`{n}`' for n in SWITCHING_NETS)}."
+           if SWITCHING_NETS else
+           "`SWITCHING_NETS` is therefore **empty**, and the only thing the check still does is"
+           " fail the build if the doubler's own nets (`RETIRED_SWITCHING_NETS`) reappear on a"
+           " board with nothing declared."),
+        "",
+        "**What replaced it as a routing concern is a quiet node, not a noisy one.** `PACK_SENSE`",
+        "— the pack-sense divider's ~750 kΩ midpoint — runs from the pack entry in the power",
+        "corner to the swap marker's comparator in `REGION_MARKER`, past the sensor shelf whose",
+        "high-pass filter-internal nodes are the board's most sensitive. It is static, so it radiates nothing,",
+        "but a high-impedance trace beside a high-impedance one couples both ways. Where it",
+        "actually went, measured off this board by `quiet_node_separation()`:",
+        "",
+    ] + quiet_lines + [
         "",
         "## DRC",
         "",

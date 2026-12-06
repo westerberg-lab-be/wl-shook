@@ -13,10 +13,12 @@ What these guard instead are the two things DRC cannot see:
    footprints were placed. It was caught by one number in a summary line. A test that simply
    insists the board has tracks, vias and a filled pour makes that failure impossible to ship.
 
-2. **Where the switching nets went.** `floorplan.md` puts the LM2660 doubler as far from the
-   sensor as the outline allows, because it is the only switcher in the box and the printed
+2. **Where the switching nets went.** `floorplan.md` put the LM2660 doubler as far from the
+   sensor as the outline allowed, because it was the only switcher in the box and the printed
    shell provides no Faraday cage (spec §7.4). One careless trace undoes that, and **DRC does
-   not care where a net goes** — no rule in it is about distance from an unrelated part.
+   not care where a net goes** — no rule in it is about distance from an unrelated part. The
+   NP-F power change (2026-12-06) removed the doubler and added no switcher, so the router's
+   `SWITCHING_NETS` is empty; the test below keeps it honest in both directions.
 """
 import json
 import math
@@ -31,6 +33,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from hardware.gen.shook_router import (  # noqa: E402
+    RETIRED_SWITCHING_NETS,
     SWITCHING_NETS,
     SWITCHING_SLACK_MM,
     parse_segments as _segments,
@@ -154,10 +157,67 @@ def test_each_ground_plane_filled_as_exactly_one_polygon(board):
 
 
 @pytest.mark.committed_board
-def test_the_doubler_switching_nets_stayed_in_their_corner(board):
-    """Measured on the finished copper, not asserted about the router's intent."""
+def test_pack_sense_stays_clear_of_the_high_pass_nodes(board):
+    """NP-F power's long quiet node, measured on the finished copper (Task 6 controller ruling).
+
+    `PACK_SENSE` is the pack-sense divider's ~750 kOhm midpoint, routed from the pack entry in
+    the Power corner to the swap marker's comparator in REGION_MARKER -- a path whose ends lie
+    either side of the sensor shelf. The ruling: it must not route through the shelf's
+    high-pass nodes; if it does, fix it by placement or net order, never by hand. A clean DRC
+    cannot see this (it only knows clearance), so it is measured here.
+
+    The floor applies to the HIGH-IMPEDANCE high-pass nodes, FA_* and FB_* (filter-internal,
+    inside the shelf). HP_* are unity-follower outputs -- driven -- and must themselves cross
+    the channel PACK_SENSE runs down; shook_router.DRIVEN_HP_NET_RE says why, and routing.md
+    reports their approach."""
+    q = R.quiet_node_separation(board)
+    assert q["segments"] > 0, "PACK_SENSE has no copper -- the measurement checked nothing"
+    assert q["closest_mm"] >= R.QUIET_NODE_MIN_SEPARATION_MM, (
+        f"PACK_SENSE comes {q['closest_mm']:.2f} mm (edge to edge, same layer) from "
+        f"{q['closest_to']}, under the {R.QUIET_NODE_MIN_SEPARATION_MM} mm floor. Fix it by "
+        f"placement or net order (shook_router.net_order), never by hand.")
+
+
+def test_the_separation_measure_sees_a_parallel_run():
+    """Positive control for the measurement above: two parallel tracks 0.5 mm apart on the
+    same layer must measure 0.5 - 0.2 = 0.3 mm edge to edge; on different layers, not at all;
+    and a driven HP_* output is not in the floored set."""
+    def seg(x1, y1, x2, y2, layer, net):
+        return (f'\t(segment\n\t\t(start {x1} {y1})\n\t\t(end {x2} {y2})\n'
+                f'\t\t(width 0.2)\n\t\t(layer "{layer}")\n\t\t(net "{net}")\n\t)\n')
+    same = seg(0, 0, 10, 0, "F.Cu", "PACK_SENSE") + seg(0, 0.5, 10, 0.5, "F.Cu", "FA_X")
+    q = R.quiet_node_separation(same)
+    assert q["closest_mm"] == pytest.approx(0.3, abs=1e-9) and q["closest_to"] == "FA_X", q
+    other = seg(0, 0, 10, 0, "F.Cu", "PACK_SENSE") + seg(0, 0.5, 10, 0.5, "B.Cu", "FA_X")
+    assert R.quiet_node_separation(other)["closest_to"] is None
+    crossing = seg(0, 0, 10, 0, "F.Cu", "PACK_SENSE") + seg(5, -3, 5, 3, "F.Cu", "FB_Z")
+    assert R.quiet_node_separation(crossing)["closest_mm"] < 0
+    driven = seg(0, 0, 10, 0, "F.Cu", "PACK_SENSE") + seg(0, 0.5, 10, 0.5, "F.Cu", "HP_X")
+    assert R.quiet_node_separation(driven)["closest_to"] is None
+    assert R.quiet_node_separation(driven, victims=R.DRIVEN_HP_NET_RE)["closest_to"] == "HP_X"
+
+
+@pytest.mark.committed_board
+def test_every_switching_net_stayed_in_its_corner(board):
+    """Measured on the finished copper, not asserted about the router's intent.
+
+    Was `test_the_doubler_switching_nets_stayed_in_their_corner`, which ended "do not delete
+    this test, find the new names". NP-F power (2026-12-06) removed the doubler and there are
+    no new names: every IC that change added is certified non-switching
+    (`npf_budget.NON_SWITCHING`, tests/test_netlist.py), so `SWITCHING_NETS` is empty. The
+    test keeps both halves: with names declared it measures them as before; with none
+    declared it fails if the doubler's own nets are on the board anyway -- a switcher back
+    without its constraint -- so the empty tuple cannot quietly coexist with one."""
     pads = read_pads(board)
     segments = _segments(board)
+    if not SWITCHING_NETS:
+        on_board = {p.net for p in pads}
+        back = sorted(set(RETIRED_SWITCHING_NETS) & on_board)
+        assert RETIRED_SWITCHING_NETS, "nothing to look for -- the guard is vacuous"
+        assert not back, (
+            f"{back} are on the board while shook_router.SWITCHING_NETS is empty: a switcher "
+            f"is back without its locality constraint. Declare its nets there.")
+        return
 
     checked = 0
     for net in SWITCHING_NETS:
@@ -180,9 +240,8 @@ def test_the_doubler_switching_nets_stayed_in_their_corner(board):
         )
         checked += 1
     assert checked, (
-        f"none of {SWITCHING_NETS} were found on the board. Either the doubler is gone or "
-        f"its nets were renamed; do not delete this test, find the new names -- it is the "
-        f"only EMI constraint anything here enforces."
+        f"none of {SWITCHING_NETS} were found on the board. Either the switcher is gone or "
+        f"its nets were renamed; find the new names, or empty SWITCHING_NETS with the reason."
     )
 
 
@@ -303,6 +362,7 @@ def test_hard_blocked_regions_stay_blocked_for_every_net():
     (0,   (12.0 + 1.0, 20.0 + 2.0)),
     (90,  (12.0 + 2.0, 20.0 - 1.0)),
     (180, (12.0 - 1.0, 20.0 - 2.0)),
+    (270, (12.0 - 2.0, 20.0 + 1.0)),
 ])
 def test_pad_placement_handles_footprint_rotation(rot, expected):
     """A rotation error moves every pad of a rotated footprint by the same wrong amount, so
@@ -312,6 +372,13 @@ def test_pad_placement_handles_footprint_rotation(rot, expected):
     KiCad rotates a footprint's children CLOCKWISE in its own +Y-down board frame, so a pad at
     local (1, 2) on a footprint at (12, 20) rotated 90 degrees lands at (14, 19), not (10, 21).
     17 of this board's 133 footprints are placed at 90 degrees.
+
+    The fixture writes the pad the way KiCad does: its X/Y footprint-local, its ANGLE absolute
+    (library angle 0 + the footprint's rotation; kicad_pcb.py constraint 6). It used to give
+    the pad no angle at all on a rotated footprint -- a file KiCad never writes -- and so it
+    passed a reader that added the footprint's rotation to the pad's and swapped a real
+    board's rotated pads twice, i.e. not at all (NP-F power Task 6: the balancer, a SOIC-16
+    turned 90 degrees, routed straight through its own pads).
     """
     fp = f'''(footprint "Test:Part"
 \t\t(layer "F.Cu")
@@ -320,7 +387,7 @@ def test_pad_placement_handles_footprint_rotation(rot, expected):
 \t\t\t(at 0 0 0)
 \t\t)
 \t\t(pad "1" smd rect
-\t\t\t(at 1.0 2.0)
+\t\t\t(at 1.0 2.0 {rot})
 \t\t\t(size 0.8 0.4)
 \t\t\t(layers "F.Cu" "F.Mask" "F.Paste")
 \t\t\t(net 5 "TESTNET")
@@ -334,8 +401,8 @@ def test_pad_placement_handles_footprint_rotation(rot, expected):
         f"pad at local (1,2) on a footprint at (12,20) rotated {rot} landed at "
         f"({p.x}, {p.y}), expected {expected}"
     )
-    # ...and a 90-degree rotation must swap the pad's own width and height
-    if rot == 90:
+    # ...and a 90- or 270-degree rotation must swap the pad's own width and height, once
+    if rot % 180 == 90:
         assert (p.w, p.h) == pytest.approx((0.4, 0.8)), (p.w, p.h)
     else:
         assert (p.w, p.h) == pytest.approx((0.8, 0.4)), (p.w, p.h)

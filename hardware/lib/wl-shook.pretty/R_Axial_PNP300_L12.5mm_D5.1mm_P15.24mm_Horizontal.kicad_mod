@@ -40,11 +40,40 @@
 		(stroke (width 0.1) (type solid))
 		(layer "F.Fab")
 	)
-	(fp_rect
+	(fp_line
 		(start 1.25 -2.67)
+		(end 13.99 -2.67)
+		(stroke (width 0.12) (type solid))
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start 1.25 2.67)
 		(end 13.99 2.67)
 		(stroke (width 0.12) (type solid))
-		(fill no)
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start 1.25 -2.67)
+		(end 1.25 -1.46)
+		(stroke (width 0.12) (type solid))
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start 1.25 1.46)
+		(end 1.25 2.67)
+		(stroke (width 0.12) (type solid))
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start 13.99 -2.67)
+		(end 13.99 -1.46)
+		(stroke (width 0.12) (type solid))
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start 13.99 1.46)
+		(end 13.99 2.67)
+		(stroke (width 0.12) (type solid))
 		(layer "F.SilkS")
 	)
 	(fp_rect

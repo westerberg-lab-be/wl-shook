@@ -128,9 +128,10 @@ applications, a film capacitor... will be a much better choice" over ceramic, ci
 both leakage-driven DC offset and value stability -- and this sheet's whole resting-
 baseline accuracy sits directly on this component, see task framing). The 12uF/1s
 position is the one flagged as needing a stock/footprint check before layout -- a film
-capacitor at this value is markedly larger than the smaller two positions and this
-generator reuses frontend's own small-body FOOTPRINT_C_FILM placeholder for all three
-rather than asserting a verified large-body part number it does not have.
+capacitor at this value is markedly larger than the smaller two positions. The stuffed
+2.2uF position uses FOOTPRINT_C_AVE, sized from the WIMA MKS 2 datasheet's 2.2uF/63VDC row
+(W 7.2 x H 13 x L 7.2 mm); until NP-F power Task 6 it reused frontend's small-body
+FOOTPRINT_C_FILM (W 4.5 mm), which the real part does not fit.
 
 ALL THREE AXES MUST SWITCH TOGETHER -- a per-axis mismatch here is a channel-gain error
 Task 14's spin test surfaces as three disagreeing readings, not as anything ERC can see.
@@ -521,10 +522,15 @@ FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"
 FOOTPRINT_FB = "Inductor_SMD:L_0805_2012Metric"
 FOOTPRINT_C_FILM = "Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"  # WIMA
 # MKS2-class box film, same lib id gen_shook_frontend.py uses for its own critical-timing
-# caps -- reused here for the averaging-capacitor bank (module docstring: all three
-# solder-select positions are film, per the LTC1966 datasheet's own recommendation). The
-# 12uF/1s position is flagged in the module docstring as needing a real stock/footprint
-# check before layout; this placeholder footprint is not asserted correct at that value.
+# caps. NOT the averaging capacitor's footprint any more -- see FOOTPRINT_C_AVE.
+#: The averaging capacitor (CAVE, default 2.2 uF). Until NP-F power Task 6 (2026-12-06) it
+#: reused FOOTPRINT_C_FILM above, a W 4.5 mm body -- narrower than the part. The WIMA MKS 2
+#: datasheet's General Data table, 63 VDC column, 2.2 uF row: W 7.2 x H 13 x L 7.2 mm, PCM 5
+#: (the same row FOOTPRINT_HOLD_C, below, cites for the swap marker's 2.2 uF hold cap). This
+#: is KiCad's stock body of exactly that W and L, so the courtyard covers the real part.
+#: The 12uF/1s alternate position is still flagged in the module docstring as needing its
+#: own stock/footprint check; this footprint is asserted for the stuffed 2.2 uF only.
+FOOTPRINT_C_AVE = "Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
 FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"  # BAT54S -- same lib id wl-sync's own
 # gen_breakout_analog_frontend.py uses for the identical part.
 FOOTPRINT_TRIMPOT = "Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical"  # Bourns
@@ -786,7 +792,7 @@ def _place_rms_axis(sch, refs, axis: str, x: float, y: float, hp_net: str) -> st
 
     # Averaging capacitor -- solder-select bank position, default 2.2uF/200ms (module
     # docstring, "AVERAGING CAPACITOR BANK"). Between VOUT(5)=RMS_x and OUT RTN(6)=AGND.
-    c_ave = two_pin(sch, "Device", "C", "C", "2.2uF", x + SAT_DX, y, rms_net, "AGND", footprint=FOOTPRINT_C_FILM, extra_props=FILM_DIELECTRIC)
+    c_ave = two_pin(sch, "Device", "C", "C", "2.2uF", x + SAT_DX, y, rms_net, "AGND", footprint=FOOTPRINT_C_AVE, extra_props=FILM_DIELECTRIC)
 
     # Single-supply VDD-GND bypass (datasheet p.16, verbatim value).
     c_byp = two_pin(sch, "Device", "C", "C", "0.01uF", x + SAT_DX, y + SAT_DY, "+5V5", "AGND", footprint=FOOTPRINT_C_SMALL)
@@ -1155,9 +1161,9 @@ FOOTPRINT_HOLD_D = B.PARTS["hold_diode"].footprint
 #: datasheet's General Data table, 63 VDC column, 2.2 uF row: W 7.2 x H 13 x L 7.2 mm, PCM 5,
 #: part number MKS2C042201K00____, completed per its "Part number completion" box with
 #: J (5 %), S (bulk) and SD (6-2 pin length). The footprint is the stock body of exactly that
-#: W and L -- NOT FOOTPRINT_C_FILM (W 4.5), which is the averaging bank's placeholder and too
-#: narrow for this part.
-FOOTPRINT_HOLD_C = "Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
+#: W and L -- NOT FOOTPRINT_C_FILM (W 4.5), which is too narrow for this part. The same row,
+#: and so the same footprint, as the averaging capacitor's FOOTPRINT_C_AVE.
+FOOTPRINT_HOLD_C = FOOTPRINT_C_AVE
 HOLD_C_PROPS = {
     "MPN": "MKS2C042201K00JSSD", "Manufacturer": "WIMA", "Voltage": "63V",
     "Tolerance": f"{B.HOLD_C_TOL:.0%}",
