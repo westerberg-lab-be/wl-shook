@@ -42,6 +42,9 @@
 # the `_SILK_*` patterns they use, and Board.place()'s `ref_angle` keyword, all as written
 # there. One LOCAL addition to place(), not upstream: `ref_hide` (write the Reference
 # hidden). With every new keyword at its default the file is written exactly as before.
+# BACK-PORT CANDIDATE for wl-sync: `ref_hide` is general (any board whose label solver finds
+# no clear place needs it) and should be offered upstream, as could this file's other local
+# code (the keyed uid(), and the stackup colours noted above).
 
 """Reusable helpers for generating KiCad 10 .kicad_pcb files programmatically.
 

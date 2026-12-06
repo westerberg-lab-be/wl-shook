@@ -612,9 +612,12 @@ def _unexpected(report: dict) -> list[str]:
             continue
         bad.append(f'{v["type"]}: {v["description"]} | '
                    + "; ".join(it["description"] for it in v["items"]))
-    # the exception covers the one pair, not a class of findings
-    bad += [f"{k[0]} between {sorted(k[1])} reported {n} times, expected once"
-            for k, n in seen.items() if n != 1]
+    # Each listed exception must occur EXACTLY once: more would mean the exception covers a
+    # class of findings, not the one pair; none would mean the pair moved or the check
+    # stopped seeing it, and the list is stale.
+    bad += [f"{k[0]} between {sorted(k[1])} reported {seen.get(k, 0)} times, expected once"
+            for k in sorted(DRC_EXCEPTIONS, key=lambda k: (k[0], sorted(k[1])))
+            if seen.get(k, 0) != 1]
     bad += [f'unconnected: {u.get("description", u)}' for u in report["unconnected_items"]]
     return bad
 
@@ -668,3 +671,49 @@ def test_every_silkscreen_reference_meets_the_fabs_minimums():
                 widths.append(float(re.search(r"\(width ([\d.]+)\)", g).group(1)))
     assert len(widths) > 1000, f"parsed only {len(widths)} silkscreen strokes"
     assert min(widths) >= 0.15, f"a footprint silkscreen stroke is {min(widths)} mm"
+
+
+#: The references the silkscreen pass hides for want of a clear place (fab-prep Task 3,
+#: 2026-12-06), each by what it IS -- (library id, value, the nets on its pads) -- never by
+#: designator. hardware/shook/floorplan.md, "Hidden silkscreen references", names them for
+#: Task 7's fab-look. Pinned exactly, so a regression cannot hide more without this failing
+#: (and an improvement that shows one more updates this list and that section together).
+_R = "Resistor_SMD:R_0603_1608Metric"
+_C = "Capacitor_SMD:C_0603_1608Metric"
+HIDDEN_REFERENCES = sorted([
+    (_C, "300pF", ("ACC_Y_F", "AGND")),            # Y-axis high-pass filter cap
+    (_C, "0.1uF", ("+5V5", "AGND")),               # marker SPDT bypass, output-buffer column
+    (_C, "0.1uF", ("AGND", "TEST_BTN")),           # TEST button cap
+    ("Diode_SMD:D_SOD-123", "1N4148W-7-F", ("MAXD_Y", "MAXV")),   # max network, Y axis
+    (_BOLT_HOLE_FP, "M2 captive-bolt clearance", ()),             # under the sensor
+    (_R, "158k", ("LPF_A", "OUT_SUM")),            # output low-pass, first R
+    (_R, "237k", ("+3V0REF", "PACK_REF")),         # hold-timer PACK_REF divider, top
+    (_R, "23.2k", ("+3V0REF", "MARK_V")),          # MARK_V divider, top
+    (_R, "698k", ("VBAT", "VBAT_SENSE")),          # gauge VBAT_SENSE divider, top
+    (_R, "100k", ("AGND", "VBAT_SENSE")),          # gauge VBAT_SENSE divider, bottom
+    (_R, "243k", ("+3V0REF", "GAUGE1_REF")),       # gauge threshold ladder
+    (_R, "226k", ("+3V0REF", "GAUGE2_REF")),
+    (_R, "210k", ("+3V0REF", "GAUGE3_REF")),
+])
+
+
+@pytest.mark.committed_board
+def test_the_hidden_references_are_exactly_the_known_thirteen():
+    text = BOARD.read_text()
+    hidden = []
+    i = 0
+    while (i := text.find("\t(footprint ", i)) != -1:
+        block = _find_balanced(text, i + 1)
+        i += 1
+        ref_prop = _find_balanced(block, block.index('(property "Reference"'))
+        if "(hide yes)" not in ref_prop:
+            continue
+        lib = re.match(r'\(footprint "([^"]+)"', block).group(1)
+        value = re.search(r'\(property "Value" "([^"]*)"', block).group(1)
+        nets = tuple(sorted(set(re.findall(r'\(pad "[^"]*"(?:(?!\(pad ).)*?\(net (?:\d+ )?"([^"]+)"\)',
+                                           block, re.S))))
+        hidden.append((lib, value, nets))
+    assert sorted(hidden) == HIDDEN_REFERENCES, (
+        f"{len(hidden)} hidden references, expected {len(HIDDEN_REFERENCES)}:\n"
+        f"  newly hidden: {sorted(set(hidden) - set(HIDDEN_REFERENCES))}\n"
+        f"  now shown:    {sorted(set(HIDDEN_REFERENCES) - set(hidden))}")

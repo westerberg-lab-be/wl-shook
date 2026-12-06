@@ -1724,10 +1724,13 @@ def inject_copper(pcb_text: str, router: Router, net_codes, width, height,
     """Insert segments/vias/zones just before the file's closing `(embedded_fonts no)`.
 
     Done as a text insertion rather than by extending `kicad_pcb.py`'s `Board` class: that
-    file is VENDORED from wl-sync and this project's own constraint is that it stays
-    byte-identical to upstream apart from its header (verified 2026-08-15 -- kicad_pcb.py
-    differs from wl-sync's copy on 6 lines, all comments). Adding a `track()`/`via()`/`zone()`
-    API there would be the natural place for it and would also be the first real fork.
+    file is VENDORED from wl-sync, and every change to it is either a back-port of wl-sync's
+    own code or recorded in its header as local (the keyed uid(), the stackup colours, and
+    since fab-prep Task 3, Board.place()'s `ref_hide`, marked there as a candidate to offer
+    upstream). The old claim here, byte-identical to upstream apart from its header, stopped
+    being true when those landed. A `track()`/`via()`/`zone()` API there would be the
+    natural place for this function's work and a far larger fork, so it stays a text
+    insertion.
 
     THE ANCHOR IS A WHOLE LINE AT ONE TAB, AND IT IS ASSERTED UNIQUE. Until Phase 3 Task 9
     this was a bare substring test -- `assert marker in pcb_text` with

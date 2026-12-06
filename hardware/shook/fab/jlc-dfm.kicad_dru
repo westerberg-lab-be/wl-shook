@@ -28,26 +28,50 @@
 #   solder mask bridge, 1 oz          "0.10 mm (green, red, yellow, blue, purple)",
 #                                     "0.13 mm (black, white)" -- this board is black: 0.13
 #
-# PCBWAY, AND THE STRICTER FIGURE (fab-prep Task 3, 2026-12-06). The owner has since chosen
-# PCBWay only (5 boards, 1 assembled; JLCPCB dropped). The file keeps its name until Task 7
-# settles naming. Every rule keeps JLCPCB's figure EXCEPT where PCBWay publishes a stricter
-# one, and the text height, which is PCBWay's. Source: pcbway.com/capabilities.html, read
-# 2026-12-06. Quoted:
-#   "Minimum Character Height (Legend)"   "0.8mm"  -> text height 0.8 (was JLCPCB's 1.0)
-#   "Minimum Character Width(Legend)"     "0.15mm" -> same as JLCPCB's 0.15
+# PCBWAY, AND WHICH FIGURE GOVERNS (fab-prep Task 3, 2026-12-06; precedence ruled by the
+# controller in Task 3's fix round 1). The owner has since chosen PCBWay only (5 boards, 1
+# assembled; JLCPCB dropped). The file keeps its name until Task 7 settles naming. Source for
+# every PCBWay figure: pcbway.com/capabilities.html, read 2026-12-06. The page has two tables,
+# "Standard PCB" and "Advanced PCB"; the Advanced one gives a "normal process" column and a
+# harder one. The precedence:
+#   1. PCBWay's STANDARD table governs where it states a figure.
+#   2. Where it is silent, the stricter of JLCPCB's published figure and PCBWay's Advanced
+#      "normal process" column.
+#   3. One exception, the component-hole annular ring (Advanced row 17): the check holds
+#      JLCPCB's 0.20, and the board's thinner rings are a PCBWay ENGINEERING-REVIEW item, not
+#      a board change (see row 17 below).
+#
+# Standard table, quoted:
+#   "Minimum Character Height (Legend)"   "0.8mm"  -> text height 0.8 (JLCPCB's was 1.0)
+#   "Minimum Character Width(Legend)"     "0.15mm" -> silk line 0.15 (JLCPCB's is the same)
 #   "Min Trace"                           "0.1mm/4mil" -> track width 0.10 (JLCPCB 0.09)
-#   "Min Spacing"                         "Min manufacturable spacing is 4mil(0.1mm)" -> 0.10,
-#                                         as already held
-#   "Min Width of Annular Ring"           "0.15mm(6mil)" -> via ring 0.15 (JLCPCB names none;
-#                                         0.05 held here before); PTH ring keeps 0.20
-#   "Hole to hole spacing", via (<=0.45mm) ">=11MIL" (0.279 mm) -> via hole to hole 0.28
-#                                         (JLCPCB 0.2); component hole ">=16MIL" (0.406) is
-#                                         under JLCPCB's 0.45, which stays
-#   "Line to board edge distance", CNC milling "0.25mm" -> edge 0.25 (JLCPCB 0.2)
-#   "Minimum isolation ring of Inner layer", 4L ">=7MIL" (0.178) -> under JLCPCB's via 0.2 /
-#                                         PTH 0.3 / NPTH 0.2 hole-to-copper, which stay
-#   solder mask bridge, "variegated or black oil>=4.5mil" (0.114) -> under JLCPCB's 0.13 for
-#                                         black, which stays (see below)
+#   "Min Spacing"                         "Min manufacturable spacing is 4mil(0.1mm)" -> 0.10
+#   "Min Width of Annular Ring"           "0.15mm(6mil)" -> via ring 0.15 (JLCPCB names none);
+#                                         the PTH ring keeps JLCPCB's recommended 0.20, the
+#                                         stricter
+#   "Drill Sizes (CNC)"                   "0.15-6.0mm" -> via hole 0.15 (JLCPCB's is the same)
+#
+# Advanced table, "normal process" column, every row considered:
+#   row 5   "Drill diameter" "0.20mm<=Drill diameter<=6.5mm" -- the Standard table's drill
+#           row governs (0.15). The board's least hole is the 0.3 mm via, so it meets 0.20 too.
+#   row 10  "Hole to hole spacing": via (<=0.45mm) ">=11MIL" (0.279) -> via hole to hole 0.28,
+#           stricter than JLCPCB's 0.2; component hole ">=16MIL" (0.406) is under JLCPCB's
+#           0.45, which stays. Standard table silent.
+#   row 13  "Minimum isolation ring of Inner layer", 4L ">=7MIL" (0.178) -- under JLCPCB's hole-
+#           to-copper figures (via 0.2, PTH 0.3, NPTH 0.2), which stay. Standard table silent.
+#   row 15  "Min width/spacing of outer layer", 35um ">=5/6 mil" (0.127/0.152) -- the Standard
+#           table's 4/4 mil governs. (Applied, it would report every 0.15 mm clearance the
+#           router keeps: 511 findings at 0.1505 against 0.1524.)
+#   row 17  "Minimum weld ring (outer layer)", 35um: via ">=5mil" (0.127), component ">=10mil"
+#           (0.254) -- the Standard table's 0.15 governs vias. For component holes the check
+#           holds JLCPCB's recommended 0.20. ENGINEERING-REVIEW ITEM for PCBWay: two parts'
+#           rings are under the Advanced 0.254 -- the power switch (E-Switch EG1218, wl-shook
+#           footprint: 1.40 mm pads on 0.90 mm holes, 0.250 mm ring) and the NP-F pack
+#           connector (JST PH S2B-PH-K: 0.225 mm ring). Task 7's quote notes carry it.
+#   row 19  "Line to board edge distance", CNC milling "0.25mm" -> edge 0.25, stricter than
+#           JLCPCB's 0.2. Standard table silent.
+#   row 23  solder mask bridge, "variegated or black oil>=4.5mil" (0.114) -- under JLCPCB's
+#           0.13 for black, which stays (see below). Standard table silent.
 # The page states no pad-to-silkscreen figure and no NPTH-to-copper figure: JLCPCB's 0.15 and
 # 0.2 stay.
 #

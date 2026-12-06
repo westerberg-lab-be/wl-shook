@@ -193,6 +193,12 @@ STACKUP = four_layer_stackup(
 # was tried first: 21 of the 156 references then had no clear place, against 13 at 0.8.
 # silk_labels.place_labels() picks where each one goes (see that module), after placement
 # and without moving any part, and hides the few that have no clear place.
+#
+# HOW MANY ARE HIDDEN DEPENDS ON THE SOLVER'S MARGIN. silk_labels.LABEL_CLEARANCE keeps a
+# label 0.20 mm from pads and other silkscreen, the fabs' 0.15 plus 0.05 against the label
+# box being a model: 13 hidden (2026-12-06). At the bare 0.15, 10 would be (C20, R57 and R62
+# find places). 0.20 is kept. hardware/shook/floorplan.md, "Hidden silkscreen references",
+# lists the 13 by function, and tests/test_placement.py pins the set the same way.
 # ===========================================================================
 SILK_STROKE_MIN_MM = 0.15
 REF_TEXT_MM = 0.8

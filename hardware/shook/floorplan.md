@@ -283,6 +283,32 @@ something; it was never there to find. (The four mounting holes carry no net at 
 reason: the enclosure is 3D-printed resin, not a conductive chassis, so there is nothing for a
 grounded mounting hole to bond *to* even if the floating design allowed one.)
 
+## Hidden silkscreen references (fab-prep Task 3, 2026-12-06; until Task 7)
+
+The silkscreen pass shows 143 of 156 references. These 13 have no place where 0.8 mm text clears
+pads, holes, the outline and other silkscreen by the label solver's 0.20 mm margin, and are written
+hidden. They are named here by what each part is, with its designator on the board as generated
+2026-12-06; designators can change on regeneration, and `tests/test_placement.py`
+(`HIDDEN_REFERENCES`) pins the set by library id, value and nets. At the fabs' bare 0.15 mm margin
+10 would be hidden (C20, R57 and R62 find places); 0.20 is kept. Task 7's fab-look decides whether
+the assembly drawing must carry them.
+
+| Ref | Footprint | Value | Nets | What it is |
+|---|---|---|---|---|
+| C20 | C_0603 | 300pF | ACC_Y_F / AGND | Y-axis high-pass filter cap |
+| C45 | C_0603 | 0.1uF | +5V5 / AGND | marker SPDT bypass |
+| C47 | C_0603 | 0.1uF | TEST_BTN / AGND | TEST button cap |
+| D4 | D_SOD-123 | 1N4148W-7-F | MAXV / MAXD_Y | max network, Y axis |
+| H1 | MountingHole_2.2mm_M2 | M2 captive-bolt clearance | none | the bolt hole under the sensor |
+| R44 | R_0603 | 158k | OUT_SUM / LPF_A | output low-pass, first R |
+| R47 | R_0603 | 237k | +3V0REF / PACK_REF | hold-timer PACK_REF divider, top |
+| R53 | R_0603 | 23.2k | +3V0REF / MARK_V | MARK_V divider, top |
+| R57 | R_0603 | 698k | VBAT / VBAT_SENSE | gauge VBAT_SENSE divider, top |
+| R58 | R_0603 | 100k | VBAT_SENSE / AGND | gauge VBAT_SENSE divider, bottom |
+| R59 | R_0603 | 243k | +3V0REF / GAUGE1_REF | gauge threshold ladder |
+| R62 | R_0603 | 226k | +3V0REF / GAUGE2_REF | gauge threshold ladder |
+| R65 | R_0603 | 210k | +3V0REF / GAUGE3_REF | gauge threshold ladder |
+
 ## Why the doubler is in the far corner
 
 > **RETIRED at NP-F power (2026-12-06).** The LM2660 doubler and its pump/LC are gone; there is no
