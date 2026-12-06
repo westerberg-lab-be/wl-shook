@@ -39,7 +39,7 @@ which replaced that spec's §5 on 2026-12-06. This note restates the settled con
 | High-pass corner | **2 Hz**, 2nd order (2.004 Hz as realized) |
 | Output impedance | **100 Ω series**, with clamp diodes to the rails at the connector |
 | Polarity | **Non-inverted** — more motion is more volts |
-| Grounding | **Floating.** Battery only — no supply drawn from the rig, and no mains reference while the device is running. **Qualified 2026-12-06:** only with a **port-less** NP-F pack, and never with a cable in a seated pack's port — see "Grounding with an NP-F pack," below. Pending the owner's ruling for `wl-shook` |
+| Grounding | **Floating.** Battery only — no supply drawn from the rig, and no mains reference while the device is running. **Qualified 2026-12-06:** only with a **port-less** NP-F pack, and never with a cable in a seated pack's port — see "Grounding with an NP-F pack," below. The owner's ruling for `wl-shook`, 2026-12-06 |
 | Swap marker *(added 2026-12-06)* | **0.125 V nominal (≈124 mV realized) ± 25 mV** while no pack is seated and for **~2 s (1.5–3.0 s worst-case window)** after one is, for any absence of ~70 ms or more — see "What the pedestal is for," below, for the shorter absences |
 
 `wl-sync`'s own breakout board already expects a 0–5 V single-ended source on its own ±5 V
@@ -74,8 +74,8 @@ note.
 > box's supply. Nothing on the board can see either. **Use port-less NP-F packs only, and never
 > leave a cable in a seated pack's port.** This is the rule `wl-juicer` set for its own NP-F
 > packs (its local, unpushed `wl-juicer-build` branch, design spec §7.3, owner ruling R-L56 4),
-> which cites this note for the hazard. For `wl-shook` it is **pending the owner's ruling**;
-> until then, treat it as the rule.
+> which cites this note for the hazard. For `wl-shook` the owner ruled the same on 2026-12-06:
+> **port-less NP-F packs only.**
 
 > **One part in the signal path changed on 2026-12-06, and no figure in the table did.** The
 > LTC1966 input-coupling capacitors went from 1 µF to 0.1 µF so that the output returns to rest
@@ -205,7 +205,7 @@ power-on settling transient after the swap. (15 s is at the threshold's nominal 
 worst-case low and an end-of-life bank it holds only if the real load is below the 10 mA design
 floor, as the datasheet maxima say it is; a quick swap is the margin.) **Port-less packs only,
 and no cable in a seated pack's port** (added 2026-12-06; "Grounding with an NP-F pack," above;
-pending the owner's ruling). Every swap appears in the NI record at 0.125 V (see
+owner's ruling, 2026-12-06). Every swap appears in the NI record at 0.125 V (see
 "What the pedestal is for," above) with no action from anyone. Waiting until no bar lights
 risks the pack running flat mid-trial. A swap that outlasts the holdover reads as dead (above);
 what the output does when a pack is seated after that has not been simulated, so treat the next

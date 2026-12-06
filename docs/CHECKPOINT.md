@@ -49,7 +49,9 @@ Tasks 1–8, all complete. In short:
   (GAUGE1, 6.98 V realized), at end of life. The gauge reads 2S through a halved divider.
   *Final review, 2026-12-06:* at the cue's worst-case low (6.516 V) the end-of-life bank gives
   11.4 s at the 10 mA floor and ≥ 19.9 s at the datasheet load, so 15 s at end of life relies on
-  the floor being pessimistic (derived; design-review row 20). The bank stays charged with `SW1`
+  the floor being pessimistic (derived; design-review row 20). **Owner accepted this on
+  2026-12-06** — no threshold change; the first unit's timed 15 s swap (original spec §8.2a)
+  is the check. The bank stays charged with `SW1`
   OFF and the pack out (8.8 J at 8.4 V): meter it before reaching in (`enclosure/README.md`).
 - **Swap marker** on the existing BNC: comparator A on `PACK_SENSE` → `PACK_ABSENT`; a hold
   timer (1N4148W set diode ∥ 576 k, 2.2 µF film); comparator B → `SWAP`; a TS12A12511 puts
@@ -106,7 +108,8 @@ One line each; the reasoning is where each points.
 - **NP-F plate choice and rating:** Adafruit 2089 is provisional — no current rating published, F970 not named, no dimensioned drawing.
 - **Inrush data:** the 1.88 A bound comes from `J1`'s 2 A rating because Sony publishes no pack-protection data.
 - **`SW1` needs a tool or fingernail** through a 10.1 × 5.6 mm lid slot; a printed slider cap needs a retention nobody has specified.
-- **Packs with their own USB port — your ruling:** `wl-juicer`'s local, unpushed branch `wl-juicer-build` (design spec §7.3, owner ruling R-L56 4) disqualifies any NP-F pack with a USB or other port, because a cable on a seated pack re-creates the mains bond this box's USB port used to. Since 2026-12-06 (final review) `docs/interface-note.md`'s grounding row and swap rule say the same for `wl-shook` — port-less packs only, never a cable in a seated pack's port — **pending your ruling** (design-review §6 item 9).
+- **Implementation record:** each task's brief, report and the ledger of rulings are committed in `docs/superpowers/reports/2026-12-06-wl-shook-npf-power/`.
+- **Packs with their own USB port — ruled 2026-12-06: port-less packs only.** `wl-juicer`'s local, unpushed branch `wl-juicer-build` (design spec §7.3, owner ruling R-L56 4) disqualifies any NP-F pack with a USB or other port, because a cable on a seated pack re-creates the mains bond this box's USB port used to. Since 2026-12-06 (final review) `docs/interface-note.md`'s grounding row and swap rule say the same for `wl-shook` — port-less packs only, never a cable in a seated pack's port — the owner's ruling, 2026-12-06 (design-review §6 item 9). Closed.
 - **`wl-sync`, real-time swap detection:** a level detector for the 0.125 V marker on `wl-sync`'s side, if swaps must be acted on live. Recording needs nothing. A request to raise there, not built here.
 - **`wl-juicer`, recording NP-F:** its `main` and `origin/wl-juicer-build` (`fab3534`, 2026-11-07) still give a 2S2P pack; only the **local, unpushed** `wl-juicer-build` (69 commits ahead of `origin/wl-juicer-build` as of 2026-12-06) takes two NP-F packs (§7.3). The item is that branch being pushed and reaching `main`. That same §7.3 cites this repository's interface note for the USB hazard; this plan had removed it from the note, and since 2026-12-06 (final review) the note states it again for ported packs ("Grounding with an NP-F pack").
 - **`wl-works`, the checklist line:** `wl-shook USB … DISCONNECTED` was handed over in this repository's interface note but has not been carried into any `wl-works` branch as of 2026-12-06 (`git grep -i -w wl-shook` over every ref finds nothing). When a pre-session checklist is written there, it should carry `wl-shook pack … SWAP AT 1 BAR, BETWEEN TRIALS` (`docs/interface-note.md`), not the USB line. Not changed from here.

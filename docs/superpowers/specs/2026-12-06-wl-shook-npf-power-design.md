@@ -58,7 +58,8 @@ and its only path to mains earth (§4.4), and adds three new paths that this des
   > puts its charger, a switcher, on the supply. §4.4's "the one path that bonded … is gone" is
   > true of the box, not of every pack. `wl-juicer` excludes ported packs for this reason (its
   > local, unpushed `wl-juicer-build`, design spec §7.3, owner ruling R-L56 4). For `wl-shook`
-  > the same rule is written into `docs/interface-note.md` **pending the owner's ruling**. The
+  > the owner ruled the same on 2026-12-06 — **port-less packs only** — and `docs/interface-note.md`
+  > carries it. The
   > original bullet is left as written.
 
 **Non-goals**
@@ -211,7 +212,8 @@ parts or a cell arrangement that needs none.
   > end-of-life bank carries the 10 mA design floor for **11.4 s**, and the 5.94 mA datasheet-
   > maximum load for **≥ 19.9 s** (`npf_budget.gauge1_cue_min_v()`, `holdover_eol_s()`; derived,
   > not measured). So **15 s at end of life relies on the 10 mA floor being pessimistic**; the
-  > nominal sizing (§5.3) is unchanged.
+  > nominal sizing (§5.3) is unchanged. **The owner accepted this on 2026-12-06** rather than
+  > raise GAUGE1; the first unit's timed 15 s swap is the check.
 
 ### 4.4 Noise, stated
 
