@@ -26,8 +26,10 @@ WHAT IT DOES NOT DO, so nobody has to discover it from the output:
   * **No differential pairs, no length matching, no impedance control.** This board needs
     none -- its fastest edge is an 80 kHz charge-pump switching node and everything else is
     sub-10 Hz analog -- but a future revision that needs them will not get them here.
-  * **No thermal relief on pads.** Everything is a direct connection. At this board's power
-    levels (6-10 mA typical) that is fine, and it is better for the analog nodes.
+  * **No thermal relief on TRACKED pads.** A track meets its pad directly. At this board's
+    power levels (6-10 mA typical) that is fine, and it is better for the analog nodes. Pads
+    joined to a ground PLANE do get relief -- `render_ground_planes()`'s `connect_pads` sets no
+    mode, which KiCad reads as thermal reliefs at the 0.5 mm gap/spoke given there.
   * **No teardrops, no via stitching, no copper balancing.**
   * **It does not know what a signal MEANS.** Net-class widths and the ordering constraints
     below are the only electrical knowledge it has. It will happily run a quiet analog trace
@@ -1723,6 +1725,9 @@ def main() -> int:
     # GEOMETRIC reason no amount of reordering could fix. With that fixed the only remaining
     # failures are CONGESTION -- RMSIN_Y spans 9mm between adjacent parts and still failed --
     # which is precisely what promoting a failed net to the front of the next pass addresses.
+    # (Postscript, 2026-12-06: the parts were not adjacent -- the cap sat 5.5mm off its pin --
+    # and RMSIN_Y closed by fixing the placement, not by more passes. See
+    # gen_shook_pcb.py's `_rms_caps_by_pin()`.)
     # A conclusion measured under a broken model does not survive fixing the model.
     router, pads_by_net, net_codes, pour_stats = route_board(
         text, width, height, attempts=ROUTE_ATTEMPTS)
@@ -1993,7 +1998,8 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
             "unfilled zone makes DRC report every ground connection as missing.",
             "",
             f"**Blocking: {n_block}.**"
-            + (" Nothing here should go to fab." if n_block else " The board is DRC-clean."),
+            + (" Nothing here should go to fab." if n_block
+               else " Nothing blocks fab; every remaining finding is accepted below, with its reason."),
             "",
             "| Type | Count | Status |",
             "|---|---|---|",
@@ -2020,10 +2026,12 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
                 f"**Nets with missing connections ({len(nets)}):** "
                 + ", ".join(f"`{n}`" for n in nets),
                 "",
-                "These are the router's failures, not the board's: each is a connection that",
-                "exists in the netlist and has no copper, and the placement is not at fault --",
-                "`tests/test_placement.py` passes. Every one of them is in the detector region,",
-                "where the op-amps and RMS converters are densest. An interactive router",
+                "Each is a connection that exists in the netlist and has no copper. Do not read",
+                "that as \"the router's failure, not the placement's\": this paragraph used to,",
+                "on the strength of `tests/test_placement.py` passing -- but that file rules out",
+                "overlapping pads, not a placement that makes a route needlessly hard. The last",
+                "net listed here (`RMSIN_Y`, Phase 3) was a coupling cap packed 5.5 mm off its",
+                "own pin, and moving it closed the net. Look at the placement first. An interactive router",
                 "(KiCad's own push-and-shove, or freerouting via a DSN export from the GUI,",
                 "which the CLI cannot produce) will finish them far faster than this script",
                 "would. **This paragraph deliberately no longer estimates how long that takes.**",
@@ -2102,7 +2110,8 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "made here** — this paragraph used to assert \"zero clearance violations, zero shorts,",
         "zero dangling vias\" in prose, which is a report stating a result it did not read.",
         "What it does not do: no length",
-        "matching, no impedance control, no thermal relief, no teardrops, no copper balancing,",
+        "matching, no impedance control, no thermal relief on tracked pads (pads joined to a",
+        "plane get KiCad's default relief, 0.5 mm gap and spokes), no teardrops, no copper balancing,",
         "and no understanding of what any signal means. Net-class widths, the two inner ground",
         "planes, and the doubler ordering constraint are the only electrical knowledge in it.",
         "",
@@ -2167,10 +2176,11 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "(spec's floating, battery-only scheme), and splitting it would invent a return-path",
         "discontinuity under the one high-impedance analog node this design cares about.",
         "",
-        "**Both zones are emitted unfilled.** KiCad computes fill polygons on open, and this",
-        "generator does not attempt to reproduce that — a hand-rolled polygon boolean is exactly",
-        "the kind of thing that silently produces slightly-wrong copper. Open the board in",
-        "KiCad and `Edit ▸ Fill All Zones` before plotting fab output.",
+        "**The router emits both zones unfilled; `fill_zones.py` fills them.** This generator",
+        "does not attempt the fill itself — a hand-rolled polygon boolean is exactly the kind of",
+        "thing that silently produces slightly-wrong copper — so `fill_zones.py` runs KiCad's own",
+        "filler, twice, before DRC. The fill is **mandatory**: `AGND` reaches its SMD pads only",
+        "through the planes, so an unfilled board has every SMD ground pad open.",
         "",
         "## What the planes cost, stated rather than left implicit",
         "",

@@ -632,8 +632,34 @@ def main() -> int:
     # TP2 is the one exception -- see the reservation right after this shelf_fill() call.
     dt = role_refs["detector"]
     dx0, dy0, dx1, dy1 = REGION_DETECTOR
+
+    def _rms_caps_by_pin(axis_c: list[str]) -> list[str]:
+        """Order the three LTC1966 channels' caps so each INPUT COUPLING cap (`cc`) lands
+        in the 0603 slot nearest its own converter's IN1 pin.
+
+        `axis_c` arrives as one group of four per axis, in gen_shook_detector.py's own
+        order: (cc, c_b, c_ave, c_byp). Passed through as-is, shelf_fill() laid the 0603s
+        out at 4.16 mm pitch under converters 7.56 mm apart, so the caps drifted right of
+        their own chips -- 0.6, 5.5 and 10.4 mm for X, Y, Z. `RMSIN_<axis>` is the
+        high-impedance node between `cc` and IN1, the copper on this board that most wants
+        to be short; the Z input took a 10 mm trace and the Y input, walled in on the left
+        of a 0.65 mm-pitch MSOP, did not route at all (the one unconnected item the
+        Phase 3 Task 9 review held fab on).
+
+        Slots 0, 2 and 4 of the cap row sit nearest the three IN1 pins, so the three `cc`
+        go there and the bias/bypass caps fill the gaps between them. The film `c_ave`
+        caps go last: they are taller, so shelf_fill()'s tallest-first sort moves them to
+        an earlier row whatever their position in this list. The OUTCOME is what is
+        guarded, not this order: tests/test_placement.py::
+        test_each_rms_converters_input_cap_sits_under_its_own_input_pin measures the
+        written board, so a pack change that breaks the alignment fails the suite.
+        """
+        assert len(axis_c) == 12, f"expected 3 axes x (cc, c_b, c_ave, c_byp), got {axis_c}"
+        (x_cc, x_b, x_ave, x_byp), (y_cc, y_b, y_ave, y_byp), (z_cc, z_b, z_ave, z_byp) = (
+            axis_c[0:4], axis_c[4:8], axis_c[8:12])
+        return [x_cc, x_b, y_cc, x_byp, z_cc, y_b, y_byp, z_b, z_byp, x_ave, y_ave, z_ave]
     detector_items = [
-        *dt["ltc"], *dt["axis_r"], *dt["axis_c"],
+        *dt["ltc"], *dt["axis_r"], *_rms_caps_by_pin(dt["axis_c"]),
         dt["u_max"], *dt["max_d"], dt["r_bleed"], dt["max_byp_c"],
         *dt["r_sum"], *dt["sumv_gain_r"], dt["u_sum"],
         *dt["comb_r"], dt["rv_gain"], dt["r_fs"], dt["jp_fs"],

@@ -16,11 +16,11 @@ What follows is only what a fresh session needs in order to act.
 |---|---|
 | Schematic | 4 sheets, ERC **0/0** |
 | BOM | 65 data rows (66 lines with header), 142 components, Tolerance/Voltage/Dielectric columns populated — **not locked**: Phase 2 (2026-09-12) added 13 parts across 4 sheets; was "locked — 56 lines, 129 components" through Phase 1 |
-| Board | **4 layers as of Phase 3 Task 9 (2026-09-13)** — `F.Cu` signal / `In1.Cu` ground / `In2.Cu` ground / `B.Cu` signal. Regenerated from the netlist, so it now carries all 142 components (146 footprints, including the four mounting holes). **88 of 89 nets, 1 unconnected item — and that one item BLOCKS fab.** The other 48 DRC findings (silkscreen overlaps, and the deliberate `H1`/`U5` coincidence) are accepted with reasons in `routing.md`; the unconnected `RMSIN_Y` is not. (Until the Task 9 review this row said "0 blocking DRC" — it counted violations only and left the open connection out — `routing.md` has always said **Blocking: 1**.) |
-| | 1221 segments, 3706 mm of track, 474 vias, two `AGND` plane zones. `F.Cu` 1998 mm (54%) / `B.Cu` 1709 mm (46%); the inner planes carry no track length **by design** — they are poured, not routed |
-| | The one unrouted connection is `RMSIN_Y` (`U8.2` ↔ `C29.2`), in the densest part of the detector region. It is congestion, not a router ceiling — established by four probes, the decisive one being that **all 89 nets route alone on an empty board**, which was false in both incidents this file records below as ceilings-that-were-bugs |
+| Board | **4 layers as of Phase 3 Task 9 (2026-09-13)** — `F.Cu` signal / `In1.Cu` ground / `In2.Cu` ground / `B.Cu` signal. Regenerated from the netlist, so it now carries all 142 components (146 footprints, including the four mounting holes). **89 of 89 nets, 0 unconnected, 0 blocking DRC** (2026-12-06, re-placed and re-routed after the Task 9 review). The 48 remaining DRC findings — silkscreen overlaps, and the deliberate `H1`/`U5` coincidence — are accepted with reasons in `routing.md`. (Between Task 9 and its review this row said "0 blocking DRC" while `RMSIN_Y` was still open: it counted violations and left the unconnected item out. "Blocking" here counts both.) |
+| | 1226 segments, 3805 mm of track, 471 vias, two `AGND` plane zones. `F.Cu` 2040 mm (54%) / `B.Cu` 1765 mm (46%); the inner planes carry no track length **by design** — they are poured, not routed |
+| | **How `RMSIN_Y` closed — read this before blaming the router next time.** Task 9 left it open (`U8.2` ↔ `C29.2`) and called it congestion, on four probes including "all 89 nets route alone on an empty board". The congestion was real but it was *caused by placement*: the shelf packer laid the LTC1966 input coupling caps out in schematic order, so they drifted 0.6 / 5.5 / 10.4 mm right of their own `IN1` pins (X/Y/Z), and the Y input — on the walled-in left side of a 0.65 mm-pitch MSOP — had to cross the whole cluster. `gen_shook_pcb.py`'s `_rms_caps_by_pin()` puts each cap in the slot nearest its pin (now 0.6 / 1.4 / 2.1 mm), the board routes completely on the second attempt, and `tests/test_placement.py::test_each_rms_converters_input_cap_sits_under_its_own_input_pin` guards the alignment. "Routes alone on an empty board" rules out a router bug; it does not rule out a placement that makes a route needlessly hard |
 | Enclosure | base + lid + battery hatch; all penetrations cut. Every penetration now resolves by **footprint library id with an asserted instance count**, never by designator (Phase 3 Task 8b) |
-| Tests | **144 passing**, 0 xfailed, 0 skipped |
+| Tests | **145 passing**, 0 xfailed, 0 skipped |
 
 Plan tasks 1–10, 11 (Steps 3, 3b, 4), 12, 12b, 12c and 15 are complete, and as of 2026-09-12 so is
 the Phase 2 EMC/shielding plan (`docs/superpowers/plans/2026-09-12-wl-shook-phase2-emc-shielding.md`,
@@ -45,9 +45,9 @@ for Task 10, with fixes before Task 11.* It verified the board against every cou
 states, reproduced the committed copper by full regeneration, and mutation-tested both the
 board/schematic agreement test and the anti-pad clearance fix. It found three things that matter:
 
-- **`RMSIN_Y` is open and the plan's bar is "0 unconnected".** The Phase 1 board had 0, so this
-  is a regression, not a carried gap. It must close — through the generator, never by hand —
-  before Task 11. A board ordered today has the Y-axis RMS converter's input open.
+- **`RMSIN_Y` was open and the plan's bar is "0 unconnected".** The Phase 1 board had 0, so it
+  was a regression, not a carried gap. **CLOSED 2026-12-06** through the generator — see the
+  State table above for how, and why "congestion" was the wrong diagnosis.
 - **The docs claimed the plane fills were optional for connectivity.** They are not: `AGND` is a
   pour net, so its SMD pads reach ground only through the filled planes. Corrected in
   `hardware/README.md`, the `render_ground_planes()` and `net_order()` docstrings, and the plan's
@@ -59,11 +59,12 @@ board/schematic agreement test and the anti-pad clearance fix. It found three th
 
 Then, in order:
 
-0. **Close `RMSIN_Y`, and make the file order deterministic.** Both before Task 11; the first is
-   a hard gate on it. "0 unconnected" is checked by DRC on the **filled** board.
+0. **Make the board file order deterministic** before Task 11. (`RMSIN_Y`, the other half of
+   this step, is closed.) "0 unconnected" stays a gate on Task 11, checked by DRC on the
+   **filled** board — re-check it after any regeneration.
 1. **Task 10 — retire the island stitcher.** The evidence it needs is already measured and sitting
    in `hardware/shook/routing.md` under *"Ground planes as filled"*: **one filled polygon per
-   plane**, 5677.8 mm² each. There is nothing to stitch on this stackup, and
+   plane**, 5679.6 mm² each. There is nothing to stitch on this stackup, and
    `stitch_ground_islands.py` is worse than redundant here — its `filled_islands()` discards the
    captured layer, so on a two-zone board it pools both planes and calls the smaller one a
    fragment of the larger. Task 9 left the file untouched on purpose; it is Task 10's.
@@ -251,7 +252,7 @@ layer tracks cut the `B.Cu` pour into 8 islands, and a ground via left on a 10 m
 **On four layers the premise is void, and it was measured rather than argued.** `In1.Cu` and
 `In2.Cu` are poured and never routed, so nothing can cut them; a through via reaches both planes
 the instant it exists, and `B.Cu` copper has no planar adjacency to inner-plane copper. Measured on
-the regenerated board: **one filled polygon per plane**, 5677.8 mm² each (`routing.md`,
+the regenerated board: **one filled polygon per plane**, 5679.6 mm² each (`routing.md`,
 *"Ground planes as filled"*; asserted every run by
 `test_each_ground_plane_filled_as_exactly_one_polygon`). The same parser pointed at the Phase 1
 board still reports **7** polygons, which is what makes that "1" a measurement and not a parser

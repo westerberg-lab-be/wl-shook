@@ -614,10 +614,12 @@ Included because a lessons document that only lists wins is itself a check that 
 - **Nothing has been fabricated, assembled or measured.** Every figure is derived or from a
   datasheet. Not one is a measurement.
 - **PathFinder was not made to work** — right algorithm, unresolved implementation.
-- **1 DRC unconnected item remains** on the 4-layer board (`RMSIN_Y`, `U8.2` ↔ `C29.2`, in the
-  densest corner of the detector region), and my fanout implementation is a known net negative.
-  The residual is congestion rather than a router ceiling — every net routes alone on an empty
-  board, which is the property that was *false* both times a plateau here turned out to be a bug.
+- **My fanout implementation is a known net negative.** (The 4-layer board's last unconnected
+  item, `RMSIN_Y`, is closed — and how is a lesson of its own: it was diagnosed as congestion,
+  correctly, on the evidence that every net routes alone on an empty board. That evidence rules
+  out a router bug; it does not rule out *placement causing the congestion*. A shelf packer with
+  no adjacency term had put the net's coupling cap 5.5 mm off its own pin. Moving the cap closed
+  it. When one net fails in a dense region, measure its pads' distance before tuning the router.)
 - **No battery cell has been chosen**, which keeps the gauge thresholds provisional and the runtime
   estimate unanchored.
 - **One supply-stability question passes on analysis only.** Nothing has measured the loop.

@@ -17,7 +17,8 @@ copper that DOES exist is electrically correct is that section's verdict, not a 
 made here** — this paragraph used to assert "zero clearance violations, zero shorts,
 zero dangling vias" in prose, which is a report stating a result it did not read.
 What it does not do: no length
-matching, no impedance control, no thermal relief, no teardrops, no copper balancing,
+matching, no impedance control, no thermal relief on tracked pads (pads joined to a
+plane get KiCad's default relief, 0.5 mm gap and spokes), no teardrops, no copper balancing,
 and no understanding of what any signal means. Net-class widths, the two inner ground
 planes, and the doubler ordering constraint are the only electrical knowledge in it.
 
@@ -52,14 +53,14 @@ charge pump. Buying fab tolerance the design cannot use cost it ten nets.
 
 | | |
 |---|---|
-| Track segments | 1221 |
-| Total track length | 3706 mm |
-| Vias | 474 |
+| Track segments | 1226 |
+| Total track length | 3805 mm |
+| Vias | 471 |
 | Zones | 2 |
-| &nbsp;&nbsp;on `B.Cu` | 1709 mm (46%) |
-| &nbsp;&nbsp;on `F.Cu` | 1998 mm (54%) |
-| &nbsp;&nbsp;at 0.2 mm | 3150 mm |
-| &nbsp;&nbsp;at 0.4 mm | 556 mm |
+| &nbsp;&nbsp;on `B.Cu` | 1765 mm (46%) |
+| &nbsp;&nbsp;on `F.Cu` | 2040 mm (54%) |
+| &nbsp;&nbsp;at 0.2 mm | 3258 mm |
+| &nbsp;&nbsp;at 0.4 mm | 548 mm |
 
 **The by-layer rows can only ever be `F.Cu` and `B.Cu`, and that is correct.** `In1.Cu`
 and `In2.Cu` are **poured, not routed** — solid ground planes the router never searches
@@ -77,10 +78,11 @@ already reaches them. One ground, not two domains — this board has a single gr
 (spec's floating, battery-only scheme), and splitting it would invent a return-path
 discontinuity under the one high-impedance analog node this design cares about.
 
-**Both zones are emitted unfilled.** KiCad computes fill polygons on open, and this
-generator does not attempt to reproduce that — a hand-rolled polygon boolean is exactly
-the kind of thing that silently produces slightly-wrong copper. Open the board in
-KiCad and `Edit ▸ Fill All Zones` before plotting fab output.
+**The router emits both zones unfilled; `fill_zones.py` fills them.** This generator
+does not attempt the fill itself — a hand-rolled polygon boolean is exactly the kind of
+thing that silently produces slightly-wrong copper — so `fill_zones.py` runs KiCad's own
+filler, twice, before DRC. The fill is **mandatory**: `AGND` reaches its SMD pads only
+through the planes, so an unfilled board has every SMD ground pad open.
 
 ## What the planes cost, stated rather than left implicit
 
@@ -121,8 +123,8 @@ understanding before repairing.
 
 | Zone net | Layer | Filled polygons | Area (mm²) |
 |---|---|---|---|
-| `AGND` | `In1.Cu` | **1** | 5677.8 |
-| `AGND` | `In2.Cu` | **1** | 5677.8 |
+| `AGND` | `In1.Cu` | **1** | 5679.6 |
+| `AGND` | `In2.Cu` | **1** | 5679.6 |
 
 **Every zone filled as a single polygon.** The planes are continuous; the island stitcher has nothing to do on this board.
 
@@ -152,7 +154,7 @@ file's own `board.design_settings.rules` and default net class, written by
 `write_design_rules()`. **Both ground planes must be filled first** -- see below; an
 unfilled zone makes DRC report every ground connection as missing.
 
-**Blocking: 1.** Nothing here should go to fab.
+**Blocking: 0.** Nothing blocks fab; every remaining finding is accepted below, with its reason.
 
 | Type | Count | Status |
 |---|---|---|
@@ -160,7 +162,7 @@ unfilled zone makes DRC report every ground connection as missing.
 | `silk_overlap` | 22 | accepted, see below |
 | `courtyards_overlap` | 1 | accepted, see below |
 | `npth_inside_courtyard` | 1 | accepted, see below |
-| `unconnected_items` | 1 | **must fix** |
+| `unconnected_items` | 0 | none |
 
 **Accepted, with reasons:**
 
@@ -168,20 +170,6 @@ unfilled zone makes DRC report every ground connection as missing.
 - **`npth_inside_courtyard` (1)** — Same H1/U5 pair, stated the other way round by DRC.
 - **`silk_overlap` (22)** — Cosmetic, same reasoning.
 - **`silk_over_copper` (24)** — Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not affect copper, and on a board this dense some reference designators have nowhere clear to sit. Worth a pass by a human before fab if legibility matters.
-
-**Nets with missing connections (1):** `RMSIN_Y`
-
-These are the router's failures, not the board's: each is a connection that
-exists in the netlist and has no copper, and the placement is not at fault --
-`tests/test_placement.py` passes. Every one of them is in the detector region,
-where the op-amps and RMS converters are densest. An interactive router
-(KiCad's own push-and-shove, or freerouting via a DSN export from the GUI,
-which the CLI cannot produce) will finish them far faster than this script
-would. **This paragraph deliberately no longer estimates how long that takes.**
-It used to say "an hour or two in the PCB editor" -- written when this list was
-long, and still printed verbatim at 1 missing connection(s), which is a
-figure the report states without deriving it. The count above is the measurement;
-how long it takes a person is not something this file knows.
 
 ## Cost, so nobody is surprised
 

@@ -309,3 +309,36 @@ def test_the_four_gauge_leds_are_contiguous():
         f"gauge LEDs span {span:.2f}mm in x -- they are meant to read as one bar "
         f"behind one cutout, not as separate indicators"
     )
+
+
+#: How far, in x, an LTC1966's input coupling cap may sit from the IN1 pin it feeds. The cap
+#: row is a fixed 9 mm below the converters, so x is the only free term. 2.5 mm is just over
+#: half the 0603 shelf pitch (4.16 mm): it is the "nearest slot" rule, not a tuned figure.
+RMS_INPUT_CAP_MAX_DX_MM = 2.5
+
+
+def test_each_rms_converters_input_cap_sits_under_its_own_input_pin():
+    """`RMSIN_<axis>` is the node between an LTC1966's AC-coupling cap and its IN1 pin --
+    a high-impedance analog input, which wants the shortest copper on the board, not the
+    longest.
+
+    The shelf packer has no adjacency term, so it laid the 0603 caps out in schematic order
+    at 4.16 mm pitch under converters 7.56 mm apart: the caps drifted right of their own
+    chips by 0.6, 5.5 and 10.4 mm (X, Y, Z). The Z input took a 10 mm trace, and the Y
+    input -- walled in on the left side of a 0.65 mm-pitch MSOP -- did not route at all:
+    the one unconnected item the Phase 3 Task 9 review held fab on. `gen_shook_pcb.py`'s
+    `_rms_caps_by_pin()` now orders the caps so each lands in the slot nearest its own pin.
+
+    Resolved by NET, not designator, so it survives any renumbering."""
+    by_net: dict[str, list] = {}
+    for p in _pads():
+        if p.net.startswith("RMSIN_"):
+            by_net.setdefault(p.net, []).append(p)
+    assert sorted(by_net) == ["RMSIN_X", "RMSIN_Y", "RMSIN_Z"], sorted(by_net)
+    offsets = {}
+    for net, ps in sorted(by_net.items()):
+        assert len(ps) == 2, f"{net} should join exactly one cap pad to one IN1 pin: {ps}"
+        offsets[net] = round(abs(ps[0].x - ps[1].x), 2)
+    far = {n: dx for n, dx in offsets.items() if dx > RMS_INPUT_CAP_MAX_DX_MM}
+    assert not far, (f"input coupling cap more than {RMS_INPUT_CAP_MAX_DX_MM} mm (x) from its "
+                     f"LTC1966 IN1 pin: {far} (all: {offsets})")
