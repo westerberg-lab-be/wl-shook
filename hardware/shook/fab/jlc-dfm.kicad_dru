@@ -1,0 +1,77 @@
+(version 1)
+# JLCPCB's published capability figures as KiCad DRC rules: a DFM CHECK, not part of the
+# board's own rule set. The board's own rules live in shook.kicad_pro (write_design_rules()
+# in hardware/gen/shook_router.py); this file is never put beside the committed board.
+#
+# Source: jlcpcb.com/capabilities/pcb-capabilities, read 2026-12-06 (multilayer, 1 oz, the
+# owner's build: 4 layers, 1.6 mm, 1 oz on all four, ENIG, black mask, white silk). Adapted
+# from wl-sync's hardware/breakout/fab/jlc-dfm.kicad_dru (read from that page 2026-12-05);
+# the figures below were re-read on 2026-12-06 and agree with wl-sync's reading. Quoted:
+#   track/space, multilayer 1 oz      "0.09 / 0.09 mm (3.5 / 3.5 mil)"
+#   pad to track, 1 oz                "Min. 0.1 mm (stay well above if possible)"
+#   SMD pad to pad, different nets    "0.15mm"
+#   via, multilayer                   "0.15 mm hole size / 0.25 mm via diameter";
+#                                     "Via diameter should be 0.1mm(0.15mm preferred) larger
+#                                     than Via hole size" (the page names no via ring)
+#   PTH annular ring, multilayer 1 oz "Recommended 0.20 mm or above; absolute minimum 0.15 mm"
+#   NPTH                              "Min. Non-plated holes 0.50mm"
+#   via hole to track                 "0.2mm"
+#   PTH to track                      "0.35mm is recommended, minimum 0.28mm"
+#   NPTH to track                     "0.2mm"
+#   inner layer PTH pad hole to copper "0.3mm"
+#   hole to hole                      "Via Hole-to-Hole Spacing 0.2mm";
+#                                     "Pad Hole-to-Hole Spacing 0.45mm"
+#   routed edge                       "Copper clearance from routed board edges: >=0.2 mm"
+#   pad to silkscreen                 "0.15mm"
+#   silkscreen line width             ">=0.15mm"
+#   silkscreen text height            "40 mil (1.0mm)"
+#   solder mask bridge, 1 oz          "0.10 mm (green, red, yellow, blue, purple)",
+#                                     "0.13 mm (black, white)" -- this board is black: 0.13
+#
+# The mask bridge is not a rule here: KiCad checks it from the board's own "solder mask
+# minimum web width" (setup `solder_mask_min_width`), not from a custom rule. The run below
+# sets it to 0.13 on the SCRATCH copy only.
+#
+# How to run (on a scratch copy; never in hardware/shook/):
+#   S=$(mktemp -d); mkdir "$S"/shook
+#   cp hardware/shook/shook.kicad_pcb hardware/shook/shook.kicad_pro \
+#      hardware/shook/fp-lib-table hardware/shook/sym-lib-table "$S"/shook/
+#   cp -R hardware/lib "$S"/lib     # fp-lib-table finds wl-shook.pretty at ${KIPRJMOD}/../lib;
+#                                   # without it DRC adds 3 lib_footprint_issues (U5, SW1, R5)
+#   cp hardware/shook/fab/jlc-dfm.kicad_dru "$S"/shook/shook.kicad_dru  # the board has no
+#                                                     # .kicad_dru of its own: this is all of it
+#   # black mask's 0.13 mm bridge, on the copy only:
+#   perl -0pi -e 's/^(\t\t\(pad_to_mask_clearance 0\)\n)/$1\t\t(solder_mask_min_width 0.13)\n/m' \
+#       "$S"/shook/shook.kicad_pcb
+#   kicad-cli pcb drc --severity-all --format json -o "$S"/drc.json "$S"/shook/shook.kicad_pcb
+# The board's own net-class and project rules still apply in that run, so compare its
+# report with the board's own DRC (routing.md) and read only what is new. If the board ever
+# gains a shook.kicad_dru of its own, append this file's rules (all but `(version 1)`) to a
+# copy of it instead of replacing it.
+#
+# The text-height rule holds JLCPCB's 1.0 mm. The generator's references are 0.8 mm, so
+# until the silkscreen is settled (fab-prep Task 3) this run reports them: it is a record,
+# not a pass.
+(rule "JLC track width" (condition "A.Type == 'Track'") (constraint track_width (min 0.09mm)))
+# One blanket clearance at pad-to-track's 0.10, the larger of it and track space's 0.09.
+(rule "JLC clearance" (constraint clearance (min 0.10mm)))
+(rule "JLC via hole" (condition "A.Type == 'Via'") (constraint hole_size (min 0.15mm)))
+(rule "JLC via dia" (condition "A.Type == 'Via'") (constraint via_diameter (min 0.25mm)))
+# The page names no via ring; 0.05 mm is half its least diameter-over-hole of 0.1 mm
+# (0.075 for the "preferred" 0.15). wl-sync's file held 0.15, a figure the page does not give.
+(rule "JLC via annular (diameter - hole >= 0.1)" (condition "A.Type == 'Via'") (constraint annular_width (min 0.05mm)))
+# The recommended 0.20, as wl-sync's file holds; the absolute minimum is 0.15.
+(rule "JLC PTH annular, recommended" (condition "A.Type == 'Pad' && A.Pad_Type == 'Through-hole'") (constraint annular_width (min 0.20mm)))
+(rule "JLC NPTH hole" (condition "A.Type == 'Pad' && A.Pad_Type == 'NPTH, mechanical'") (constraint hole_size (min 0.50mm)))
+(rule "JLC via hole to copper" (condition "A.Type == 'Via'") (constraint hole_clearance (min 0.2mm)))
+(rule "JLC PTH hole to copper" (condition "A.Type == 'Pad' && A.Pad_Type == 'Through-hole'") (constraint hole_clearance (min 0.3mm)))
+(rule "JLC NPTH hole to copper" (condition "A.Type == 'Pad' && A.Pad_Type == 'NPTH, mechanical'") (constraint hole_clearance (min 0.2mm)))
+(rule "JLC via hole to hole" (condition "A.Type == 'Via' && B.Type == 'Via'") (constraint hole_to_hole (min 0.2mm)))
+(rule "JLC pad hole to hole" (condition "A.Type == 'Pad' || B.Type == 'Pad'") (constraint hole_to_hole (min 0.45mm)))
+(rule "JLC routed edge" (constraint edge_clearance (min 0.2mm)))
+(rule "JLC silk to pad, top" (layer "F.SilkS") (constraint silk_clearance (min 0.15mm)))
+(rule "JLC silk to pad, bottom" (layer "B.SilkS") (constraint silk_clearance (min 0.15mm)))
+(rule "JLC silk text height, top" (layer "F.SilkS") (constraint text_height (min 1.0mm)))
+(rule "JLC silk text height, bottom" (layer "B.SilkS") (constraint text_height (min 1.0mm)))
+(rule "JLC silk line width, top" (layer "F.SilkS") (constraint text_thickness (min 0.15mm)))
+(rule "JLC silk line width, bottom" (layer "B.SilkS") (constraint text_thickness (min 0.15mm)))
