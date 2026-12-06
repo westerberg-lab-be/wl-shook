@@ -80,6 +80,7 @@ def test_bosses_do_not_overlap_each_other():
             assert d > BOSS_D_MM, f"bosses at ({ax},{ay}) and ({bx},{by}) overlap"
 
 
+@pytest.mark.committed_board
 def test_base_encloses_the_board_with_wall_clearance():
     """Board plus one wall on every side -- and nothing else except two named features.
 
@@ -149,6 +150,7 @@ def test_sensor_clamp_neck_clears_u5_and_stays_inside_the_boss():
     )
 
 
+@pytest.mark.committed_board
 def test_board_thickness_matches_the_real_pcb():
     # BOARD_THICKNESS_MM feeds directly into the pillar's own length (a silent drift here
     # would make it too short to touch the board, or too long to fit) -- read back against
@@ -163,6 +165,7 @@ def test_board_thickness_matches_the_real_pcb():
     assert float(m.group(1)) == BOARD_THICKNESS_MM
 
 
+@pytest.mark.committed_board
 def test_lid_gains_a_clamp_pillar_over_the_sensor_boss():
     # Reads the actual PRODUCED solid, not the code that is supposed to build it (this
     # project's own recurring lesson -- see enclosure/README.md). Both the bounding box
@@ -244,6 +247,7 @@ def test_pillar_interference_is_nonzero_and_provisional():
     assert 0.0 < PILLAR_INTERFERENCE_MM <= 0.2
 
 
+@pytest.mark.committed_board
 def test_lid_pillar_is_longer_than_the_bare_nominal_gap_by_the_interference():
     # Reads the actual PRODUCED solid's own bounding box (not the formula that computed
     # it) and isolates PILLAR_INTERFERENCE_MM's own contribution: the built pillar must
@@ -271,6 +275,7 @@ def test_lid_pillar_is_longer_than_the_bare_nominal_gap_by_the_interference():
 # ---------------------------------------------------------------------------------------
 
 
+@pytest.mark.committed_board
 def test_fat_stage_clears_the_real_neighbours_c15_and_c16():
     """Nothing before this test bounded the FAT stage's own clearance to real board
     neighbours. Reads the real, committed hardware/shook/shook.kicad_pcb -- the same
@@ -394,6 +399,7 @@ def test_sensor_shelf_start_still_clears_the_grown_boss():
 # ---------------------------------------------------------------------------------------
 
 
+@pytest.mark.committed_board
 def test_fat_neck_step_clears_u5s_real_package_height():
     """Three independent checks, same discipline as the rest of this file.
 
@@ -544,6 +550,7 @@ def _j2_board_xy() -> tuple[float, float]:
     return float(m.group(1)), float(m.group(2))
 
 
+@pytest.mark.committed_board
 def test_a_usb_c_plug_can_actually_reach_the_receptacle():
     """The wall must have a clear path from outside to `J2`'s mating face.
 
@@ -600,6 +607,7 @@ def test_a_usb_c_plug_can_actually_reach_the_receptacle():
     )
 
 
+@pytest.mark.committed_board
 def test_the_usb_c_opening_is_recessed_not_a_flush_hole():
     """Spec Sec.5.4 requires the connector RECESSED with a sealing plug, and says so as a
     geometric requirement on wall thickness -- not a finish detail.
@@ -670,6 +678,7 @@ def test_the_usb_c_opening_is_recessed_not_a_flush_hole():
     )
 
 
+@pytest.mark.committed_board
 def test_the_battery_bay_accepts_a_worst_case_protected_18650():
     """A protected 18650 at its LARGEST published size must drop into the bay.
 
@@ -738,6 +747,7 @@ def _seated_hatch(lap=None, lip=None):
     )
 
 
+@pytest.mark.committed_board
 def test_the_battery_hatch_closes_the_bay_and_seats_on_the_shell():
     """The bay is covered by its OWN plate, not by the main lid.
 
@@ -772,6 +782,7 @@ def test_the_battery_hatch_closes_the_bay_and_seats_on_the_shell():
     )
 
 
+@pytest.mark.committed_board
 def test_every_lid_opening_is_cut_through_at_its_own_part():
     """Each panel penetration must be OPEN, and open above the part it serves.
 
@@ -807,6 +818,7 @@ def test_every_lid_opening_is_cut_through_at_its_own_part():
     assert not blocked, "lid openings not cut through:\n  " + "\n  ".join(blocked)
 
 
+@pytest.mark.committed_board
 def test_lid_openings_clear_the_tall_parts_next_to_them():
     """A dish is cut in the lid's OUTER face, so it cannot foul anything -- but a bore can
     expose a neighbour, and an oversized one would sit over a part that is not its own.
@@ -837,6 +849,7 @@ def test_lid_openings_clear_the_tall_parts_next_to_them():
         )
 
 
+@pytest.mark.committed_board
 def test_board_xy_agrees_with_board_xy_all():
     """The cross-check that keeps `board_xy()` worth keeping, now that Task 8b left it with
     zero callers of its own (`ruff` does not flag an unused top-level function and this repo

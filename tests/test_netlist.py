@@ -50,7 +50,11 @@ REPO_ROOT = Path(__file__).parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from hardware.gen.check_shook_netlist import parse_component_values, parse_netlist  # noqa: E402
+from hardware.gen.check_shook_netlist import (  # noqa: E402
+    parse_component_fields,
+    parse_component_values,
+    parse_netlist,
+)
 
 NETLIST = REPO_ROOT / "hardware/shook/shook.net"
 SHOOK_SCH = REPO_ROOT / "hardware/shook/shook.kicad_sch"
@@ -1074,3 +1078,19 @@ def test_cm_choke_real_winding_pairs_carry_the_intended_nets():
         f"L1 pins 2/3 are the real part's RETURN winding and must carry VBUS_RTN and AGND "
         f"between them; found {return_pair}"
     )
+
+
+def test_component_fields_parser_reads_the_mpn():
+    """`parse_component_fields()` returns each component's `(fields ...)` block. Found by what
+    the part IS (the LDO's SOIC-8 footprint and its LP2951 Value), not by its designator, which
+    the generators renumber whenever a sheet's part list changes."""
+    fields = parse_component_fields(NETLIST)
+    values = parse_component_values(NETLIST)
+    ldo = [ref for ref, v in values.items() if v.startswith("LP2951")]
+    assert len(ldo) == 1, f"expected exactly one LP2951 in the netlist, found {ldo}"
+    f = fields[ldo[0]]
+    assert f["MPN"] == "LP2951ACM/NOPB"
+    assert f["Manufacturer"] == "Texas Instruments"
+    assert f["Footprint"] == "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+    # A field KiCad exports with no value at all reads back as the empty string, not missing.
+    assert f["Datasheet"] == ""

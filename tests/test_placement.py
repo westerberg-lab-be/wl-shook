@@ -35,6 +35,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -106,6 +108,7 @@ def _placed_footprints(text: str) -> list[tuple[str, str, float, float, float, s
     return out
 
 
+@pytest.mark.committed_board
 def test_a_connector_that_declares_a_board_edge_is_placed_on_one():
     """A horizontal connector's mouth must sit on the board outline, not inside it.
 
@@ -157,6 +160,7 @@ def test_a_connector_that_declares_a_board_edge_is_placed_on_one():
     )
 
 
+@pytest.mark.committed_board
 def test_no_two_components_have_overlapping_pads():
     """No pad of one component may overlap a pad of another.
 
@@ -187,6 +191,7 @@ def test_no_two_components_have_overlapping_pads():
     )
 
 
+@pytest.mark.committed_board
 def test_every_footprints_courtyard_encloses_its_own_pads():
     """The precondition `gen_shook_pcb.py`'s collision self-check silently depends on.
 
@@ -222,6 +227,7 @@ def test_every_footprints_courtyard_encloses_its_own_pads():
     )
 
 
+@pytest.mark.committed_board
 def test_nothing_is_placed_inside_a_mounting_or_body_hole():
     """Any plated hole big enough to be a body/mounting hole must have nothing else in it.
 
@@ -243,6 +249,7 @@ def test_nothing_is_placed_inside_a_mounting_or_body_hole():
     assert not victims, "parts placed inside another part's hole:\n  " + "\n  ".join(victims)
 
 
+@pytest.mark.committed_board
 def test_every_netlist_component_is_placed_on_the_board():
     """The board must contain every component the schematic declares.
 
@@ -266,6 +273,7 @@ def test_every_netlist_component_is_placed_on_the_board():
     assert not missing, f"in the netlist but not on the board: {missing}"
 
 
+@pytest.mark.committed_board
 def test_the_four_gauge_leds_are_contiguous():
     """floorplan.md's own "one panel cutout, one purpose" reasoning. Resolved by
     VALUE, not designator: Phase 2's insertions renumbered the D-prefix and the
@@ -319,6 +327,7 @@ def test_the_four_gauge_leds_are_contiguous():
 LTC1966_SUPPORT_CAP_MAX_MM = 4.0
 
 
+@pytest.mark.committed_board
 def test_each_rms_converters_support_caps_sit_at_their_own_pins():
     """Every LTC1966 has three caps that belong AT its pins, not merely in its region:
 

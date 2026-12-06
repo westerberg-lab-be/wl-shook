@@ -41,6 +41,7 @@ Usage:
     from check_shook_netlist import parse_netlist, parse_component_values
     pads = parse_netlist("hardware/shook/shook.net")   # {"U5": {"11": "+3V0REF", ...}, ...}
     values = parse_component_values("hardware/shook/shook.net")  # {"U5": "ADXL354C", ...}
+    fields = parse_component_fields("hardware/shook/shook.net")  # {"U3": {"MPN": ...}, ...}
 
 Regenerate the netlist this reads via:
     kicad-cli sch export netlist --format kicadsexpr -o hardware/shook/shook.net \\
@@ -127,6 +128,42 @@ def parse_component_values(path: str | Path) -> dict[str, str]:
     for ref, value in _COMP_REF_VALUE_RE.findall(text):
         assert ref not in out, f"{path}: duplicate component reference in netlist: {ref!r}"
         out[ref] = value
+    return out
+
+
+# One `(field (name "X") "value")` entry, or `(field (name "X"))` with no value at all -- KiCad
+# 10 writes an empty field that way (e.g. a blank Datasheet), and it must read back as "" rather
+# than vanish, so a caller can tell "field present but blank" from "field absent".
+_FIELD_RE = re.compile(r'\(field\s+\(name\s+"([^"]*)"\)\s*(?:"((?:[^"\\]|\\.)*)")?\s*\)')
+_COMP_START_RE = re.compile(r'\(comp\s+\(ref\s+"([^"]+)"\)')
+
+
+def parse_component_fields(path: str | Path) -> dict[str, dict[str, str]]:
+    """Return {reference: {field name: value}} from each component's own `(fields ...)` block,
+    e.g. {"U3": {"MPN": "LP2951ACM/NOPB", "Manufacturer": "Texas Instruments", ...}}.
+
+    The `(fields ...)` block is where KiCad exports a symbol's user fields -- MPN,
+    Manufacturer, and the hidden parameters (Tolerance, Voltage, ...) the BOM reads -- as
+    opposed to the `(property ...)` entries later in the same `(comp ...)` block, which
+    duplicate some of them and add sheet bookkeeping (Sheetname, ki_keywords). Only the
+    `(fields ...)` block is read. Each block is bounded by the next `(comp (ref ...` so a
+    component with no `(fields ...)` cannot borrow its neighbour's.
+    """
+    text = Path(path).read_text()
+    starts = list(_COMP_START_RE.finditer(text))
+    out: dict[str, dict[str, str]] = {}
+    for i, m in enumerate(starts):
+        ref = m.group(1)
+        end = starts[i + 1].start() if i + 1 < len(starts) else len(text)
+        block = text[m.end():end]
+        fields_at = block.find("(fields")
+        props_at = block.find("(libsource")
+        assert ref not in out, f"{path}: duplicate component reference in netlist: {ref!r}"
+        if fields_at < 0:
+            out[ref] = {}
+            continue
+        fields_text = block[fields_at:props_at if props_at > fields_at else len(block)]
+        out[ref] = {name: (value or "") for name, value in _FIELD_RE.findall(fields_text)}
     return out
 
 

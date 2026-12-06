@@ -49,6 +49,7 @@ def board():
     return BOARD.read_text()
 
 
+@pytest.mark.committed_board
 def test_the_board_actually_has_copper_on_it(board):
     """The guard for the zero-segment run described above."""
     segments = _segments(board)
@@ -65,6 +66,7 @@ def test_the_board_actually_has_copper_on_it(board):
     assert total > 1000, f"total track length is {total:.0f}mm, which cannot route this board"
 
 
+@pytest.mark.committed_board
 def test_both_routed_layers_are_used_and_only_those(board):
     """Exactly `F.Cu` and `B.Cu` carry tracks -- no fewer, and no more.
 
@@ -84,6 +86,7 @@ def test_both_routed_layers_are_used_and_only_those(board):
     )
 
 
+@pytest.mark.committed_board
 def test_the_two_ground_planes_exist_and_are_filled(board):
     """TWO zones now, one per inner layer, and this test used to assert exactly one.
 
@@ -117,6 +120,7 @@ def test_the_two_ground_planes_exist_and_are_filled(board):
         )
 
 
+@pytest.mark.committed_board
 def test_each_ground_plane_filled_as_exactly_one_polygon(board):
     """THE PHASE 3 TASK 9 EXPERIMENT, kept as a guard instead of left as a one-off run.
 
@@ -149,6 +153,7 @@ def test_each_ground_plane_filled_as_exactly_one_polygon(board):
     )
 
 
+@pytest.mark.committed_board
 def test_the_doubler_switching_nets_stayed_in_their_corner(board):
     """Measured on the finished copper, not asserted about the router's intent."""
     pads = read_pads(board)
@@ -181,6 +186,7 @@ def test_the_doubler_switching_nets_stayed_in_their_corner(board):
     )
 
 
+@pytest.mark.committed_board
 def test_every_track_belongs_to_a_real_net(board):
     """A segment on net 0 is copper attached to nothing, which DRC reports as dangling but
     which is worth catching at the source: it means the router emitted geometry it could not
@@ -741,6 +747,7 @@ def test_pad_contains_uses_the_real_shape_not_the_bounding_box(shape, w, h, poin
     assert p.contains(*point) is expected
 
 
+@pytest.mark.committed_board
 def test_no_track_ends_inside_a_pads_bounding_box_but_off_its_copper(board):
     """The general form of the defect, asserted against the real board.
 
@@ -919,6 +926,7 @@ def test_a_resaved_or_upgraded_board_is_refused_before_the_route_starts():
         R.assert_freshly_generated(_board_text(146, net_table=False))
 
 
+@pytest.mark.committed_board
 def test_the_committed_board_carries_its_copper_at_the_top_level(board):
     """The same property, asserted on the artifact that gets fabricated.
 
@@ -951,6 +959,7 @@ def test_router_copper_uuids_are_derived_from_the_copper():
     assert len(uu) == len(set(uu)) == 5, uu
 
 
+@pytest.mark.committed_board
 def test_every_uuid_on_the_committed_board_is_unique():
     """Content-keyed UUIDs collide if two items share a key. KiCad tolerates a duplicate
     KIID silently in places, so this is checked on the real file rather than trusted."""

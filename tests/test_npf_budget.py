@@ -1,0 +1,53 @@
+"""The NP-F power budget (spec 2026-12-06 §4.2, §4.3, §5, §6), checked as numbers.
+
+Every figure these tests exercise is derived in `hardware/gen/npf_budget.py` from a cited
+datasheet value or from the repository's own existing budget -- nothing here is measured.
+"""
+from hardware.gen import npf_budget as B
+
+
+def test_gauge_thresholds_are_twice_todays_per_cell_thresholds():
+    per_cell_today = [3.0 * 100 / (100 + r) / (100 / 401) for r in (243, 226, 210)]
+    for got, cell in zip(B.gauge_thresholds_v(), per_cell_today):
+        assert abs(got - 2 * cell) / (2 * cell) < 0.01
+
+
+def test_v_min_ldo_is_built_on_the_existing_headroom_budget():
+    assert 5.72 <= B.v_min_ldo() <= 5.85
+
+
+def test_design_load_is_at_least_the_specs_ten_milliamps():
+    assert B.design_load_a() >= 0.010
+
+
+def test_bank_holds_fifteen_seconds_from_the_swap_cue_at_end_of_life():
+    assert B.bank_c_end_of_life_f() >= B.required_bank_c_f()
+
+
+def test_off_state_drain_is_within_twenty_microamps():
+    assert B.off_drain_ua() <= 20.0
+
+
+def test_marker_level_is_an_eighth_of_a_volt():
+    assert abs(B.mark_v() - 0.125) <= 0.005   # divider alone; ±25 mV is the BNC budget
+
+
+def test_pack_present_thresholds_have_hysteresis_and_clear_a_low_pack():
+    assert B.PACK_PRESENT_FALL_V < B.PACK_PRESENT_RISE_V <= 5.5
+    assert B.PACK_PRESENT_FALL_V >= 4.0
+
+
+def test_hold_time_stays_inside_its_window_at_every_corner():
+    assert B.t_hold_s("min") >= 1.5 and B.t_hold_s("max") <= 3.0
+    assert abs(B.t_hold_s("nom") - 2.0) <= 0.2
+
+
+def test_every_new_ic_is_certified_non_switching():
+    ics = {"ideal_diode", "marker_comparator", "marker_switch"}
+    for role in ics & B.PARTS.keys():
+        assert B.PARTS[role].mpn in B.NON_SWITCHING
+
+
+def test_every_part_carries_a_datasheet_citation():
+    for p in B.PARTS.values():
+        assert p.mpn and p.manufacturer and p.datasheet

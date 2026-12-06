@@ -165,6 +165,7 @@ def _placed_footprints(text: str):
             yield ref, children
 
 
+@pytest.mark.committed_board
 def test_the_accelerometer_has_a_3d_body_and_its_path_resolves():
     """`U5` rendered as empty space until 2026-08-15 -- the accelerometer was invisible in
     every board render, which is what Task 11 Step 3b exists to fix.
@@ -190,6 +191,7 @@ def test_the_accelerometer_has_a_3d_body_and_its_path_resolves():
     assert resolved.stat().st_size > 0, f"U5's model file is empty: {resolved}"
 
 
+@pytest.mark.committed_board
 def test_the_only_footprints_without_a_3d_body_are_ones_that_have_no_body():
     """Guards the whole board, not just U5. Naming the legitimate exceptions explicitly means
     ONE MORE appearing later -- a real part placed without a body -- fails here instead of

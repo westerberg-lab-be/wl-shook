@@ -13,6 +13,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -82,6 +84,7 @@ def schematic_parts() -> dict[str, tuple[str, str]]:
     return {p["ref"]: (p["value"], p["footprint"]) for p in parse_placed_parts()}
 
 
+@pytest.mark.committed_board
 def test_the_real_board_agrees_with_the_real_schematic():
     """THE ASSERTION THIS WHOLE FILE EXISTS FOR, against the artifact that gets fabricated.
 
@@ -113,6 +116,7 @@ def test_the_real_board_agrees_with_the_real_schematic():
     )
 
 
+@pytest.mark.committed_board
 def test_the_board_only_refs_really_are_board_only():
     """`BOARD_ONLY_REFS` is an exclusion, and an exclusion that stops being true is a hole in
     the test above rather than a stale constant. If a mounting hole ever gains a schematic

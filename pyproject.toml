@@ -18,3 +18,4 @@ include = ["wl_shook*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["committed_board: reads hardware/shook/shook.kicad_pcb or routing.md, so it is stale while the schematic is ahead of the board (Tasks 2–5)"]

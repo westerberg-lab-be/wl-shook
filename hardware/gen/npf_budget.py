@@ -1,0 +1,502 @@
+"""NP-F power: part selection and the one budget everything else is sized from.
+
+Spec: docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md (§4.2 chain, §4.3 headroom
+and gauge, §5 holdover, §6 swap marker). Chain, pack inward:
+
+    NP-F plate -> J1 -> TVS -> ferrite + entry C (PACK_F) -> ideal diode (LTC4412HV + P-FET)
+               -> inrush R -> holdover bank (4 x 1 F, SAB-balanced) -> SW1 -> VBAT -> LP2951 ...
+
+NOTHING HERE IS MEASURED. Every constant is a datasheet figure (document, revision, section or
+table named beside it) or is derived from those, or is reused from the repository's own existing
+budget (gen_shook_power.py's +5V5 headroom block) and says so. Where a datasheet publishes only a
+typical, or tabulates a figure only at a condition other than ours, the comment says that and
+says what was done with it. Where no datasheet could be read, the constant is marked UNVERIFIED.
+
+Datasheets were read on 2026-12-06 (hosts named in .superpowers/sdd/2026-12-06-wl-shook-npf-power/
+task-1-report.md); several
+vendor hosts (analog.com, littelfuse.com, vishay.com) refused every automated fetch, so some
+citations are to a distributor mirror of the vendor's own PDF -- named where that is so.
+
+Importable as `from hardware.gen import npf_budget as B`. Pure data + arithmetic; no I/O.
+"""
+from __future__ import annotations
+
+import itertools
+import math
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Part:
+    role: str
+    mpn: str
+    manufacturer: str
+    footprint: str
+    datasheet: str  # document number + revision + section/table the figures below come from
+
+
+# ---------------------------------------------------------------------------------------------
+# Part selection (spec §9: every one of these is the builder's call).
+# ---------------------------------------------------------------------------------------------
+PARTS: dict[str, Part] = {
+    # TVS across the pack entry. SMAJ11A, not SMAJ9.0A: both meet "standoff >= 9.0 V, clamp
+    # <= 20 V at the rated pulse", but SMAJ9.0A's IR is 10 uA max -- half the whole 20 uA
+    # OFF-drain budget -- where SMAJ11A's is 1.0 uA. Clamp 18.2 V at its rated 10/1000 us pulse,
+    # 11.8 V under the LP2951's 30 V absolute maximum.
+    "tvs": Part(
+        "tvs", "SMAJ11A", "Bourns", "Diode_SMD:D_SMA",
+        "Bourns SMAJ Series datasheet REV. 09/20, Electrical Characteristics table, SMAJ11A row: "
+        "VRWM 11 V; VBR 12.2-13.5 V @ 1 mA; IR 1.0 uA max @ VRWM; VC 18.2 V @ IPP 22.0 A "
+        "(10/1000 us), 23.7 V @ 110 A (8/20 us)."),
+    # RF ferrite at the entry. BLM18KG221SN1, not a 120-ohm part: the 120-ohm BLM18KG/PG parts
+    # are 120 ohm +/-25 %, i.e. 90 ohm at their low limit, under the 100-ohm floor. This one's low
+    # limit is 165 ohm.
+    "ferrite": Part(
+        "ferrite", "BLM18KG221SN1D", "Murata", "Inductor_SMD:L_0603_1608Metric",
+        "Murata Reference Specification JENF243A_0003AN-01, §3 Part Number and Rating, "
+        "BLM18KG221SN1 row: 220 ohm +/-25 % @ 100 MHz; DCR 0.050 ohm max initial, 0.060 ohm "
+        "after testing; rated 2200 mA @ 85 C (1500 mA @ 125 C)."),
+    "entry_c": Part(
+        "entry_c", "GRM21BR71H105KA12L", "Murata", "Capacitor_SMD:C_0805_2012Metric",
+        "Murata reference sheet GRM21BR71H105KA12 (catalog as of 2016-03-07): 1 uF +/-10 % 50 V "
+        "X7R 0805; Specifications and Test Methods item 5, Insulation Resistance > 500 ohm*F "
+        "for C > 0.047 uF."),
+    # Ideal-diode controller: drives an external P-FET with a LINEAR gate driver (no charge
+    # pump -- the P-FET needs its gate pulled DOWN, which a ground-referenced amplifier does).
+    # Its own quiescent (19-32 uA max) would bust the 20 uA OFF budget alone, so its GND is
+    # returned through `power_gate`, gated from VBAT: it draws only while SW1 is ON. While OFF
+    # the P-FET is held off by a gate-source resistor and its body diode still charges the bank
+    # (pack -> bank) and still blocks back-feed (bank -> plate contacts).
+    "ideal_diode": Part(
+        "ideal_diode", "LTC4412HVIS6#TRMPBF", "Analog Devices (Linear Technology)",
+        "Package_TO_SOT_SMD:TSOT-23-6",
+        "LTC4412HV datasheet, LT document 4412hvfs (read from the RS mirror "
+        "docs.rs-online.com 0900766b8139281e; analog.com unreachable), Electrical "
+        "Characteristics: VIN/VSENSE 2.5-36 V; IQFL 11/19 uA typ/max @ VIN 3.6 V, IQFH 18/32 uA "
+        "@ 36 V (forward regulation, full temp); VFR 10/20/32 mV; VRTO 10/20/32 mV; ILEAK "
+        "-3..1 uA; VG(ON) clamp 6.3-7.7 V; IG(SNK) 25 uA min; block diagram: 'LINEAR GATE "
+        "DRIVER AND VOLTAGE CLAMP'."),
+    # The pass element. SO-8, not SOT-23: with the controller unpowered (SW1 OFF) a cold
+    # insertion charges the whole bank through this FET's body diode -- ~1.9 A peak decaying
+    # over ~1.6 s, ~2 W in the diode -- and SO-8's 40 C/W (t <= 10 s) keeps that to an ~80 C
+    # rise, where a SOT-23 part would not.
+    "ideal_diode_fet": Part(
+        "ideal_diode_fet", "AO4407A", "Alpha & Omega Semiconductor",
+        "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+        "AOS AO4407A datasheet Rev.11.1 March 2024: VDS -30 V; VGS +/-25 V (gate clamp is "
+        "7.7 V max); RDS(ON) < 17 mohm @ VGS -6 V; IDSS -1 uA max @ VDS -30 V; VSD 1 V max @ "
+        "IS -1 A; IS 3 A max; RthJA 40 C/W max (t <= 10 s), 75 C/W steady state."),
+    # Low-side switch that returns the ideal-diode controller's GND (and its CTL pin) and the
+    # pack-present bleed only while SW1 is ON. Its IDSS bounds everything behind it when OFF.
+    "power_gate": Part(
+        "power_gate", "BSS138", "onsemi", "Package_TO_SOT_SMD:SOT-23",
+        "onsemi BSS138/D Rev. 7 (April 2024), Electrical Characteristics: BVDSS 50 V min; "
+        "IDSS 0.5 uA max @ VDS 50 V, 25 C; VGS(th) 0.8/1.3/1.5 V @ 1 mA."),
+    # Inrush element: a plain resistor. Charging any capacitor from a voltage source dissipates
+    # 1/2 C V^2 in the path whatever the mechanism, so the job is to bound the PEAK and to have a
+    # part rated to absorb that energy. 4.7 ohm +/-5 % bounds a 0 V bank to 8.4/4.465 = 1.88 A
+    # (bank ESR, ferrite DCR, pack and plate resistance all ignored -- they only lower it) and
+    # drops 4.935 ohm x 10 mA = 49.4 mV <= 50 mV at the design load. No 1 % 4.7 ohm PNP300 is
+    # stocked; the 5 % part meets both limits at its own worst corner.
+    "inrush": Part(
+        "inrush", "PNP300JR-73-4R7", "YAGEO",
+        "Resistor_THT:R_Axial_DIN0414_L11.9mm_D4.5mm_P15.24mm_Horizontal",
+        "YAGEO PNP series Product specification April 3, 2024 V.4: PNP300 3 W @ 70 C, +/-5 %; "
+        "Test and Requirements, Short Time Overload (IEC 60115-1 4.13) 10x rated power for 5 s; "
+        "Dimensions PNP300 L 11.5+/-1.0, phiD 4.6+/-0.5, phid 0.8 mm."),
+    # Holdover cells: four in series. Height 14 mm body + 1.5 mm (alpha) = 15.5 mm seated (Task 7
+    # needs it); D 8 mm (8.5 mm with tolerance) on 3.5 mm lead spacing -> ~4 x 81 mm^2 = ~324 mm^2
+    # for the four, ~384 mm^2 with the balancing IC, inside the ~600 mm^2 the brief allows.
+    "bank_cell": Part(
+        "bank_cell", "DGH105Q2R7", "Cornell Dubilier (Knowles)", "Capacitor_THT:CP_Radial_D8.0mm_P3.50mm",
+        "CDE DGH series catalog (Mar-24): ratings block -- 2.7 V @ +65 C / 2.3 V @ +85 C, "
+        "Q tolerance -10 %/+30 % @ 20 C, Life Time 1500 h @ rated V and T: capacitance change "
+        "< 30 %, ESR < 400 % of initial; DGH105Q2R7 rows: 1.0 F, ESR 200 mohm AC 1 kHz / "
+        "400 mohm DC, LC 0.008 mA (72 h), D x L 8 x 14 mm, S 3.5 mm, alpha 1.5 mm (L1 = L + alpha)."),
+    # Balancing: SAB MOSFETs (no quiescent current of their own). ALD810025, not -27: a cell
+    # whose neighbours leak the DGH's full 8 uA climbs until its SAB sinks that 8 uA, i.e. to
+    # 2.50 V + 0.9 decade x 100 mV = ~2.59 V with the -25 -- under the cell's 2.7 V -- but to
+    # ~2.79 V with the -27, over it.
+    "bank_balance": Part(
+        "bank_balance", "ALD810025SCLI", "Advanced Linear Devices", "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm",
+        "ALD810025/ALD910025 datasheet Vers. 2.0 (c) 2014, Operating Electrical "
+        "Characteristics (V+ = 5 V, 25 C): Vt 2.48/2.50/2.52 V @ IDS(ON) 1 uA; IOUT 0.0001 uA "
+        "typ @ VIN 2.10 V, 10 uA typ @ 2.60 V; IDS(OFF) 400 pA max @ Vt - 1.0 V (4 nA @ 125 C); "
+        "TCVt -2.2 mV/C; Absolute Maximum Ratings: V+ to V- 15.0 V, VDS 10.6 V."),
+    # SW1. C&K's JS series is rated 6 VDC @ 0.3 A -- below the 8.4 V the switch now sees -- so
+    # JS202011CQN is REPLACED (spec §4.2 item 6 pre-authorises this). EG1218: SPDT (pole 2 of the
+    # old DPDT served only the charger interlock, which is gone), 0.2 A @ 30 VDC. Not in KiCad's
+    # stock library (EG1271/EG1224 are, EG1218 is not): Task 2 generates its footprint in
+    # gen_wl_shook_footprints.py from the drawing below (3 x phi0.90 holes on a 2.50 mm pitch).
+    "sw1": Part(
+        "sw1", "EG1218", "E-Switch", "wl_shook:SW_Slide_SPDT_E-Switch_EG1218",
+        "E-Switch drawing P040040 Rev C (EG1218, 10/30/07), Notes 4 (electrical rating 0.2 A @ "
+        "30 VDC), 8 (contact resistance 50 mohm max), 10 (insulation resistance 100 Mohm min). "
+        "Replaces C&K JS202011CQN: C&K JS Series datasheet (Farnell-hosted copy 3296256, catalog "
+        "p. I-49) Specifications, CONTACT RATING: 6 VDC @ 0.3A."),
+    "marker_comparator": Part(
+        "marker_comparator", "TLV7032DGKR", "Texas Instruments", "Package_SO:VSSOP-8_3x3mm_P0.65mm",
+        "TI SLVSE13J (rev. Nov 2024): §5.3 VS 1.6-6.5 V; §5.9 (Dual) ICC 315/750 nA typ/max per "
+        "channel @ VS 1.8 V, VIO +/-8 mV max, VHYS 3/10/25 mV, VCM VEE..VCC+0.1 V, IB 2 pA typ, "
+        "VOH 4.65 V min and VOL 350 mV max @ VS 5 V, IO 3 mA; §6.1 push-pull TLV703x; §6.4.1 "
+        "inputs stay high-impedance up to 7 V with VCC = 0 V."),
+    "marker_switch": Part(
+        "marker_switch", "TS12A12511DCNR", "Texas Instruments", "Package_TO_SOT_SMD:SOT-23-8",
+        "TI SCDS248E (Sep 2022): §6.3 VCC 0-12 V; §6.7 (VCC 5 V +/-10 %) Ron 12.5 ohm max "
+        "(-40..85 C), INC/INO(OFF) +/-50 nA max, VINH 2.4 V min, VINL 0.8 V max, ICC 1 uA max; "
+        "§6.6 (12 V) Ron 8 ohm max."),
+    # The plate. Passive: Adafruit's page says it is "just the plastic holder and cable
+    # assembly" -- no converter, which matters: the SmallRig-class NP-F plates carry 12 V boost
+    # converters and would bring a switcher back into the box. UNVERIFIED in two respects,
+    # both recorded in task-1-report.md: no contact/current rating is published, and the vendor
+    # names NP-F550/750/770/960 but not F970 (same footprint as the F960, thicker).
+    "npf_plate": Part(
+        "npf_plate", "2089", "Adafruit Industries", "off-board (enclosure mount, Task 7)",
+        "Adafruit product 2089 page (adafruit.com/products/2089, read 2026-12-06): holder + "
+        "cable only; tested with NP-F750, stated to fit F550/F770/F960; 4 x phi4 mm holes on "
+        "66 x 69 mm; 215 mm lead to a 2.1 mm barrel plug (cut and crimped to J1's housing). "
+        "UNVERIFIED: no current rating published; F970 not named."),
+    # Reuses J1's existing JST-PH footprint and part (gen_shook_power.py FOOTPRINT_CONN2).
+    "pack_conn": Part(
+        "pack_conn", "S2B-PH-K-S(LF)(SN)", "JST", "Connector_JST:JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal",
+        "JST PH connector catalog (ePH.pdf): Current rating 2 A AC/DC (AWG #24); Voltage rating "
+        "100 V AC/DC; Contact resistance 10 mohm max initial."),
+}
+
+# The spec's anti-goal: no new part may carry an internal oscillator or charge pump. MPN -> the
+# datasheet passage that shows it. Discrete FETs, passives and the SAB array are not listed:
+# they have no internal circuitry that could switch.
+NON_SWITCHING: dict[str, str] = {
+    "LTC4412HVIS6#TRMPBF": (
+        "4412hvfs Block Diagram: the gate is driven by a 'LINEAR GATE DRIVER AND VOLTAGE CLAMP' "
+        "from an 'internal analog controller' (Pin Functions, VIN); it drives a P-channel FET, "
+        "whose gate needs pulling below the source, so no charge pump exists or is needed; "
+        "quiescent 11 uA typ is independent of load."),
+    "TLV7032DGKR": (
+        "SLVSE13J §6.2 Functional Block Diagram: comparator, 'Bias' and 'Power-on-reset' only; "
+        "§6.1: 'consuming only 315nA' -- no oscillator."),
+    "TS12A12511DCNR": (
+        "SCDS248E §8.1/§8.2: a bidirectional SPDT switch whose 'maximum current consumption is "
+        "< 1 uA' (§6.7 ICC 1 uA max); the functional block diagram is the switch and its IN "
+        "control only -- no charge pump (single supply, rail-to-rail by CMOS pass gates)."),
+}
+
+# ---------------------------------------------------------------------------------------------
+# Rails and the existing +5V5 headroom budget (reused, not re-derived).
+# ---------------------------------------------------------------------------------------------
+V_PACK_MAX = 8.4          # 2S Li-ion full charge (spec §4.2 item 2).
+V_REF3V0 = 3.000          # +3V0REF nominal (REF3030).
+# gen_shook_power.py lines_headroom: "+5V5 = Vref*4.48 = 5.340-5.609V across either die"
+# (SLVS582L / SNVS764Q Vref min 1.192 V, max 1.252 V; R1 34.8k / R2 10.0k).
+V5V5_MIN = 5.340
+V5V5_MAX = 5.609
+
+# LP2951 dropout, the same R*I interpolation gen_shook_power.py uses ("R*I-interpolated
+# (MOSFET pass device) worst case @10mA ~=117mV"), between the two tabulated Legacy-die maxima
+# (SLVS582L Rev L / SNVS764Q Rev Q agree): 80 mV @ 100 uA, 450 mV @ 100 mA.
+_LP2951_DROPOUT_PTS = ((100e-6, 0.080), (100e-3, 0.450))
+
+
+def lp2951_dropout_v(i_a: float) -> float:
+    (i0, v0), (i1, v1) = _LP2951_DROPOUT_PTS
+    return v0 + (v1 - v0) * (i_a - i0) / (i1 - i0)
+
+
+# SW1 contact resistance: EG1218 drawing P040040 Rev C note 8, 50 mohm max.
+SW1_CONTACT_OHM = 0.050
+
+# ---------------------------------------------------------------------------------------------
+# Design load (spec §5.2): datasheet-max continuous current per IC on VBAT / +5V5 / +3V0REF,
+# keyed by MPN (count included), plus every resistive divider's current at its rail's maximum
+# (VBAT at 8.4 V). LM339 is off (its V+ is TEST_BTN, live only while TEST is held).
+# ---------------------------------------------------------------------------------------------
+LOAD_MA: dict[str, float] = {
+    # 3x, 170 uA max each: LTC1966 datasheet as tabulated in hardware/part-selection.md §3
+    # ("155 uA typ / 170 uA max").
+    "LTC1966CMS8#PBF": 3 * 0.170,
+    # 3 packages x 4 amplifiers x 170 uA: Microchip DS20001733L, DC Electrical
+    # Specifications, IQ 50/100/170 uA @ VDD 5.5 V (+5V5 reaches 5.609 V, 0.1 V past that test
+    # condition and inside the part's 6.0 V operating range).
+    "MCP6004-I/SL": 12 * 0.170,
+    # ADXL354 Rev. B Table 1 (Farnell mirror 4097455), Supply current, measurement mode,
+    # VSUPPLY: 150 uA TYP -- no maximum is published. Carried at the typical; see report.
+    "ADXL354CEZ": 0.150,
+    # REF30 SBVS032K §6.6 (REF30, the MPN the netlist carries): IQ 59 uA max -40..125 C.
+    "REF3030AIDBZR": 0.059,
+    # Ground current at the design load, interpolated linearly between SLVS582L §5.5's two
+    # tabulated Legacy-die maxima over temperature -- 140 uA @ IL 100 uA, 14 mA @ IL 100 mA --
+    # at 10 mA (not tabulated at 10 mA; the linear interpolation is the larger of the two
+    # readings a PNP pass device's beta allows).
+    "LP2951ACM/NOPB": 0.140 + (14.0 - 0.140) * (10.0 - 0.1) / (100.0 - 0.1),
+    # 2 channels x 750 nA (SLVSE13J §5.9; tabulated at VS 1.8 V only).
+    "TLV7032DGKR": 2 * 0.00075,
+    # SCDS248E §6.7 ICC 1 uA max.
+    "TS12A12511DCNR": 0.001,
+    # Powered from SENSE (the bank) during a swap. 4412hvfs IQFH 32 uA max @ 36 V -- larger
+    # than at 8.4 V, which is between the two tabulated points.
+    "LTC4412HVIS6#TRMPBF": 0.032,
+    # --- dividers (mA), each at its own rail's maximum ---
+    "divider VBAT_SENSE 698k/100k @ 8.4 V": V_PACK_MAX / (698e3 + 100e3) * 1e3,
+    "divider LDO feedback 34.8k/10.0k @ +5V5 max": V5V5_MAX / (34.8e3 + 10.0e3) * 1e3,
+    "dividers LTC1966 input bias 3x 100k/100k @ +5V5 max": 3 * V5V5_MAX / 200e3 * 1e3,
+    "divider VBIAS 10.0k/10.0k @ +3V0REF": V_REF3V0 / 20.0e3 * 1e3,
+    "divider PEDREF 11.0k/1.0k @ +3V0REF": V_REF3V0 / 12.0e3 * 1e3,
+    "dividers gauge ladder 243k/226k/210k over 100k @ +3V0REF":
+        sum(V_REF3V0 / (r + 100e3) for r in (243e3, 226e3, 210e3)) * 1e3,
+    "divider marker 23.2k/1.00k @ +3V0REF": V_REF3V0 / (23.2e3 + 1.00e3) * 1e3,
+    "divider pack-present reference 237k/174k @ +3V0REF": V_REF3V0 / (237e3 + 174e3) * 1e3,
+    "divider hold threshold 1.00M/1.00M @ +5V5 max": V5V5_MAX / 2.00e6 * 1e3,
+    # Pack side: these draw from the pack, never from the bank during a swap (the ideal diode
+    # blocks), but are counted anyway.
+    "divider pack-sense 3.01M/1.00M @ 8.4 V": V_PACK_MAX / (3.01e6 + 1.00e6) * 1e3,
+    "bleed PACK_F 100k @ 8.4 V": V_PACK_MAX / 100e3 * 1e3,
+    # Op-amp output networks: every resistor on an MCP6004 or LTC1966 output in today's netlist,
+    # each taken with the full 5.609 V across it (a bound, not an estimate): 0.757 mA. The BNC
+    # load itself (the receiver's input impedance) is not specified anywhere in this repository;
+    # the 10 mA floor below leaves room for it down to ~1.2 kohm at 5.0 V.
+    "signal-chain resistor networks on op-amp outputs (bound)": 0.757,
+}
+
+DESIGN_LOAD_FLOOR_A = 0.010  # spec §5.2: the original spec's 10 mA upper estimate is a floor.
+
+
+def design_load_a() -> float:
+    return max(sum(LOAD_MA.values()) * 1e-3, DESIGN_LOAD_FLOOR_A)
+
+
+def v_min_ldo() -> float:
+    """Lowest bank voltage at which +5V5 still regulates: the existing worst-case-high +5V5
+    target, plus the LP2951's worst-case dropout at the design load, plus SW1's contact drop.
+    Nothing else sits between the bank and the LDO input."""
+    i = design_load_a()
+    return V5V5_MAX + lp2951_dropout_v(i) + SW1_CONTACT_OHM * i
+
+
+# ---------------------------------------------------------------------------------------------
+# Battery gauge (spec §4.3): halve the VBAT_SENSE ratio, keep the ladder.
+# ---------------------------------------------------------------------------------------------
+VBAT_SENSE_R_HI = 698e3   # E96 nearest 702k (today 301k: (100+301)/100 = 4.01; 2 x 4.01 = 8.02)
+VBAT_SENSE_R_LO = 100e3
+GAUGE_LADDER_R_HI = (243e3, 226e3, 210e3)   # gen_shook_indicators.py GAUGE_CHANNELS, unchanged
+GAUGE_LADDER_R_LO = 100e3
+
+
+def gauge_thresholds_v() -> tuple[float, float, float]:
+    scale = (VBAT_SENSE_R_HI + VBAT_SENSE_R_LO) / VBAT_SENSE_R_LO
+    taps = [V_REF3V0 * GAUGE_LADDER_R_LO / (GAUGE_LADDER_R_LO + r) for r in GAUGE_LADDER_R_HI]
+    return tuple(t * scale for t in taps)  # type: ignore[return-value]
+
+
+def v_start() -> float:
+    """The swap cue: GAUGE1, read on VBAT, i.e. on the bank itself (SW1's drop is in
+    v_min_ldo). Upstream drops (ideal diode, inrush R) do not narrow the window; they only
+    mean the pack is that much higher than 7.0 V when the cue fires."""
+    return gauge_thresholds_v()[0]
+
+
+# ---------------------------------------------------------------------------------------------
+# Holdover bank (spec §5.3).
+# ---------------------------------------------------------------------------------------------
+T_HOLD_SWAP_S = 15.0
+BANK_CELLS_IN_SERIES = 4
+BANK_CELL_C_F = 1.0           # DGH105Q2R7, 1.0 F.
+BANK_CELL_ESR_OHM = 0.400     # DGH105Q2R7 DC ESR 400 mohm (catalog column, 20 C).
+BANK_CELL_ESR_EOL_FACTOR = 4.0  # DGH Life Time: "ESR < 400% of initially specified values".
+BANK_CELL_V_RATED = 2.7       # DGH 2.7 V @ +65 C (2.3 V @ +85 C).
+BANK_CELL_LEAKAGE_UA = 8.0    # DGH105Q2R7 LC 0.008 mA after 72 h.
+BANK_C_TOL = 0.10             # DGH Q tolerance -10 % / +30 % (the low side is what matters).
+BANK_AGEING = 0.30            # DGH Life Time: "Capacitance change < 30%" = end of life.
+
+
+def bank_esr_eol_ohm() -> float:
+    return BANK_CELLS_IN_SERIES * BANK_CELL_ESR_OHM * BANK_CELL_ESR_EOL_FACTOR
+
+
+def required_bank_c_f() -> float:
+    i = design_load_a()
+    return i * T_HOLD_SWAP_S / (v_start() - v_min_ldo() - i * bank_esr_eol_ohm())
+
+
+def bank_c_end_of_life_f() -> float:
+    return BANK_CELL_C_F / BANK_CELLS_IN_SERIES * (1 - BANK_C_TOL) * (1 - BANK_AGEING)
+
+
+def bank_series_v_rated() -> float:
+    return BANK_CELLS_IN_SERIES * BANK_CELL_V_RATED
+
+
+# Inrush (see PARTS["inrush"]).
+INRUSH_R_OHM = 4.7
+INRUSH_R_TOL = 0.05
+
+
+def inrush_peak_a() -> float:
+    return V_PACK_MAX / (INRUSH_R_OHM * (1 - INRUSH_R_TOL))
+
+
+def inrush_drop_v() -> float:
+    return INRUSH_R_OHM * (1 + INRUSH_R_TOL) * design_load_a()
+
+
+# ---------------------------------------------------------------------------------------------
+# Swap marker (spec §6).
+# ---------------------------------------------------------------------------------------------
+MARK_R_HI = 23.2e3
+MARK_R_LO = 1.00e3
+
+
+def mark_v() -> float:
+    return V_REF3V0 * MARK_R_LO / (MARK_R_HI + MARK_R_LO)
+
+
+# Pack-present comparator (one TLV7032 channel), inverting with positive feedback on the
+# reference side, so PACK_F's divider touches nothing but a comparator input (fault-tolerant to
+# 7 V unpowered, SLVSE13J §6.4.1) and has no path into an unpowered output while OFF:
+#   IN-  = PACK_F x R_LO/(R_HI+R_LO)
+#   IN+  = REF node: +3V0REF -> PACK_REF_R_HI -> node -> PACK_REF_R_LO -> AGND, and
+#          PACK_REF_R_FB from the output (high = pack ABSENT) to the node.
+# Rising threshold: output high, node pulled up; falling: output low.
+PACK_SENSE_R_HI = 3.01e6
+PACK_SENSE_R_LO = 1.00e6
+PACK_REF_R_HI = 237e3
+PACK_REF_R_LO = 174e3
+PACK_REF_R_FB = 4.22e6
+# Bleed so PACK_F falls promptly once the pack is gone, returned through `power_gate` (draws
+# only while SW1 is ON, so it is not OFF drain).
+PACK_BLEED_R = 100e3
+ENTRY_C_F = 1.0e-6
+ENTRY_C_TOL = 0.10
+# Current that can hold PACK_F up after the pack leaves: the LTC4412HV's VIN-pin leakage when
+# SENSE supplies power (4412hvfs ILEAK, -3 uA worst) plus the P-FET's IDSS (AO4407A, 1 uA).
+PACK_F_BACKFEED_A = 3e-6 + 1e-6
+
+
+def _pack_ref_v(v_out: float) -> float:
+    g_hi, g_lo, g_fb = 1 / PACK_REF_R_HI, 1 / PACK_REF_R_LO, 1 / PACK_REF_R_FB
+    return (V_REF3V0 * g_hi + v_out * g_fb) / (g_hi + g_lo + g_fb)
+
+
+def _pack_div() -> float:
+    return PACK_SENSE_R_LO / (PACK_SENSE_R_HI + PACK_SENSE_R_LO)
+
+
+def pack_present_rise_v(v_oh: float) -> float:
+    return _pack_ref_v(v_oh) / _pack_div()
+
+
+def pack_present_fall_v() -> float:
+    return _pack_ref_v(0.0) / _pack_div()
+
+
+# The rising threshold grows with the comparator's output-high level (= +5V5 at uA loads), so
+# it is stated at +5V5's worst-case high; the falling threshold does not depend on it.
+PACK_PRESENT_RISE_V = pack_present_rise_v(V5V5_MAX)
+PACK_PRESENT_FALL_V = pack_present_fall_v()
+
+
+def pack_f_fall_time_s() -> float:
+    """PACK_F from 8.4 V to the falling threshold after the pack leaves, worst case: entry C at
+    +10 %, the bleed in parallel with the sense divider, back-feed holding the node up."""
+    r = 1 / (1 / PACK_BLEED_R + 1 / (PACK_SENSE_R_HI + PACK_SENSE_R_LO))
+    tau = r * ENTRY_C_F * (1 + ENTRY_C_TOL)
+    v_inf = PACK_F_BACKFEED_A * r
+    return tau * math.log((V_PACK_MAX - v_inf) / (PACK_PRESENT_FALL_V - v_inf))
+
+
+# Hold timer (second TLV7032 channel). HOLD is set fast (diode) while the pack is absent and
+# discharges through HOLD_R into the low comparator output once it returns; the marker holds
+# while HOLD is above HOLD_TH (a 1:1 divider of +5V5, so the ratio, not +5V5, sets the time).
+# HOLD_C: WIMA MKS2 2.2 uF 63 VDC, tolerance code J = +/-5 % (WIMA MKS 2 datasheet, General
+# Data and part-number completion; insulation 1250 s (Mohm x uF) for C > 0.33 uF at 63 VDC).
+HOLD_R = 1.30e6
+HOLD_R_TOL = 0.01
+HOLD_C = 2.2e-6
+HOLD_C_TOL = 0.05
+HOLD_C_LEAK_OHM = 1250.0 / 2.2   # Mohm: 1250 s / 2.2 uF
+HOLD_TH_RATIO = 0.5
+HOLD_TH_R_TOL = 0.01             # two 1.00 Mohm 1 % resistors
+CMP_VIO_MAX_V = 0.008            # SLVSE13J §5.9
+CMP_VHYS_MAX_V = 0.025           # SLVSE13J §5.9
+CMP_VOH_DROP_MAX_V = 0.35        # SLVSE13J §5.9: VOH 4.65 V min @ 5 V, 3 mA (bound; load is uA)
+CMP_VOL_MAX_V = 0.35             # SLVSE13J §5.9: VOL 350 mV max @ 3 mA (bound)
+
+
+def _t_hold(r, c, vcc, v_oh_drop, v_ol, ratio, th_offset) -> float:
+    r_leak = HOLD_C_LEAK_OHM * 1e6
+    r_eff = r * r_leak / (r + r_leak)
+    v_start = vcc - v_oh_drop
+    v_final = v_ol * r_leak / (r + r_leak)
+    v_th = ratio * vcc + th_offset
+    return r_eff * c * math.log((v_start - v_final) / (v_th - v_final))
+
+
+def t_hold_s(worst: str) -> float:
+    """Marker hold after the pack-present edge, at the nominal point or at the worst corner
+    across R, C, threshold-divider tolerance, comparator offset and hysteresis, output levels
+    and +5V5 (5.340-5.609 V). Assumes the pack was absent long enough for HOLD to set fully,
+    which the set diode makes a matter of milliseconds."""
+    if worst == "nom":
+        return _t_hold(HOLD_R, HOLD_C, 0.5 * (V5V5_MIN + V5V5_MAX), 0.0, 0.0, HOLD_TH_RATIO, 0.0)
+    if worst not in ("min", "max"):
+        raise ValueError(f"worst must be 'min', 'nom' or 'max', not {worst!r}")
+    # 1:1 divider of two equal resistors at +/-t: R_lo/(R_hi+R_lo) spans (1-t)/2 .. (1+t)/2.
+    k_lo = (1 - HOLD_TH_R_TOL) / 2
+    k_hi = (1 + HOLD_TH_R_TOL) / 2
+    off = CMP_VIO_MAX_V + CMP_VHYS_MAX_V / 2
+    corners = itertools.product(
+        (HOLD_R * (1 - HOLD_R_TOL), HOLD_R * (1 + HOLD_R_TOL)),
+        (HOLD_C * (1 - HOLD_C_TOL), HOLD_C * (1 + HOLD_C_TOL)),
+        (V5V5_MIN, V5V5_MAX),
+        (0.0, CMP_VOH_DROP_MAX_V),
+        (0.0, CMP_VOL_MAX_V),
+        (k_lo, k_hi),
+        (-off, off),
+    )
+    ts = [_t_hold(*c) for c in corners]
+    return min(ts) if worst == "min" else max(ts)
+
+
+# ---------------------------------------------------------------------------------------------
+# OFF-state drain (spec §4.2): standing current from a seated pack with SW1 OFF, per role.
+# ---------------------------------------------------------------------------------------------
+OFF_DRAIN_UA: dict[str, float] = {
+    # SMAJ11A IR 1.0 uA max at VRWM 11 V; at 8.4 V it can only be less.
+    "tvs": 1.0,
+    # 1 uF x 500 ohm*F insulation = 500 Mohm, at 8.4 V.
+    "entry_c": V_PACK_MAX / 500e6 * 1e6,
+    # The string passes one cell's leakage: DGH105Q2R7 LC 8 uA max after 72 h (at rated V).
+    "bank_cell": BANK_CELL_LEAKAGE_UA,
+    # ALD810025 at 2.1 V/cell: 0.0001 uA typ per device at VIN 2.10 V; no maximum is tabulated
+    # there. Its own 100 mV/decade slope from Vt min 2.48 V, moved -2.2 mV/C up to 65 C, gives
+    # ~1.3 nA per device; carried as 0.1 uA for the four (a ~20x margin), labelled a bound.
+    "bank_balance": 0.1,
+    # Unswitched divider into the comparator input.
+    "pack_sense": V_PACK_MAX / (PACK_SENSE_R_HI + PACK_SENSE_R_LO) * 1e6,
+    # BSS138 IDSS 0.5 uA max @ 50 V: bounds everything returned through it while OFF -- the
+    # LTC4412HV's supply (its GND and CTL) and the PACK_F bleed.
+    "power_gate": 0.5,
+    # Returned through power_gate: counted there, not twice.
+    "ideal_diode": 0.0,
+    # SW1 open with the bank on one side: 8.4 V across 100 Mohm min insulation.
+    "sw1": V_PACK_MAX / 100e6 * 1e6,
+}
+
+OFF_DRAIN_LIMIT_UA = 20.0
+
+
+def off_drain_ua() -> float:
+    return sum(OFF_DRAIN_UA.values())
+
+
+if __name__ == "__main__":  # a readable dump of the whole budget
+    print(f"design load        {design_load_a()*1e3:.3f} mA (sum {sum(LOAD_MA.values()):.3f} mA)")
+    print(f"V_min_LDO          {v_min_ldo():.4f} V")
+    print(f"gauge thresholds   {', '.join(f'{v:.4f}' for v in gauge_thresholds_v())} V")
+    print(f"required bank C    {required_bank_c_f():.4f} F; end-of-life {bank_c_end_of_life_f():.4f} F")
+    print(f"inrush peak        {inrush_peak_a():.3f} A; drop {inrush_drop_v()*1e3:.1f} mV")
+    print(f"OFF drain          {off_drain_ua():.3f} uA")
+    print(f"marker             {mark_v()*1e3:.2f} mV")
+    print(f"pack present       rise {PACK_PRESENT_RISE_V:.4f} V (at +5V5 min "
+          f"{pack_present_rise_v(V5V5_MIN):.4f}), fall {PACK_PRESENT_FALL_V:.4f} V; "
+          f"PACK_F fall {pack_f_fall_time_s()*1e3:.1f} ms")
+    print(f"hold               {t_hold_s('min'):.3f} / {t_hold_s('nom'):.3f} / {t_hold_s('max'):.3f} s")
