@@ -19,23 +19,10 @@ from enclosure.gen_enclosure import (  # noqa: E402
     PILLAR_NECK_H_MM,
     U5_BODY_HALFWIDTH_MM,
     U5_BODY_MAX_HEIGHT_MM,
-    BAY_D_MM,
-    BAY_W_MM,
-    CELL_D_MM,
-    CELL_L_MM,
-    USB_APERTURE_WALL_MM,
-    USB_BOSS_PROJ_MM,
-    USB_C_PLUG_H_MM,
-    USB_C_PLUG_W_MM,
-    USB_PORT_CENTRE_Z_MM,
-    USB_RECESS_DEPTH_MM,
-    USB_RECESS_H_MM,
-    USB_RECESS_W_MM,
     LID_OPENINGS,
     board_xy,
     board_xy_all,
     build_base,
-    build_battery_hatch,
     build_lid,
     boss_centres,
     sensor_clamp_centre,
@@ -80,40 +67,387 @@ def test_bosses_do_not_overlap_each_other():
             assert d > BOSS_D_MM, f"bosses at ({ax},{ay}) and ({bx},{by}) overlap"
 
 
+# ---------------------------------------------------------------------------------------
+# NP-F power, plan Task 7 (2026-12-06): the 18650 bay, its hatch and the USB-C port are
+# gone, and an external NP-F plate is mounted on a wing of the base. These tests replace the
+# six that were `xfail(strict=True, reason="Task 7: enclosure rework")` -- see
+# enclosure/README.md, "NP-F power", for which were retired and which re-pointed.
+# ---------------------------------------------------------------------------------------
+
+
+def _slab(x0, x1, y0, y1, z0, z1):
+    """An axis-aligned box from explicit extents, as a solid."""
+    with build123d.BuildPart() as part:
+        with build123d.Locations(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)):
+            build123d.Box(x1 - x0, y1 - y0, z1 - z0)
+    return part.part
+
+
+def test_the_18650_bay_hatch_and_usb_port_are_gone():
+    """Spec Sec.7: removed, not merely unused. A constant left behind is how a later task
+    re-grows a feature nobody asked for, so the names themselves must be gone."""
+    import enclosure.gen_enclosure as g
+
+    leftovers = sorted(
+        n for n in dir(g)
+        if n.startswith(("BAY_", "CELL_", "HATCH_", "USB_"))
+        or n in ("build_battery_hatch", "usb_port_board_x")
+    )
+    assert not leftovers, f"removed features still defined: {leftovers}"
+    fps = {o.footprint_id for o in LID_OPENINGS}
+    assert "LED_THT:LED_D5.0mm" not in fps, "the USB-CONNECTED indicator's opening is still cut"
+
+
 @pytest.mark.committed_board
-@pytest.mark.xfail(strict=True, reason="Task 7: enclosure rework")
-def test_base_encloses_the_board_with_wall_clearance():
-    """Board plus one wall on every side -- and nothing else except two named features.
+def test_shell_returns_to_the_board_footprint_in_y():
+    """No bay: the shell body is the board plus one wall each side in Y, exactly.
 
-    Widened twice on 2026-08-15, deliberately and narrowly both times, because this
-    assertion earns its keep by being exact. It read `h + 2 * WALL_MM` and correctly caught
-    the USB-C surround; it then caught the battery bay. Neither time was the fix to loosen
-    the tolerance, which would stop it noticing any OTHER unintended growth. Instead each
-    feature allowed to exceed the envelope is named, sized from its own constants, and
-    pinned to the face it belongs on:
-
-      +Y   `USB_BOSS_PROJ_MM`   the Sec.5.4 port surround (a recess does not fit in WALL_MM)
-      -Y   `BAY_D_MM + WALL_MM` the battery bay and its outer wall
-
-    So a surround on the wrong wall, a bay on the wrong side, a second one anywhere, or any
-    growth in X at all still fails. X is asserted unchanged on purpose: the cell lies along
-    X inside the bay precisely so the shell does not have to grow in that direction.
+    The cavity has always been the board's own outline (zero clearance -- the board is
+    located by its four bolts, not by the walls), so "board + 2 x (wall + clearance)" is
+    `h + 2 * WALL_MM` here. Checked on the FLOOR slab (z 0..WALL_MM) so the two features
+    that are allowed outside the envelope cannot hide a third: the plate wing on +X, and the
+    pack-lead saddle on the wall in front of `J1`. Each of those is then pinned, separately,
+    to the face it belongs on -- the same discipline the test this replaces held for the
+    USB surround and the bay.
     """
-    bb = build_base().bounding_box()
+    from enclosure.gen_enclosure import (
+        BUSHING_D_MM, PACK_SADDLE_L_MM, PLATE_WING_T_MM, board_to_part, pack_entry_board_xy,
+    )
+
+    base = build_base()
     w, h = BOARD_OUTLINE_MM
-    assert bb.size.X == pytest.approx(w + 2 * WALL_MM, abs=0.01), (
-        "the shell grew in X -- the battery bay is meant to extend it in -Y only"
+    ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
+
+    floor = shape_volume(base.intersect(_slab(-ow / 2, ow / 2, -200, 200, 0.0, WALL_MM)))
+    assert floor == pytest.approx(ow * oh * WALL_MM - 4 * math.pi * (BUSHING_D_MM / 2) ** 2 * WALL_MM,
+                                  rel=1e-6), (
+        "the floor is not exactly the board plus one wall all round (less the four bushing "
+        "bores) -- the shell has grown in X or Y beyond the board's own footprint"
     )
-    assert bb.size.Y == pytest.approx(
-        h + 2 * WALL_MM + USB_BOSS_PROJ_MM + BAY_D_MM + WALL_MM, abs=0.01
+    shell = base.intersect(_slab(-ow / 2, ow / 2, -200, 200, 0.0, 400))
+    bb = build123d.Compound(list(shell)).bounding_box()
+    # The saddle sits on the wall the pack lead enters, i.e. the board edge J1 faces.
+    _x, y_entry = board_to_part(*pack_entry_board_xy())
+    if y_entry > 0:
+        assert bb.max.Y == pytest.approx(oh / 2 + PACK_SADDLE_L_MM, abs=0.01)
+        assert bb.min.Y == pytest.approx(-oh / 2, abs=0.01), "the -Y face grew: a bay is back"
+    else:
+        assert bb.min.Y == pytest.approx(-oh / 2 - PACK_SADDLE_L_MM, abs=0.01)
+        assert bb.max.Y == pytest.approx(oh / 2, abs=0.01), "the +Y face grew: a bay is back"
+    full = base.bounding_box()
+    assert full.min.X == pytest.approx(-ow / 2, abs=0.01), "the -X face grew"
+    assert full.max.X == pytest.approx(ow / 2 + PLATE_WING_T_MM, abs=0.01), (
+        "the +X face is not the wall plus the plate wing"
     )
-    # Each departure on the face it belongs on, checked separately -- the total above would
-    # be satisfied by the two swapping sides, which would put the USB-C port inside the bay.
-    assert bb.max.Y == pytest.approx(h / 2 + WALL_MM + USB_BOSS_PROJ_MM, abs=0.01), (
-        "the +Y face is not the wall plus the USB-C surround"
+
+
+def test_part_heights_cover_every_footprint_on_the_board():
+    """INNER_H_MM is only as good as the survey behind it. Every footprint on the committed
+    board must have a height with a stated source, or a new tall part could arrive and the
+    cavity would not know."""
+    from enclosure.gen_enclosure import BOARD_PATH, PART_HEIGHTS_MM
+
+    on_board = set(re.findall(r'\(footprint "([^"]+)"', BOARD_PATH.read_text()))
+    missing = sorted(on_board - set(PART_HEIGHTS_MM))
+    assert not missing, f"no sourced height for: {missing}"
+    for fp, (height, source) in PART_HEIGHTS_MM.items():
+        assert height >= 0.0 and source.strip(), f"{fp}: height without a source"
+
+
+def test_inner_height_is_set_by_the_tallest_remaining_part():
+    """INNER_H_MM == board top + the tallest part the flat lid has to clear + the clearance
+    Task 12d gave the binding part (LID_CLEARANCE_MM, 0.20 mm).
+
+    The bank cells are the tallest part on the board (15.5 mm, CDE DGH L1 = L + alpha) but
+    they sit under a relief pocket in the lid rather than setting the cavity: raising the
+    whole cavity for them would sink the BNC's barrel 1.8 mm further below the lid, and the
+    BNC is already the marginal mating problem on this box (README.md, "What the BNC still
+    needs"). So the flat-lid bound is the tallest part NOT under a relief -- the BNC -- and
+    the relieved parts are checked against the pocket ceiling instead (both here, and in
+    the produced solid by test_every_part_clears_the_seated_lid).
+    """
+    from enclosure.gen_enclosure import (
+        BANK_CELL_FOOTPRINT, BANK_CELL_H_MM, BANK_RELIEF_DEPTH_MM, LID_CLEARANCE_MM,
+        LID_DISH_FLOOR_MM, PART_HEIGHTS_MM,
     )
-    assert bb.min.Y == pytest.approx(-(h / 2 + WALL_MM + BAY_D_MM + WALL_MM), abs=0.01), (
-        "the -Y face is not the wall plus the battery bay and its own outer wall"
+
+    board_top = BOSS_H_MM + BOARD_THICKNESS_MM
+    flat = {fp: hgt for fp, (hgt, _s) in PART_HEIGHTS_MM.items() if fp != BANK_CELL_FOOTPRINT}
+    binding = max(flat, key=flat.get)
+    assert binding == "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
+    assert INNER_H_MM == pytest.approx(board_top + flat[binding] + LID_CLEARANCE_MM, abs=1e-9)
+    # The relieved part clears its pocket by the same rule, and the pocket leaves at least
+    # the dish floor's own 1.0 mm of lid.
+    assert PART_HEIGHTS_MM[BANK_CELL_FOOTPRINT][0] == BANK_CELL_H_MM
+    assert INNER_H_MM + BANK_RELIEF_DEPTH_MM == pytest.approx(
+        board_top + BANK_CELL_H_MM + LID_CLEARANCE_MM, abs=1e-9)
+    assert WALL_MM - BANK_RELIEF_DEPTH_MM >= LID_DISH_FLOOR_MM - 1e-9
+
+
+@pytest.mark.committed_board
+def test_every_part_clears_the_seated_lid():
+    """The produced solid, not the arithmetic: every placed part, as a block of its own
+    courtyard (a cylinder for the round bank cells) standing its surveyed height plus
+    LID_CLEARANCE_MM above the board, must find no lid material above the lid's underside.
+    The clamp pillar hangs below the underside by design and is checked by its own tests;
+    this one is about the lid plate, its relief pocket and its openings."""
+    from hardware.gen.kicad_pcb import (
+        _child_at, _find_balanced, _REF_PROP_RE, _split_children, place_point,
+    )
+    from hardware.gen.gen_shook_pcb import local_courtyard
+    from enclosure.gen_enclosure import (
+        BANK_CELL_CENTRE_LOCAL_MM, BANK_CELL_D_MAX_MM, BANK_CELL_FOOTPRINT, BOARD_PATH,
+        LID_CLEARANCE_MM, PART_HEIGHTS_MM, board_to_part,
+    )
+
+    # Lid frame: z = 0 is its underside; the board's top face is this far below it.
+    board_top = -(INNER_H_MM - BOSS_H_MM - BOARD_THICKNESS_MM)
+    lid = build_lid()
+
+    text = BOARD_PATH.read_text()
+    fouled = []
+    for m in re.finditer(r'\(footprint "([^"]+)"', text):
+        fp = m.group(1)
+        block = _find_balanced(text, m.start())
+        children = _split_children(block)
+        ref = next(_REF_PROP_RE.match(c).group(1) for c in children if _REF_PROP_RE.match(c))
+        fx, fy, rot = _child_at(next(c for c in children if c.startswith("(at ")))
+        top = board_top + PART_HEIGHTS_MM[fp][0] + LID_CLEARANCE_MM
+        if top <= 0.0:
+            continue  # cannot reach the underside at all
+        if fp == BANK_CELL_FOOTPRINT:
+            cx, cy = board_to_part(*place_point(fx, fy, rot, *BANK_CELL_CENTRE_LOCAL_MM))
+            with build123d.BuildPart() as env:
+                with build123d.Locations((cx, cy, 0.0)):
+                    build123d.Cylinder(BANK_CELL_D_MAX_MM / 2, top,
+                                       align=(build123d.Align.CENTER, build123d.Align.CENTER,
+                                              build123d.Align.MIN))
+            env = env.part
+        else:
+            lib, mod = fp.split(":", 1)
+            x0, y0, x1, y1 = local_courtyard(lib, mod)
+            pts = [board_to_part(*place_point(fx, fy, rot, a, b))
+                   for a in (x0, x1) for b in (y0, y1)]
+            env = _slab(min(p[0] for p in pts), max(p[0] for p in pts),
+                        min(p[1] for p in pts), max(p[1] for p in pts), 0.0, top)
+        # Only the part's envelope ABOVE the lid's underside (z >= 0): below it hangs the
+        # clamp pillar, which is meant to reach the board.
+        v = shape_volume(lid.intersect(env))
+        if v > 1e-6:
+            fouled.append(f"{ref} ({fp}): {v:.3f} mm^3 of lid within {LID_CLEARANCE_MM} mm")
+    assert not fouled, "parts that do not clear the seated lid:\n  " + "\n  ".join(fouled)
+
+
+# ---------------------------------------------------------------------------------------
+# The NP-F plate (spec Sec.7). Adafruit 2089 on a wing of the base's +X wall; see
+# PLATE_FACE's own comment for why that face and not the lid top.
+# ---------------------------------------------------------------------------------------
+
+
+def _lid_top_z() -> float:
+    return WALL_MM + INNER_H_MM + WALL_MM
+
+
+@pytest.mark.committed_board
+def test_npf_plate_mount_does_not_cover_any_lid_opening():
+    """Spec Sec.7: the plate must not cover or block J3 (now J2, the BNC), SW1, SW2, RV1 or
+    any indicator. Every lid opening's access column -- its dish (or its bore, where it has
+    no dish), from the lid's top face straight up past the top of everything -- must miss
+    the wing, the plate and the largest pack's keep-clear volume, all three as produced
+    solids."""
+    from enclosure.gen_enclosure import (
+        board_to_part, build_npf_plate_mount, lid_opening_features, npf_keepout,
+    )
+
+    obstacles = [("wing", build_npf_plate_mount()), ("plate + NP-F970", npf_keepout())]
+    z0 = _lid_top_z()
+    z1 = max(o.bounding_box().max.Z for _n, o in obstacles) + 10.0
+    hits = []
+    for opening, (bx, by, _ang) in lid_opening_features():
+        px, py = board_to_part(bx, by)
+        reach = max(opening.dish_d, opening.bore_l, opening.bore_w) / 2
+        with build123d.BuildPart() as col:
+            with build123d.Locations((px, py, z0)):
+                build123d.Cylinder(reach, z1 - z0, align=(build123d.Align.CENTER,
+                                   build123d.Align.CENTER, build123d.Align.MIN))
+        for name, solid in obstacles:
+            v = shape_volume(solid.intersect(col.part))
+            if v > 1e-6:
+                hits.append(f"{opening.purpose}: {v:.2f} mm^3 of {name} over it")
+    assert not hits, "the plate mount covers lid openings:\n  " + "\n  ".join(hits)
+
+
+def test_npf_plate_is_not_on_the_chair_mounting_face():
+    """The base's underside (z = 0) bolts to the chair bracket, whose extent the repository
+    does not know (spec Sec.7.3 leaves the bracket to the owner; README.md, "The bolted
+    joint, resolved"). So the only thing the repository can promise is that no part of the
+    plate, its wing or the largest pack reaches the chair face's plane -- and that the
+    plate is on a side face, not the underside."""
+    from enclosure.gen_enclosure import PLATE_FACE, build_npf_plate_mount, npf_keepout
+
+    assert PLATE_FACE in ("+X", "-X", "+Y", "-Y", "+Z"), PLATE_FACE
+    assert PLATE_FACE != "-Z"
+    assert build_npf_plate_mount().bounding_box().min.Z >= -1e-9, (
+        "the plate wing reaches below the chair-mounting face"
+    )
+    keep = npf_keepout().bounding_box()
+    assert keep.min.Z > 0.0, (
+        f"the plate/pack keep-clear volume reaches z={keep.min.Z:.2f}, at or below the chair "
+        f"face -- the largest pack would meet the bracket"
+    )
+
+
+def test_the_pack_envelope_is_the_largest_published_np_f970():
+    """PACK_ENVELOPE_MAX_MM is the max across the sources read, per axis -- not one vendor's
+    nominal -- and the keep-clear volume holds it standing off the plate."""
+    from enclosure.gen_enclosure import (
+        PACK_ENVELOPE_MAX_MM, PLATE_ENVELOPE_MM, PLATE_L_MM, PLATE_T_MM, PLATE_W_MM,
+        npf_keepout,
+    )
+
+    length, width, height = PACK_ENVELOPE_MAX_MM
+    assert (length, width, height) == (70.8, 39.3, 60.0)
+    assert PLATE_ENVELOPE_MM == max(PLATE_W_MM, PLATE_L_MM)
+    assert max(length, width) <= PLATE_ENVELOPE_MM
+    bb = npf_keepout().bounding_box()
+    assert bb.size.X == pytest.approx(PLATE_T_MM + height, abs=1e-6)
+    assert bb.size.Y == pytest.approx(PLATE_ENVELOPE_MM, abs=1e-6)
+    assert bb.size.Z == pytest.approx(PLATE_ENVELOPE_MM, abs=1e-6)
+
+
+def test_the_plate_holes_are_on_the_published_pattern_and_reachable():
+    """Four holes on the 66 x 69 mm pattern Adafruit publishes, through the wing, with the
+    nut side of every one ABOVE the seated lid -- a nut that can only be reached by taking
+    the lid off would make every plate swap a clamp-pillar re-seat."""
+    from enclosure.gen_enclosure import (
+        PLATE_HOLE_PITCH_MM, PLATE_HOLES, PLATE_SCREW_CLEARANCE_D_MM, PLATE_WASHER_OD_MM,
+        PLATE_WING_T_MM, build_npf_plate_mount,
+    )
+
+    ys = sorted({round(y, 6) for y, _z in PLATE_HOLES})
+    zs = sorted({round(z, 6) for _y, z in PLATE_HOLES})
+    assert len(PLATE_HOLES) == 4 and len(ys) == 2 and len(zs) == 2
+    assert sorted([ys[1] - ys[0], zs[1] - zs[0]]) == sorted(PLATE_HOLE_PITCH_MM)
+    assert zs[0] - PLATE_WASHER_OD_MM / 2 > _lid_top_z(), (
+        "the lowest hole's washer lands on the lid -- its nut is not reachable with the lid on"
+    )
+    wing = build_npf_plate_mount()
+    ow = BOARD_OUTLINE_MM[0] + 2 * WALL_MM
+    for y, z in PLATE_HOLES:
+        with build123d.BuildPart() as rod:
+            with build123d.Locations(build123d.Location(
+                    (ow / 2 + PLATE_WING_T_MM / 2, y, z), (0, 90, 0))):
+                build123d.Cylinder(PLATE_SCREW_CLEARANCE_D_MM / 2 - 0.05,
+                                   PLATE_WING_T_MM + 2.0)
+        assert shape_volume(wing.intersect(rod.part)) == pytest.approx(0.0, abs=1e-6), (
+            f"hole at (y={y}, z={z}) is not open through the wing"
+        )
+
+
+@pytest.mark.committed_board
+def test_pack_insertion_loads_the_base_not_the_lid():
+    """Spec Sec.7: pack insertion must not disturb the lid's clamp-pillar preload. The plate
+    is fastened to the BASE, and the seated lid must not touch the wing anywhere -- so a
+    pack pushed onto the plate has no load path into the lid at all."""
+    from enclosure.gen_enclosure import build_npf_plate_mount
+
+    seated_lid = build_lid().moved(build123d.Location((0, 0, WALL_MM + INNER_H_MM)))
+    wing = build_npf_plate_mount()
+    assert shape_volume(seated_lid.intersect(wing)) == pytest.approx(0.0, abs=1e-9)
+    # ...and not even face-to-face: the wing stands off the lid's edge by a printed gap.
+    lid_bb = seated_lid.bounding_box()
+    wing_above = wing.intersect(_slab(-500, 500, -500, 500, WALL_MM + INNER_H_MM + 0.01, 500))
+    gap = build123d.Compound(list(wing_above)).bounding_box().min.X - lid_bb.max.X
+    assert gap >= 2 * FORM4B_PRINT_TOLERANCE_MM - 1e-9, (
+        f"the wing is {gap:.3f} mm from the lid's edge -- a print-tolerance rub would let a "
+        f"pack push on the lid"
+    )
+
+
+# ---------------------------------------------------------------------------------------
+# The pack lead's entry. J1 (the JST-PH side-entry header) faces the board edge, and its
+# mated PHR-2 housing reaches past that edge into the wall (JST ePH catalogue, "(9.6)" from
+# the pad row), so the lead enters in front of J1 -- not anywhere the generator likes.
+# ---------------------------------------------------------------------------------------
+
+
+@pytest.mark.committed_board
+def test_cable_entry_has_strain_relief():
+    """The plate lead is the box's only external conductor besides the BNC. It enters through
+    an aperture the PHR-2 housing passes, and outside the wall it lies on a SADDLE with a
+    cable-tie tunnel under it -- not a bare hole -- so a tug on the lead loads the saddle,
+    not J1's solder joints."""
+    from enclosure.gen_enclosure import (
+        CABLE_ENTRY_D_MM, PACK_APERTURE_H_MM, PACK_SADDLE_L_MM, PHR2_H_MM, PHR2_W_MM,
+        TIE_T_MM, TIE_W_MM, board_to_part, pack_entry_board_xy, pack_saddle_frame,
+    )
+
+    base = build_base()
+    w, h = BOARD_OUTLINE_MM
+    oh = h + 2 * WALL_MM
+    floor_z = WALL_MM + BOSS_H_MM + BOARD_THICKNESS_MM
+    ex, ey = board_to_part(*pack_entry_board_xy())
+    s = 1.0 if ey > 0 else -1.0
+    inner, outer = s * h / 2, s * oh / 2
+
+    def solid_in(x0, x1, ya, yb, z0, z1):
+        return shape_volume(base.intersect(_slab(x0, x1, min(ya, yb), max(ya, yb), z0, z1)))
+
+    # 1. The housing passes the wall: a PHR-2 section, through the full wall, is open.
+    assert solid_in(ex - PHR2_W_MM / 2, ex + PHR2_W_MM / 2, inner - 0.5, outer + 0.01,
+                    floor_z + 0.01, floor_z + PHR2_H_MM) == pytest.approx(0.0, abs=1e-6)
+    # ...and the aperture is no bigger than the entry it is: wall stands just above it.
+    assert solid_in(ex - 1, ex + 1, inner + 0.1 * s, outer - 0.1 * s,
+                    floor_z + PACK_APERTURE_H_MM + 0.2, floor_z + PACK_APERTURE_H_MM + 1.0) > 0
+    assert CABLE_ENTRY_D_MM >= PHR2_W_MM
+    # 2. A saddle stands outside the wall under the lead: material below the channel floor.
+    y_out = outer + s * PACK_SADDLE_L_MM
+    assert solid_in(ex - 1, ex + 1, outer + 0.1 * s, y_out - 0.1 * s,
+                    floor_z - 1.0, floor_z - 0.1) > 0, "no saddle under the lead: a bare hole"
+    # 3. A cable-tie tunnel runs right through it, across the lead, under a skin.
+    t = pack_saddle_frame()
+    assert solid_in(t["x0"] - 1, t["x1"] + 1, t["tunnel_y0"] + 0.05 * s,
+                    t["tunnel_y1"] - 0.05 * s, t["tunnel_z0"] + 0.05,
+                    t["tunnel_z1"] - 0.05) == pytest.approx(0.0, abs=1e-6), (
+        "the tie tunnel is blocked"
+    )
+    assert abs(t["tunnel_y1"] - t["tunnel_y0"]) >= TIE_W_MM
+    assert t["tunnel_z1"] - t["tunnel_z0"] >= TIE_T_MM
+    assert solid_in(ex - 1, ex + 1, t["tunnel_y0"], t["tunnel_y1"],
+                    t["tunnel_z1"] + 0.05, floor_z - 0.05) > 0, (
+        "no skin between the tie tunnel and the lead: the tie would cut into nothing"
+    )
+
+
+@pytest.mark.committed_board
+def test_the_plate_lead_reaches_the_cable_entry():
+    """215 mm of lead (Adafruit 2089) must get from the plate to J1. The lead's exit point
+    on the plate is not published, but the plate fits its 66 x 69 pattern in four
+    rotations, so at assembly its exit can always be put in the quadrant of the plate
+    nearest the entry. Worst point of that quadrant, routed square (Manhattan) around the
+    wing's edge, plus the length inside the wall to J1's contacts, must fit -- a necessary
+    check, not a sufficient one; README.md records it as a first-article fit."""
+    from enclosure.gen_enclosure import (
+        PACK_SADDLE_L_MM, PHR2_L_MM, PLATE_ENVELOPE_MM, PLATE_LEAD_L_MM, PLATE_T_MM,
+        PLATE_WING_T_MM, board_to_part, npf_keepout, pack_entry_board_xy,
+    )
+
+    w, h = BOARD_OUTLINE_MM
+    ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
+    ex, ey = board_to_part(*pack_entry_board_xy())
+    s = 1.0 if ey > 0 else -1.0
+    entry = (ex, s * (oh / 2 + PACK_SADDLE_L_MM), WALL_MM + BOSS_H_MM + BOARD_THICKNESS_MM)
+    keep = npf_keepout().bounding_box()
+    zc = (keep.min.Z + keep.max.Z) / 2
+    x_face = ow / 2 + PLATE_WING_T_MM + PLATE_T_MM
+    # Nearest quadrant: the half of the plate on the entry's side, the lower half.
+    far = (x_face, 0.0, zc)
+    edge = s * PLATE_ENVELOPE_MM / 2          # round the wing's edge
+    route = (abs(edge - entry[1]) + abs(far[0] - entry[0]) + abs(far[1] - edge)
+             + abs(far[2] - entry[2]))
+    inside = PACK_SADDLE_L_MM + WALL_MM + PHR2_L_MM
+    assert route + inside <= PLATE_LEAD_L_MM, (
+        f"{route:.1f} mm outside + {inside:.1f} mm inside > {PLATE_LEAD_L_MM} mm of lead"
     )
 
 
@@ -277,75 +611,48 @@ def test_lid_pillar_is_longer_than_the_bare_nominal_gap_by_the_interference():
 
 
 @pytest.mark.committed_board
-def test_fat_stage_clears_the_real_neighbours_c15_and_c16():
-    """Nothing before this test bounded the FAT stage's own clearance to real board
-    neighbours. Reads the real, committed hardware/shook/shook.kicad_pcb -- the same
-    footprint_courtyard()/place_point() technique Task 12b's own neighbour survey used
-    (hardware/gen/kicad_pcb.py), not a hand-typed literal -- and fails if the fat
-    stage's own radius (or the pillar's own position) ever reaches into either
-    capacitor's real courtyard. C15/C16 are the nearest real parts to the pillar
-    (11.375mm and 11.442mm from sensor_clamp_centre() respectively, per the module
-    docstring's own neighbour survey); every other named sensor-corner part sits
-    farther out, so these two are the binding case.
+def test_fat_stage_clears_every_real_neighbour():
+    """Nothing before Task 12c bounded the FAT stage's own clearance to real board
+    neighbours. This test used to check `C15`/`C16` by designator -- the tall box-film
+    filter caps nearest the pillar on the Phase 3 board. NP-F power's regeneration (Task 6)
+    renumbered them: `C15`/`C16` are now 0603s on the far side of the board, so the old test
+    went on passing while checking nothing near the pillar. Re-pointed at NP-F Task 7 to
+    every placed courtyard except the two the pillar sits over by design -- `U5` (under the
+    NECK, bounded axially by test_fat_neck_step_clears_u5s_real_package_height) and the
+    mounting hole the boss itself fills -- read back from the committed board with
+    footprint_courtyard()/place_point() and the circular-courtyard correction.
     """
-    # Local import: only this test needs the raw-file-parsing internals below; every
-    # other test in this file only needs the two PUBLIC functions the module documents
-    # (footprint_courtyard, place_point).
     from hardware.gen.kicad_pcb import (
         _child_at,
         _find_balanced,
         _REF_PROP_RE,
         _split_children,
-        footprint_courtyard,
         place_point,
     )
+    from hardware.gen.gen_shook_pcb import local_courtyard
 
     pcb_text = (REPO_ROOT / "hardware/shook/shook.kicad_pcb").read_text()
-    fp_head_re = re.compile(r'\(footprint\s+"([^"]+)"')
-
-    def placed_courtyard(ref: str) -> tuple[float, float, float, float]:
-        """ref's absolute courtyard box, read back from the real committed board --
-        the footprint's own (at ...) placement, rotated onto its library courtyard's
-        corners (footprint_courtyard() + place_point(), both from hardware/gen/
-        kicad_pcb.py), not a coordinate typed by hand anywhere in this file."""
-        for m in re.finditer(r'\(footprint "', pcb_text):
-            block = _find_balanced(pcb_text, m.start())
-            children = _split_children(block)
-            this_ref = None
-            for child in children:
-                rm = _REF_PROP_RE.match(child)
-                if rm:
-                    this_ref = rm.group(1)
-                    break
-            if this_ref != ref:
-                continue
-            libname, modname = fp_head_re.match(block).group(1).split(":", 1)
-            at_child = next(c for c in children if c.startswith("(at "))
-            fx, fy, rot = _child_at(at_child)
-            crtyd = footprint_courtyard(libname, modname)
-            assert crtyd, f"{ref} ({libname}:{modname}) draws no courtyard"
-            cx0, cy0, cx1, cy1 = crtyd
-            corners = [
-                place_point(fx, fy, rot, x, y) for x in (cx0, cx1) for y in (cy0, cy1)
-            ]
-            return (
-                min(c[0] for c in corners), min(c[1] for c in corners),
-                max(c[0] for c in corners), max(c[1] for c in corners),
-            )
-        raise AssertionError(f"{ref!r} not found as a placed footprint on the board")
-
     cx, cy = sensor_clamp_centre()
     fat_r = PILLAR_FAT_D_MM / 2
-    for ref in ("C15", "C16"):
-        x0, y0, x1, y1 = placed_courtyard(ref)
-        dx = max(x0 - cx, 0.0, cx - x1)
-        dy = max(y0 - cy, 0.0, cy - y1)
-        dist = math.hypot(dx, dy)
-        assert dist > fat_r, (
-            f"the fat stage (radius {fat_r}mm) reaches into {ref}'s real courtyard "
-            f"({dist:.4f}mm clear, needs > {fat_r}mm) -- PILLAR_FAT_D_MM has grown too "
-            f"large, or the pillar's own position has drifted, for this neighbour"
+    checked = 0
+    for m in re.finditer(r'\(footprint "([^"]+)"', pcb_text):
+        block = _find_balanced(pcb_text, m.start())
+        children = _split_children(block)
+        ref = next(_REF_PROP_RE.match(c).group(1) for c in children if _REF_PROP_RE.match(c))
+        fx, fy, rot = _child_at(next(c for c in children if c.startswith("(at ")))
+        if (fx, fy) == ACC_XY_MM:
+            continue  # U5 itself, and H1 -- the boss's own hole, concentric with it
+        lib, mod = m.group(1).split(":", 1)
+        x0, y0, x1, y1 = local_courtyard(lib, mod)
+        pts = [place_point(fx, fy, rot, a, b) for a in (x0, x1) for b in (y0, y1)]
+        dx = max(min(p[0] for p in pts) - cx, 0.0, cx - max(p[0] for p in pts))
+        dy = max(min(p[1] for p in pts) - cy, 0.0, cy - max(p[1] for p in pts))
+        assert math.hypot(dx, dy) > fat_r, (
+            f"the fat stage (radius {fat_r} mm) reaches into {ref}'s courtyard "
+            f"({math.hypot(dx, dy):.3f} mm clear)"
         )
+        checked += 1
+    assert checked > 100, f"only {checked} footprints checked -- the parser found too few"
 
 
 # ---------------------------------------------------------------------------------------
@@ -525,334 +832,169 @@ def test_fat_neck_step_clears_u5s_real_package_height():
     )
 
 
-def _j2_board_xy() -> tuple[float, float]:
-    """`J2`'s placed origin, read out of the committed board by its own footprint id.
-
-    Read rather than typed for the same reason `boss_centres()` returns `BOLT_XY_MM`
-    verbatim: a second, locally-typed copy of a coordinate the board owns is exactly how
-    the two drift apart with nothing saying so. `J2` has already moved once (design-review
-    row 14), and `enclosure/README.md` carried `J3`'s pre-move coordinate for a while
-    without anything noticing.
-
-    Keyed on the USB-C receptacle's own footprint id, not the string `"J2"`, for the same
-    reason `board_xy_all()` replaced every other by-designator lookup in this generator
-    (Task 8b -- see that function's own docstring). Deliberately independent of
-    `board_xy_all()`/`usb_port_board_x()` rather than calling either: this helper re-derives
-    the position from the raw board text so a bug shared between the test and the code under
-    test would not cancel out, the same discipline `board_xy()` vs. the production resolver
-    already kept before this task.
-    """
-    text = (REPO_ROOT / "hardware/shook/shook.kicad_pcb").read_text()
-    marker = '(footprint "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"'
-    i = text.find(marker)
-    assert i != -1, "no USB-C receptacle footprint in the board -- cannot locate the USB-C port"
-    m = re.search(r"\(at ([-\d.]+) ([-\d.]+)", text[i:])
-    assert m, "USB-C receptacle has no (at ...) -- PARSER failure, not an unplaced part"
-    return float(m.group(1)), float(m.group(2))
-
-
-@pytest.mark.committed_board
-@pytest.mark.xfail(strict=True, reason="Task 7: enclosure rework")
-def test_a_usb_c_plug_can_actually_reach_the_receptacle():
-    """The wall must have a clear path from outside to `J2`'s mating face.
-
-    This is design-review row 14's defect one step further out. Moving `J2` to the board
-    edge made the connector reachable IN PRINCIPLE; it is only actually reachable once the
-    shell has an opening in front of it, and an opening that clears the plug's SHELL rather
-    than merely existing. Nothing else here can see that -- DRC does not model an enclosure
-    and the board does not model a wall -- so it is asserted against the produced solid,
-    not against the code that cuts it, the same discipline every other geometry check in
-    this file uses.
-
-    The plug path is built from the REAL board (`J2`'s placed origin) and the real shell
-    frame, so it cannot coincidentally re-derive whatever the generator did.
-    """
-    w, h = BOARD_OUTLINE_MM
-    ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
-    j2_x, _j2_y = _j2_board_xy()
-
-    # Board -> part frame, the same conversion build_base() documents: (x - w/2, y - h/2).
-    port_x = j2_x - w / 2
-    board_top_z = WALL_MM + BOSS_H_MM + BOARD_THICKNESS_MM
-    port_z = board_top_z + USB_PORT_CENTRE_Z_MM
-    inner_face_y, outer_face_y = h / 2, oh / 2  # the +Y wall the Experimenter face exits
-
-    base = build_base()
-
-    def plug_path(width: float, height: float):
-        """The volume a plug shell sweeps crossing the wall, as a solid."""
-        with build123d.BuildPart() as part:
-            with build123d.Locations((port_x, (inner_face_y + outer_face_y) / 2, port_z)):
-                build123d.Box(width, outer_face_y - inner_face_y, height)
-        return part.part
-
-    obstructed = shape_volume(
-        base.intersect(plug_path(USB_C_PLUG_W_MM, USB_C_PLUG_H_MM))
-    )
-    assert obstructed == pytest.approx(0.0, abs=1e-9), (
-        f"{obstructed:.4f}mm^3 of shell stands in the path of a USB Type-C plug reaching "
-        f"J2. The receptacle is at the board edge but the wall in front of it is not open, "
-        f"so the port is no more usable than it was at 14.95mm inside the outline."
-    )
-
-    # The same check must be able to FAIL, or it proves nothing: a path displaced sideways
-    # into untouched wall material has to show solid.
-    with build123d.BuildPart() as control:
-        with build123d.Locations(
-            (port_x + USB_RECESS_W_MM + 10.0,
-             (inner_face_y + outer_face_y) / 2, port_z)
-        ):
-            build123d.Box(USB_C_PLUG_W_MM, outer_face_y - inner_face_y, USB_C_PLUG_H_MM)
-    assert shape_volume(base.intersect(control.part)) > 0.0, (
-        "sanity check failed: a plug path aimed at solid wall shows no material, so the "
-        "assertion above is not exercising real geometry"
-    )
-
-
-@pytest.mark.committed_board
-@pytest.mark.xfail(strict=True, reason="Task 7: enclosure rework")
-def test_the_usb_c_opening_is_recessed_not_a_flush_hole():
-    """Spec Sec.5.4 requires the connector RECESSED with a sealing plug, and says so as a
-    geometric requirement on wall thickness -- not a finish detail.
-
-    It is one of exactly three mitigations for the hazard Sec.5.4 concedes cannot be
-    interlocked (a cable left plugged in bonds ground through the VBUS return and defeats
-    the floating supply). The other two are built: `D11` is the indicator, and the
-    checklist line is `wl-works`'s. A flush hole would satisfy the *cutout* and silently
-    drop the mitigation, which is precisely what happened for the years this was tracked
-    nowhere -- so the recess is asserted, not assumed.
-
-    Checked by probing the produced solid at the pocket's own depth rather than by
-    re-reading the constants, so a generator that defines a recess and forgets to cut it
-    still fails.
-    """
-    w, h = BOARD_OUTLINE_MM
-    oh = h + 2 * WALL_MM
-    j2_x, _ = _j2_board_xy()
-    port_x = j2_x - w / 2
-    port_z = WALL_MM + BOSS_H_MM + BOARD_THICKNESS_MM + USB_PORT_CENTRE_Z_MM
-    base = build_base()
-
-    # The pocket's mouth is the OUTER face of the raised surround, not the wall's own
-    # outer face -- a recess this deep does not fit in WALL_MM (see USB_BOSS_PROJ_MM).
-    # Getting this wrong is not hypothetical: probing relative to `oh / 2` alone put the
-    # first version of this test at y=40.7, outside the solid entirely, where it passed
-    # while checking nothing.
-    mouth_y = oh / 2 + USB_BOSS_PROJ_MM
-
-    # The surround has to EXIST before "is the pocket open?" means anything. Without this,
-    # every probe inside the pocket reads empty air and the test passes on a shell that has
-    # no port at all -- which is exactly what the first version of it did.
-    assert base.bounding_box().max.Y == pytest.approx(mouth_y, abs=0.01), (
-        f"the shell reaches only y={base.bounding_box().max.Y:.2f}, not the "
-        f"y={mouth_y:.2f} a {USB_RECESS_DEPTH_MM}mm recess needs. A pocket that deep does "
-        f"not fit in WALL_MM={WALL_MM}mm, so with no raised surround the connector is "
-        f"flush at best -- and Sec.5.4's mitigation is silently gone."
-    )
-
-    def probe(depth_from_outer: float, width: float, height: float, thickness=0.2):
-        """A thin slab across the port, `depth_from_outer` in from the pocket's mouth."""
-        y = mouth_y - depth_from_outer
-        assert oh / 2 - WALL_MM <= y <= mouth_y, (
-            f"probe at y={y:.2f} is outside the shell's own wall span "
-            f"({oh / 2 - WALL_MM:.2f}..{mouth_y:.2f}) -- it would measure empty air and "
-            f"pass having checked nothing"
-        )
-        with build123d.BuildPart() as part:
-            with build123d.Locations((port_x, y - thickness / 2, port_z)):
-                build123d.Box(width, thickness, height)
-        return shape_volume(base.intersect(part.part))
-
-    # Just inside the pocket mouth the full recess section must be open...
-    at_mouth = probe(0.3, USB_RECESS_W_MM - 1.0, USB_RECESS_H_MM - 1.0)
-    assert at_mouth == pytest.approx(0.0, abs=1e-9), (
-        f"{at_mouth:.4f}mm^3 of material sits inside the recess pocket's own mouth -- the "
-        f"opening is not the {USB_RECESS_W_MM} x {USB_RECESS_H_MM}mm pocket a plug's grip "
-        f"has to enter"
-    )
-    # ...and past the pocket, the aperture must have NARROWED to the plug shell, which is
-    # what makes it a recess rather than a plain hole of pocket size straight through.
-    deep = probe(USB_RECESS_DEPTH_MM + USB_APERTURE_WALL_MM / 2,
-                 USB_RECESS_W_MM - 1.0, USB_RECESS_H_MM - 1.0)
-    assert deep > 0.0, (
-        "the opening is the full recess section all the way through the wall: that is a "
-        "flush hole with a chamfer, not a recessed connector. Sec.5.4's sealing plug has "
-        "nothing to seat against."
-    )
-
-
-@pytest.mark.committed_board
-@pytest.mark.xfail(strict=True, reason="Task 7: enclosure rework")
-def test_the_battery_bay_accepts_a_worst_case_protected_18650():
-    """A protected 18650 at its LARGEST published size must drop into the bay.
-
-    Sized to the maximum across vendors on purpose: a protected cell carries a PCB under
-    its wrap and runs 68.9-70.0mm against a bare cell's 65.0, and vendors differ by more
-    than a millimetre. Choosing a standard form factor is worth nothing if the bay only
-    fits one supplier's version of it, so this asserts the worst case rather than a
-    nominal.
-
-    Checked against the produced solid, not the constants: a cylinder standing in for the
-    real cell must find no material anywhere along its length.
-    """
-    base = build_base()
-    w, h = BOARD_OUTLINE_MM
-
-    # Bay interior in the part frame (origin at the board's centre, as build_base() uses):
-    # -Y of the board cavity, one wall down.
-    bay_y1 = -(h / 2 + WALL_MM)
-    cell_axis_z = WALL_MM + CELL_D_MM / 2
-
-    # The bay has to EXIST before "does the cell fit?" means anything: a cell suspended in
-    # the air beyond an unchanged shell intersects nothing and passes. That is exactly what
-    # the first version of this test did, and it is the second time in two features here --
-    # see test_the_usb_c_opening_is_recessed_not_a_flush_hole.
-    assert base.bounding_box().min.Y == pytest.approx(bay_y1 - BAY_D_MM - WALL_MM, abs=0.01), (
-        f"the shell stops at y={base.bounding_box().min.Y:.2f}; a bay for the cell needs it "
-        f"to reach y={bay_y1 - BAY_D_MM - WALL_MM:.2f}. With no bay the cell below is "
-        f"floating outside the solid and every check here passes having touched nothing."
-    )
-
-    with build123d.BuildPart() as cell:
-        with build123d.Locations(
-            build123d.Location(
-                (0.0, bay_y1 - BAY_D_MM / 2, cell_axis_z),
-                (0.0, 90.0, 0.0),  # lying along X
-            )
-        ):
-            build123d.Cylinder(CELL_D_MM / 2, CELL_L_MM)
-
-    fouled = shape_volume(base.intersect(cell.part))
-    assert fouled == pytest.approx(0.0, abs=1e-6), (
-        f"{fouled:.3f}mm^3 of shell stands where a worst-case protected 18650 "
-        f"({CELL_L_MM} x {CELL_D_MM}mm) has to sit -- the bay does not accept the cell "
-        f"this enclosure was sized around"
-    )
-
-    # The bay must not have been cut straight through into the board cavity: the divider
-    # wall is what keeps a loose cell off the electronics.
-    with build123d.BuildPart() as divider:
-        with build123d.Locations((0.0, bay_y1 + WALL_MM / 2, WALL_MM + 1.0)):
-            build123d.Box(BAY_W_MM, WALL_MM * 0.8, 2.0)
-    assert shape_volume(base.intersect(divider.part)) > 0.0, (
-        "no material between the battery bay and the board cavity -- the bay has been cut "
-        "through the divider wall, leaving a loose cell free to reach the electronics"
-    )
-
-
-def _seated_hatch(lap=None, lip=None):
-    """`build_battery_hatch()` moved to where it sits on the shell, for Boolean checks."""
-    h = BOARD_OUTLINE_MM[1]
-    bay_y1 = -(h / 2 + WALL_MM)
-    bay_centre_y = bay_y1 - BAY_D_MM / 2
-    top_z = WALL_MM + INNER_H_MM
-    return build_battery_hatch().moved(
-        build123d.Location((0.0, bay_centre_y, top_z))
-    )
-
-
-@pytest.mark.committed_board
-@pytest.mark.xfail(strict=True, reason="Task 7: enclosure rework")
-def test_the_battery_hatch_closes_the_bay_and_seats_on_the_shell():
-    """The bay is covered by its OWN plate, not by the main lid.
-
-    That is a deliberate split: the main lid carries the sensor clamp pillar, a preloaded
-    member whose seating force runs to hundreds of newtons (see README.md, "Task 12d").
-    Sharing one lid would mean paying that force for a routine cell change, and re-seating
-    a structural preload every time someone swaps a battery.
-
-    Checked against the produced solids: the plate must actually span the opening, and it
-    must not foul the shell it lands on.
-    """
-    base, hatch = build_base(), _seated_hatch()
-    h = BOARD_OUTLINE_MM[1]
-    bay_y1 = -(h / 2 + WALL_MM)
-    top_z = WALL_MM + INNER_H_MM
-
-    # It seats rather than jams: the lip drops into the opening, the plate lands on the rim.
-    fouled = shape_volume(base.intersect(hatch))
-    assert fouled == pytest.approx(0.0, abs=1e-6), (
-        f"{fouled:.3f}mm^3 of interference between the battery hatch and the shell -- the "
-        f"plate does not seat"
-    )
-
-    # It closes the opening: a slab spanning the bay mouth must be fully covered.
-    with build123d.BuildPart() as mouth:
-        with build123d.Locations((0.0, bay_y1 - BAY_D_MM / 2, top_z + WALL_MM / 2)):
-            build123d.Box(BAY_W_MM, BAY_D_MM, 0.4)
-    uncovered = shape_volume(mouth.part) - shape_volume(hatch.intersect(mouth.part))
-    assert uncovered == pytest.approx(0.0, abs=1e-3), (
-        f"{uncovered:.3f}mm^3 of the bay mouth is not covered by the hatch -- a cell is "
-        f"exposed through the gap"
-    )
-
-
 @pytest.mark.committed_board
 def test_every_lid_opening_is_cut_through_at_its_own_part():
-    """Each panel penetration must be OPEN, and open above the part it serves.
+    """Each panel penetration must be OPEN, and open above the part FEATURE it serves.
 
     Reads the produced lid and the live board independently: the probe is positioned from
-    `board_xy_all()`'s own source (the committed `.kicad_pcb`), so a lid drawn from stale
-    coordinates fails here rather than being discovered against a printed part. That is not
-    a hypothetical -- the 2026-08-15 re-pack moved `SW1` 32mm and scattered `D6`-`D9`.
+    the committed `.kicad_pcb` placement plus the footprint's own feature offset (see
+    test_lid_openings_sit_over_the_part_feature_they_serve), so a lid drawn from stale
+    coordinates fails here rather than being discovered against a printed part.
 
-    Probes EVERY instance of a multi-instance footprint (all four light-pipe bores), not
-    just one -- a lid that cuts three of the four gauge/status bores and silently skips the
-    fourth is exactly the shape of defect a single-sample probe cannot see.
+    Probes EVERY instance of a multi-instance footprint (all three light-pipe bores), and for
+    the slide switch's slot, both ends of the actuator's 2.5 mm travel -- a slot that opens
+    over one switch position and not the other is a switch that can be turned on and not
+    off.
     """
-    lid = build_lid()
-    w, h = BOARD_OUTLINE_MM
+    from enclosure.gen_enclosure import board_to_part, lid_opening_features
 
+    lid = build_lid()
     blocked = []
-    for footprint_id, count, bore_d, _dish_d, purpose in LID_OPENINGS:
-        for idx, (bx, by) in enumerate(board_xy_all(footprint_id, count)):
-            px, py = bx - w / 2, by - h / 2
-            # A rod of the bore's own diameter, spanning the lid's full thickness.
+    for opening, (bx, by, ang) in lid_opening_features():
+        # Board-frame ends of the slot's centre segment (a point for a round bore), each
+        # mapped to the part frame on its own -- no angle convention to get wrong.
+        half = (opening.bore_l - opening.bore_w) / 2
+        ux, uy = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+        for k in (-1.0, 0.0, 1.0) if half > 0 else (0.0,):
+            cx, cy = board_to_part(bx + k * half * ux, by + k * half * uy)
             with build123d.BuildPart() as rod:
-                with build123d.Locations((px, py, -1.0)):
+                with build123d.Locations((cx, cy, -1.0)):
                     build123d.Cylinder(
-                        bore_d / 2, WALL_MM + 2.0,
+                        opening.bore_w / 2 - 0.01, WALL_MM + 2.0,
                         align=(build123d.Align.CENTER, build123d.Align.CENTER,
                                build123d.Align.MIN),
                     )
             left = shape_volume(lid.intersect(rod.part))
             if left > 1e-6:
-                blocked.append(
-                    f"{footprint_id}[{idx}] ({purpose}): {left:.3f}mm^3 of lid still in the way"
-                )
+                blocked.append(f"{opening.purpose} at ({cx:.2f}, {cy:.2f}): {left:.3f} mm^3")
     assert not blocked, "lid openings not cut through:\n  " + "\n  ".join(blocked)
 
 
-@pytest.mark.committed_board
-@pytest.mark.xfail(strict=True, reason="Task 7: enclosure rework")
-def test_lid_openings_clear_the_tall_parts_next_to_them():
-    """A dish is cut in the lid's OUTER face, so it cannot foul anything -- but a bore can
-    expose a neighbour, and an oversized one would sit over a part that is not its own.
+def test_lid_openings_sit_over_the_part_feature_they_serve():
+    """An opening is centred on what a finger, tool or eye actually meets -- the button's
+    plunger, the trimmer's screw, the slide switch's actuator -- not on the footprint's
+    origin, which for three of these parts is pad 1.
 
-    The binding pairs, surveyed against the live board: the gain trim (11.1mm tall) is
-    9.6mm from the BNC's centre, and the USB-CONNECTED indicator (11.6mm) is 8.3mm from the
-    power switch's. Both bores must stay inside those distances, or the opening stops being
-    an opening for one part and becomes a hole over two.
-
-    Expressed through footprint ids, like every opening in this table as of Task 8b, rather
-    than through `"J3"`/`"RV1"`/`"SW1"`/`"D10"` -- each of the four footprints below is a
-    single-instance part on this board (verified: `board_xy_all(..., 1)`), so resolving them
-    this way is exactly as unambiguous as a designator and does not go stale the way `D10`
-    would the moment Task 9 regenerates the board.
+    Found at NP-F Task 7: every opening had been cut at the footprint ORIGIN. For the 6 mm
+    tactile switch that is 3.94 mm from its plunger (Ø10 bore, so the plunger was half
+    under the lid); for the 3296W, 1.49 mm from its screw; for the EG1218, 2.50 mm from its
+    actuator. Each offset here is checked against the footprint file's own fabrication
+    drawing: its F.Fab circle where it draws one (BNC body, plunger, trimmer screw),
+    otherwise the centre of its F.Fab outline (the LED body; the EG1218 body, whose
+    actuator is centred on it at mid-travel -- E-Switch P040040 Rev C).
     """
-    bores = {fp: bore_d for fp, _count, bore_d, _d, _p in LID_OPENINGS}
-    bnc = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
-    trimpot = "Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical"
-    power_switch = "Button_Switch_THT:SW_CK_JS202011CQN_DPDT_Straight"
-    usb_connected_led = "LED_THT:LED_D5.0mm"
-    for fp, neighbour in ((bnc, trimpot), (power_switch, usb_connected_led)):
-        (ax, ay), = board_xy_all(fp, 1)
-        (bx, by), = board_xy_all(neighbour, 1)
-        d = math.hypot(bx - ax, by - ay)
-        assert bores[fp] / 2 < d, (
-            f"{fp}'s bore (Ø{bores[fp]}) reaches {bores[fp] / 2:.2f}mm, past its neighbour "
-            f"at {d:.2f}mm -- the opening covers a part it is not for"
+    from hardware.gen.kicad_pcb import _COORD_RE, _child_tag, _split_children, extract_footprint
+
+    for opening in LID_OPENINGS:
+        lib, mod = opening.footprint_id.split(":", 1)
+        fab_circles, xs, ys = [], [], []
+        for child in _split_children(extract_footprint(lib, mod)):
+            if '"F.Fab"' not in child:
+                continue
+            tag = _child_tag(child)
+            if tag == "fp_circle":
+                c = re.search(r"\(center ([-\d.]+) ([-\d.]+)\)", child)
+                fab_circles.append((float(c.group(1)), float(c.group(2))))
+            if tag in ("fp_line", "fp_rect", "fp_poly", "fp_arc"):
+                for m in _COORD_RE.finditer(child):
+                    xs.append(float(m.group(1)))
+                    ys.append(float(m.group(2)))
+        if fab_circles:
+            assert len(fab_circles) == 1, f"{mod}: more than one F.Fab circle"
+            want = fab_circles[0]
+        else:
+            want = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+        assert opening.feature_xy == pytest.approx(want, abs=0.01), (
+            f"{opening.purpose}: opening centred at {opening.feature_xy} in the footprint's "
+            f"frame, but its own drawing puts the feature at {want}"
         )
+
+
+def test_board_to_part_handles_footprint_rotation_like_kicad():
+    """The opening's feature offset is rotated with the part exactly as KiCad rotates pads
+    (hardware/gen/kicad_pcb.place_point(), itself verified against kicad-cli). All parts with
+    openings are unrotated on today's board, so nothing else would catch a wrong sign."""
+    from hardware.gen.kicad_pcb import place_point
+    from enclosure.gen_enclosure import _place_point
+
+    for rot in (0.0, 90.0, 180.0, 270.0, 30.0):
+        assert _place_point(10.0, 20.0, rot, 3.25, 2.25) == pytest.approx(
+            place_point(10.0, 20.0, rot, 3.25, 2.25), abs=1e-9)
+
+
+@pytest.mark.committed_board
+def test_lid_openings_clear_the_tall_parts_next_to_them():
+    """Re-pointed at NP-F Task 7 from the old pairs (BNC/trimmer, power switch/USB-CONNECTED
+    LED), which the regenerated board no longer has. The property is the same one: an
+    opening is for ONE part.
+
+    1. No two bores merge: at least LID_DISH_FLOOR_MM (1.0 mm, the thinnest lid web this
+       design already prints) of lid between any two -- a light pipe's press fit needs a
+       whole hole, and the power switch's slot sits 5.33 mm from the gauge LEDs.
+    2. No bore lies over the courtyard of ANOTHER opening's part (one hole over two served
+       parts is the original failure this test exists for).
+    3. No dish reaches another opening's bore -- a dish thins the lid round a light pipe and
+       shortens its press fit.
+    Positions are the committed board's, resolved by footprint, with each feature offset.
+    """
+    from hardware.gen.gen_shook_pcb import local_courtyard
+    from enclosure.gen_enclosure import (
+        LID_DISH_FLOOR_MM, _place_point, board_placements, lid_opening_features,
+    )
+
+    def segment(op, bx, by, ang):
+        half = (op.bore_l - op.bore_w) / 2
+        ux, uy = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+        return (bx - half * ux, by - half * uy), (bx + half * ux, by + half * uy)
+
+    def seg_dist(a, b, c, d):
+        """Shortest distance between segments ab and cd (2-D)."""
+        def pt_seg(p, s0, s1):
+            vx, vy = s1[0] - s0[0], s1[1] - s0[1]
+            L2 = vx * vx + vy * vy
+            t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((p[0] - s0[0]) * vx + (p[1] - s0[1]) * vy) / L2))
+            return math.hypot(p[0] - s0[0] - t * vx, p[1] - s0[1] - t * vy)
+        return min(pt_seg(a, c, d), pt_seg(b, c, d), pt_seg(c, a, b), pt_seg(d, a, b))
+
+    feats = [(op, (bx, by, ang)) for op, (bx, by, ang) in lid_opening_features()]
+    problems = []
+    for i, (op_a, fa) in enumerate(feats):
+        sa = segment(op_a, *fa)
+        for op_b, fb in feats[i + 1:]:
+            sb = segment(op_b, *fb)
+            web = seg_dist(*sa, *sb) - op_a.bore_w / 2 - op_b.bore_w / 2
+            if web < LID_DISH_FLOOR_MM:
+                problems.append(f"{op_a.purpose} / {op_b.purpose}: {web:.2f} mm web")
+        for op_b, fb in feats:
+            if op_b is op_a:
+                continue
+            if op_a.dish_d > 0:
+                d = seg_dist((fa[0], fa[1]), (fa[0], fa[1]), *segment(op_b, *fb))
+                if d < op_a.dish_d / 2 + op_b.bore_w / 2:
+                    problems.append(f"{op_a.purpose}'s dish reaches {op_b.purpose}'s bore")
+    for op_a, fa in feats:
+        sa = segment(op_a, *fa)
+        for op_b in LID_OPENINGS:
+            if op_b.footprint_id == op_a.footprint_id:
+                continue
+            lib, mod = op_b.footprint_id.split(":", 1)
+            x0, y0, x1, y1 = local_courtyard(lib, mod)
+            for (px, py, rot) in board_placements(op_b.footprint_id, op_b.count):
+                pts = [_place_point(px, py, rot, a, b) for a in (x0, x1) for b in (y0, y1)]
+                bx0, bx1 = min(p[0] for p in pts), max(p[0] for p in pts)
+                by0, by1 = min(p[1] for p in pts), max(p[1] for p in pts)
+                # sample the bore's centre segment against the courtyard box
+                for k in range(21):
+                    t = k / 20
+                    qx = sa[0][0] + t * (sa[1][0] - sa[0][0])
+                    qy = sa[0][1] + t * (sa[1][1] - sa[0][1])
+                    dx = max(bx0 - qx, 0.0, qx - bx1)
+                    dy = max(by0 - qy, 0.0, qy - by1)
+                    if math.hypot(dx, dy) < op_a.bore_w / 2:
+                        problems.append(f"{op_a.purpose}'s bore lies over {mod}")
+                        break
+    assert not problems, "lid openings that serve more than one part:\n  " + "\n  ".join(
+        sorted(set(problems)))
 
 
 @pytest.mark.committed_board
@@ -924,7 +1066,8 @@ def test_lid_openings_resolve_correctly_against_the_current_netlist():
     them).
     """
     bad = []
-    for footprint_id, count, _bore_d, _dish_d, purpose in LID_OPENINGS:
+    for opening in LID_OPENINGS:
+        footprint_id, count, purpose = opening.footprint_id, opening.count, opening.purpose
         refs = _netlist_footprint_designators(footprint_id)
         if len(refs) != count:
             bad.append(

@@ -6,6 +6,12 @@ printed on a Formlabs Form 4B. Run `python3 enclosure/gen_enclosure.py` to (re)p
 (`.gitignore`); the generator is the source artifact, matching this repo's own convention for
 `hardware/gen/*.py` and its KiCad outputs.
 
+**Current state (NP-F power, 2026-12-06):** two printed parts, base and lid. The 18650 bay, its
+hatch and the USB-C port are gone, and an external NP-F plate bolts to a wing on the base's +X
+wall. See **"NP-F power"** after "Task 12d". The sections between here and there are kept as
+the history of how the box got its shape. Where one describes the bay, the hatch or the USB
+port, it says so.
+
 **Geometry discipline.** `gen_enclosure.py` imports `BOARD_OUTLINE_MM`, `BOLT_XY_MM` and
 `WALL_MM` from `wl_shook.geometry` rather than restating them, and `boss_centres()` returns
 `list(BOLT_XY_MM)` verbatim — `tests/test_enclosure.py::test_boss_centres_track_the_board_bolts`
@@ -138,7 +144,7 @@ of those three holes.
 |---|---|---|
 | `BOSS_D_MM` | **11.5mm** (was 10.0mm; grown at Task 12c) | Larger than U5's 8.4mm courtyard on purpose (see above); clears every neighbouring component on the sensor sheet, which `hardware/gen/gen_shook_pcb.py`'s own `SENSOR_SHELF_Y0_MM` (a named constant as of Task 12c fix round 1, was an inline `25.0` literal) starts packing at y=25.0, **1.25mm** clear of the boss's own **y=23.75** reach (25.0 − 23.75) — tightened from the 2.0mm margin the old 10.0mm boss had (25.0 − 23.0), but still clear, not a collision, and now checked directly by `tests/test_enclosure.py::test_sensor_shelf_start_still_clears_the_grown_boss` rather than left to a comment (see "Fix round 1," below). (Historical note, not live: an even older, wrong "2.8mm" figure here was the *courtyard's* own reach, y=22.2, a different reference point than the boss edge — both 23.0/23.75 and 22.2 are legitimate numbers, just answering different questions; only the label on 2.8 was ever wrong.) |
 | `BOSS_H_MM` | 6.0mm | The "few mm of resin in compression" spec §7.2 describes |
-| `BUSHING_D_MM` | **3.30mm** | **SOURCED 2026-09-12 — Tappex `002M2` (Multisert® unheaded, brass, M2).** Its catalogue table gives the M2 **location hole as 3.00–3.30 mm**, insert length 3.10 mm, min wall 1.35 mm, min boss dia 6.0 mm, min hole depth 3.2 mm — this boss clears all four with margin. **Was 4.2, which matched no M2-class insert at all**: Tappex's holes run 3.00–3.30 (M2), 3.70–4.00 (M2.5 and M3) and 4.60–5.00 (M3.5), so 4.2 sat in the gap between M3 and M3.5. The bore *shrinks*, so the boss gains material and the clamp-pillar buckling margins below only improve — but those numbers were computed at 4.2 and are now conservative rather than current. 3.30 is the **top** of Tappex's range deliberately: it is a press-in spec for thermoplastics, and spec §7.3 says this thermoset "crazes" rather than reflows, so the loosest sanctioned fit minimises the interference and the epoxy carries the joint. First-article check: inspect the four bosses for crazing |
+| `BUSHING_D_MM` | **3.30mm** | **SOURCED 2026-09-12 — Tappex `002M2` (Multisert® unheaded, brass, M2).** Its catalogue table gives the M2 **location hole as 3.00–3.30 mm**, insert length 3.10 mm, min wall 1.35 mm, min boss dia 6.0 mm, min hole depth 3.2 mm — this boss clears all four with margin. **Was 4.2, which matched no M2-class insert at all**: Tappex's holes run 3.00–3.30 (M2), 3.70–4.00 (M2.5 and M3) and 4.60–5.00 (M3.5), so 4.2 sat in the gap between M3 and M3.5. The bore *shrinks*, so the boss gains material. ~~…and the clamp-pillar buckling margins below only improve — but those numbers were computed at 4.2 and are now conservative rather than current.~~ **Corrected at NP-F Task 7: backwards.** A stiffer boss turns the same interference into slightly *more* seating force, so the margin fell slightly, from 1.60× to 1.59× at the 0.25 mm worst case. See "NP-F power", "The clamp-pillar chain, re-derived". 3.30 is the **top** of Tappex's range deliberately: it is a press-in spec for thermoplastics, and spec §7.3 says this thermoset "crazes" rather than reflows, so the loosest sanctioned fit minimises the interference and the epoxy carries the joint. First-article check: inspect the four bosses for crazing |
 | `WALL_MM` | 3.0mm | From `wl_shook.geometry` — the floor thickness under every boss, and the wall thickness everywhere else |
 
 ---
@@ -1085,6 +1091,12 @@ produced solid are what actually verify the fix, not the constants.
 
 ## Task 12d: the cell is chosen, the box shrinks, and the pillar margin gets *worse*
 
+> **History (2026-08-15).** NP-F power (plan Task 7, 2026-12-06) removed the 18650, its bay,
+> its hatch, the USB-C port and `D11`, and renamed `J3` to `J2`. `INNER_H_MM` is still 21.5,
+> but it is now set by a different survey, and the pillar margins below were computed at the
+> old 4.2 mm boss bore. What follows is how the box got here. "NP-F power", below, is what it
+> is now.
+
 `INNER_H_MM` went **30.0 → 21.5** on 2026-08-15, because the cell was finally chosen and it
 stopped having to live on top of the board. Everything in "Task 12c" above is derived from
 that constant, so all of it was re-derived. Not scaled — re-derived.
@@ -1163,6 +1175,10 @@ either spring.
 
 ### The battery bay
 
+> **Removed by NP-F power (plan Task 7).** Kept as the record of why there was one. The
+> argument for a shared, standard cell was overtaken by the NP-F decision. See the NP-F spec
+> §1–§2.
+
 A protected 18650, removable, charged off the device in any commodity multi-bay charger.
 **Ruling 13's argument, applied again**: that ruling rejected the DIO5508 because a
 single-source part from a small manufacturer is the wrong bet for a design aiming at
@@ -1199,6 +1215,10 @@ real part, the same way `BUSHING_D_MM` and the boss counterbores do.
 Shell: **102 × 98 × 24.5 mm** (was 102 × 72 × 33). Wider in one direction, 8.5 mm shorter.
 
 ### Sizing the lid openings
+
+> **Task 12d's table.** The USB-CONNECTED indicator, the fourth LED and the Phase 3 positions
+> are all gone. "NP-F power", "The lid openings, on the regenerated board" has the current
+> table. The dish/bore reasoning below still holds.
 
 Cut 2026-08-15. Nine penetrations, all of them **reach** problems rather than clearance
 problems: nothing collides with the lid, but with the cavity 21.5 mm deep and the board's
@@ -1267,7 +1287,8 @@ remaining 2.0 mm — the dish floor and the dish, exactly as specified.
   contacts and the boss counterbores. Without one these four are barely visible. Three are the
   battery gauge and one is charge status, but nothing in the footprint distinguishes which is
   which — all four are the same `LED_SMD:LED_1206_3216Metric` part, which is exactly why
-  `LID_OPENINGS` carries them as one `count=4` entry rather than four named ones, its own
+  `LID_OPENINGS` carried them as one `count=4` entry rather than four named ones (*three since
+NP-F power: the charge-status LED left with the charger, so the entry is `count=3`*), its own
   purpose string saying so rather than silently losing the distinction (see the BOM). The
   battery gauge is the only warning this design has that the cell is running low, since spec
   decision 9 declined a cutoff.
@@ -1310,6 +1331,288 @@ the diameter, just against `RV1` rather than `C23`.
 **It remains marginal**, and that is unchanged: roughly 4 mm of knurl proud of the lid.
 First-article check with a real plug; fallbacks are a right-angle BNC or a panel-mount BNC on
 a pigtail, both of which change more than the enclosure.
+
+## NP-F power: the plate replaces the bay, the hatch and the USB port (plan Task 7, 2026-12-06)
+
+The NP-F power design (`docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md`)
+powers the box from a Sony NP-F pack on a bought plate, and moves charging off the device. Its
+§7 is this section's brief. Everything in "Task 12d" above that concerns the cell, the bay,
+the hatch or the USB-C port is now history. The clamp-pillar chain and the lid-opening
+reasoning still hold, re-derived below.
+
+### What was removed
+
+All of it is deleted, not left unused. `test_the_18650_bay_hatch_and_usb_port_are_gone`
+fails if any `BAY_*`, `CELL_*`, `HATCH_*` or `USB_*` name, `build_battery_hatch()` or
+`usb_port_board_x()` comes back.
+
+- **The 18650 bay** and the −Y growth of the shell it caused. The shell is the board plus one
+  wall each side again, 102 × 72 mm in plan. `test_shell_returns_to_the_board_footprint_in_y`
+  checks the floor slab exactly. It also checks that the only features outside that footprint
+  are the saddle, on J1's wall, and the plate wing, on +X.
+- **The battery hatch**, a third printed part. `main()` now writes only the base and the lid.
+  Delete any stale `out/shook-battery-hatch.*` files.
+- **The recessed USB-C port** and its raised surround. The receptacle left the board with the
+  charger (spec §4.1).
+- **The USB-CONNECTED indicator's Ø5.4 lid opening.** Its LED (`D11`, `LED_THT:LED_D5.0mm`)
+  left with the port.
+- **The fourth 1206 LED's light-pipe bore.** The charge-status LED left with the charger. The
+  gauge is three 1206s, `D8`–`D10`, carried in `LID_OPENINGS` as one `count=3` entry. The
+  comment beside it used to say "count=4" while the code said 3. It is fixed.
+
+### Where the plate is, and why
+
+The plate is **Adafruit product 2089**, from `npf_budget.PARTS["npf_plate"]`, where it is still
+PROVISIONAL. Its product page, read 2026-12-06, gives these figures:
+
+- outline 89 × 96 × 16 mm;
+- four Ø4 holes on a 66 × 69 mm pattern;
+- a 215 mm lead;
+- a mass of 28 g.
+
+No dimensioned drawing is published, only photos. The page also does not say which outline
+dimension goes with which hole spacing. So `PLATE_ENVELOPE_MM` is the larger dimension on both
+axes, a 96 × 96 square. It assumes the hole pattern is centred on the outline, which the photos
+suggest and no dimension states. That assumption is labelled in the code and is a
+first-article check.
+
+**Spec §7 named the lid top as the expected face. It cannot work.** The plate is 89 × 96 mm
+and the lid is 102 × 72. A plate on the lid would cover every opening in it: the BNC, SW1, SW2,
+RV1 and the gauge. §7 forbids that outright. A pack pushed onto the plate would also push on
+the lid that carries the clamp pillar's preload, which §7 also forbids. The underside is the
+chair face. That leaves the walls. None of them is anywhere near 89 mm tall, so the plate
+stands on a **wing**: a 4 mm flange of the base that rises beside the box. Which wall, measured
+from the outer face to the nearest opening:
+
+| Face | Nearest opening | Verdict |
+|---|---|---|
+| **+X** | RV1's screw, 9.8 mm. It is a bring-up-only trim, turned with a screwdriver from straight above, and a wall beside it does not obstruct that. Nothing else is within 40 mm. | **chosen** |
+| −X | SW1's knob is 9.3 mm from the inner wall and slides along X, toward that wall. The gauge LEDs are 5.3 mm in. | blocks the power switch |
+| board y = 0 edge | The BNC's axis is 11.5 mm from the outer face, and the BNC is mated every session. | blocks the BNC |
+| board y = 66 edge | The gauge LEDs are 1.6 mm from the inner wall. A 96 mm plate behind them blocks the line of sight. This is also J1's wall. | blocks the indicators |
+
+`PLATE_FACE = "+X"`. The geometry, in the base's frame with z up from the chair face:
+
+- **The wing.** It runs x 51–55 and is 96 mm wide in y. It is fused to the wall up to the base's
+  top at z 24.5. Above that it stands `LID_SIDE_GAP_MM` = 0.2 mm (2 × Form 4B's ±0.1) off the
+  lid's edge, so a seated lid never touches it. That makes pack insertion a load on the
+  **base**, and so on the chair bolts, never on the lid's preload.
+  `test_pack_insertion_loads_the_base_not_the_lid` checks both the zero overlap and the gap.
+- **The holes.** There are four M3 clearance holes, Ø3.4 (ISO 273 medium, a standard value),
+  on 69 mm across and 66 mm up. The lowest row is at z 31.5: the lid top at 27.5, plus a
+  washer radius of 3.5 (ISO 7089 M3, 7.0 OD, a standard value), plus 0.5. So every nut and
+  washer is reached with the lid **on**, and changing the plate never re-seats the clamp
+  pillar.
+- **The pitch orientation.** The plate fits its rectangular pattern in four rotations, two of
+  which put the 66 vertical. So the plate mounts whichever way its own 66 runs. A 90° turn
+  changes the slide direction, not the fit.
+- **The pack.** `PACK_ENVELOPE_MAX_MM = (70.8, 39.3, 60.0)` is the **maximum per axis** across
+  the sources read on 2026-12-06:
+
+  | Source | Dimensions | Mass |
+  |---|---|---|
+  | Ansmann NP-F970, Thomann product page | 70.8 × 38.4 × 60 mm | 290 g |
+  | Nitecore NP-F970, nitecore.com | 70.7 × 39.3 × 59.7 mm | 320 g |
+
+  Sony's own pages refused the fetch (HTTP 403), so Sony is not a source. A search summary
+  quoted Sony's own figures inside this envelope.
+- **The keep-clear volume** (`npf_keepout()`). The 96 mm square stands 16 + 60 = 76 mm off the
+  wing, x 55–131, z 16.5–112.5. Its lowest point is **16.5 mm above the chair face**.
+  `test_npf_plate_is_not_on_the_chair_mounting_face` holds that above z = 0.
+  `test_npf_plate_mount_does_not_cover_any_lid_opening` drives every opening's access column
+  up through the wing and the keep-clear volume.
+- **What the repository knows about the chair hardware** is that it bolts to the base's
+  underside. The bracket is the owner's, per spec §7.3 and "The bolted joint, resolved" below.
+  So "clears the chair hardware as far as the repo knows it" means nothing reaches the chair
+  face's plane. If the owner's bracket rises up the +X side of the box, this is the first thing
+  to check.
+
+The base is now **106 × 96 × 112.5 mm**. That is inside the Form 4B's build volume as a search
+summary of formlabs.com gave it (20.0 × 12.5 × 21.0 cm). The page itself did not render the
+figure, so confirm it before the first print. The base will need supports under the wing's
+outboard face. The lid is 102 × 72 × 17.05 mm including the pillar.
+
+**The mass of an F970 on the box is the owner's open item** (spec §2 non-goals). Up to 348 g
+(a 320 g pack plus the 28 g plate) hangs off one side of a resin box bolted to a primate chair.
+`PLATE_WING_T_MM`'s comment gives a static number only: the wing root bends at 0.64 MPa per g
+vertical and 0.53 MPa per g lateral. That is a sanity check, not a vibration or fatigue claim.
+This generator does not design the chair coupling, and nothing here should be read as saying
+the coupling is fine.
+
+### The pack lead's entry, and its strain relief
+
+**The entry's position is forced by J1, not chosen.** J1 is a JST `S2B-PH-K-S` side-entry
+header, unrotated, facing the board's y = 66 edge, 7.25 mm in from that edge. The JST PH
+catalogue (`ePH.pdf`, read 2026-12-06) gives the mated length as "(9.6)" from the pad row. So
+the mated PHR-2 housing ends 2.35 mm **past** the board edge, inside the wall.
+`pack_entry_board_xy()` asserts that geometry and J1's rotation. A regeneration that turns or
+moves J1 stops the build instead of cutting a hole in the wrong wall.
+
+- **The aperture.** It goes through the wall in front of J1, centred on the header's mating axis
+  (board x 42.45). It is 5.9 + 2 × 0.3 = 6.5 mm wide (`CABLE_ENTRY_D_MM`) and 4.8 + 0.3 mm
+  high from the board's top face. Those are the header's B dimension and the mated height,
+  with 3 × Form 4B tolerance. The PHR-2 housing (5.8 × 4.5) passes through it into the header.
+- **The saddle.** Outside the wall the lead lies in a 6.5 mm channel on a block 5.9 mm deep
+  (`PACK_SADDLE_L_MM`), with 2 mm cheeks. Under the channel floor, a cable-tie tunnel runs
+  right across the saddle beneath a 1.5 mm skin. The tunnel is sized for a HellermannTyton
+  **T18R** (2.5 × 1.1 mm, 80 N; technical data sheet read 2026-12-06) with 0.2 mm clearance. A
+  tie round the lead and through the tunnel puts any tug on the saddle, not on J1's solder
+  joints.
+- **The test.** `test_cable_entry_has_strain_relief` probes the produced solid. It checks that
+  the housing section is open through the wall, that wall stands above the aperture, that
+  saddle material lies under the channel, that the tunnel is open, and that a skin lies between
+  tunnel and lead. Setting the skin to zero fails it.
+
+**The lead's length is a necessary check, not a sufficient one.** The exit point on the plate
+is not published. The four-rotation freedom lets its exit go in the quadrant nearest the
+entry. The worst point of that quadrant, routed square round the wing's edge, is 184.6 mm. Add
+15.8 mm for the saddle, the wall and the housing, and the total is **200.3 mm against 215 mm of
+lead**. That leaves 14.7 mm, which is thin.
+`test_the_plate_lead_reaches_the_cable_entry` holds the sum. A real lead with a real exit is a
+first-article fit.
+
+### `INNER_H_MM`: re-derived, and it stays 21.5
+
+`PART_HEIGHTS_MM` gives a height for **every** footprint on the regenerated board, each with
+its source. `test_part_heights_cover_every_footprint_on_the_board` fails as soon as a footprint
+arrives without one. Where the maker publishes a height, it is used. Where KiCad's stock model
+is a generic body of the wrong height, it is overridden: the D8 radial model is 8.0 mm against
+the DGH's 15.5, and the W7.2 film model is 9.0 against WIMA's 13. Everything else is the stock
+model's bounding-box top, read with `import_step`. Earlier versions of this document called
+those figures "measured". They are read from a model file, not measured on a part.
+
+The candidates the brief named, plus everything taller than SW1. Board top = 7.6 mm above the
+floor.
+
+| Part | Height above board | Top above floor | Source |
+|---|---|---|---|
+| `C2`–`C5` holdover bank, CDE DGH105Q2R7 | **15.50** | **23.10** | CDE DGH catalogue: L 14 + α 1.5 = L1, radial can standing on the board (`npf_budget.PARTS["bank_cell"]`) |
+| `J2` BNC (was `J3`) | 13.70 | 21.30 | TE C-1478204 Rev C |
+| `C28`/`C32`/`C36`/`C43` WIMA MKS 2 2.2 µF | 13.00 | 20.60 | WIMA MKS 2 General Data, 63 VDC row: W 7.2 × H 13 × L 7.2 |
+| `RV1` Bourns 3296W | 11.05 | 18.65 | stock model |
+| `C18`–`C25` 0.47 µF film (no MPN yet) | 9.00 | 16.60 | stock model |
+| `JP1`/`JP2` pin headers | 8.54 | 16.14 | stock model (the shunt sits over the pins) |
+| `SW1` E-Switch EG1218 | 7.40 | 15.00 | E-Switch P040040 Rev C: 5.40 body + 2.00 actuator |
+| `R5` PNP300 | 5.10 | 12.70 | YAGEO PNP spec: φD 4.6 ± 0.5, lying flat |
+| `J1` JST PH | 4.80 | 12.40 | JST ePH, side-entry layout "(4.8)" |
+
+**The bank cells are the tallest part, and they do not set the cavity.** The brief's formula,
+board top + tallest part + clearance, gives 7.6 + 15.5 + 0.2 = **23.3** (option a). That would:
+
+- sink the BNC's barrel tip from 0.20 to **2.00 mm** below the lid's underside, which is
+  **3.00 mm** below its dish floor instead of 1.20;
+- move the pillar's fat stage to 13.20 mm, giving P_cr 1649.06 N, 1008.0 N at 0.25 mm, and a
+  worst case of 1.64×.
+
+Task 12d's rule, below in "What the BNC still needs", is that this constant must not be raised
+for anything the BNC then pays for. The BNC is already the one marginal mating problem on the
+box. So the cans get a **relief pocket** instead (option b, built):
+
+- one slot round the row of four cans, r = 4.25 (can + tolerance) + 0.5;
+- `BANK_RELIEF_DEPTH_MM` = 7.6 + 15.5 + 0.2 − 21.5 = **1.8 mm** up into the lid's underside;
+- 1.2 mm of lid left over the bank, no thinner than the dish floors.
+
+The flat-lid bound is then the tallest part **not** under a relief, the BNC: 7.6 + 13.70 +
+`LID_CLEARANCE_MM` 0.20 = **21.50**. `test_inner_height_is_set_by_the_tallest_remaining_part`
+holds that arithmetic against the table. `test_every_part_clears_the_seated_lid` holds it
+against the produced solid: every placed courtyard (a cylinder for the cans), standing its
+height plus 0.20, finds no lid material. Making the pocket 1.0 mm deep fails both.
+
+The DGH cells stand upright on their 3.5 mm-pitch leads (radial footprint,
+`CP_Radial_D8.0mm_P3.50mm`), so L1 is their height above the board. The CDE α is the
+seating allowance at the base. Lead length below the board does not enter.
+
+### The clamp-pillar chain, re-derived
+
+`INNER_H_MM` did not move, so the pillar's geometry did not move: fat 11.40, neck 2.65, overall
+14.05 mm, with the interference still cancelling out of the fat length. The numbers were still
+**re-derived, not carried**. The method is the same pair as before, closed form and an FE
+eigensolve, agreeing to 7 significant figures, with E = 4000 MPa. The solver first reproduced
+Task 12d's own 1667.8781 N and 1.60×. One input has changed since Task 12d: **the boss bore,
+4.2 → 3.30 mm** (`BUSHING_D_MM`, sourced 2026-09-12).
+
+| | Task 12d (bore 4.2) | Now (bore 3.30) |
+|---|---|---|
+| P_cr | 1667.8781 N | 1667.8781 N (the boss is not in the column) |
+| k_boss | 60 009.7 N/mm | **63 543.9 N/mm** |
+| k_total | 4 166.9 N/mm | **4 183.1 N/mm** |
+| 0.05 mm | 208.3 N, 8.01× | 209.2 N, **7.97×** |
+| 0.10 mm | 416.7 N, 4.00× | 418.3 N, **3.99×** |
+| **0.15 mm (chosen)** | 625.0 N, 2.67× | **627.5 N, 2.66×** |
+| 0.20 mm | 833.4 N, 2.00× | 836.6 N, **1.99×** |
+| 0.25 mm (worst case) | 1041.7 N, 1.60× | **1045.8 N, 1.59×** |
+
+**The sourcing note was backwards.** "Bushing and boss dimensions" said the smaller bore made
+these margins "conservative rather than current". It did the opposite. A smaller bore is a
+stiffer boss, and a stiffer boss turns the same interference into slightly **more** force, so
+the margin fell slightly. The effect is about 0.4%. The worst case stays 1.59×, above the
+~1.5× floor this chain reports against. That entry is corrected.
+
+The fat stage's neighbour test used to check `C15`/`C16` by designator. NP-F's regeneration
+renumbered them into 0603s on the far side of the board, so the test went on passing while
+checking nothing. It is re-pointed to every placed courtyard except `U5` and `H1`. The nearest
+is now `R50` at 10.00 mm from the axis, so the fat stage clears by 6.0 mm.
+
+### The lid openings, on the regenerated board
+
+**Every opening had been cut at its footprint's origin, which for three parts is pad 1.** That
+put SW2's Ø10 bore 3.94 mm off its plunger, so the plunger sat half under the lid. RV1's bore
+was 1.49 mm off its screw, and SW1's 2.50 mm off its knob. `LidOpening.feature_xy` now carries
+each part's feature in its footprint's frame. Each one is checked against that footprint's own
+F.Fab drawing by `test_lid_openings_sit_over_the_part_feature_they_serve`.
+
+| Part (feature, board) | Top above floor | Below underside | Dish | Bore | Below the reachable surface |
+|---|---|---|---|---|---|
+| `J2` BNC (57.50, 8.50) | 21.30 | 0.20 | Ø24 | Ø16 | 1.20 |
+| `RV1` gain trim screw (90.17, 19.01) | 18.65 | 2.85 | — | Ø4 | **5.85** (was 1.85 inside the BNC's dish; now 34 mm from it) |
+| `SW1` EG1218 knob (9.30, 59.04) | 15.00 | 6.50 | — | 10.1 × 5.6 slot | **9.50** |
+| `SW2` TEST plunger (32.40, 49.93) | 11.90 | 9.60 | Ø14 | Ø10 | 10.60 |
+| `D8`–`D10` gauge (y 64.37) | 8.70 | 12.80 | — | Ø3.0 ×3 | 15.80 |
+
+**SW1's opening is re-derived for the EG1218.** The source is E-Switch drawing P040040 Rev C,
+read 2026-12-06: actuator 2.00 × 2.00, standing 2.00 above a 5.40 body, with 2.5 mm of travel
+(note 7).
+
+- **Shape.** The opening is a slot along the knob's travel, centred on the body. Its length is
+  2.0 + 2.5 + its own width = 10.1 mm, so a tool that fits the slot can get behind the knob at
+  either end of travel. `test_every_lid_opening_is_cut_through_at_its_own_part` probes both
+  ends and the middle.
+- **Width.** The width is **bounded, not chosen**. The three gauge LEDs' bores sit 5.33 mm from
+  the knob's line, so the half-width can be at most 5.33 − 1.5 − 1.0 = 2.83. The slot is 5.6
+  wide, leaving a 1.03 mm web.
+- **No dish.** A dish wide enough for a fingertip would thin the lid round the light pipes.
+- **The cost.** The old Ø12 bore overlapped the D8 light pipe's bore outright. With the knob
+  9.5 mm below the lid's top face, the power switch is now a tool or fingernail switch, not a
+  finger one. A printed slider cap is the obvious improvement and needs a retention nobody has
+  specified. On a box bolted to an animal chair, hard to knock is the right side to err on.
+
+`test_lid_openings_clear_the_tall_parts_next_to_them` is re-pointed from the Phase 3 pairs,
+none of which exists any more. It now checks three things:
+
+- at least 1.0 mm of lid between any two bores;
+- no bore over another opening's part courtyard;
+- no dish reaching another opening's bore.
+
+### Concerns this task found and did not fix
+
+- **The BNC's coupling nut and `C28`/`C32` (board, needs a ruling).** The regenerated board
+  stands two 13 mm WIMA film caps 6.7 mm (`C28`) and 7.1 mm (`C32`) from the BNC's axis,
+  measured to their courtyards. A BNC plug's coupling nut, ~14.5 mm OD (unsourced, as it always
+  has been here), sweeps a 7.25 mm radius as it descends the barrel. That is probably a
+  collision on the first mating. It is a board placement question, outside this task, and is
+  recorded rather than worked round. The lid's Ø16 bore over them is not the problem; the nut
+  is.
+- **The enclosure is mirrored in Y relative to the board.** It has been since Task 12. KiCad's
+  board frame is y-down: `kicad-cli pcb export step` places board (24, 18) at (24, −18). The
+  generator mapped board y to +y. The bolt pattern (x 24/78, y 18/52) is not symmetric about
+  the board's centre line, so the printed bosses would not have met the board's holes. Found
+  here. Fixed in the commit after this one by flipping `board_to_part()`, the one place every
+  feature now goes through, and pinning it to `kicad-cli`'s convention in a test.
+- **Running the generator needs the package installed.** Use `pip install -e .`, or
+  `PYTHONPATH=.`, because `wl_shook` is imported. This is unchanged and already listed under
+  "Regenerating and testing".
+
+---
 
 ## Fasteners: no heat-set inserts
 
@@ -1386,6 +1689,16 @@ expected to matter, but it has not been measured against a specific tape product
 
 Stated plainly rather than left to be discovered by a missing feature:
 
+- **NP-F power (plan Task 7) open items:**
+  - the F970's mass on the box and the chair coupling (owner, spec §2);
+  - the plate's real outline against the assumed 96 × 96 centred square;
+  - the plate lead's real exit point and jacket against the 6.5 mm channel;
+  - the BNC coupling nut against `C28`/`C32` (a board question);
+  - light pipes for `D8`–`D10`, still unsourced.
+
+  See "NP-F power". The `J2`/`J3`, `D7`–`D11` and USB coordinates in the next bullet are
+  Phase 3's, kept as history.
+
 - **~~Panel penetrations for the BNC, USB-C, power switch, TEST button and indicators are not
   cut.~~ Cut since Task 12d; resolved by FOOTPRINT identity since Task 8b.** This bullet kept its
   original "not cut" wording long after `build_lid()` started cutting them, while a bullet forty
@@ -1455,7 +1768,8 @@ Stated plainly rather than left to be discovered by a missing feature:
   five indicators upward — so all of them are reached through the **lid**, at any setback, and the
   PCB's rotation inside the shell does not affect them. `J2` alone needs a side wall, and which
   one is fixed by the board: it faces +Y, so it exits the `y = 66` wall.
-- ~~The USB-C opening must be RECESSED and must take a SEALING PLUG~~ — **done, 2026-08-15**:
+- ~~The USB-C opening must be RECESSED and must take a SEALING PLUG~~ — **removed with the port
+  by NP-F power, 2026-12-06.** Before that, **done, 2026-08-15**:
   `build_base()` now cuts it. See "The recessed USB-C charge port," below. ~~The lid penetrations
   are still not cut, and are blocked — see the cavity-height entry below~~ — **done, Task 12d**:
   the cavity height is settled (`INNER_H_MM = 21.5`) and the penetrations are cut. See "Sizing the
@@ -1481,13 +1795,20 @@ Stated plainly rather than left to be discovered by a missing feature:
   (2026-08-15), and they say the cavity clears the tallest part in it — the BNC — by just
   0.20mm.** See "Component heights, and what they say about `INNER_H_MM`" immediately below;
   this stopped being a clearance question and became a *reach* question.
-- ~~The enclosure has no battery accommodation of any kind~~ — **done, 2026-08-15**: a protected
+- ~~The enclosure has no battery accommodation of any kind~~ — **NP-F power (2026-12-06): an
+  external NP-F plate on a wing of the base, with the lead entering over a strain-relief saddle
+  in front of `J1`. The bay, the contacts, the hatch and its retention are gone.** Before that,
+  **done, 2026-08-15**: a protected
   18650 in its own floor-level bay with a separate cover plate. See "Task 12d," below, which also
   closes spec §12 item 9 (*"exact enclosure dimensions, pending cell and board outline"*). Still
   open inside it: the **sprung cell contacts** and the **hatch retention**, both unsourced
   hardware, and **strain relief for the JST lead** from the bay to `J1`.
 
 ## The recessed USB-C charge port (spec §5.4)
+
+> **Removed by NP-F power (plan Task 7, 2026-12-06).** Charging left the device, and with it
+> the receptacle, the recess, the surround and the hazard this section mitigated. Kept as
+> history.
 
 Built 2026-08-15, in `build_base()`. It is the **first panel penetration this generator cuts**,
 and the only one that could be cut yet: every other opening is in the lid, and the lid is blocked
@@ -1546,6 +1867,11 @@ before asking whether the pocket is open. Sixteen instances into this project's 
 that check nothing, one was still written here today.
 
 ## Component heights, and what they say about `INNER_H_MM`
+
+> **Superseded by `PART_HEIGHTS_MM`** (NP-F power, plan Task 7). That table covers every
+> footprint on the regenerated board, each with a source. See "NP-F power", "`INNER_H_MM`:
+> re-derived". The figures below called "measured" were read from KiCad's stock STEP models,
+> not measured on parts.
 
 Sourced 2026-08-15, having been an open item since Task 12. Five of the six panel-relevant parts
 ship a STEP model with their stock KiCad footprint; those were **measured** (`import_step()`,
@@ -1610,10 +1936,11 @@ the lid openings," above.
 ```bash
 python3 -m pip install -e ".[dev]"
 python3 -m pytest tests/test_enclosure.py -v
-python3 enclosure/gen_enclosure.py
+python3 enclosure/gen_enclosure.py      # or PYTHONPATH=. python3 enclosure/gen_enclosure.py
 ```
 
-The generator prints each exported part's bounding box and volume after writing it — read that
+It writes `shook-base` and `shook-lid` only. NP-F power removed the hatch, so delete any
+`out/shook-battery-hatch.*` left behind. The generator prints each exported part's bounding box and volume after writing it — read that
 output rather than trusting a zero exit code; this project has more than once had a command exit
 clean while silently producing the wrong artifact.
 
@@ -1630,7 +1957,7 @@ so the next session does not repeat the search.
 
 ### Sourceable now
 
-- **Cell spring contact.** Keystone **`5207`** — Active, 8 719 in stock, $0.62, and its own DigiKey
+- ~~**Cell spring contact.**~~ *Obsolete: NP-F power removed the bay.* Keystone **`5207`** — Active, 8 719 in stock, $0.62, and its own DigiKey
   parameters list 18650 among the cell sizes it fits. **One check outstanding before it goes on the
   BOM:** `CELL_SPRING_ALLOWANCE_MM = 3.0` is the entire budget along the cell axis
   (`BAY_W_MM = CELL_L_MM + 3.0`), and the 5207's compressed height could not be read from the API.
@@ -1687,11 +2014,11 @@ so the next session does not repeat the search.
   any case** — press-fit threaded inserts and captive panel screws are fastener supply
   (McMaster-Carr, Essentra, Accu), not an electronics distributor. A search for M2 press-fit
   brass inserts returned no in-stock hits there at all.
-- **Hatch retention** — same class, and additionally depends on a hatch design that is not fixed.
+- ~~**Hatch retention**~~ — *obsolete: NP-F power removed the hatch.* Same class, and additionally depends on a hatch design that is not fixed.
 
 ### Also not found
 
-- **The USB-C sealing plug** (spec §5.4's third mitigation) returned no in-stock DigiKey hits as a
+- ~~**The USB-C sealing plug**~~ *(obsolete: NP-F power removed the port)* (spec §5.4's third mitigation) returned no in-stock DigiKey hits as a
   dust cap or cover. Note what is actually needed: the recess is 14 × 9 × 5 mm
   (`USB_RECESS_W/H/DEPTH_MM`), so the part has to seal **the recess**, not the connector — most
   catalogue USB-C caps plug the receptacle instead. This is likely a moulded silicone bung from
