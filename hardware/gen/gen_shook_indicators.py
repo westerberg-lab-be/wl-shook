@@ -2,9 +2,15 @@
 docs/superpowers/plans/2026-08-13-wl-shook.md (.superpowers/sdd/2026-08-13-wl-shook/
 task-7-brief.md): the wl-shook INDICATORS AND CONTROLS sheet, the LAST of the four
 schematic sheets. A momentary battery gauge (quad comparator, three LEDs, gated
-entirely by a TEST button), a charge-status LED driven from the charger's own status
-pin, and a USB-CONNECTED warning LED built to be genuinely unmissable and to work even
-with a dead battery.
+entirely by a TEST button).
+
+NP-F POWER (spec 2026-12-06, plan Task 2) REMOVED this sheet's other two indicators --
+the charge-status LED (driven from the BQ21040's CHRGb pin) and the USB-CONNECTED warning
+LED -- with USB charging itself: there is no charger and no USB port left for either to
+report on. Their full design history is in git (this file before 2026-12-06) and in the
+2026-08-13 plan's task-7-report.md. What remains below is the gauge. Its VBAT range and
+VBAT_SENSE divider still describe the single-cell design; plan Task 3 retargets the gauge
+to the 2S pack.
 
 Modelled directly on hardware/gen/gen_shook_detector.py (Task 6), the immediately
 preceding generator of this exact kind in this repo -- per the brief's own instruction:
@@ -29,23 +35,9 @@ that lives only in a spec is one a layout can silently violate.
 NET-NAME CONTRACT -- task-7-brief.md's own Interfaces block lists exactly 4 produced
 names and this file matches them character-for-character (checked by CONTRACT_NETS
 below and cross-referenced against every net actually emitted): TEST_BTN, GAUGE1,
-GAUGE2, GAUGE3. Documented consumed: VBAT, VBUS_DET, CHG_STAT, +3V0REF, AGND (Task 4).
-
-A FIFTH net, VBUS (raw, not the divided VBUS_DET), is ALSO consumed here and is NOT in
-the brief's documented Consumes list -- a deliberate, reasoned deviation, not an
-oversight, explained in full under "WHY THIS SHEET ALSO CONSUMES RAW VBUS" below and
-flagged prominently again in task-7-report.md. Both charge-status and USB-CONNECTED
-are, by construction, facts about the USB port -- and both must stay correctly
-readable regardless of the power switch position (spec Sec.5.1: the charger sits
-upstream of the switch, so normal charging happens WITH THE SWITCH OFF) and regardless
-of battery state (down to and including a fully dead or physically removed cell, for
-USB-CONNECTED specifically -- see its own section below). No documented consumed net
-can supply that: VBAT/+3V0REF both require the switch ON (wrong precondition -- would
-leave the charge-status LED dark during ordinary switch-off charging, the very case it
-exists to show), and VBUS_DET's own fixed 5k Thevenin source resistance (power sheet's
-existing 10k/10k divider) cannot deliver bright LED drive current on its own. Raw VBUS
-is the only project net that is present exactly when a cable is plugged in and nothing
-else, which is exactly the precondition both of these indicators need.
+GAUGE2, GAUGE3. Documented consumed: VBAT, +3V0REF, AGND (power sheet). Until the NP-F
+power change this sheet also consumed VBUS_DET and CHG_STAT (documented) and raw VBUS (a
+reasoned, flagged deviation); all three left with the USB charger.
 --------------------------------------------------------------------------------------
 STEP 1 -- MOMENTARY BATTERY GAUGE.
 
@@ -107,7 +99,7 @@ this block (comparator + 3 LEDs) is at 0V, drawing 0mA.
 
 WHY GATE VBAT, NOT +5V5, EVEN THOUGH +5V5 GIVES BETTER HEADROOM -- considered and
 rejected. +5V5 is NOT in task-7-brief.md's documented Consumes list (only VBAT,
-VBUS_DET, CHG_STAT, +3V0REF, AGND are); +3V0REF, the other regulated rail that IS
++3V0REF, AGND are, now that the USB nets are gone); +3V0REF, the other regulated rail that IS
 documented, is numerically no better than VBAT's own worst case (3.0V established in
 Task 4, see "GAUGE-LED SERIES RESISTOR" below) and is separately disqualified on its
 own current budget (REF3030 is rated +-10mA max output, Task 4's own docstring already
@@ -131,7 +123,7 @@ quiescent draw is small enough that leaving it permanently connected is the righ
 trade; see "QUIESCENT CURRENT" below for the actual number). R_vs_lo=100k, R_vs_hi=301k
 (E96; exact 3x would be 300k, not an E96 value) -- realized ratio
 100/(100+301)=0.249377 (vs the ideal 0.25, -0.25%). Large (100k-class) resistors
-deliberately, not the 10k-class VBUS_DET already uses on the power sheet: this divider
+deliberately: this divider
 only needs to bias a comparator input whose own bias current is 25nA typ/250nA max
 (negligible against even a 401k Thevenin source -- 250nA*401k=100uV, dwarfed by the
 ~300mV gaps between gauge thresholds) and large resistors are what keep its own
@@ -252,7 +244,7 @@ this sheet's own series-resistor math below already assumes, where APT3216SGC's 
 VF matches that assumption exactly -- see below.
 
 Real datasheet: VF=2.2V typ/2.5V max @ IF=20mA (an EXACT match to the value already used
-throughout this sheet's own resistor sizing below, both here and in STEP 2 -- NO
+throughout this sheet's own resistor sizing below -- NO
 resistor value changes as a result of this fix); Iv=5mcd min/12mcd typ @ IF=20mA, 160
 degree viewing angle. Used here at a few mA, well below its own 20mA test point (this
 generator does not claim a specific mcd figure at 2.9-4.5mA -- not separately
@@ -260,10 +252,6 @@ tabulated, and the datasheet's own normalised graph shows luminous intensity fal
 roughly linearly with current in this region, so real output is dimmer than the 12mcd
 typ headline figure, consistent with "modest, glanceable, not showy" being the actual
 design intent for a button-actuated check rather than a continuous display).
-Reused for the charge-status LED too (STEP 2) -- same part, same green -- a deliberate
-BOM-diversity reduction, not an oversight: see "WHY REUSE THE SAME GREEN LED" under
-STEP 2 below for the full reasoning (the short version: it is what makes the USB-
-CONNECTED LED, STEP 3, visually the odd one out on the panel).
 
 UNUSED FOURTH CHANNEL -- LM339 places four independent comparators; this gauge only
 needs three (brief Step 1: "three thresholds, three LEDs"). The fourth (KiCad unit 4,
@@ -295,184 +283,10 @@ MOST of the current budget") says most, not all -- this is the honest, bounded "
 all" residual, three orders of magnitude below the LED currents it is being compared
 against, not a number worth engineering away further.
 --------------------------------------------------------------------------------------
-STEP 2 -- CHARGE STATUS.
-
-SIGNAL -- CHG_STAT (Task 4's own contract net): BQ21040DBV's own CHRGb pin (open-drain),
-already pulled up to raw VBUS by a 10.0k resistor on power.kicad_sch. Real datasheet
-behaviour (TI SLUSCE2D, "bq21040 0.8-A, Single-Input, Single-Cell Li-Ion and Li-Pol
-Battery Charger", retrieved and read in full this session), Pin Functions table, pin 3:
-"Low (FET on) indicates charging and Open Drain (FET off) indicates no Charging or
-Charge complete." -- ONE open-drain pin, TWO electrical states, not three. Spec Sec.6's
-own table wording ("Charging / full / fault") describes the FUNCTIONAL intent; the
-charger IC this board already committed to (Task 4) cannot electrically distinguish
-"full" from "fault" from "no cable" from "already finished charging" -- all of those
-read identically (CHG_STAT high, LED off) on this pin. Section 8.3.4 of the same
-datasheet adds a real, non-obvious quirk worth stating rather than discovering later:
-"The CHG̅ terminal is active low only during the first charge cycle... exiting TTDM or
-a [VRCH threshold] drop will NOT turn the CHG̅ terminal back on" -- i.e. if a
-partially-depleted cell gets topped off in a brief recharge AFTER its first full charge
-cycle, this LED will NOT relight to show that top-off happening. Stated on the sheet
-(_place_annotations(), "CHARGE STATUS -- WHAT THE LED ACTUALLY MEANS") so nobody reads
-more into a dark LED than the part can actually tell them.
-
-TOPOLOGY -- VBUS -> R_chg -> LED (K at CHG_STAT) -> [sunk internally by BQ21040's own
-CHRGb FET when charging]. When NOT charging, CHRGb is high-Z and CHG_STAT sits at
-essentially the SAME potential as this branch's own supply (VBUS, via the existing
-10k pull-up) -- negligible voltage across the LED (only its own <=10uA reverse leakage,
-per the LED's own datasheet reverse-current spec), so it stays off, not merely dim.
-
-R_chg=392ohm (E96), sized against the SAME datasheet-tabulated condition discipline as
-the gauge LEDs: BQ21040's own "CHG INDICATION" table gives VOL MAX=0.4V at the EXACT
-test condition ISINK=5mA -- R_chg is chosen so this branch's own worst-case current
-lands at essentially that same 5mA point, not extrapolated past it:
-    worst-case-low (VBUS=4.75V, Vf=2.5V max, VOL=0.4V max): I=(4.75-2.5-0.4)/392=4.72mA
-    typical (VBUS=5.0V, Vf=2.2V typ, VOL~0.2V est): I~=6.6mA (VOL not tabulated below
-        the 5mA point, so this is a slightly-conservative estimate, not an exact figure)
-    worst-case-high (VBUS=5.25V, Vf=2.2V typ, VOL~0.15V est): I~=7.4mA
-Combined sink on CHG_STAT while charging (this LED's own current, 4.7-7.4mA across
-the corners above, PLUS the existing 10k pull-up's own ~0.48-0.53mA): ~5.2-7.9mA
-total -- checked directly against BQ21040's own Absolute Maximum Ratings table
-("Output sink current, CHG̅: 15mA MAX"): well inside it with real margin, confirmed
-rather than assumed, since this branch is new load added onto a net an earlier
-task's own part rating already had to satisfy on its own.
-
-WHY REUSE THE SAME GREEN LED AS THE GAUGE -- deliberate, not an oversight. This part
-(APT3216SGC) is used FOUR times on this sheet (GAUGE1/2/3 plus this one) rather than
-sourcing a separate amber/red "charging" colour. Reasoning: (a) it reduces this small
-sheet's own BOM diversity to two LED part numbers total (this one, and the USB one);
-(b) more importantly, it means the ONLY visually distinct indicator anywhere on this
-panel is USB-CONNECTED (STEP 3) -- bigger package, different colour, continuously live
--- which makes that specific indicator stand out BY CONTRAST against everything else,
-reinforcing rather than competing with "bright and unmissable". This is a reasoned,
-flagged, revisitable choice (not a claim that colour differentiation between "gauge"
-and "charging" has no value) -- Task 10's own panel silkscreen labelling is what
-actually disambiguates position on the real board, and a reviewer preferring a second
-LED colour for charge status can swap APT3216SGC for an amber/red equivalent in the
-same 1206 footprint without touching anything else on this sheet.
---------------------------------------------------------------------------------------
-STEP 3 -- USB-CONNECTED INDICATOR. THE SINGLE MOST IMPORTANT CIRCUIT ON THIS SHEET.
-
-WHY: spec Sec.5.4, restated because it is the reason this indicator exists at all.
-Plugging a USB cable in bonds this board's ground to mains earth through the VBUS
-return WHETHER OR NOT CURRENT FLOWS -- the power-switch interlock (Task 4's own Q1)
-stops CHARGE CURRENT, it does not and cannot stop that galvanic path. Nothing else on
-this board catches it. This LED is "the only defence" (brief, spec) in a literal sense
--- there is no second, independent mechanism anywhere in this design that also detects
-a plugged-in cable -- which is exactly why it is engineered for the fewest possible
-dependencies, not the most features.
-
-WHY THIS SHEET ALSO CONSUMES RAW VBUS (repeated from the module-level note above,
-because it is the load-bearing decision for THIS specific circuit): this indicator
-must work regardless of the power switch position (the hazard exists the instant a
-cable mates, independent of switch state) AND regardless of battery state, INCLUDING a
-fully dead or physically removed cell -- an "only defence" that stops working exactly
-when the board is least trustworthy (a dead/marginal battery) would be a much weaker
-defence. VBAT/+3V0REF/+5V5 all require the switch ON and a working cell; VBUS_DET
-(Task 4's own divided proxy, the ONLY USB-side net in the brief's documented Consumes
-list) is present under exactly the right condition (cable in, full stop) but its own
-5k Thevenin source resistance (10k/10k on the power sheet) cannot deliver real LED
-drive current without a local gain stage. VBUS itself is present under that same
-condition AND is a low-impedance node capable of supplying the current this indicator
-actually needs. Using it costs nothing from the battery (see "COMPLETE INDEPENDENCE"
-below) and is the only way to build a USB-CONNECTED indicator that is ACTUALLY
-unconditional rather than unconditional-with-caveats.
-
-TOPOLOGY -- small-signal NPN switch, base driven by VBUS_DET (the documented sense
-signal), collector switching a bright LED fed from raw VBUS (the documented-adjacent
-supply, reasoned above):
-    VBUS_DET -> R_base(1.0k) -> Q_USB base
-    Q_USB emitter -> AGND
-    VBUS -> R_led(221ohm) -> LED_USB anode; LED_USB cathode -> Q_USB collector
-Cable in: VBUS_DET~=VBUS/2 (power sheet's existing divider) drives Q_USB's base on,
-pulling its collector toward AGND, completing the LED's own current path from VBUS.
-Cable out: VBUS=VBUS_DET=0V, Q_USB off, LED dark. No pull-down anywhere is needed for
-the "off" state -- with no VBUS, there is no supply for the LED to conduct from either.
-
-PART -- MMBT3904 (small-signal NPN, SOT-23). Real datasheet numbers (Diotec
-Semiconductor "MMBT3904/MMBT3904-AQ", Version 2025-11-18, retrieved and read in full
-this session -- a JEDEC-multisourced, decades-standard part; this exact primary source
-was used because onsemi's/Diodes Inc's own hosted PDFs would not parse through this
-session's fetch tooling, but MMBT3904 is defined by the same industry-standard
-characteristics across every manufacturer, not a proprietary Diotec bin): hFE
-100min/300max @ IC=10mA,VCE=1V; VCEsat<=0.2V @ IC=10mA,IB=1mA; VBEsat 0.65V
-min/0.85V max @ IC=10mA,IB=1mA.
-
-SYMBOL SOURCING GOTCHA, found and worked around this session, recorded here because it
-is exactly the class of silent-or-cryptic failure this project's own tooling exists to
-avoid: the STOCK KiCad "Transistor_BJT:MMBT3904" symbol uses `(extends "Q_NPN_BEC")`
-and its own child block overrides a property (`ki_fp_filters`) that its immediate
-parent Q_NPN_BEC does NOT itself define -- exactly the case kicad_sch.py's own
-extract_symbol()/_flatten_extends() hard-asserts on rather than silently dropping
-(module docstring there: "needs a real insertion point worked out, not a silent
-drop"). Confirmed by direct extraction attempt (AssertionError, not a guess). Per this
-task's own explicit instruction, kicad_sch.py is NOT touched to special-case this.
-WORKAROUND (the exact technique kicad_sch.py's own module docstring already documents
-for precisely this situation, and which this project's Tasks 2/3 already used): place
-the extends-free ROOT symbol instead (Transistor_BJT:Q_NPN_BEC -- confirmed genuinely
-extends-free by direct inspection) and override its Value property to the real ordered
-part number, "MMBT3904", plus its Footprint property to the real package
-(Package_TO_SOT_SMD:SOT-23 -- copied from the child MMBT3904 symbol's own Footprint
-property, itself confirmed by direct inspection, not guessed). Pin map confirmed via
-TWO independent sources, matching this project's own standing discipline: (a)
-Q_NPN_BEC's own Sim.Pins property, "1=B 2=E 3=C", and (b) the real Diotec datasheet's
-own pinout diagram, which shows the identical B(1)/E(2)/C(3) SOT-23 assignment.
-
-BASE-DRIVE ANALYSIS -- worked as a real load-line problem, not two disconnected
-bounds. VBUS_DET's own fixed Thevenin source (10k||10k=5k, open-circuit output=VBUS/2)
-caps available base current: at the worst case (VBUS=4.75V, low end of ordinary USB
-supply behaviour; VBEsat MAX=0.85V, the least favourable reading):
-    IB = (VBUS/2 - 0.85V) / (5k + R_base) = (2.375 - 0.85) / 6000 = 254uA
-Even at hFE's own datasheet-MINIMUM (100, the least favourable corner), this base
-current supports up to IB*hFE_min = 254uA*100 = 25.4mA in the active region -- FAR
-more than R_led's own Ohm's-law-limited ceiling (below, ~9.7mA worst case), which
-means the resistor network, not the transistor's own beta, governs the real operating
-current at EVERY corner across the part's full hFE 100-300 range: Q_USB is
-comfortably hard-saturated whenever VBUS is present, not marginally driven. (R_base=
-1.0k chosen for conventional good practice -- caps worst-case base current under an
-anomalous high-VBUS excursion, e.g. toward BQ21040's own 6.65V typ OVP trip point, and
-reduces this branch's own loading on the shared VBUS_DET divider slightly -- not
-required for protection, since even R_base=0 would stay well inside safe base-current
-territory for a 200mA-rated part.)
-
-LED-CURRENT (RESISTOR-LIMITED, the value that actually governs -- see above):
-    R_led=221ohm (E96), VBUS -> R_led -> LED -> Q_USB collector (Vce~=saturation,
-    comfortably low given the beta margin above -- not separately tabulated at this
-    exact IB/IC pair, so not claimed to a precision the datasheet does not support).
-    worst-case-low (VBUS=4.75V, Vf=2.3V max @ the LED's own 10mA test point):
-        I=(4.75-2.3-0.3est)/221 = 9.7mA
-    typical (VBUS=5.0V, Vf=1.9V typ): I=(5.0-1.9-0.3est)/221 = 12.7mA
-Both comfortably inside MMBT3904's own 200mA IC rating and the LED's own 30mA DC max.
-
-LED PART -- Kingbright WP7113ID, "High Efficiency Red", T-1 3/4 (5mm) THT, DIFFERENT
-from the gauge/charge-status LED deliberately (see STEP 2's "WHY REUSE THE SAME GREEN
-LED" for the contrast argument this depends on). Real datasheet (Kingbright Spec No.
-DSAF0012/1101005042 Rev V.14A, retrieved and read in full this session): VF=1.9V
-typ/2.3V max @ IF=10mA; Iv=25mcd min/50mcd typ @ IF=10mA, 30 degree viewing angle (a
-NARROW angle -- concentrates output toward whoever is looking square at the panel,
-i.e. the experimenter checking it, rather than spreading it wide). Operated here at
-~10-13mA, AT OR ABOVE the 10mA point the 50mcd typ figure is tabulated at (not below
-it, unlike the gauge LEDs) -- so this part's own real luminous output at its actual
-operating current is AT LEAST the full tabulated 50mcd typ, not a fraction of it, on
-top of already being a "High Efficiency" bin roughly 3-5x more efficient per mA than
-the gauge LED's own "Super Bright Green" figures (50mcd@10mA vs 18mcd@20mA -- almost
-6x the intensity at half the current). "Bright and unmissable" is therefore backed by
-FOUR independent, stacked properties, not one: a higher-efficiency LED part, a larger
-5mm lens versus the gauge's 1206 SMD, continuous (not momentary) operation whenever a
-cable is in, and a colour/position that appears nowhere else on this panel.
-
-COMPLETE INDEPENDENCE -- stated once, plainly, because it is this circuit's single
-most important property: this indicator's entire current path (Q_USB, R_base, R_led,
-LED_USB) touches ONLY VBUS_DET and VBUS. It shares no net, no rail, and no component
-with VBAT, +3V0REF, +5V5, or TEST_BTN anywhere on this sheet or the power sheet. It
-draws ZERO current from the battery in every state, works with the power switch in
-either position, and works with a completely dead or physically absent cell -- the
-"only defence" the spec names is not allowed to share a single failure mode with the
-thing it is defending against.
---------------------------------------------------------------------------------------
 STEP 4 -- EXPERIMENTER-FACING PANEL. See _place_annotations(), "EXPERIMENTER-FACING
 PANEL" block, for the literal required text (spec Sec.6, task framing). Recorded here
 only as a cross-reference: every indicator this sheet places (TEST_BTN's own button,
-all three gauge LEDs, the charge-status LED, USB-CONNECTED) is a front-panel part by
+all three gauge LEDs) is a front-panel part by
 construction (nothing on this sheet is an internal/hidden component) -- Task 10's own
 floorplan is where that constraint becomes a physical fact rather than a schematic
 convention, which is exactly why it is recorded here as text the layout task reads,
@@ -483,9 +297,7 @@ sheet and the report cannot silently drift apart):
     Quiescent, battery-drawn (TEST_BTN released, no cable, device switched on):
         ~35-38uA (VBAT_SENSE + 3x REF-ladder dividers, recomputed fix round 1 against
         the new 243k/226k/210k threshold R_hi set -- see "QUIESCENT CURRENT" above).
-        Nothing else on this sheet draws from the battery when idle -- charge-status
-        and USB-CONNECTED are both entirely VBUS-sourced (zero battery draw in every
-        state, cable in or out).
+        Nothing else on this sheet draws from the battery when idle.
     Momentary, battery-drawn (TEST_BTN held): LM339 supply current (0.8mA typ/2.0mA
         max) PLUS up to three gauge LEDs simultaneously (2.9-4.5mA typical-to-bright
         each, per channel, per "GAUGE-LED SERIES RESISTOR" above) = roughly 9.5-15.5mA
@@ -495,13 +307,6 @@ sheet and the report cannot silently drift apart):
         cell, and because it is bounded to a few seconds per press rather than
         continuous, it does not meaningfully move the board's own ~200-300h runtime
         estimate (also spec Sec.5.1), which is computed against continuous/idle draw.
-    VBUS-drawn, NOT from the battery (charging in progress, and/or a cable plugged
-        in): charge-status LED ~5.2-7.9mA combined with its own existing pull-up
-        (STEP 2's own detailed combined derivation -- fix round 1 corrected this
-        line's upper bound only; fix round 2 corrected the remaining lower bound
-        to match STEP 2 exactly. Nothing electrical changed, only the summary
-        figure); USB-CONNECTED ~9.7-12.7mA (STEP 3). Neither competes with the
-        battery-runtime budget at all -- both draw entirely from the USB source.
 --------------------------------------------------------------------------------------
 Run directly: `python3 hardware/gen/gen_shook_indicators.py` (writes
 hardware/shook/sheets/indicators.kicad_sch). Requires hardware/shook/shook.kicad_sch
@@ -564,9 +369,8 @@ def _merge_max_refs(*ref_maps: dict[str, int]) -> dict[str, int]:
 CONTRACT_NETS = ["TEST_BTN", "GAUGE1", "GAUGE2", "GAUGE3"]
 assert len(CONTRACT_NETS) == 4
 
-CONSUMED_NETS_DOCUMENTED = ["VBAT", "VBUS_DET", "CHG_STAT", "+3V0REF", "AGND"]
-assert len(CONSUMED_NETS_DOCUMENTED) == 5
-CONSUMED_NETS_UNDOCUMENTED = ["VBUS"]  # flagged deviation -- see module docstring
+CONSUMED_NETS_DOCUMENTED = ["VBAT", "+3V0REF", "AGND"]
+assert len(CONSUMED_NETS_DOCUMENTED) == 3
 
 # ---------------------------------------------------------------------------
 # Footprints -- picked from the part actually being placed, same discipline every
@@ -577,16 +381,10 @@ FOOTPRINT_C_SMALL = "Capacitor_SMD:C_0603_1608Metric"
 FOOTPRINT_SOIC14 = "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"  # LM339 -- same lib id
 # gen_shook_frontend.py/gen_shook_detector.py already use for MCP6004, a different part
 # in the identical 14-pin SOIC package family.
-FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"  # Q_USB (MMBT3904) -- same lib id this
-# project already uses for BAT54S/AO3401A, confirmed against the real stock MMBT3904
-# child symbol's own Footprint property (module docstring, "SYMBOL SOURCING GOTCHA").
 FOOTPRINT_LED_1206 = "LED_SMD:LED_1206_3216Metric"  # APT3216SGC -- confirmed against
 # the real Kingbright datasheet's own "3.2 x 1.6 mm SMD Chip LED Lamp" package
 # description (1206 imperial = 3216 metric), and against the real stock KiCad
 # LED_SMD.pretty directory (this exact footprint file exists, 2-pad).
-FOOTPRINT_LED_5MM = "LED_THT:LED_D5.0mm"  # WP7113ID -- confirmed against the real
-# Kingbright datasheet's own "T-1 3/4 (5mm) Solid State Lamp" package description, and
-# against the real stock KiCad LED_THT.pretty directory (2-pad).
 FOOTPRINT_PUSHBUTTON = "Button_Switch_THT:SW_PUSH_6mm"  # TEST_BTN -- a standard 6mm
 # 4-leg tactile pushbutton, confirmed directly against the real stock KiCad
 # Button_Switch_THT.pretty file: its own pads are numbered "1","1","2","2" (the
@@ -626,18 +424,11 @@ Y_ROWPWR = GRID(Y_ROW1 + 4 * ROW_PITCH)  # unit 5 -> power + bypass cap
 X_REFDIV = GRID(X_COMP - SAT_DX)  # threshold-ladder satellites (left of the comparator)
 X_GLED = GRID(X_COMP + SAT_DX)    # gauge LED + resistor satellites (right)
 
-# Charge-status block.
-X_CHG, Y_CHG = GRID(520), GRID(40)
-
-# USB-CONNECTED block.
-X_USB, Y_USB = GRID(680), GRID(40)
-
 # Text notes -- Sch.text() has no justify option (kicad_sch.py's own default is
 # centred), so X_NOTE_* below are CENTRE points, not left edges -- same gotcha every
-# earlier generator's own docstring names. Three columns, well clear of X=0 on the
-# left and of the rightmost component column (X_USB=680) so no column's own text
-# collides with USB-CONNECTED's own satellites.
-X_NOTE_A, X_NOTE_B, X_NOTE_C = GRID(150), GRID(430), GRID(780)
+# earlier generator's own docstring names. Two columns, well clear of X=0 on the left.
+# (A third column carried the USB-CONNECTED notes until the NP-F power change removed it.)
+X_NOTE_A, X_NOTE_B = GRID(150), GRID(430)
 Y_NOTE0 = GRID(460)  # clears every placed component's own lowest Y (Y_ROWPWR+SAT_DY
 # stack, well under 460) with real margin.
 NOTE_DY = GRID(3.81)
@@ -650,8 +441,8 @@ def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprin
 
     TASK 9 (BOM lock): every Device:R placed through this helper gets a structured
     "Tolerance" property of "1%" by default -- this sheet's own module docstring tags
-    the VBAT_SENSE and threshold-ladder dividers, the gauge/charge-status LED series
-    resistors, and USB_BASE/USB_LED "(E96)", matching this project's project-wide 1%
+    the VBAT_SENSE and threshold-ladder dividers and the gauge LED series
+    resistors "(E96)", matching this project's project-wide 1%
     resistor discipline (none of these need 1% for their own function -- an LED series
     resistor or a gauge threshold divider would work fine at 5% -- but this sheet
     follows the same single-tolerance-grade-for-every-fixed-resistor policy the other
@@ -690,7 +481,7 @@ def _place_test_button(sch, refs):
     """VBAT -> SW1 -> TEST_BTN. See module docstring, "GATING". TEST_BTN needs its own
     PWR_FLAG: its only pins are SW_Push's own two passive contacts and LM339's power_in
     V+ pin (unit 5) -- no genuine power_out driver anywhere on this net, the same
-    situation gen_shook_power.py's own VBAT/VBUS/VBUS_CHG/AGND flags exist for.
+    situation gen_shook_power.py's own VBAT/AGND flags exist for.
 
     *** FIX WAVE CORRECTION (2026-08-17, final whole-branch review, Finding 1) *** This
     generator previously named "PTS645SM43SMTR92 LFS" here -- a SURFACE-MOUNT part number
@@ -813,47 +604,6 @@ def _place_gauge_comparator(sch, refs):
 
 
 # ---------------------------------------------------------------------------
-# Step 2: charge-status LED.
-# ---------------------------------------------------------------------------
-def _place_charge_status(sch, refs):
-    r_chg = two_pin(sch, "Device", "R", "R", "392", X_CHG, Y_CHG - SAT_DY, "VBUS", "CHG_LED_A", footprint=FOOTPRINT_R)
-    refs["chg_r"] = r_chg
-    led(
-        sch, "chg_led", refs, "APT3216SGC", X_CHG, Y_CHG + SAT_DY, "CHG_STAT", "CHG_LED_A",
-        FOOTPRINT_LED_1206, extra_props={"MPN": "APT3216SGC", "Manufacturer": "Kingbright"},
-    )
-
-
-# ---------------------------------------------------------------------------
-# Step 3: USB-CONNECTED indicator.
-# ---------------------------------------------------------------------------
-def _place_usb_connected(sch, refs):
-    r_base = two_pin(sch, "Device", "R", "R", "1.0k", X_USB - SAT_DX, Y_USB, "VBUS_DET", "USB_BASE", footprint=FOOTPRINT_R)
-    refs["usb_base_r"] = r_base
-
-    q_ref = sch.next_ref("Q")
-    q_pins = sch.place(
-        "Transistor_BJT", "Q_NPN_BEC", q_ref, "MMBT3904-7-F", X_USB, Y_USB,
-        footprint=FOOTPRINT_SOT23,
-        extra_props={"MPN": "MMBT3904-7-F", "Manufacturer": "Diodes Incorporated"},
-    )
-    bx, by = pin_pos(X_USB, Y_USB, q_pins["1"])  # B
-    sch.label("USB_BASE", bx, by)
-    ex, ey = pin_pos(X_USB, Y_USB, q_pins["2"])  # E
-    sch.label("AGND", ex, ey)
-    cx, cy = pin_pos(X_USB, Y_USB, q_pins["3"])  # C
-    sch.label("USB_LED_K", cx, cy)
-    refs["q_usb"] = q_ref
-
-    r_led = two_pin(sch, "Device", "R", "R", "221", X_USB + SAT_DX, Y_USB - SAT_DY, "VBUS", "USB_LED_A", footprint=FOOTPRINT_R)
-    refs["usb_led_r"] = r_led
-    led(
-        sch, "usb_led", refs, "WP7113ID", X_USB + SAT_DX, Y_USB + SAT_DY, "USB_LED_K", "USB_LED_A",
-        FOOTPRINT_LED_5MM, extra_props={"MPN": "WP7113ID", "Manufacturer": "Kingbright"},
-    )
-
-
-# ---------------------------------------------------------------------------
 # On-sheet annotations
 # ---------------------------------------------------------------------------
 def _place_annotations(sch):
@@ -866,8 +616,8 @@ def _place_annotations(sch):
         'ALL INDICATORS FACE THE EXPERIMENTER. NONE FACE THE ANIMAL. This box',
         "mounts on a chair holding an animal performing visual psychophysics. A",
         "continuously lit LED is a light source in the behavioural environment,",
-        "and a blinking one is worse. Every part this sheet places (SW1's own",
-        "button, GAUGE1-3, the charge-status LED, USB-CONNECTED) is a front-panel",
+        "and a blinking one is worse. Every part this sheet places (the TEST",
+        "button and GAUGE1-3) is a front-panel",
         "part by construction. Task 10's floorplan is where this becomes a",
         "physical fact -- carried here so a layout cannot silently violate a",
         "constraint that would otherwise live only in the spec.",
@@ -879,9 +629,7 @@ def _place_annotations(sch):
         "indicator current budget, since LEDs dominate this board's own 6-10mA",
         "total (spec Sec.5.1). TEST_BTN gates EVERYTHING in this circuit block",
         "(LM339's own V+, all three gauge LEDs) and only this block -- released,",
-        "the whole gauge is at 0V, drawing 0mA. Charge-status and USB-CONNECTED",
-        "are NOT gated by TEST_BTN -- both must stay live continuously and",
-        "independent of this button (see their own blocks below).",
+        "the whole gauge is at 0V, drawing 0mA.",
     ]
     lines_threshold_flag = [
         "*** GAUGE THRESHOLDS FOLLOW THE DISCHARGE CURVE, NOT AN EVEN",
@@ -926,106 +674,21 @@ def _place_annotations(sch):
         "Unused 4th channel: IN+ tied to TEST_BTN, IN- tied to AGND -- forces",
         "output permanently open/high-Z, never floating, never toggling.",
     ]
-    lines_charge = [
-        "CHARGE STATUS -- WHAT THE LED ACTUALLY MEANS. CHG_STAT is BQ21040DBV's",
-        "own CHRGb pin (Task 4): ONE open-drain pin, TWO electrical states, not",
-        "three. TI SLUSCE2D (real datasheet): \"Low (FET on) indicates charging",
-        'and Open Drain (FET off) indicates no Charging or Charge complete."',
-        "LED OFF is ambiguous between: finished charging, no cable, a fault,",
-        "or (see below) a top-off recharge after the first cycle -- this part",
-        "cannot and does not distinguish those. Sec 8.3.4 of the same",
-        "datasheet: the CHRGb FET is active low ONLY during the FIRST charge",
-        "cycle -- a later top-off recharge will NOT relight this LED. Do not",
-        "read more into a dark LED than the charger IC can actually report.",
-        "R_chg=392ohm sized to BQ21040's own tabulated VOL test point",
-        "(ISINK=5mA, VOL<=0.4V max) -- 4.7-7.4mA across VBUS's own corners.",
-        "Combined sink on CHG_STAT while charging (this LED + the existing",
-        "10k pull-up already on power.kicad_sch): ~5.2-7.9mA, checked against",
-        "BQ21040's own 15mA absolute-max CHRGb sink rating -- comfortable.",
-        "Same green LED (APT3216SGC) as the gauge, reused deliberately, not",
-        "an oversight -- see this generator's own module docstring, \"WHY",
-        'REUSE THE SAME GREEN LED", for the full reasoning: it is what makes',
-        "USB-CONNECTED the one visually distinct indicator on this panel.",
-    ]
-    lines_usb_why = [
-        "USB-CONNECTED: THE SINGLE MOST IMPORTANT CIRCUIT ON THIS SHEET.",
-        "Spec Sec.5.4: plugging a USB cable in bonds this board's ground to",
-        "mains earth through the VBUS return WHETHER OR NOT CURRENT FLOWS --",
-        "Task 4's own switch interlock (Q1) stops charge current, not this",
-        "galvanic path. Nothing else on this board catches it. This LED is",
-        '"the only defence" literally: no second, independent mechanism',
-        "anywhere in this design also detects a plugged-in cable.",
-    ]
-    lines_undocumented_net = [
-        "*** THIS SHEET ALSO CONSUMES RAW VBUS -- NOT IN task-7-brief.md'S",
-        'DOCUMENTED "Consumes" LIST (only VBAT/VBUS_DET/CHG_STAT/+3V0REF/AGND',
-        "are). FLAGGED HERE, AND AGAIN IN task-7-report.md, AS A DELIBERATE,",
-        "REASONED DEVIATION, NOT AN OVERSIGHT. ***",
-        "Both charge-status (above) and USB-CONNECTED (this block) are facts",
-        "about the USB port and must stay correctly readable regardless of",
-        "switch position (charging normally happens WITH THE SWITCH OFF --",
-        "spec Sec.5.1/5.3) and regardless of battery state, down to and",
-        "including USB-CONNECTED working with a dead or physically removed",
-        "cell. No documented net supplies that: VBAT/+3V0REF/+5V5 all need",
-        "the switch ON (wrong precondition for the OFF-switch charging case",
-        "the charge-status LED exists to show); VBUS_DET's own fixed 5k",
-        "Thevenin source (power.kicad_sch's existing 10k/10k divider) cannot",
-        "deliver real LED drive current on its own. Raw VBUS is present",
-        "exactly when a cable is in and nothing else -- the one net that",
-        "actually matches both indicators' own real precondition.",
-    ]
-    lines_usb_elec = [
-        "USB-CONNECTED TOPOLOGY: VBUS_DET -> R_base(1.0k) -> Q_USB base;",
-        "Q_USB emitter -> AGND; VBUS -> R_led(221ohm) -> LED(A); LED(K) ->",
-        "Q_USB collector. Q_USB = MMBT3904 (Diotec datasheet: hFE",
-        "100min/300max @ Ic=10mA). Base-drive analysis (full working in this",
-        "generator's own module docstring): worst-case available base",
-        "current (VBUS=4.75V, VBEsat=0.85V max) = 254uA; even at hFE's own",
-        "datasheet MINIMUM (100), that supports 25.4mA in the active region",
-        "-- far more than R_led's own Ohm's-law ceiling (~9.7mA worst case),",
-        "so the RESISTOR governs the real current at every hFE corner, not",
-        "the transistor's own beta: Q_USB is comfortably hard-saturated",
-        "whenever VBUS is present. LED = WP7113ID (Kingbright, 5mm THT, High",
-        "Efficiency Red): 50mcd typ @ 10mA tabulated, operated here AT OR",
-        "ABOVE that current (~9.7-12.7mA) -- real output is AT LEAST the",
-        "full tabulated figure, not a fraction of it, unlike the gauge LEDs.",
-        '"Bright and unmissable" rests on FOUR stacked properties: a higher-',
-        "efficiency LED part (~6x the gauge LED's own intensity-per-mA),",
-        "a larger 5mm lens vs the gauge's 1206 SMD, continuous (not",
-        "momentary) operation, and a colour/position unique on this panel.",
-    ]
-    lines_usb_independence = [
-        "COMPLETE INDEPENDENCE, stated once because it is this circuit's",
-        "single most important property: Q_USB/R_base/R_led/LED_USB touch",
-        "ONLY VBUS_DET and VBUS. No shared net, rail or component with VBAT,",
-        "+3V0REF, +5V5 or TEST_BTN anywhere on this sheet or the power sheet.",
-        "ZERO current from the battery in every state; works with the power",
-        "switch in either position; works with a dead or physically absent",
-        "cell. The only defence this spec names cannot be allowed to share a",
-        "single failure mode with the thing it defends against.",
-    ]
     lines_budget = [
         "CURRENT BUDGET SUMMARY (task-7-report.md restates this).",
         "Quiescent, battery-drawn (TEST_BTN released, device on): ~35-38uA",
         "(VBAT_SENSE + 3x threshold-ladder dividers, recomputed fix round 1",
-        "against the new 243k/226k/210k R_hi set -- charge-status and USB-",
-        "CONNECTED draw nothing from the battery, ever, cable in or out).",
+        "against the new 243k/226k/210k R_hi set).",
         "Momentary, battery-drawn (TEST_BTN held): LM339 (0.8/2.0mA typ/max)",
         "+ up to 3 gauge LEDs simultaneously (~2.9-4.5mA each) = roughly",
         "9.5-15.5mA for as long as the button is physically held -- ~0.007-",
         "0.008C on a 2000mAh cell at its peak, and bounded to a few seconds",
         "per press, so it does not move the board's own ~200-300h runtime",
         "estimate (computed against continuous draw, spec Sec.5.1).",
-        "VBUS-drawn, not from the battery: charge-status ~5.2-7.9mA while",
-        "actively charging (STEP 2's own combined derivation -- fix",
-        "round 1 corrected this line's upper bound, fix round 2 the",
-        "lower); USB-CONNECTED ~9.7-12.7mA while a cable is in. Neither",
-        "competes with the battery-runtime budget at all.",
     ]
     columns = (
         (X_NOTE_A, (lines_panel, lines_momentary, lines_threshold_flag)),
-        (X_NOTE_B, (lines_gauge_elec, lines_charge)),
-        (X_NOTE_C, (lines_usb_why, lines_undocumented_net, lines_usb_elec, lines_usb_independence, lines_budget)),
+        (X_NOTE_B, (lines_gauge_elec, lines_budget)),
     )
     for x, blocks in columns:
         y = Y_NOTE0
@@ -1057,16 +720,12 @@ def build() -> tuple[Sch, dict]:
     _place_test_button(sch, refs)
     _place_vbat_sense(sch, refs)
     _place_gauge_comparator(sch, refs)
-    _place_charge_status(sch, refs)
-    _place_usb_connected(sch, refs)
     _place_annotations(sch)
 
     # PWR_FLAGs: only TEST_BTN needs one (see _place_test_button()'s own docstring).
-    # VBAT, +3V0REF, AGND, VBUS, CHG_STAT, VBUS_DET are all already driven/flagged on
-    # power.kicad_sch (VBAT/AGND/VBUS via genuine PWR_FLAGs there; +3V0REF/CHG_STAT via
-    # real power_out-typed pins, REF3030's OUT and BQ21040DBV's CHRGb respectively;
-    # VBUS_DET is a plain divider midpoint feeding only input-typed/passive pins, no
-    # power_in anywhere on it) -- re-flagging any of them here would trip ERC's own
+    # VBAT, +3V0REF and AGND are already driven/flagged on power.kicad_sch (VBAT/AGND via
+    # genuine PWR_FLAGs there; +3V0REF via REF3030's power_out OUT pin) -- re-flagging any
+    # of them here would trip ERC's own
     # "two power outputs connected" rule instead of satisfying anything, the same
     # reasoning kicad_sch.py's own power_flag() docstring gives.
     return sch, refs

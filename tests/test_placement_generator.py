@@ -89,14 +89,14 @@ SHEET_REGION = {
 def generated(tmp_path_factory):
     """Run the REAL `gen_shook_pcb.main()` into a temp dir; return everything it wrote.
 
-    Module-scoped so the four sheet generators, the 229KB netlist parse and the 142-part
+    Module-scoped so the four sheet generators, the 229KB netlist parse and the 131-part
     pack are paid once for the whole file rather than once per test.
 
     `main()` returning 0 is itself a substantial assertion: it runs `self_check()` (every
     pairwise courtyard overlap, every off-board placement, and the two-sided check that the
     by-design `U5`/`H1` overlap is still present), the four per-region `y <= ceiling`
     asserts, `shelf_fill()`'s own `bottom <= 66.0` on every call, and the reservation-bounds
-    asserts for `J2` and the gauge-LED bar. The tests below then re-derive the invariants
+    asserts for the gauge-LED bar. The tests below then re-derive the invariants
     that matter from the written file, independently of whatever `main()` believed.
     """
     _ensure_netlist()
@@ -144,7 +144,7 @@ def generated(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def sheet_of():
-    """`{reference: sheet name}` for all 142 components, from the sheet generators."""
+    """`{reference: sheet name}` for all 131 components (142 before NP-F power), from the sheet generators."""
     out = {}
     for name, mod in (
         ("power", gen._power), ("frontend", gen._frontend),
@@ -174,69 +174,39 @@ def test_the_generator_places_every_netlist_component(generated):
     )
 
 
-def test_the_four_gauge_leds_are_one_bar(generated):
+def test_the_three_gauge_leds_are_one_bar(generated):
     """floorplan.md's "one panel cutout, one purpose." Resolved by VALUE, never by designator
     -- Phase 2's insertions renumbered the D-prefix, and this same group has been called
     `D6`-`D9` and `D7`-`D10` at different points in this project's history.
 
-    BOTH axes, deliberately. A span check alone does not test contiguity: four LEDs at
-    (5,10), (10,20), (15,30), (20,40) span 15mm in x and would pass it while being a diagonal
-    scatter across 30mm of Y that no single cutout could expose."""
+    THREE since the NP-F power change (2026-12-06): the fourth APT3216SGC on this bar was the
+    charge-status LED, removed with the charger. The bar is now the gauge's three segments.
+
+    BOTH axes, deliberately. A span check alone does not test contiguity: LEDs at
+    (5,10), (10,20), (15,30) span 10mm in x and would pass it while being a diagonal
+    scatter across 20mm of Y that no single cutout could expose."""
     leds = [(ref, x, y) for ref, _lm, x, y, _rot, value in generated["placed"]
             if value == "APT3216SGC"]
-    assert len(leds) == 4, f"expected four gauge LEDs by value, found {[r for r, _, _ in leds]}"
+    assert len(leds) == 3, f"expected three gauge LEDs by value, found {[r for r, _, _ in leds]}"
 
     ys = {round(y, 6) for _r, _x, y in leds}
     assert len(ys) == 1, (
-        f"the four gauge LEDs sit on {len(ys)} rows (y={sorted(ys)}) -- one bar, one row"
+        f"the gauge LEDs sit on {len(ys)} rows (y={sorted(ys)}) -- one bar, one row"
     )
     xs = sorted(x for _r, x, _y in leds)
     span = xs[-1] - xs[0]
     assert span < 25.0, f"gauge LEDs span {span:.2f}mm in x -- not one bar behind one cutout"
 
     # Evenly spaced, in ascending designator order: what actually makes a "bar" read as a
-    # gauge rather than as four indicators that happen to share a row. gen_shook_indicators
-    # allocates the three gauge segments before the charge-status LED, so sorting by x must
-    # reproduce sorting by reference number.
+    # gauge rather than as three indicators that happen to share a row. gen_shook_indicators
+    # allocates the three gauge segments in threshold order, so sorting by x must reproduce
+    # sorting by reference number.
     order = [r for r, _x, _y in sorted(leds, key=lambda t: t[1])]
     assert order == sorted(order, key=lambda r: int(r[1:])), (
         f"the gauge bar reads {order} left to right, not in ascending designator order"
     )
     gaps = [b - a for a, b in zip(xs, xs[1:])]
     assert max(gaps) - min(gaps) < 1e-6, f"the bar's LEDs are unevenly spaced: gaps {gaps}"
-
-
-def test_j2s_mating_face_lands_exactly_on_the_board_edge(generated):
-    """design-review.md row 14. `J2` is a HORIZONTAL receptacle: the plug arrives parallel to
-    the board, so its mouth must be ON the outline. Packed as an ordinary part it once sat
-    14.95mm inside the edge, which no ERC, DRC or test could see.
-
-    Resolved through the footprint's own `Dwgs.User` marker rather than a literal, so this
-    follows a footprint substitution instead of silently becoming wrong -- which is exactly
-    how the `J3` BNC change went wrong once already."""
-    _ref, libmod, x, y, rot, _value = generated["by_ref"]["J2"]
-    lib, mod = libmod.split(":", 1)
-    edge_y = gen.board_edge_local_y(lib, mod)
-    assert edge_y is not None, f"J2 ({libmod}) draws no board-edge marker to check against"
-    assert rot % 360 == 0, f"J2 is rotated {rot} deg; the marker's local +Y is no longer board +Y"
-
-    _w, h = BOARD_OUTLINE_MM
-    assert abs((y + edge_y) - h) < 1e-9, (
-        f"J2's mating face is at y={y + edge_y:.6f}, not on the {h}mm outline -- it is "
-        f"{abs((y + edge_y) - h):.2f}mm off, and a horizontal receptacle behind the edge "
-        f"cannot be mated by any plug"
-    )
-
-    # And inside its own region in X. Its X is a formula over this region's right edge and
-    # the footprint's own courtyard half-width, so a narrower footprint drifts it into the
-    # 1.0mm inter-region gap before REGION_POWER -- where it would collide with nothing and
-    # so trip neither self_check() nor DRC.
-    ex0, _ey0, ex1, _ey1 = gen.REGION_EXPFACE
-    cx0, _cy0, cx1, _cy1 = gen.footprint_courtyard(lib, mod)
-    assert ex0 <= x + cx0 and x + cx1 <= ex1, (
-        f"J2's courtyard spans x {x + cx0:.2f}..{x + cx1:.2f}, outside REGION_EXPFACE's "
-        f"x {ex0}..{ex1} (REGION_POWER starts at {gen.REGION_POWER[0]})"
-    )
 
 
 def test_u5_and_h1_are_concentric_on_the_accelerometer(generated):
@@ -260,16 +230,13 @@ def test_every_part_stays_inside_its_own_floorplan_region(generated, sheet_of):
     symptom is a routing or enclosure problem much later.
 
     Region membership comes from which SHEET a part is on (floorplan.md's own region table),
-    with the four parts that sheet-membership gets wrong named through `role_refs` rather
-    than by designator -- `SW1`, `J2` and the Sec.4.5 CM choke/TVS are power-sheet parts that
-    floorplan.md places on the Experimenter face."""
+    with the one part that sheet-membership gets wrong named through `role_refs` rather than
+    by designator: `SW1`, the main power switch, is a power-sheet part that floorplan.md
+    places on the Experimenter face. (Until the NP-F power change of 2026-12-06 the USB-C
+    receptacle, its CC pull-downs, its entry bypass and the CM choke/TVS were there too;
+    they left with USB charging.)"""
     _pw_sch, pw = gen._power.build()
-    # floorplan.md's Experimenter face row, in full: "Main power switch (SW1), USB-C
-    # receptacle (J2) with its CC pull-downs (R1, R2) and entry bypass (C1), the Sec.4.5 CM
-    # choke and TVS (L1, D1)". Six power-sheet parts, and `exp_items` in gen_shook_pcb.py
-    # places exactly these six. Named through role_refs, never as designators -- Phase 2
-    # renumbered this sheet and `D1` no longer means what it used to.
-    on_the_face = {pw["switch"][0], pw["j2"], *pw["cc_r"], pw["vbus_in_c"], pw["cmc"], pw["tvs"]}
+    on_the_face = {pw["switch"][0]}
     _w, board_h = BOARD_OUTLINE_MM
 
     outside = []
@@ -341,6 +308,10 @@ def test_the_regions_that_share_a_y_band_do_not_share_an_x_range(generated):
 # reserved slot beside the doubler cluster) -- see that file's own comments at each site for
 # the measurements and the alternatives that did not work. The pump-capacitor constraint
 # needed no fix: measured already inside its own radius before this task touched anything.
+#
+# NP-F power (2026-12-06, plan Task 2) removed the doubler, so the two doubler constraints
+# (pump-capacitor loop, LC between doubler and LDO) and their tests went with it. Only the
+# shield-pad constraint remains here.
 # ---------------------------------------------------------------------------
 
 def _pos_of_value(placed, value):
@@ -358,21 +329,6 @@ def _pos_of_value(placed, value):
     return matches[0]
 
 
-def _nearest_value_to(placed, value, pos):
-    """The (x, y) of whichever placed footprint carrying this Value string sits closest to
-    `pos`. For values this board legitimately repeats: "10uF" alone names three different
-    capacitors (the doubler's own Sec.4.2 filter cap, the LDO's output cap, and the
-    charger's OUT-pin bypass cap -- gen_shook_power.py), so proximity to a known anchor is
-    the only value-based way to single one out. Confirmed safe for that specific case before
-    use below: the anchor is the doubler (`U2`), not the inductor -- nearest-to-the-inductor
-    resolves to the WRONG 10uF cap here, because the charger's bypass cap happens to land
-    closer to the inductor's own end of the doubler cluster than the filter's own capacitor
-    does."""
-    matches = [(x, y) for _ref, _lm, x, y, _rot, v in placed if v == value]
-    assert matches, f"no placed footprint with value {value!r}"
-    return min(matches, key=lambda p: math.dist(p, pos))
-
-
 def test_the_shield_tie_pad_is_co_located_with_j3s_shell_bond(generated):
     """spec Sec.4.1: the copper-foil liner gets ONE tie point, and it shares the BNC's own
     single-point bond -- "any second tie point silently recreates the loop." A pad merely
@@ -386,56 +342,6 @@ def test_the_shield_tie_pad_is_co_located_with_j3s_shell_bond(generated):
     assert d < 15.0, (
         f"the shield-bond pad is {d:.2f}mm from J3's shell bond -- spec Sec.4.1 wants one "
         f"co-located tie point, not a second ground reference at the far end of a trace"
-    )
-
-
-def test_the_pump_capacitor_sits_hard_against_the_doubler(generated):
-    """spec Sec.4.2: "minimize the PUMP_P/PUMP_N loop area" -- loop area is a placement
-    fact, and shook_router.py has no cost term for it (floorplan.md's own "why the loop-area
-    one cannot be delegated to the router"). "47uF" is not a unique value on this board:
-    gen_shook_power.py's _place_doubler() gives the SAME value to the flying cap
-    (PUMP_P/PUMP_N, the actual switching loop) and the output reservoir cap (VDBL_RAW/AGND),
-    so this checks every 47uF-valued part against the radius rather than picking one match
-    and hoping it is the electrically-relevant one."""
-    u2 = _pos_of_value(generated["placed"], "LM2660 (doubler)")
-    caps = [(x, y) for _ref, _lm, x, y, _rot, v in generated["placed"] if v == "47uF"]
-    assert caps, "no 47uF-valued footprint found on the board"
-    offenders = [(p, math.dist(p, u2)) for p in caps if math.dist(p, u2) >= 8.0]
-    assert not offenders, (
-        f"a 47uF capacitor sits {offenders[0][1]:.2f}mm from the doubler at {offenders[0][0]} "
-        f"-- spec Sec.4.2's PUMP_P/PUMP_N loop is set by placement, and this distance is that "
-        f"loop's own area"
-    )
-
-
-def test_the_doubler_lc_sits_between_the_doubler_and_the_ldo(generated):
-    """spec Sec.4.2: "the LC (L2, C6) sits between U2 and U3, not routed across the board
-    and back" (floorplan.md's own "Phase 3 placement constraints" table -- its test-to-write
-    column names L2 AND C6 mutually within a radius of U3, not the inductor alone). Checked
-    as five mutual distances rather than only the inductor's: on the placement this task
-    started from, the inductor was already close to both the doubler (7.15mm) and the LDO
-    (13.75mm) while the capacitor was not (22.08mm from the LDO -- floorplan.md's own words,
-    "C6 in particular ends up on the far side of U2 from U3"). An inductor-only check would
-    have missed that. "10uF" is not unique on this board (see _nearest_value_to()'s own
-    docstring), so the capacitor is resolved by proximity to the doubler, which the Sec.4.2
-    filter cap is placed beside by construction (gen_shook_power.py's dbl_items) and the
-    other two 10uF caps on this board are not."""
-    u2 = _pos_of_value(generated["placed"], "LM2660 (doubler)")
-    u3 = _pos_of_value(generated["placed"], "LP2951ACM/NOPB")
-    ind = _pos_of_value(generated["placed"], "100uH")
-    cap = _nearest_value_to(generated["placed"], "10uF", u2)
-
-    radius = 20.0
-    pairs = {
-        "inductor-doubler": math.dist(ind, u2), "inductor-LDO": math.dist(ind, u3),
-        "capacitor-doubler": math.dist(cap, u2), "capacitor-LDO": math.dist(cap, u3),
-        "inductor-capacitor": math.dist(ind, cap),
-    }
-    offenders = {k: round(v, 2) for k, v in pairs.items() if v >= radius}
-    assert not offenders, (
-        f"the Sec.4.2 LC is not between the doubler and the LDO -- distances (mm) over the "
-        f"{radius}mm radius: {offenders}. A filter reached by a long trace filters the trace "
-        f"too."
     )
 
 
@@ -502,3 +408,27 @@ def test_placement_is_byte_reproducible(generated, tmp_path):
         mp.undo()
     second = pcb.read_text()
     assert second == generated["text"], "two placement runs wrote different files"
+
+
+# ---------------------------------------------------------------------------
+# NP-F power (spec 2026-12-06, plan Task 2).
+# ---------------------------------------------------------------------------
+
+def test_the_holdover_bank_and_ideal_diode_sit_inside_the_power_region(generated):
+    """The bank cells are the tallest parts on the board (15.5 mm seated) and, with the
+    ideal diode, the new bulk of the power corner. Each one's courtyard must lie inside
+    REGION_POWER -- not spill onto the experimenter face, where nothing would collide with
+    it and so nothing else would say so. Resolved through role_refs, never by designator."""
+    _pw_sch, pw = gen._power.build()
+    refs = [*pw["bank_c"], *pw["ideal_diode"]]
+    assert len(pw["bank_c"]) == 4 and refs, f"role_refs gives bank {pw['bank_c']}, diode {pw['ideal_diode']}"
+    rx0, ry0, rx1, ry1 = gen.REGION_POWER
+    outside = []
+    for ref in refs:
+        _r, libmod, x, y, _rot, _v = generated["by_ref"][ref]
+        lib, mod = libmod.split(":", 1)
+        cx0, cy0, cx1, cy1 = gen.local_courtyard(lib, mod)
+        if not (rx0 - EDGE_EPS_MM <= x + cx0 and x + cx1 <= rx1 + EDGE_EPS_MM
+                and ry0 - EDGE_EPS_MM <= y + cy0 and y + cy1 <= ry1 + EDGE_EPS_MM):
+            outside.append(f"{ref} ({libmod}) at ({x}, {y})")
+    assert not outside, f"outside REGION_POWER {gen.REGION_POWER}: {outside}"

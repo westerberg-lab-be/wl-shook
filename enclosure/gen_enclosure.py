@@ -407,9 +407,13 @@ LID_OPENINGS = (
     # is a first-article check, not a solved problem.
     ("Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical", 1,
      16.0, 24.0, "BNC -- coupling-nut clearance"),
-    # The power switch: Ø12 clears the USB-CONNECTED indicator at 8.3mm by 2.3mm. A finger
-    # reaches a slide switch through this; it does not need a full grip.
-    ("Button_Switch_THT:SW_CK_JS202011CQN_DPDT_Straight", 1,
+    # The power switch. A finger reaches a slide switch through this; it does not need a
+    # full grip. NP-F power (2026-12-06, plan Task 2) changed the part -- C&K JS202011CQN
+    # (rated 6 VDC) to E-Switch EG1218 (0.2 A @ 30 VDC) -- and this entry follows it only so
+    # the table still resolves against the current netlist; the bore is the old switch's,
+    # unchanged. Re-deriving it for the EG1218's 2.0 mm actuator and 2.5 mm travel is plan
+    # Task 7's ("If SW1 changed part, update its lid opening").
+    ("wl-shook:SW_Slide_SPDT_E-Switch_EG1218", 1,
      12.0, 16.0, "power switch -- finger access to the slide actuator"),
     ("Button_Switch_THT:SW_PUSH_6mm", 1,
      10.0, 14.0, "TEST button -- finger access"),
@@ -417,19 +421,20 @@ LID_OPENINGS = (
     # its bore starts from that dish floor rather than the full lid face.
     ("Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical", 1,
      4.0, 0.0, "gain trim -- screwdriver access at bring-up"),
-    ("LED_THT:LED_D5.0mm", 1,
-     5.4, 9.0, "USB-CONNECTED indicator (a Sec.5.4 mitigation) -- 5mm THT LED"),
-    # The four 1206 SMD indicator LEDs (battery gauge x3, charge status x1) share this one
-    # footprint and sit ~12.8mm below the lid: a bare hole that deep is a bad indicator
+    # The USB-CONNECTED indicator's opening (LED_THT:LED_D5.0mm) left with the indicator
+    # itself at NP-F power (2026-12-06, plan Task 2): there is no USB port to warn about.
+    # The 1206 SMD indicator LEDs share this one footprint and sit ~12.8mm below the lid.
+    # THREE since NP-F power (2026-12-06, plan Task 2): they were the battery gauge x3 plus
+    # the charge-status LED, which left with the charger. The rest of this note predates
+    # that: a bare hole that deep is a bad indicator
     # either way. Ø3.0 is a press fit for a standard 3mm light pipe -- UNSOURCED, like the
     # cell contacts and the boss counterbores. The hole is defined; the pipe is not. ONE
     # entry with count=4, not four separate ones, because nothing about the FOOTPRINT
     # distinguishes gauge from status -- the lid could not make that distinction before this
     # task either (it read it off a designator that Phase 2 has since made unreliable), so
     # say it in the purpose string instead of silently losing it.
-    ("LED_SMD:LED_1206_3216Metric", 4,
-     3.0, 0.0, "battery gauge (x3) + charge status (x1) -- light pipe; footprint does not "
-     "distinguish which is which, see the BOM"),
+    ("LED_SMD:LED_1206_3216Metric", 3,
+     3.0, 0.0, "battery gauge (x3) -- light pipe"),
 )
 
 #: Which side the bay is on is NOT free. +Y is the Experimenter face, and J2's recessed

@@ -194,11 +194,6 @@ def test_output_chain_is_filtered_before_it_leaves():
     assert "SHOOK_OUT" in present
 
 
-def test_charger_interlock_net_exists():
-    # Global constraint: the charger is disabled whenever the power switch is ON.
-    assert "SW_CHG_INH" in nets()
-
-
 def test_shield_bond_pad_exists_and_is_the_only_one():
     # Spec Sec.4.1: the copper-foil liner gets ONE defined tie point, co-located with
     # the BNC shell bond. Two tie points recreate the loop inside the box that the
@@ -279,8 +274,10 @@ def test_no_digital_or_mcu_nets_crept_in():
 # generator's own CONTRACT_NETS) is the one used here. Reported per this task's own
 # instruction rather than silently resolved either direction.
 CONTRACT_NETS = {
-    # power (gen_shook_power.py CONTRACT_NETS, 8)
-    "VBAT", "+5V5", "+3V0REF", "VBUS", "AGND", "SW_CHG_INH", "CHG_STAT", "VBUS_DET",
+    # power (gen_shook_power.py CONTRACT_NETS, 5). NP-F power (2026-12-06, plan Task 2)
+    # removed VBUS, SW_CHG_INH, CHG_STAT and VBUS_DET with the USB charger, and added
+    # PACK_SENSE, the pack-present divider tap the swap marker (Task 4) consumes.
+    "VBAT", "+5V5", "+3V0REF", "AGND", "PACK_SENSE",
     # frontend (gen_shook_frontend.py CONTRACT_NETS, 7)
     "ACC_X", "ACC_Y", "ACC_Z", "HP_X", "HP_Y", "HP_Z", "ACC_TEMP",
     # detector (gen_shook_detector.py CONTRACT_NETS, 9)
@@ -288,14 +285,14 @@ CONTRACT_NETS = {
     # indicators (gen_shook_indicators.py CONTRACT_NETS, 4)
     "TEST_BTN", "GAUGE1", "GAUGE2", "GAUGE3",
 }
-assert len(CONTRACT_NETS) == 28
+assert len(CONTRACT_NETS) == 25
 
 
 def test_every_contract_net_exists():
-    """Fix (a). The original test set touched 18 of these 28 nets by name and left the
-    other 10 -- TEST_BTN, GAUGE1, GAUGE2, GAUGE3, VBAT, +5V5, VBUS, AGND, CHG_STAT,
-    VBUS_DET -- entirely unguarded: no test failed if any of them silently vanished from
-    the design. Existence checks are cheap; this closes all 28 at once. See
+    """Fix (a). The original test set touched 18 of the then-28 contract nets by name and
+    left the other 10 entirely unguarded: no test failed if any of them silently vanished
+    from the design. Existence checks are cheap; this closes all of them at once (25 since
+    the NP-F power change of 2026-12-06 removed four USB/charger nets and added PACK_SENSE). See
     test_battery_gauge_nets_exist() below for why the indicators sheet specifically also
     gets its own, separately-named test rather than relying on this one alone.
     """
@@ -887,28 +884,6 @@ def test_output_series_resistor_is_the_specified_hundred_ohms():
     assert r == 100.0, f"{ref} is {r} ohms, not the specified 100R"
 
 
-def test_doubler_output_is_filtered_before_it_reaches_the_ldo():
-    # Spec Sec.4.2: the LM2660 is the only switcher in the box and the printed shell
-    # is no Faraday cage (Sec.7.4). An LC on its output is containment at the source,
-    # which the foil liner cannot provide -- a shield around BOTH the emitter and the
-    # victim does nothing for the coupling between them.
-    _ensure_netlist()
-    pads = parse_netlist(NETLIST)
-    values = parse_component_values(NETLIST)
-    present = nets()
-    assert "VDBL_FILT" in present, "the filtered doubler rail must exist as its own net"
-
-    ref, henries = _part_between(pads, values, "VDBL_RAW", "VDBL_FILT", "L")
-    assert henries == pytest.approx(100e-6, rel=0.01), f"{ref} must be 100uH, got {henries}"
-
-    _cref, farads = _part_between(pads, values, "VDBL_FILT", "AGND", "C")
-    assert farads == pytest.approx(10e-6, rel=0.01), f"shunt must be 10uF, got {farads}"
-
-    # The reservoir stays at the pump's own pin -- it is the filter's SOURCE, not its
-    # shunt, and moving it behind the inductor would starve the LM2660.
-    assert _refs_on_net(pads, "VDBL_RAW", "C"), "C5 must stay on VDBL_RAW"
-
-
 def test_output_has_rf_ingress_filtering_at_the_connector():
     # Spec Sec.4.3. The BNC is the one cable that leaves the box, so it is the one
     # path for rig RF to arrive. Sec.6's contract fixes output impedance at 100ohm
@@ -951,135 +926,6 @@ def test_output_has_rf_ingress_filtering_at_the_connector():
     )
 
 
-def test_usb_input_is_filtered_and_clamped():
-    # Spec Sec.4.5. Safe here only because Sec.5.3's interlock makes
-    # charging-while-measuring physically impossible -- this filtering does NOT close
-    # Sec.5.4's residual (the cable bonds ground through the VBUS return whether or
-    # not current flows), which stays open and accepted.
-    _ensure_netlist()
-    pads = parse_netlist(NETLIST)
-    present = nets()
-    assert "VBUS_F" in present, "the filtered VBUS rail must exist as its own net"
-    assert _refs_on_net(pads, "VBUS", "D") or _refs_on_net(pads, "VBUS_F", "D"), (
-        "VBUS needs a TVS clamp"
-    )
-    assert _refs_on_net(pads, "VBUS_F", "L") or _refs_on_net(pads, "VBUS", "L"), (
-        "VBUS needs a common-mode choke"
-    )
-
-
-def test_usb_return_is_isolated_through_the_choke_not_bonded_directly():
-    """Fix round 1 (post-review ruling on Task 6): the first cut of this filter used only
-    one winding of the CM choke and left the second unconnected. That is not a common-mode
-    choke -- CM rejection comes from two conductors of a pair sharing a core, and a single
-    winding is just a series inductor with no CM benefit at all, plus unwanted DC series
-    impedance in the charge path. The fix: J2's own GND pins (A12/B12) and shell move off
-    AGND onto a new net, VBUS_RTN, and the choke's second winding bridges VBUS_RTN back to
-    AGND -- see gen_shook_power.py's own comment on that placement for the full electrical
-    argument (dot convention, why the float does not change, the new DC-current-rating
-    criterion this adds for Task 7's own choke MPN search).
-
-    This test is the "verify explicitly, don't assume" the coordinator's ruling asked for:
-    it does not re-derive the electrical argument, it checks the STRUCTURE that argument
-    depends on actually holding in the generated netlist.
-    """
-    _ensure_netlist()
-    pads = parse_netlist(NETLIST)
-    present = nets()
-    assert "VBUS_RTN" in present, "the USB cable-side return must exist as its own net"
-
-    # Exactly one L-prefixed part (the choke's winding B) bridges VBUS_RTN and AGND. 0 would
-    # mean the return is either bonded directly to AGND again (no choke in the return path)
-    # or floating (broken charging, since charge current has nowhere to return to); 2+ would
-    # mean an extra path defeats the choke's own common-mode impedance.
-    l_bridges = [
-        ref for ref, by_pad in pads.items()
-        if ref.startswith("L") and {"VBUS_RTN", "AGND"} <= set(by_pad.values())
-    ]
-    assert len(l_bridges) == 1, (
-        f"expected exactly one choke winding bridging VBUS_RTN and AGND, found {l_bridges}"
-    )
-
-    # Nothing ELSE bridges VBUS_RTN and AGND directly -- that would bypass winding B and
-    # silently recreate the direct bond this fix round exists to route through the choke.
-    other_bridges = [
-        ref for ref, by_pad in pads.items()
-        if not ref.startswith("L") and {"VBUS_RTN", "AGND"} <= set(by_pad.values())
-    ]
-    assert not other_bridges, (
-        f"components bridging VBUS_RTN and AGND directly, bypassing the choke's own "
-        f"winding: {other_bridges}"
-    )
-
-    # The TVS clamps the pair as it actually arrives (VBUS/VBUS_RTN), not VBUS/AGND --
-    # clamping past the return winding would route surge current around it.
-    tvs_refs = [
-        ref for ref, by_pad in pads.items()
-        if ref.startswith("D") and {"VBUS", "VBUS_RTN"} <= set(by_pad.values())
-    ]
-    assert len(tvs_refs) == 1, (
-        f"expected exactly one TVS bridging VBUS and VBUS_RTN, found {tvs_refs}"
-    )
-
-    # J2's own GND pins and shell actually moved -- the whole point of this fix round.
-    values = parse_component_values(NETLIST)
-    j2_refs = [ref for ref, v in values.items() if v == "USB-C (power only)"]
-    assert len(j2_refs) == 1, f"expected exactly one J2 component, found {j2_refs}"
-    j2_pads = pads[j2_refs[0]]
-    rtn_pins = {pad for pad, net in j2_pads.items() if net == "VBUS_RTN"}
-    assert rtn_pins == {"A12", "B12", "SH"}, (
-        f"J2's GND pins (A12/B12) and shell (SH) must be on VBUS_RTN, found on VBUS_RTN: "
-        f"{rtn_pins}"
-    )
-    assert "AGND" not in j2_pads.values(), (
-        "J2 must have no pin left directly on AGND after this fix round -- the whole "
-        "point is that the connector-side return no longer bonds straight to it"
-    )
-
-
-def test_cm_choke_real_winding_pairs_carry_the_intended_nets():
-    """Task 7 (Phase 2 procurement) found that L1's schematic symbol, Device:L_Coupled, is a
-    GENERIC 4-pin part whose own drawn artwork pairs pins {1,2} and {3,4} into its two windings
-    -- but the REAL part in that footprint, Wurth WE-SL2 744224, does not wind that way. Its
-    real windings, confirmed both against its own datasheet's "Schematic:" diagram and the
-    installed L_CommonMode_Wuerth_WE-SL2.kicad_mod footprint's own pad geometry (pads 1/4 share
-    one row, pads 2/3 share the other -- the two sources agree), are {1,4} and {2,3}.
-
-    test_usb_return_is_isolated_through_the_choke_not_bonded_directly() above asserts only that
-    SOME pad of L1 carries VBUS_RTN and SOME pad carries AGND -- true under the WRONG pairing as
-    much as the right one, so it caught nothing here. This test asserts the actual PIN PAIRING:
-    real winding {1,4} (the line) must carry {VBUS, VBUS_F}; real winding {2,3} (the return)
-    must carry {VBUS_RTN, AGND}. Wired to the symbol's own {1,2}/{3,4} artwork instead -- the
-    exact regression this guards against -- pin 1 (VBUS) and pin 4 (AGND under that wiring)
-    would share ONE real winding: a near-direct short from raw USB VBUS to the board's own
-    ground reference through that winding's DCR, upstream of Q1's charge interlock entirely.
-    Confirmed this assertion actually distinguishes the two wirings, not just restates the
-    fixture, by temporarily reverting gen_shook_power.py's CM choke pin assignment to the old
-    {1,2}/{3,4}-shaped wiring (pin1=VBUS, pin2=VBUS_F, pin3=VBUS_RTN, pin4=AGND), regenerating,
-    and re-running this test: it failed on the winding-{1,4} assertion below, as expected, before
-    the revert was undone.
-    """
-    _ensure_netlist()
-    pads = parse_netlist(NETLIST)
-    l1 = pads["L1"]
-
-    line_pair = {l1["1"], l1["4"]}
-    assert line_pair == {"VBUS", "VBUS_F"}, (
-        f"L1 pins 1/4 are the real part's LINE winding (Wurth WE-SL2 744224's own datasheet "
-        f"schematic and its footprint's pad geometry both pair them) and must carry VBUS and "
-        f"VBUS_F between them; found {line_pair}. If this now reads {{'VBUS', 'AGND'}}, the "
-        f"choke has been rewired to match Device:L_Coupled's generic {{1,2}}/{{3,4}} symbol "
-        f"artwork instead of the real part's {{1,4}}/{{2,3}} windings -- that shorts VBUS to "
-        f"AGND through this winding's DCR and leaves VBUS_F unreached from VBUS entirely"
-    )
-
-    return_pair = {l1["2"], l1["3"]}
-    assert return_pair == {"VBUS_RTN", "AGND"}, (
-        f"L1 pins 2/3 are the real part's RETURN winding and must carry VBUS_RTN and AGND "
-        f"between them; found {return_pair}"
-    )
-
-
 def test_component_fields_parser_reads_the_mpn():
     """`parse_component_fields()` returns each component's `(fields ...)` block. Found by what
     the part IS (the LDO's SOIC-8 footprint and its LP2951 Value), not by its designator, which
@@ -1095,3 +941,225 @@ def test_component_fields_parser_reads_the_mpn():
     assert f["Footprint"] == "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
     # A field KiCad exports with no value at all reads back as the empty string, not missing.
     assert f["Datasheet"] == ""
+
+
+# ---------------------------------------------------------------------------------------
+# NP-F power (spec 2026-12-06, plan Task 2): the pack entry and the holdover bank replace
+# USB charging, the charger and the doubler. Every part below is found by the nets it
+# bridges and by its MPN -- never by designator; removing the USB/charger/doubler parts
+# renumbered almost every part on the power sheet.
+# ---------------------------------------------------------------------------------------
+from hardware.gen import npf_budget  # noqa: E402
+
+REMOVED_NETS = {"VBUS", "VBUS_F", "VBUS_RTN", "VBUS_CHG", "VBUS_DET", "CHG_STAT",
+                "SW_CHG_INH", "VCELL", "VDBL_RAW", "VDBL_FILT"}
+
+#: The pack-side chain, upstream of SW1. PACK_ID is the ideal diode's output (its P-FET's
+#: source and the controller's SENSE pin); ID_GATE is that FET's gate.
+UPSTREAM_NETS = {"PACK_RAW", "PACK_F", "VHOLD"}
+_CHAIN_NETS = {"PACK_RAW", "PACK_F", "PACK_ID", "ID_GATE", "VHOLD", "VBAT"}
+
+
+def _mpn_refs(fields: dict, mpn: str) -> list[str]:
+    return sorted(ref for ref, f in fields.items() if f.get("MPN") == mpn)
+
+
+def _one_by_mpn(fields: dict, role: str) -> str:
+    mpn = npf_budget.PARTS[role].mpn
+    refs = _mpn_refs(fields, mpn)
+    assert len(refs) == 1, f"expected exactly one {role} ({mpn}), found {refs}"
+    return refs[0]
+
+
+def test_no_usb_charger_or_doubler_net_survives():
+    """Spec 2026-12-06 §4.1: no USB, no charger, no doubler. A surviving net name is a
+    surviving part -- or a label nothing drives, which ERC would not necessarily flag."""
+    survivors = REMOVED_NETS & nets()
+    assert not survivors, f"nets of the removed USB/charger/doubler survive: {sorted(survivors)}"
+
+
+def test_pack_entry_runs_tvs_ferrite_ideal_diode_bank_switch_in_that_order():
+    """J1 pin 1 -> PACK_RAW (TVS to AGND) -> ferrite -> PACK_F -> ideal diode (P-FET drain to
+    source, controller VIN/SENSE across it) -> PACK_ID -> inrush resistor -> VHOLD (the bank)
+    -> SW1 -> VBAT. The order is the design: the TVS clamps before anything else sees the
+    pack, the ferrite sits outside the ideal diode, and the bank is upstream of the switch so
+    a swap with SW1 ON never interrupts VBAT."""
+    _ensure_netlist()
+    pads, fields = parse_netlist(NETLIST), parse_component_fields(NETLIST)
+
+    j1 = _one_by_mpn(fields, "pack_conn")
+    assert pads[j1].get("1") == "PACK_RAW" and pads[j1].get("2") == "AGND", (
+        f"{j1}: the pack connector must land pin 1 (+) on PACK_RAW and pin 2 (-) on AGND "
+        f"(floating ground: NP-F - is AGND), got {pads[j1]}"
+    )
+
+    tvs = _one_by_mpn(fields, "tvs")
+    assert set(pads[tvs].values()) == {"PACK_RAW", "AGND"}, (
+        f"{tvs}: the TVS must sit across the raw pack entry, got {pads[tvs]}"
+    )
+
+    fb = _one_by_mpn(fields, "ferrite")
+    assert fb.rstrip("0123456789") in ("L", "FB"), f"{fb} is not an inductor/ferrite"
+    assert set(pads[fb].values()) == {"PACK_RAW", "PACK_F"}, (
+        f"{fb}: the ferrite must run PACK_RAW -> PACK_F, got {pads[fb]}"
+    )
+
+    fet = _one_by_mpn(fields, "ideal_diode_fet")
+    fet_pads = pads[fet]
+    assert {fet_pads[p] for p in ("5", "6", "7", "8")} == {"PACK_F"}, (
+        f"{fet}: the P-FET's drain (pins 5-8) must take the pack, so its body diode points "
+        f"pack -> bank, got {fet_pads}"
+    )
+    assert {fet_pads[p] for p in ("1", "2", "3")} == {"PACK_ID"}, (
+        f"{fet}: the P-FET's source (pins 1-3) must be the ideal diode's output, got {fet_pads}"
+    )
+    assert fet_pads["4"] == "ID_GATE"
+
+    ctl = _one_by_mpn(fields, "ideal_diode")
+    c = pads[ctl]
+    assert (c["1"], c["6"], c["5"]) == ("PACK_F", "PACK_ID", "ID_GATE"), (
+        f"{ctl}: LTC4412HV VIN (1) / SENSE (6) / GATE (5) must be PACK_F / PACK_ID / ID_GATE, "
+        f"got {c}"
+    )
+
+    inrush = _one_by_mpn(fields, "inrush")
+    assert set(pads[inrush].values()) == {"PACK_ID", "VHOLD"}, (
+        f"{inrush}: the inrush resistor must run PACK_ID -> VHOLD, got {pads[inrush]}"
+    )
+
+    sw = _one_by_mpn(fields, "sw1")
+    assert pads[sw].get("2") == "VHOLD" and pads[sw].get("1") == "VBAT", (
+        f"{sw}: SW1's common (2) must be VHOLD and its ON throw (1) VBAT, got {pads[sw]}"
+    )
+
+    # Nothing bypasses the chain: no part other than the ones above bridges two of its
+    # consecutive nodes.
+    links = [("PACK_RAW", "PACK_F", {fb}), ("PACK_F", "PACK_ID", {fet, ctl}),
+             ("PACK_ID", "VHOLD", {inrush}), ("VHOLD", "VBAT", {sw})]
+    for a, b, allowed in links:
+        bridging = {ref for ref, by_pad in pads.items() if {a, b} <= set(by_pad.values())}
+        assert bridging == allowed, f"{a} -> {b} is bridged by {sorted(bridging)}, expected {sorted(allowed)}"
+
+
+def test_holdover_bank_sits_upstream_of_the_power_switch():
+    """Every capacitor of 0.01 F or more -- the holdover cells -- reaches VHOLD through the
+    series string and has no pad on VBAT: the bank must be upstream of SW1, so OFF really
+    disconnects the load, and a swap with SW1 ON is carried by the bank."""
+    _ensure_netlist()
+    pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)
+
+    def farads(ref):
+        try:
+            return _si_value(values[ref])
+        except AssertionError:
+            return 0.0
+
+    bank = {ref for ref in pads if ref.startswith("C") and farads(ref) >= 0.01}
+    assert len(bank) == 4, f"expected the four holdover cells, found {sorted(bank)}"
+    for ref in bank:
+        assert "VBAT" not in pads[ref].values(), f"{ref} is on VBAT, downstream of SW1"
+
+    # Flood from VHOLD through bank cells only.
+    reached, frontier = set(), {"VHOLD"}
+    while frontier:
+        net = frontier.pop()
+        for ref in bank - reached:
+            if net in pads[ref].values():
+                reached.add(ref)
+                frontier |= set(pads[ref].values()) - {"AGND", net}
+    assert reached == bank, f"bank cells not reached from VHOLD: {sorted(bank - reached)}"
+    bottom = [ref for ref in bank if "AGND" in pads[ref].values()]
+    assert len(bottom) == 1, f"the string must end in exactly one cell on AGND, got {bottom}"
+
+
+def test_ldo_runs_straight_from_vbat():
+    """Spec 2026-12-06 §4.1: no doubler. The LP2951's IN (pin 8) is VBAT itself."""
+    _ensure_netlist()
+    pads, fields = parse_netlist(NETLIST), parse_component_fields(NETLIST)
+    ldo = _mpn_refs(fields, "LP2951ACM/NOPB")
+    assert len(ldo) == 1, f"expected exactly one LP2951, found {ldo}"
+    assert pads[ldo[0]]["8"] == "VBAT", f"{ldo[0]} IN is on {pads[ldo[0]]['8']!r}, not VBAT"
+
+
+#: Resistors carry no MPN, so they are mapped to their OFF-drain role by what they reach:
+#: the pack-sense divider by its tap, the bleed by the switched return it sinks into.
+_RESISTOR_ROLE_BY_NET = {"PACK_SENSE": "pack_sense", "GND_SW": "power_gate"}
+
+
+def test_every_part_upstream_of_the_switch_is_in_the_off_drain_budget():
+    """Spec §4.2: the OFF drain (pack seated, SW1 OFF) is budgeted part by part in
+    npf_budget.OFF_DRAIN_UA. Every part with a pad on PACK_RAW, PACK_F or VHOLD must map
+    to a role in that budget, so a part added later cannot drain the pack unaccounted.
+
+    Exempt, and why:
+      - capacitors other than the bank cells: no DC path (their insulation is counted as
+        `entry_c` where it matters, the one ceramic across the full pack voltage);
+      - series elements -- parts whose every pad is on the chain itself (ferrite, P-FET,
+        inrush resistor, gate-source resistor): current through them lands on a downstream
+        node whose own drain is counted, so they cannot drain the pack to ground;
+      - the pack connector: it is the source's own terminal.
+    """
+    _ensure_netlist()
+    pads, fields = parse_netlist(NETLIST), parse_component_fields(NETLIST)
+    role_by_mpn = {p.mpn: role for role, p in npf_budget.PARTS.items()}
+    bank_mpn = npf_budget.PARTS["bank_cell"].mpn
+
+    unbudgeted = []
+    for ref, by_pad in sorted(pads.items()):
+        on = set(by_pad.values())
+        if not on & UPSTREAM_NETS:
+            continue
+        mpn = fields.get(ref, {}).get("MPN", "")
+        prefix = ref.rstrip("0123456789")
+        if prefix == "C" and mpn != bank_mpn:
+            continue
+        if mpn == npf_budget.PARTS["pack_conn"].mpn:
+            continue
+        if on <= _CHAIN_NETS:
+            continue
+        if prefix == "R" and not mpn:
+            roles = {_RESISTOR_ROLE_BY_NET[n] for n in on if n in _RESISTOR_ROLE_BY_NET}
+            role = roles.pop() if len(roles) == 1 else None
+        else:
+            role = role_by_mpn.get(mpn)
+        if role not in npf_budget.OFF_DRAIN_UA:
+            unbudgeted.append(f"{ref} (MPN {mpn!r}, role {role!r}, nets {sorted(on)})")
+    assert not unbudgeted, "parts upstream of SW1 outside the OFF-drain budget:\n  " + "\n  ".join(unbudgeted)
+
+
+#: NON_SWITCHING lists ICs. Its own comment exempts these roles: "Discrete FETs, passives
+#: and the SAB array are not listed: they have no internal circuitry that could switch."
+_DISCRETE_ROLES = {"ideal_diode_fet", "power_gate", "bank_balance"}
+
+
+def _power_sheet_refs() -> set[str]:
+    text = NETLIST.read_text()
+    refs = set()
+    for m in re.finditer(r'\(comp\s+\(ref\s+"([^"]+)"\)(.*?)\(sheetpath\s+\(names\s+"([^"]*)"\)', text, re.S):
+        if "power" in m.group(3):
+            refs.add(m.group(1))
+    assert refs, "found no component on the power sheet -- the sheetpath parse is wrong"
+    return refs
+
+
+def test_every_power_sheet_ic_is_certified_non_switching():
+    """The spec's anti-goal: no new part may carry an oscillator or a charge pump. Every
+    U/Q part on the power sheet whose MPN is one this design selected (npf_budget.PARTS)
+    is either certified in NON_SWITCHING or is a discrete/array role that has no internal
+    circuitry to switch."""
+    _ensure_netlist()
+    fields = parse_component_fields(NETLIST)
+    role_by_mpn = {p.mpn: role for role, p in npf_budget.PARTS.items()}
+    checked, offenders = [], []
+    for ref in sorted(_power_sheet_refs()):
+        if ref.rstrip("0123456789") not in ("U", "Q"):
+            continue
+        mpn = fields.get(ref, {}).get("MPN", "")
+        role = role_by_mpn.get(mpn)
+        if role is None or role in _DISCRETE_ROLES:
+            continue
+        checked.append(ref)
+        if mpn not in npf_budget.NON_SWITCHING:
+            offenders.append(f"{ref} ({mpn})")
+    assert checked, "no power-sheet IC from npf_budget.PARTS was found -- the check is vacuous"
+    assert not offenders, f"power-sheet ICs not certified non-switching: {offenders}"

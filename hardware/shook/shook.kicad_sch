@@ -1,12 +1,10 @@
 (kicad_sch
-	(version 20231120)
-	(generator "wl-sync-gen")
-	(generator_version "8.0")
-	(uuid "593897cf-714c-43e6-8fa7-6237294ddb1e")
+	(version 20260306)
+	(generator "eeschema")
+	(generator_version "10.0")
+	(uuid "a42bceae-5751-48aa-9554-969b58be8c27")
 	(paper "A3")
-	(lib_symbols
-
-	)
+	(lib_symbols)
 	(sheet
 		(at 20.32 20.32)
 		(size 76.2 38.1)
@@ -19,20 +17,34 @@
 			(type solid)
 		)
 		(fill
-			(color 0 0 0 0.0000)
+			(color 0 0 0 0)
 		)
-		(uuid "3ce6f302-fa91-4ed0-939a-0533ca8f1a28")
+		(uuid "193b531f-ca17-4a70-a241-23bca926e3b4")
 		(property "Sheetname" "power"
 			(at 20.32 19.05 0)
-			(effects (font (size 1.27 1.27)) (justify left bottom))
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
 		)
 		(property "Sheetfile" "sheets/power.kicad_sch"
-			(at 20.32 59.690000000000005 0)
-			(effects (font (size 1.27 1.27)) (justify left top))
+			(at 20.32 59.69 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
 		)
 		(instances
 			(project "shook"
-				(path "/593897cf-714c-43e6-8fa7-6237294ddb1e"
+				(path "/a42bceae-5751-48aa-9554-969b58be8c27"
 					(page "2")
 				)
 			)
@@ -50,20 +62,34 @@
 			(type solid)
 		)
 		(fill
-			(color 0 0 0 0.0000)
+			(color 0 0 0 0)
 		)
-		(uuid "877f94f3-1f84-4abb-878e-d0f0acbf17de")
+		(uuid "2206b468-20a2-4bfe-933d-1ae8ce24d5d7")
 		(property "Sheetname" "frontend"
 			(at 109.22 19.05 0)
-			(effects (font (size 1.27 1.27)) (justify left bottom))
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
 		)
 		(property "Sheetfile" "sheets/frontend.kicad_sch"
-			(at 109.22 59.690000000000005 0)
-			(effects (font (size 1.27 1.27)) (justify left top))
+			(at 109.22 59.69 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
 		)
 		(instances
 			(project "shook"
-				(path "/593897cf-714c-43e6-8fa7-6237294ddb1e"
+				(path "/a42bceae-5751-48aa-9554-969b58be8c27"
 					(page "3")
 				)
 			)
@@ -81,27 +107,41 @@
 			(type solid)
 		)
 		(fill
-			(color 0 0 0 0.0000)
+			(color 0 0 0 0)
 		)
-		(uuid "51c5da32-db6b-4515-8415-92f715e2a963")
+		(uuid "8b27094f-38cb-4889-a93e-18ed1bf6f5be")
 		(property "Sheetname" "detector"
 			(at 198.12 19.05 0)
-			(effects (font (size 1.27 1.27)) (justify left bottom))
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
 		)
 		(property "Sheetfile" "sheets/detector.kicad_sch"
-			(at 198.12 59.690000000000005 0)
-			(effects (font (size 1.27 1.27)) (justify left top))
+			(at 198.12 59.69 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
 		)
 		(instances
 			(project "shook"
-				(path "/593897cf-714c-43e6-8fa7-6237294ddb1e"
+				(path "/a42bceae-5751-48aa-9554-969b58be8c27"
 					(page "4")
 				)
 			)
 		)
 	)
 	(sheet
-		(at 287.02000000000004 20.32)
+		(at 287.02 20.32)
 		(size 76.2 38.1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -112,27 +152,42 @@
 			(type solid)
 		)
 		(fill
-			(color 0 0 0 0.0000)
+			(color 0 0 0 0)
 		)
-		(uuid "612ff584-1de4-47e6-b099-cf17be8364b8")
+		(uuid "a063216a-eb25-4aca-bd39-37612b322583")
 		(property "Sheetname" "indicators"
-			(at 287.02000000000004 19.05 0)
-			(effects (font (size 1.27 1.27)) (justify left bottom))
+			(at 287.02 19.05 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
 		)
 		(property "Sheetfile" "sheets/indicators.kicad_sch"
-			(at 287.02000000000004 59.690000000000005 0)
-			(effects (font (size 1.27 1.27)) (justify left top))
+			(at 287.02 59.69 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
 		)
 		(instances
 			(project "shook"
-				(path "/593897cf-714c-43e6-8fa7-6237294ddb1e"
+				(path "/a42bceae-5751-48aa-9554-969b58be8c27"
 					(page "5")
 				)
 			)
 		)
 	)
 	(sheet_instances
-		(path "/" (page "1"))
+		(path "/"
+			(page "1")
+		)
 	)
-	(embedded_fonts no)
 )

@@ -5,14 +5,10 @@ install for "ADXL35" (zero matches) that the ADXL354 has no stock symbol, unlike
 (Connector_Coaxial), USB-C receptacle (Connector), JST-PH cell connector, switches, LEDs
 and every passive this design also uses -- so this file drew exactly one symbol at Task 3.
 
-Task 4 (power sheet) adds one more, LM2660, for the same reason and via the SAME
-build_ic_symbol() helper below -- this part is not stock-covered, confirmed by grepping
-every .kicad_sym under the KiCad 10.0.5 install (`grep -rl '(symbol "LM2660"'` -- zero
-matches, unlike the charge-pump-doubler-adjacent LM2665M6, which IS stock but was rejected
-on other grounds -- see gen_shook_power.py's own module docstring and task-4-report.md for
-the full part-selection reasoning). It reuses an ALREADY-STOCK footprint (Package_SO's
-plain SOIC-8), so unlike ADXL354 it needed no gen_wl_shook_footprints.py addition -- only
-the schematic symbol was missing.
+Task 4 (power sheet) added LM2660 (the doubler) the same way; it was REMOVED on 2026-12-06
+when the NP-F power design took the doubler out (spec 2026-12-06 §4.1). The same date added
+ALD810025, the holdover bank's SAB balancing array, which has no stock symbol either (see
+its own block below). It reuses the stock SOIC-16 footprint.
 
 Task 4 fix round 1 (2026-08-14) REMOVED the custom DIO5508 symbol this file previously
 defined here: the charger IC changed to BQ21040DBV (TI), which -- unlike DIO5508 -- has a
@@ -256,73 +252,68 @@ SYM_ADXL354 = build_ic_symbol(
 
 
 # ---------------------------------------------------------------------------
-# LM2660 -- 8-pin CMOS switched-capacitor voltage converter (TI SNVS135E), placed on the
-# power sheet as a POSITIVE VOLTAGE DOUBLER (datasheet Sec 9.2.2, Figure 24), not the more
-# commonly-drawn inverter. That mode REPURPOSES three pins away from what their own
-# silkscreen names suggest -- confirmed against the real datasheet text (Sec 5 Pin
-# Configuration and Functions, doubler column) rather than assumed from the pin names:
-#   - pin 3, silkscreened "GND", becomes the POSITIVE INPUT SUPPLY in doubler mode.
-#   - pin 5, silkscreened "OUT", becomes the GROUND REFERENCE in doubler mode.
-#   - pin 8, silkscreened "V+", becomes the DOUBLED OUTPUT in doubler mode.
-# Etypes below are assigned by that real doubler-mode function, not by the silkscreen name,
-# which is exactly why this is worth a code comment: a reader wiring "GND" to system ground
-# out of habit would be wrong. FC (pin 1) is tied to the same input node as pin 3, plus a
-# bootstrap Schottky (D1, 1N5817 per the datasheet's own recommendation) from that same node
-# to V+ -- selects the fOSC=80kHz (typ) setting AND charges V+ at start-up before the pump
-# has run (datasheet Sec 9.2.2.2, "Detailed Design Procedure"). See gen_shook_power.py's own
-# _place_doubler() for the full wiring and the reasoning tying 80kHz (this real part's own
-# datasheet number) to the design spec's "~85kHz" carrier estimate.
+# ALD810025 -- quad Supercapacitor Auto Balancing (SAB) MOSFET array, SOIC-16 (ALD810025SCLI),
+# the holdover bank's balancer (NP-F power, 2026-12-06; npf_budget.PARTS["bank_balance"]).
+# No stock KiCad symbol (`grep -l ALD8100 *.kicad_sym` over the KiCad 10.0.5 install: none).
+# Pin table transcribed from the ALD810025/ALD910025 datasheet, Vers. 2.0 (c) 2014, page 1
+# "PIN CONFIGURATIONS", SCL package:
+#     1 IC*  2 DN1  3 GN1  4 SN1  5 V-  6 DN4  7 GN4  8 SN4
+#     9 SN3 10 GN3 11 DN3 12 V+  13 SN2 14 GN2 15 DN2 16 IC*
+#     "*IC pins are internally connected, connect to V-"
+# and wired per that datasheet's page-2 "SCHEMATIC DIAGRAM OF A TYPICAL CONNECTION FOR A
+# FOUR-SUPERCAP STACK" (each MOSFET drain+gate on its cell's top, source on its bottom; V+ on
+# the stack top, V- and both IC pins on the stack bottom) -- see gen_shook_power.py.
+# Etypes: the twelve D/G/S terminals are discrete MOSFET terminals -> "passive"; V+ and V-
+# are the array's substrate/well bias connections -> "power_in"; IC -> "passive".
+#
+# LM2660 (the doubler's symbol, Task 4 of the 2026-08-13 plan) was REMOVED here on the same
+# date: the doubler left the design (spec 2026-12-06 §4.1), and nothing places it any more.
 # ---------------------------------------------------------------------------
-LM2660_LEFT = [
-    ("3", "VIN", "power_in"),   # SILKSCREEN "GND" -- doubler mode repurposes this as the
-    # positive input supply, not ground (see block comment above). Named "VIN" here, not
-    # "GND", deliberately: this is a hand-authored symbol (no datasheet-mandated pin name
-    # to preserve, unlike ADXL354), and a pin literally named "GND" wired to a non-ground
-    # net (VBAT) both invites the exact human mistake this comment block warns about AND
-    # trips kicad-cli sch erc's own ground_pin_not_ground check (confirmed empirically --
-    # this is what that check flagged before the rename). Pin NUMBER 3 still matches the
-    # real part exactly; only the schematic-displayed NAME differs from the chip's own
-    # silkscreen, which is the one piece of this pin's identity that is actively
-    # misleading for how this design uses it.
-    ("5", "OUT", "power_in"),   # doubler mode: ground reference (AGND) -- NOT an output
-    ("8", "V+", "power_out"),   # doubler mode: doubled positive output
+ALD810025_LEFT = [
+    ("12", "V+", "power_in"),
+    ("2", "DN1", "passive"),
+    ("3", "GN1", "passive"),
+    ("4", "SN1", "passive"),
+    ("15", "DN2", "passive"),
+    ("14", "GN2", "passive"),
+    ("13", "SN2", "passive"),
+    ("1", "IC", "passive"),
 ]
-LM2660_RIGHT = [
-    ("1", "FC", "input"),
-    ("6", "LV", "input"),
-    ("7", "OSC", "input"),
-    ("2", "CAP+", "passive"),
-    ("4", "CAP-", "passive"),
+ALD810025_RIGHT = [
+    ("11", "DN3", "passive"),
+    ("10", "GN3", "passive"),
+    ("9", "SN3", "passive"),
+    ("6", "DN4", "passive"),
+    ("7", "GN4", "passive"),
+    ("8", "SN4", "passive"),
+    ("5", "V-", "power_in"),
+    ("16", "IC", "passive"),
 ]
-_ALL_LM2660_PINS = LM2660_LEFT + LM2660_RIGHT
-assert len(_ALL_LM2660_PINS) == 8
-assert sorted((int(n) for n, _, _ in _ALL_LM2660_PINS)) == list(range(1, 9)), (
-    "LM2660 pin table must cover pin numbers 1..8 exactly once each"
+_ALL_ALD810025_PINS = ALD810025_LEFT + ALD810025_RIGHT
+assert sorted((int(n) for n, _, _ in _ALL_ALD810025_PINS)) == list(range(1, 17)), (
+    "ALD810025 pin table must cover pin numbers 1..16 exactly once each"
 )
-_EXPECTED_LM2660_NAMES = {
-    "1": "FC", "2": "CAP+", "3": "VIN", "4": "CAP-",
-    "5": "OUT", "6": "LV", "7": "OSC", "8": "V+",
+_EXPECTED_ALD810025_NAMES = {
+    "1": "IC", "2": "DN1", "3": "GN1", "4": "SN1", "5": "V-", "6": "DN4", "7": "GN4",
+    "8": "SN4", "9": "SN3", "10": "GN3", "11": "DN3", "12": "V+", "13": "SN2", "14": "GN2",
+    "15": "DN2", "16": "IC",
 }
-for _num, _name, _etype in _ALL_LM2660_PINS:
-    assert _name == _EXPECTED_LM2660_NAMES[_num], (
-        f"LM2660 pin {_num}: got {_name!r}, expected {_EXPECTED_LM2660_NAMES[_num]!r} "
-        f"(datasheet silkscreen, except pin 3 -- see LM2660_LEFT's own comment)"
+for _num, _name, _etype in _ALL_ALD810025_PINS:
+    assert _name == _EXPECTED_ALD810025_NAMES[_num], (
+        f"ALD810025 pin {_num}: got {_name!r}, datasheet says {_EXPECTED_ALD810025_NAMES[_num]!r}"
     )
 
-SYM_LM2660 = build_ic_symbol(
-    "LM2660",
+SYM_ALD810025 = build_ic_symbol(
+    "ALD810025",
     "U",
-    "LM2660",
-    "CMOS charge-pump switched-capacitor voltage converter, 100mA, SOIC-8/VSSOP-8. Placed "
-    "here as a POSITIVE VOLTAGE DOUBLER (TI SNVS135E Sec 9.2.2): pin 3 (silkscreen GND) is "
-    "the positive input, pin 5 (silkscreen OUT) is the ground reference, pin 8 (silkscreen "
-    "V+) is the doubled output -- doubler mode repurposes all three away from their "
-    "inverter-application silkscreen names. FC=high (tied to the input via a bootstrap "
-    "Schottky) selects the 80kHz (typ) oscillator.",
-    "charge pump doubler switched capacitor voltage converter LM2660",
-    "https://www.ti.com/lit/ds/symlink/lm2660.pdf",
-    "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
-    LM2660_LEFT, LM2660_RIGHT,
+    "ALD810025",
+    "Quad supercapacitor auto balancing (SAB) MOSFET array, Vt 2.50V @ 1uA, SOIC-16 "
+    "(ALD810025SCL/SCLI). Each MOSFET connected drain+gate to its cell's top, source to its "
+    "bottom; V+ to the stack top, V- and IC to the stack bottom (ALD Vers. 2.0, 2014).",
+    "supercapacitor balancing SAB MOSFET array ALD810025",
+    "https://www.aldinc.com/pdf/ALD810025.pdf",
+    "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm",
+    ALD810025_LEFT, ALD810025_RIGHT,
 )
 
 
@@ -343,15 +334,14 @@ def self_check() -> None:
             f"{expected_name!r}"
         )
 
-    assert SYM_LM2660.startswith('\t(symbol "LM2660"'), "LM2660: malformed header"
-    lm2660_pins = unit_pins(SYM_LM2660, "LM2660", 1)
-    assert len(lm2660_pins) == 8, f"LM2660: unit_pins() found {len(lm2660_pins)} pins, expected 8"
-    assert sorted(lm2660_pins, key=int) == [str(i) for i in range(1, 9)], (
-        f"LM2660: pin numbers {sorted(lm2660_pins, key=int)} are not a contiguous 1..8 run"
+    assert SYM_ALD810025.startswith('\t(symbol "ALD810025"'), "ALD810025: malformed header"
+    ald_pins = unit_pins(SYM_ALD810025, "ALD810025", 1)
+    assert sorted(ald_pins, key=int) == [str(i) for i in range(1, 17)], (
+        f"ALD810025: pin numbers {sorted(ald_pins, key=int)} are not a contiguous 1..16 run"
     )
-    for num, expected_name in _EXPECTED_LM2660_NAMES.items():
-        assert lm2660_pins[num].name == expected_name, (
-            f"LM2660 pin {num}: round-tripped name {lm2660_pins[num].name!r} != "
+    for num, expected_name in _EXPECTED_ALD810025_NAMES.items():
+        assert ald_pins[num].name == expected_name, (
+            f"ALD810025 pin {num}: round-tripped name {ald_pins[num].name!r} != "
             f"{expected_name!r}"
         )
 
@@ -364,14 +354,11 @@ def main() -> None:
         '\t(generator "kicad_symbol_editor")\n'
         '\t(generator_version "10.0")\n'
     )
-    text = f"{header}{SYM_ADXL354}\n{SYM_LM2660}\n)\n"
+    text = f"{header}{SYM_ADXL354}\n{SYM_ALD810025}\n)\n"
     OUT.write_text(text)
     print(f"wrote {OUT} ({OUT.stat().st_size} bytes), 2 symbols")
     print("  - ADXL354: 14 pins")
-    print("  - LM2660: 8 pins (used as a positive voltage doubler)")
-    print("  (DIO5508 removed at Task 4 fix round 1 -- BQ21040DBV and AO3401A are both")
-    print("  stock KiCad symbols now that the interlock gates VBUS, not CE; see")
-    print("  gen_shook_power.py and task-4-report.md)")
+    print("  - ALD810025: 16 pins (holdover-bank SAB balancer, NP-F power 2026-12-06)")
 
 
 if __name__ == "__main__":

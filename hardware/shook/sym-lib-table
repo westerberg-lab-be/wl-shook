@@ -16,5 +16,6 @@
 	(lib (name "Analog") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Analog.kicad_sym") (options "") (descr "Analog ICs -- Task 6: LTC1966 true-RMS-to-DC converter"))
 	(lib (name "Comparator") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Comparator.kicad_sym") (options "") (descr "Voltage comparators -- Task 7: LM339 quad comparator"))
 	(lib (name "Transistor_BJT") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Transistor_BJT.kicad_sym") (options "") (descr "Bipolar junction transistors -- Task 7: MMBT3904 (via extends-free Q_NPN_BEC root, see gen_shook_indicators.py)"))
+	(lib (name "Power_Management") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Power_Management.kicad_sym") (options "") (descr "Power management ICs -- NP-F power: LTC4412 ideal-diode controller"))
 	(lib (name "wl-shook") (type "KiCad") (uri "${KIPRJMOD}/../lib/wl-shook.kicad_sym") (options "") (descr "wl-shook custom symbols for parts not in stock KiCad libraries"))
 )
