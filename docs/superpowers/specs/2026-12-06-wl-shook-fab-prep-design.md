@@ -4,7 +4,7 @@
 
 ## Intent
 
-Make the NP-F board ready to quote and order, the way `wl-sync`'s breakout board was
+Make the NP-F board ready to quote and order at PCBWay, the way `wl-sync`'s breakout board was
 (`../wl-sync/hardware/breakout/fab/README.md`, merged at `wl-sync` 2a2df15). This finishes Phase 3
 (plan `2026-09-12-wl-shook-phase3-4layer-board.md`, Tasks 10 and 11). Nothing is uploaded, quoted or
 ordered here: those steps belong to the owner.
@@ -13,8 +13,8 @@ ordered here: those steps belong to the owner.
 
 | Item | Decision |
 |---|---|
-| Fab houses | **JLCPCB and PCBWay**: files and quote notes for both, then compare the quotes |
-| Quantity | **JLCPCB: 2 assembled; PCBWay: 5 assembled** (the owner, 2026-12-06, revising an earlier 5 at both): the cheapest order at each fab, accepting that the two prices do not compare like for like. PCBWay's assembly page states a 5-piece minimum ("Our minimum is as low as 5 pieces", pcbway.com/assembly-capabilities.html, read 2026-12-06). JLCPCB's assembly table lists "Order Volume 2 - 80000 pcs" for Standard PCBA (jlcpcb.com/capabilities/pcb-assembly-capabilities, read 2026-12-06). Neither page says whether more bare boards than assembled boards may be ordered. |
+| Fab house | **PCBWay only** (the owner, 2026-12-06, revising an earlier "both"): turnkey, parts bought by maker part number. |
+| Quantity | **5 boards, 1 assembled**, for the first prototype (the owner, 2026-12-06, revising earlier choices). PCBWay's assembly page states "Our minimum is as low as 5 pieces" (pcbway.com/assembly-capabilities.html, read 2026-12-06) without saying whether that counts bare or assembled boards: assembling 1 is to be confirmed on PCBWay's quote form or with PCBWay, not assumed. |
 | Build | 1.6 mm, 1 oz copper on all four layers, ENIG, the same build as `wl-sync`. My call, stated to the owner and not objected to. |
 | Solder mask | **Black**, white silkscreen |
 | Fabricator's mark | None. The back carries the lab's branding instead. |
@@ -22,7 +22,7 @@ ordered here: those steps belong to the owner.
 
 ## Approaches
 
-1. **Port `wl-sync`'s fab pipeline** (chosen). This brings over `export_fab.py`, a hand-kept parts map, both fabs' BOM and CPL files, a DFM table against the published capabilities, `silk_art.py` for the branding, and a one-look `fab-look.md`. It is proven on a larger 4-layer board in the same lab, and its outputs are deterministic and tested.
+1. **Port `wl-sync`'s fab pipeline** (chosen). This brings over `export_fab.py`, a hand-kept parts map, PCBWay's turnkey BOM and centroid, a DFM table against the published capabilities, `silk_art.py` for the branding, and a one-look `fab-look.md`. It is proven on a larger 4-layer board in the same lab, and its outputs are deterministic and tested.
 2. Use the kicad-happy `jlcpcb`/`pcbway`/`bom` skills ad hoc. This was rejected because it produces outputs once, with no generator, no determinism test and no drift check, where this repository regenerates everything.
 3. Gerbers only, assembly by hand. This was rejected because the ADXL354 is an LCC, and several parts have 0.65 mm pitch.
 
@@ -34,7 +34,7 @@ ordered here: those steps belong to the owner.
 - **DRC: zero violations** (Phase 3's done criterion). Clear the silkscreen findings in the generator. The deliberate `U5`/`H1` captive-bolt pair is either fixed or carried as an explicit, tested exception.
 - **Branding on the back**, as decided above.
 - **Parts map.** Give every BOM line a maker part and, where JLCPCB stocks it, an LCSC number, and say who places each part. No MPN is ever invented; anything unmatched stays flagged.
-- **Fab outputs and quote notes.** `export_fab.py` and `hardware/shook/fab/` hold Gerbers, drill files, position files, both fabs' BOM and CPL, and a sourcing CSV, plus `fab/README.md` with both quote forms and the DFM table. Phase 3 Task 11's visual checks are re-run on the final board. A `fab-look.md` lists what the owner should look at once.
+- **Fab outputs and quote notes.** `export_fab.py` and `hardware/shook/fab/` hold Gerbers, drill files, position files, both fabs' BOM and CPL, and a sourcing CSV, plus `fab/README.md` with PCBWay's quote form and the DFM table. Phase 3 Task 11's visual checks are re-run on the final board. A `fab-look.md` lists what the owner should look at once.
 
 ## Non-goals and anti-goals
 

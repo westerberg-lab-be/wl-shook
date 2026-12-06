@@ -1,5 +1,7 @@
 # wl-shook Fab Prep Implementation Plan
 
+> **Re-scoped 2026-12-06 (owner): PCBWay only, 5 boards, 1 assembled.** Where a task below names JLCPCB's BOM/CPL, LCSC numbers or JLCPCB's quote form, read PCBWay's turnkey BOM, centroid and quote form instead. Task 2's JLCPCB stack-up stays as the board's nominal build (PCBWay builds its own); the DFM check keeps JLCPCB's figures except where PCBWay publishes a stricter one, and its text height is PCBWay's 0.8 mm. LCSC numbers in the parts map are optional and informational. The ledger carries the rulings.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the NP-F board ready to quote and order at JLCPCB and PCBWay. That means DRC with zero violations, the JLCPCB build's stack-up, the lab's branding on the back, a parts map, deterministic fab outputs and quote notes. This also closes Phase 3 Tasks 10 and 11.
