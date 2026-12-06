@@ -1,0 +1,214 @@
+# wl-shook Fab Prep Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Make the NP-F board ready to quote and order at JLCPCB and PCBWay. That means DRC with zero violations, the JLCPCB build's stack-up, the lab's branding on the back, a parts map, deterministic fab outputs and quote notes. This also closes Phase 3 Tasks 10 and 11.
+
+**Architecture:** This ports `wl-sync`'s fab pipeline (`../wl-sync/hardware/gen/export_fab.py`, `silk_art.py`, `hardware/breakout/fab/`) into wl-shook's generator-driven flow. Every board change goes into a generator. Each time, the board is re-placed, re-routed and re-filled, and it must regenerate byte-identically. The fab outputs are written by one command from the committed board and schematic, and a test fails when they go stale.
+
+**Tech Stack:** Python 3.11+, pytest, KiCad 10.0.5 (`kicad-cli`, KiCad's bundled Python for fills), jlcsearch (LCSC part data; the kicad-happy `lcsc` skill documents it).
+
+**Spec:** `docs/superpowers/specs/2026-12-06-wl-shook-fab-prep-design.md`. The board's own design authority is `docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md` and the 2026-08-13 spec.
+
+## Global Constraints
+
+- The owner's decisions (spec table) are binding:
+  - JLCPCB **and** PCBWay; quantity **5**.
+  - 1.6 mm, 1 oz copper on all four layers, ENIG.
+  - **Black** mask, white silk.
+  - No fabricator's mark.
+  - Back branding: the **wl-style one-colour avatar ~25 mm** plus stroke text "Westerberg Lab", "westerberglab.be", "wl-shook".
+- **Never hand-edit the board.** Every change goes through a generator. After any board change:
+  - run the full pipeline (`hardware/README.md` "Routing");
+  - DRC must show 0 unconnected;
+  - two runs must be byte-identical, with `shook.kicad_pro` restored from git and never committed (`gen_shook.py` rewrites it).
+- **No circuit change.** ERC 0. Netlist and BOM values are unchanged (Task 5 may add sourcing columns only).
+- Resolve parts by net, value or function, **never by designator**.
+- **Nothing is measured.** Every figure is derived, cites a page or datasheet with the date read, or is labelled simulated.
+- **No MPN is ever invented.** An unmatched part stays visibly flagged.
+- `wl-sync` (`../wl-sync`) is **read-only**. Ported code is vendored with a header naming the wl-sync commit and a `diff` command, as `hardware/gen/kicad_sch.py` does.
+- Before writing any claim about another repository, read that repository's own passage (repo CLAUDE.md).
+- Lab colours are exact hex values only; `#050C19` and `#0D1B33` are retired. This only matters if a render or doc uses colour.
+- **No uploading, quoting or ordering**; no push. design-review.md §7 sign-off is the owner's.
+- The full `python3 -m pytest -q` is green at the end of every task (baseline 218 passed).
+- `wl.yaml`: update `third_party` if a dependency is added; run `pip install git+https://github.com/westerberg-lab-be/wl-manifest.git && wl-check`.
+
+## Review Focus
+
+1. **Silkscreen moved off copper but onto other text,** or out of the board outline. Test: Task 3's zero-violation DRC test runs `--severity-all` on the committed filled board and fails on any category not in the exception list.
+2. **A part the fab places with the wrong rotation or polarity** (diodes, LEDs, SOT-23, the ADXL354 LCC, the 0.65 mm parts). Test: Task 6 asserts every polarized part's CPL rotation equals its KiCad rotation. Its `fab/README.md` lists the families to check in each fab's placement preview.
+3. **A BOM line that silently swaps a part for a cheaper one** with a different tolerance, voltage, dielectric or film type. Test: Task 5's map test checks each mapped part against the BOM's own `Tolerance`, `Voltage` and `Dielectric` columns, and flags any it cannot check.
+4. **Stale fab files after a later board change.** Test: Task 6's test regenerates into a scratch directory and byte-compares it with `hardware/shook/fab/`. It is skipped only where `kicad-cli` is missing, and it says so.
+5. **The 96 × 66 mm board falls below JLCPCB Standard PCBA's 70 × 70 mm minimum** (per wl-sync's README §1; re-read the page). Rails or panelization are needed. Task 7 documents this in the quote notes, re-reads JLCPCB's assembly-capabilities page and cites it.
+
+---
+
+### Task 1: Retire the island stitcher; correct the BNC-height bench item
+
+**Files:**
+- Modify: `hardware/gen/stitch_ground_islands.py` (delete it, or reduce it to a stub, per Step 2's finding)
+- Modify: `hardware/README.md`, `docs/CHECKPOINT.md`
+- Modify: `docs/superpowers/specs/2026-08-13-wl-shook-design.md` §8.2a
+- Modify: `docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md`
+- Modify: `enclosure/gen_enclosure.py` (`PART_HEIGHTS_MM` citation comment only)
+- Test: `tests/test_routing.py` or the file that holds `zone_fill_summary` tests
+
+- [ ] **Step 1: Measure.** Run `zone_fill_summary()` (`hardware/gen/shook_router.py`) on the committed board. Record the polygon count per plane.
+- [ ] **Step 2: Decide.**
+  - If each plane is exactly 1 polygon: delete `stitch_ground_islands.py` and anything that imports it. The README's "Why there is no stitch pass" section becomes history with the measured count.
+  - If any plane has more than 1 polygon: stop and report. That is a board defect, not a retirement.
+- [ ] **Step 3: Test.** Add (or confirm one exists) a committed-board test asserting one filled polygon per inner plane, by net name. Show it failing on a mutated fill, then passing.
+- [ ] **Step 4: BNC height.** `gen_shook_detector.py` (2026-08-17 note) already derives 13.70 mm from Amphenol dwg 112404: 18.20 mm overall less 4.50 mm pin protrusion.
+  - Re-read that note.
+  - Make `PART_HEIGHTS_MM`'s BNC citation name Amphenol 112404 (TE as the original).
+  - Reword every place the NP-F work called the height "TE vs Amphenol, unverified": CHECKPOINT, §8.2a, the NP-F spec and design-review. They should say the height is sourced from 112404's drawing.
+  - Keep "mate a real plug" as a first-article check.
+- [ ] **Step 5:** Run the full suite, then commit.
+
+### Task 2: The JLCPCB build's stack-up, finish, mask and DFM rules
+
+**Files:**
+- Modify: `hardware/gen/gen_shook_pcb.py` (the board's `stackup` block and `setup`)
+- Create: `hardware/shook/fab/sources/jlc-stackup-4L-1.6mm-1oz-1oz-2026-12-05.json`
+- Create: `hardware/shook/fab/jlc-dfm.kicad_dru`
+- Test: `tests/test_placement_generator.py` or a new `tests/test_fab_stackup.py`
+
+- [ ] **Step 1: Copy the stack-up record.** Copy wl-sync's `hardware/breakout/fab/sources/jlc-stackup-4L-1.6mm-1oz-1oz-2026-12-05.json` unchanged. Cite where it came from (wl-sync commit and its README §3: the request and the date fetched).
+- [ ] **Step 2: Write the failing test.**
+  - The board's stack-up layers and thicknesses equal `JLC041611-7628`'s from that record: F.Cu 0.035, prepreg 0.203, In1.Cu 0.030, core 1.03, In2.Cu 0.030, prepreg 0.203, B.Cu 0.035.
+  - The finish is ENIG.
+  - Both mask layers are present.
+  - Read the values from the JSON, not from literals.
+- [ ] **Step 3: Implement.** Change the generator's stack-up. Then check every place that relied on 35 µm inner copper: inner-plane current, `routing.md` figures, spec §5. Re-state each at 30 µm or confirm it is unaffected.
+- [ ] **Step 4: DFM rules.** Adapt wl-sync's `jlc-dfm.kicad_dru`. Re-read JLCPCB's capabilities page (jlcpcb.com/capabilities/pcb-capabilities) and cite it with the date. Black mask's bridge is 0.13 mm.
+- [ ] **Step 5: Regenerate.** Re-place, route, fill twice, DRC: 0 unconnected, byte-identical. Run the full suite. Commit.
+
+### Task 3: DRC with zero violations — the silkscreen
+
+**Files:**
+- Modify: `hardware/gen/gen_shook_pcb.py` (reference-text placement, size and stroke)
+- Modify: `hardware/gen/gen_wl_shook_footprints.py` (only for custom footprints' silk)
+- Modify: `hardware/shook/routing.md` (via its generator)
+- Test: `tests/test_placement.py` (committed-board DRC test)
+
+- [ ] **Step 1: Write the failing test.**
+  - Run `kicad-cli pcb drc --severity-all` on the committed filled board.
+  - Assert that every violation is in an explicit exception list. Key each exception by type and by the parts' function (footprint lib id and net), never by designator.
+  - The list starts empty, except possibly the `U5`/`H1` captive-bolt pair (Step 3).
+  - It fails today with silk_overlap 194 and silk_over_copper 110.
+- [ ] **Step 2: Implement a silkscreen pass in the generator.**
+  - Reference text goes clear of pads, other text, the outline and holes.
+  - Text height is at least JLCPCB's published minimum. Re-read it: wl-sync records 1.0 mm at JLCPCB and 0.8 mm at PCBWay. If 1.0 mm won't fit, use 0.8 mm and list it for the owner, as wl-sync did.
+  - Stroke is ≥ 0.15 mm.
+  - Footprint silk lines are ≥ 0.15 mm, raised in the generator as wl-sync's `SILK_STROKE_MIN_MM` does.
+  - Where no clear place exists, hide that reference and list it in Task 7's fab-look.
+- [ ] **Step 3: The `U5`/`H1` pair** (`courtyards_overlap`, `npth_inside_courtyard`).
+  - Read why it is deliberate: the floorplan.md / enclosure captive bolt.
+  - Either remove the violation without moving the sensor's mechanical relationship, or keep it as the test's one documented exception, with the reason and the doc that rules it.
+  - Ruling: the sensor-to-bolt geometry is load-bearing (enclosure clamp pillar), so prefer the documented exception.
+- [ ] **Step 4: Regenerate** (full pipeline, byte-identical). Show the DRC test going from failing to passing. Run the full suite, including `tests/test_enclosure.py`. Commit.
+
+### Task 4: The lab's branding on the back
+
+**Files:**
+- Create: `hardware/gen/silk_art.py` (vendored from wl-sync, with a drift header)
+- Create: `hardware/shook/art/westerberg-lab-avatar-black.svg` (copied unchanged from wl-style `01-logo/svg/outlined/`)
+- Modify: `hardware/gen/gen_shook_pcb.py` (`AVATAR_*` constants and placement, plus the three stroke-text lines)
+- Test: `tests/test_silk_art.py` (adapted from wl-sync's `tests/hardware/test_silk_art.py`)
+
+- [ ] **Step 1: Read the sources.**
+  - wl-sync's README §4a and `silk_art.py`.
+  - wl-style `BRAND.md` §1: one-colour form, clear space of one item diameter, the avatar's definition.
+  - Confirm `westerberg-lab-avatar-black.svg` is the one-colour form, with the open-circle singleton. If not, find the outlined one-colour avatar and say which file.
+  - Record the wl-style commit.
+- [ ] **Step 2: Write the failing tests.**
+  - The art file's hash.
+  - The ring's positions, per BRAND.md.
+  - The converted glyphs paint what nonzero fill paints.
+  - Thinnest stroke and narrowest gap on the board are ≥ 0.15 mm (compute at the chosen scale).
+  - The lockup, its clear space and the three text lines hold no pad, hole, via or keep-out on the committed board.
+  - Everything is on `B.SilkS` and mirrored to read from the back.
+- [ ] **Step 3: Implement placement.**
+  - Scale ≈ 0.158–0.17 mm per art unit (~25–27 mm square). Text is KiCad stroke font, ≥ 1.0 mm high, ≥ 0.15 mm stroke, one clear space from the mark.
+  - Placement goes where the back is free of THT pads and holes: the mounting holes are at (24, 18), (24, 52), (78, 18), (78, 52) in board mm, y down.
+  - Render the back (`kicad-cli pcb render --side bottom`) and state the render's path in the report.
+- [ ] **Step 4: Regenerate** (byte-identical; DRC test from Task 3 still passes). Run the full suite. Commit.
+
+### Task 5: The parts map — every line a maker part, and who places it
+
+**Files:**
+- Create: `hardware/shook/fab/parts-map.csv` (hand-kept; columns adapted from wl-sync's `jlc-parts.csv`, plus each line's check evidence)
+- Test: `tests/test_parts_map.py`
+
+- [ ] **Step 1: Read the sources.** wl-sync's `jlc-parts.csv` and its README §5. Then wl-shook's `shook-bom.csv` (74 lines, 31 with an MPN) and `non-bom-items.csv`.
+- [ ] **Step 2: Write the failing test.**
+  - Every schematic part matches exactly one map row, using Value and Footprint fnmatch with first match winning, as wl-sync does.
+  - Every row has a placement class: `jlc` | `hand-fit` | `dnp` | `no-part`.
+  - Every row whose BOM line has an MPN keeps that MPN.
+  - For every mapped commodity part, its `Tolerance`, `Voltage` and `Dielectric` are met or bettered by the mapped part's data. The row records the data source (LCSC/jlcsearch with the date, or the datasheet).
+  - Film capacitors map only to film parts (the BOM's "NOT ceramic" note).
+  - A row with no maker part says "NO MPN" and is counted in the report.
+- [ ] **Step 3: Fill the map.**
+  - Use jlcsearch for LCSC numbers, stock and Basic/Extended status, with the date read.
+  - Prefer JLCPCB Basic parts for commodity R and C only when they meet the BOM's columns. Example: 0.1 % R55/R56 and C0G 300 pF must stay at their grade.
+  - Parts JLCPCB doesn't stock or place are `hand-fit`: the WIMA film caps, the DGH supercaps, J1, J2 BNC, JP1/JP2 headers and test points are likely.
+  - The 43 lines without an MPN get the maker part of the matched LCSC part. Never invent one.
+- [ ] **Step 4:** Run the full suite. Commit.
+
+### Task 6: `export_fab.py` and the fab outputs
+
+**Files:**
+- Create: `hardware/gen/export_fab.py` (ported from wl-sync, with a drift header; names `shook-*`)
+- Create: `hardware/shook/fab/` contents:
+  - `gerber/`;
+  - `shook-gerber-jlc.zip`;
+  - `shook-pos.csv`;
+  - `shook-bom-jlc.csv`, `shook-cpl-jlc.csv`;
+  - `shook-sourcing-jlc.csv`;
+  - `shook-bom-pcbway.csv`, `shook-cpl-pcbway.csv`.
+- Test: `tests/test_export_fab.py` (adapted from wl-sync's)
+
+- [ ] **Step 1: Write the failing tests** (adapted from wl-sync):
+  - the outputs regenerate byte-identically into a scratch directory (skip only without `kicad-cli`, with a reason);
+  - the PTH/NPTH split;
+  - BOM and CPL columns per each fab's cited guide;
+  - the CPL lists only the BOM's SMD parts;
+  - the `NO MPN` count is reported;
+  - every polarized part's CPL rotation equals the board's.
+- [ ] **Step 2: Port `export_fab.py`.**
+  - Keep its no-refill rule and fixed time stamps.
+  - Gerber settings follow JLCPCB's KiCad guide. Re-read the page and cite it with the date.
+  - Use standard library only, plus `kicad-cli`.
+- [ ] **Step 3: Generate and commit the outputs.** Run the full suite. Commit.
+
+### Task 7: Quote notes, DFM table, Phase 3 Task 11's checks, the one look
+
+**Files:**
+- Create: `hardware/shook/fab/README.md`, `hardware/shook/fab-look.md`
+- Modify: `docs/CHECKPOINT.md`, `hardware/README.md` (fab section), `hardware/shook/design-review.md` (rows only, never §7), `docs/superpowers/plans/2026-09-12-wl-shook-phase3-4layer-board.md` (tick Tasks 10 and 11 with dated notes), `wl.yaml` if needed
+
+- [ ] **Step 1: `fab/README.md`.** Follow wl-sync's structure: quote forms for JLCPCB (§1) and PCBWay (§1a), with the owner's decisions; the files and how to regenerate them; the stack-up; the DFM table; branding; assembly; what still waits.
+  - Re-read every fab page you cite and date it.
+  - Include the 70 × 70 mm Standard PCBA minimum against the 96 × 66 mm board, and what to ask for (rails or panel).
+  - Include both fabs' fiducials and rails.
+  - Note the per-family rotation-preview checks.
+  - Include PCBWay's 5-piece assembly minimum.
+- [ ] **Step 2: DFM table.** Each row is JLCPCB's published figure against the board's own figure, read from the board with pcbnew or from DRC runs using `jlc-dfm.kicad_dru`. Cover:
+  - track and space;
+  - vias and rings;
+  - drills;
+  - hole-to-hole and hole-to-copper;
+  - copper to edge;
+  - mask bridge on black at the finest pitch;
+  - silk height and stroke;
+  - same-net gaps;
+  - ENIG and fine pitch.
+- [ ] **Step 3: Phase 3 Task 11's visual checks** on the final board, rendering top and bottom:
+  - the ADXL354 is not over a mounting hole;
+  - its pads do not reach past the package outline;
+  - the third check is moot (there is no doubler), so say so.
+
+  Record the results and the render paths.
+- [ ] **Step 4: `fab-look.md`.** One look for the owner: every DRC-legal item a person should see before ordering, and every flagged part (NO MPN, hand-fit, unstocked). Nothing signs off.
+- [ ] **Step 5: CHECKPOINT and design-review.** Update CHECKPOINT: `fab/` now exists, so the safety argument that rested on its absence is replaced by the board/schematic agreement test and Task 6's staleness test. Update the owner's open items. Add design-review rows (derived, never measured).
+- [ ] **Step 6: Manifest and final checks.** Run `wl-check`. Run the full suite, ERC 0, and DRC zero violations (except the documented exception). Commit.
