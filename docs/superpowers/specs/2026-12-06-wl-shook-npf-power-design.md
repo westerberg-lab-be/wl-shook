@@ -338,16 +338,26 @@ Before fab outputs (Phase 3 Task 11) are generated from the revised board:
   - `wl-juicer`'s documents describe its pack as "2S2P Li-ion, protected/BMS" on a JST-VH
     connector and do not mention NP-F. If NP-F is the lab decision, it belongs there too.
 
-    > **Correction, 2026-12-06 (plan Task 8), read in that repository.** This is true of
-    > `wl-juicer`'s `main` branch, whose design spec still gives the pack as "2S2P Li-ion,
-    > ~7 Ah, ~52 Wh". It is not true of its branch `wl-juicer-build`, where the same spec's §7.3
-    > ("Battery entry", changed at its Step 9e) already takes two NP-F L-series 2S packs on two
-    > SWIT S-7000F plates, charged off the box. The open item is therefore that branch reaching
-    > `main`, not a change still to be proposed. The original bullet is left as written.
+    > **Correction, 2026-12-06 (plan Task 8), read in that repository.** This is still true of
+    > everything `wl-juicer` has published: its `main`, and its `origin/wl-juicer-build`
+    > (`fab3534`, 2026-11-07), both give the pack as "2S2P Li-ion, ~7 Ah, ~52 Wh" and say
+    > nothing of NP-F. It is not true of the **local, unpushed** `wl-juicer-build` on the
+    > owner's machine, 69 commits ahead of `origin/wl-juicer-build` as of 2026-12-06, where the
+    > same spec's §7.3 ("Battery entry", changed at its Step 9e) takes two NP-F L-series 2S packs
+    > on two SWIT S-7000F plates, charged off the box. The open item is therefore that branch
+    > being pushed and reaching `main`, not a change still to be proposed. The original bullet
+    > is left as written.
   - `docs/interface-note.md` hands `wl-works` a checklist line, *"wl-shook USB … DISCONNECTED"*.
     It becomes obsolete. The note is updated in this repo; the `wl-works` line should be retired
     and replaced with the swap rule (*swap between trials when one gauge bar remains*) and a note
     that swaps appear in the record at 0.125 V.
+
+    > **Correction, 2026-12-06 (plan Task 8), read in that repository.** There is no `wl-works`
+    > line to retire: `git grep -i -w wl-shook` over every local and remote ref of `wl-works`
+    > finds nothing. The USB line was handed over in this repository's interface note and never
+    > carried into any `wl-works` branch. The item is instead: when a pre-session checklist is
+    > written there, it carries the swap line, not the USB line. The original bullet is left as
+    > written.
 - **`wl.yaml`:** no change expected — no software dependency, deployment target or developer tool
   changes. Re-check at the end per the repository's CLAUDE.md.
 

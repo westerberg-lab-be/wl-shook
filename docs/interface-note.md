@@ -20,8 +20,8 @@ which replaced that spec's §5 on 2026-12-06. This note restates the settled con
 > **Amended 2026-12-06 (NP-F power).** The device now runs from a hot-swappable Sony NP-F pack
 > and has no USB port, no charger and no on-device charging of any kind. The contract gains
 > one level, the **swap marker** (table row and "What the pedestal is for," below). Every other
-> value in the table is unchanged. The `wl-works` line that guarded the USB port is replaced by
-> the swap rule.
+> value in the table is unchanged. The checklist line handed to `wl-works` for the USB port is
+> replaced here by the swap rule.
 
 ---
 
@@ -158,8 +158,11 @@ wl-shook pack … SWAP AT 1 BAR, BETWEEN TRIALS
 ```
 
 > **Changed 2026-12-06.** The second line used to be `wl-shook USB … DISCONNECTED`. The USB port
-> it guarded no longer exists, so that line is obsolete; the `wl-works` copy should be retired
-> and replaced with the swap line above. Nothing in `wl-works` has been changed from here.
+> it guarded no longer exists, so that line is obsolete. It was handed over here but, as of
+> 2026-12-06, has not been carried into any `wl-works` branch (`git grep -i -w wl-shook` over
+> every local and remote ref of `wl-works` finds nothing), so there is nothing there to retire.
+> When a pre-session checklist that covers this device is written in `wl-works`, it should carry
+> the swap line above, not the USB line. Nothing in `wl-works` has been changed from here.
 
 **`wl-shook … ON, green`.** A device that was never switched on emits 0 V, and the downstream
 comparator reads 0 V as perfect stillness — the task then runs ungated for the entire session,

@@ -512,6 +512,7 @@ the clock, seat a fully charged pack. Run it twice: once at each `JP2` setting (
 | Marker level | 0.125 ± 0.025 V for the whole absence | 124.0 mV |
 | Marker hold | releases 1.5–3.0 s after the pack is seated; one marker, not several | 2.04 s |
 | Return to rest | after the hold releases, within ±10 mV of the pre-swap resting value, at **both** `JP2` settings | +1.7 mV (1.0 g), +6.9 mV (0.25 g) |
+| Normal operation through the marker switch (NP-F §8.4(d)) | with no pack event, the output path runs through `U13` (TS12A12511): §8.2's pedestal and spin-test criteria met with the switch in circuit | 0.62 µV largest difference against a wire, `OUT_FILT` swept 0.25–5.0 V at 2 Hz |
 | No marker at power-on | switch ON with a pack already seated: no 0.125 V step | none |
 
 **2. OFF-state pack current.** `SW1` OFF, pack seated, ammeter in series with the pack:
