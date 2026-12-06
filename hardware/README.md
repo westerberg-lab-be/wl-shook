@@ -418,11 +418,11 @@ python3 -c "import sys; sys.path.insert(0,'hardware/gen'); \
   print(r.write_routing_report(drc_json=Path('/tmp/drc.json')))"
 ```
 
-**Why there is no stitch pass any more, and what replaced believing it.** On the two-layer board
+**Why there is no stitch pass any more, and what replaced believing it.** *(Retired 2026-12-06, fab-prep Task 1: `stitch_ground_islands.py` is deleted. Measured on the committed board with `zone_fill_summary()`: `In1.Cu` AGND 1 polygon, `In2.Cu` AGND 1 polygon, 5634.2 mm² each. What follows is history.)* On the two-layer board
 a pour was not a plane — it was whatever copper survived between the bottom-layer tracks, and
 those tracks cut it into eight pieces: one body of ~4656 mm² and seven fragments of 0.6–24.6 mm².
 A ground via left on a 10 mm² island was an **open circuit on a ground pad** that every rendering
-showed as connected, and `stitch_ground_islands.py` repaired it from the polygons KiCad *actually*
+showed as connected, and `stitch_ground_islands.py` (since deleted) repaired it from the polygons KiCad *actually*
 filled. *(Pointing the new `zone_fill_summary()` at the committed Phase 1 board reports **7**
 polygons — one body of 4678.9 mm² and six fragments of 0.6–24.6 mm² — because that board is the
 POST-stitch state. The eight-piece count above is what the pass was handed. Recorded because it

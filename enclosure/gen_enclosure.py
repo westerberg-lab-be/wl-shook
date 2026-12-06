@@ -364,8 +364,9 @@ PART_HEIGHTS_MM = {
         15.5, "CDE DGH series catalog (Mar-24), DGH105Q2R7 row: L 14 mm, alpha 1.5 mm, "
               "L1 = L + alpha (npf_budget.PARTS['bank_cell']); radial can standing on the board"),
     "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical": (
-        13.70, "TE customer drawing C-1478204 Rev C: 18.2 overall - 4.5 pin protrusion "
-               "(README.md, 'Component heights'); KiCad ships no model for it"),
+        13.70, "Amphenol RF 112404 dwg (the BOM part, gen_shook_detector.py 2026-08-17 note): "
+               "18.20 overall - 4.50 pin protrusion; the original TE C-1478204 Rev C gives "
+               "the same figure (README.md, 'Component heights'); KiCad ships no model for it"),
     "Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2": (
         13.0, "WIMA MKS 2 datasheet, General Data, 63 VDC, 2.2 uF row: W 7.2 x H 13 x L 7.2 "
               "(gen_shook_detector.FOOTPRINT_C_AVE / FOOTPRINT_HOLD_C)"),

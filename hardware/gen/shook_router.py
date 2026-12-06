@@ -1906,7 +1906,7 @@ def zone_fill_summary(board_text: str) -> list[dict]:
     """Per ZONE, on the layer that zone is actually on: how many polygons it filled as.
 
     LAYER-AWARE ON PURPOSE, and that is the whole reason this function exists rather than
-    reusing `stitch_ground_islands.py`'s `filled_islands()`. That helper matches
+    reusing the (since-deleted) `stitch_ground_islands.py`'s `filled_islands()`. That helper matches
     `(filled_polygon (layer "[^"]+") (pts ...))` over everything from the first `(zone` to
     end-of-file and discards the captured layer, so every polygon of every zone lands in one
     pooled list sorted by area, and `islands[0]` is called "the main body". On the 2-layer

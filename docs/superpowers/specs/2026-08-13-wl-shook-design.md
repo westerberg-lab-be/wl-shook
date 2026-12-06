@@ -539,8 +539,9 @@ on an assumption no published document settles.
   −0.038 V at 25 °C). The BAT54 clamp's margin is a 25 °C figure; its datasheet gives no cold
   maximum. Check at the coldest temperature the box will see.
 - **BNC plug clearance.** Mate a real BNC plug. The board's keep-out for the plug's coupling
-  nut derives from a 13.70 mm jack height (TE `C-1478204`; `gen_shook_detector.py`'s
-  2026-08-17 note reads the same figure off the BOM part's Amphenol `112404` drawing) and the
+  nut derives from a 13.70 mm jack height (sourced from the BOM part's own Amphenol `112404`
+  drawing, 18.20 mm overall less 4.50 mm pin protrusion, per `gen_shook_detector.py`'s
+  2026-08-17 note; the original TE `C-1478204` gave the same figure) and the
   nut's reach from MIL-STD-348B dimension S.
 - **Plate fasteners.** The plate's thickness at its holes is unpublished, so the screw length is
   chosen at first article. Check the captive nuts in the base's wing stay put with the plate

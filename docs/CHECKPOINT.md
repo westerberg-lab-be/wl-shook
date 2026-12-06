@@ -82,12 +82,12 @@ Tasks 1–8, all complete. In short:
 
 1. **The owner's items** (next section). None blocks Task 11, but the plate choice and the
    pack mass decide whether the box as modelled is the box that gets printed.
-2. **Phase 3 Task 10 — retire the island stitcher. Still pending.** The evidence is unchanged and
-   still measured: each ground plane fills as **one polygon** (`routing.md`, *"Ground planes as
-   filled"*), so there is nothing to stitch, and `stitch_ground_islands.py`'s `filled_islands()`
-   discards the layer — on a two-zone board it pools both planes and calls the smaller a
-   fragment of the larger. `repair_pour_islands()` is the same question inside the router
-   (design-review row 16).
+2. **Phase 3 Task 10 — retire the island stitcher. DONE 2026-12-06 (fab-prep Task 1).** Each
+   ground plane fills as **one polygon** (`In1.Cu` and `In2.Cu`, 5634.2 mm² each, measured with
+   `zone_fill_summary()`; asserted every run by
+   `test_each_ground_plane_filled_as_exactly_one_polygon`), so there is nothing to stitch, and
+   `stitch_ground_islands.py` is deleted (nothing imported it). `repair_pour_islands()` is the
+   same question inside the router, still gated off (design-review row 16).
 3. **Phase 3 Task 11 — fab outputs. Now unblocked:** the NP-F spec held it until the power design
    was final, and it is. `hardware/shook/fab/` does not exist yet. **Gate: DRC on the filled
    board reports 0 unconnected** — true today; re-check after any regeneration. Two findings from
@@ -113,7 +113,7 @@ One line each; the reasoning is where each points.
 - **`wl-sync`, real-time swap detection:** a level detector for the 0.125 V marker on `wl-sync`'s side, if swaps must be acted on live. Recording needs nothing. A request to raise there, not built here.
 - **`wl-juicer`, recording NP-F:** its `main` and `origin/wl-juicer-build` (`fab3534`, 2026-11-07) still give a 2S2P pack; only the **local, unpushed** `wl-juicer-build` (69 commits ahead of `origin/wl-juicer-build` as of 2026-12-06) takes two NP-F packs (§7.3). The item is that branch being pushed and reaching `main`. That same §7.3 cites this repository's interface note for the USB hazard; this plan had removed it from the note, and since 2026-12-06 (final review) the note states it again for ported packs ("Grounding with an NP-F pack").
 - **`wl-works`, the checklist line:** `wl-shook USB … DISCONNECTED` was handed over in this repository's interface note but has not been carried into any `wl-works` branch as of 2026-12-06 (`git grep -i -w wl-shook` over every ref finds nothing). When a pre-session checklist is written there, it should carry `wl-shook pack … SWAP AT 1 BAR, BETWEEN TRIALS` (`docs/interface-note.md`), not the USB line. Not changed from here.
-- **Phase 3 Task 10** (retire the island stitcher) is still pending; **Phase 3 Task 11** (fab outputs) is now unblocked.
+- **Phase 3 Task 10** (retire the island stitcher) is done; **Phase 3 Task 11** (fab outputs) is now unblocked.
 - **Bench items on the first built unit** — the original spec's §8.2a, listed next.
 
 ## Bench items for the first built unit
@@ -124,7 +124,7 @@ All in the original spec's §8.2a, with criteria and the simulated figure each i
 - the OFF-state pack current with `SW1` OFF (≤ 20 µA; 11.8 µA derived);
 - the LTC1966 input impedance assumption behind the 0.1 µF change (≥ 6.2 MΩ keeps the in-band change < 1 %);
 - the output during an absence longer than ~80 s, once `+5V5` is below 1.6 V (the model showed up to 131 mV);
-- the BNC jack height (13.70 mm, from TE's drawing and, per `gen_shook_detector.py`'s 2026-08-17 note, Amphenol `112404`'s) behind the plug-nut keep-out — mate a real plug;
+- the BNC jack height (13.70 mm, sourced: Amphenol `112404`'s own drawing, 18.20 mm overall less 4.50 mm pin protrusion, `gen_shook_detector.py`'s 2026-08-17 note; it equals the original TE part's) behind the plug-nut keep-out — a first-article check that a real plug mates, not a check of the height;
 - the plate screw length (plate thickness at the holes is unpublished) and the captive nuts' retention with the plate off;
 - the plate's current rating and F970 fit (Adafruit 2089 unverified);
 - the 1.88 A inrush bound (no Sony protection data);
@@ -316,11 +316,11 @@ the regenerated board: **one filled polygon per plane**, 5697.4 mm² each (`rout
 board still reports **7** polygons, which is what makes that "1" a measurement and not a parser
 that can only say one thing.
 
-**So do not run `stitch_ground_islands.py` on this board.** Beyond being redundant it is now
+**Do not resurrect `stitch_ground_islands.py` (deleted 2026-12-06).** Beyond being redundant it is now
 *wrong* here: its `filled_islands()` regex-matches every `filled_polygon` from the first `(zone` to
 end-of-file and **discards the captured layer**, so on a two-zone board it pools both planes and
 treats the smaller as a fragment of the larger — stitching two layers that are the same net and
-were never disconnected. Task 10 owns retiring it. `repair_pour_islands()` is worse than inert: it
+were never disconnected. Task 10 retired it. `repair_pour_islands()` is worse than inert: it
 folds unrepairable strands into the same `failed` list `main()` reads as "ground pad with no
 plane", so it can **raise a false open and change which routing attempt the loop keeps** (measured:
 +8 vias, +48 segments, and a false failure reported on `U9.1`, a pad `drop_to_pour()` had already
