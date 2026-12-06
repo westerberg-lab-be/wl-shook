@@ -18,10 +18,15 @@ Read this before anything else below — a description that reads as though this
 would be the most damaging possible way to misrepresent this project's actual state.
 
 - **The schematic is complete and ERC-clean** across all four sheets (power, frontend, detector,
-  indicators), the BOM is locked, and every cross-sheet net is covered by a passing contract test.
-- **The board is placed but not routed.** Routing is held behind `hardware/shook/design-review.md`'s
-  Sign-off section, which is **still unsigned — a human's signature, deliberately not
-  self-certified here**. The one row that was *blocking* it, though, is now closed: two of Analog
+  indicators), and every cross-sheet net is covered by a passing contract test. The BOM is
+  **not locked**: Phase 2 added 13 parts, and procurement columns are still empty.
+- **The board is routed on four layers, and no fabrication files exist yet.** 89 of 89 nets,
+  0 unconnected, two solid ground planes; the 58 remaining DRC findings are cosmetic
+  silkscreen overlaps plus one deliberate bolt-under-sensor coincidence, each accepted with a
+  reason in `hardware/shook/routing.md`. Routing proceeded past `hardware/shook/design-review.md`'s
+  Sign-off section on the owner's instruction; that section is **still unsigned — a human's
+  signature, deliberately not self-certified here**. `docs/CHECKPOINT.md` has the current state
+  and what is next. The row that was once *blocking* routing is closed: two of Analog
   Devices' own datasheet figures disagree about which corner of the ADXL354 carries pin 1, and if
   that were resolved wrongly the footprint would be mirrored, every terminal would land on the
   wrong pad, and ERC, DRC and every test in this repository would be structurally blind to it.

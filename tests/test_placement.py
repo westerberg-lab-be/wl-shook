@@ -311,34 +311,52 @@ def test_the_four_gauge_leds_are_contiguous():
     )
 
 
-#: How far, in x, an LTC1966's input coupling cap may sit from the IN1 pin it feeds. The cap
-#: row is a fixed 9 mm below the converters, so x is the only free term. 2.5 mm is just over
-#: half the 0603 shelf pitch (4.16 mm): it is the "nearest slot" rule, not a tuned figure.
-RMS_INPUT_CAP_MAX_DX_MM = 2.5
+
+#: Pad-to-pad distance, mm, within which each LTC1966 support cap must sit from the pin it
+#: serves. An 0603 butted against an MSOP-8's courtyard lands ~2 mm from the nearest pin; 4 mm
+#: allows one courtyard gap's worth of slack and nothing more. The Phase 3 shelf packing put
+#: these 9-31 mm away -- "local" decoupling that does not decouple.
+LTC1966_SUPPORT_CAP_MAX_MM = 4.0
 
 
-def test_each_rms_converters_input_cap_sits_under_its_own_input_pin():
-    """`RMSIN_<axis>` is the node between an LTC1966's AC-coupling cap and its IN1 pin --
-    a high-impedance analog input, which wants the shortest copper on the board, not the
-    longest.
+def test_each_rms_converters_support_caps_sit_at_their_own_pins():
+    """Every LTC1966 has three caps that belong AT its pins, not merely in its region:
 
-    The shelf packer has no adjacency term, so it laid the 0603 caps out in schematic order
-    at 4.16 mm pitch under converters 7.56 mm apart: the caps drifted right of their own
-    chips by 0.6, 5.5 and 10.4 mm (X, Y, Z). The Z input took a 10 mm trace, and the Y
-    input -- walled in on the left side of a 0.65 mm-pitch MSOP -- did not route at all:
-    the one unconnected item the Phase 3 Task 9 review held fab on. `gen_shook_pcb.py`'s
-    `_rms_caps_by_pin()` now orders the caps so each lands in the slot nearest its own pin.
+    - the input coupling cap, on `RMSIN_<axis>` -- the node between it and IN1 (pin 2), a
+      high-impedance analog input that wants the shortest copper on the board;
+    - the bias bypass, on `BIAS_<axis>` -- IN2 (pin 3)'s 100k/100k mid-supply divider node;
+    - a VDD bypass on `+5V5` -- the datasheet's 0.01 uF VDD-to-GND cap, at pin 7.
 
-    Resolved by NET, not designator, so it survives any renumbering."""
-    by_net: dict[str, list] = {}
-    for p in _pads():
-        if p.net.startswith("RMSIN_"):
-            by_net.setdefault(p.net, []).append(p)
-    assert sorted(by_net) == ["RMSIN_X", "RMSIN_Y", "RMSIN_Z"], sorted(by_net)
-    offsets = {}
-    for net, ps in sorted(by_net.items()):
-        assert len(ps) == 2, f"{net} should join exactly one cap pad to one IN1 pin: {ps}"
-        offsets[net] = round(abs(ps[0].x - ps[1].x), 2)
-    far = {n: dx for n, dx in offsets.items() if dx > RMS_INPUT_CAP_MAX_DX_MM}
-    assert not far, (f"input coupling cap more than {RMS_INPUT_CAP_MAX_DX_MM} mm (x) from its "
-                     f"LTC1966 IN1 pin: {far} (all: {offsets})")
+    The shelf packer has no adjacency term. Packed as one row of nine 0603s under three
+    converters, they landed 9-31 mm from their pins, and the Y input did not route at all
+    (the unconnected item the Phase 3 Task 9 review held fab on). A reorder fixed the input
+    caps by pushing the others further out; the second review caught that trade.
+    `gen_shook_pcb.py` now places each converter with its three caps as one cluster.
+
+    Resolved by NET and pin number, never by designator: the converter is whichever IC (`U`)
+    carries `RMSIN_<axis>` on pad 2, and each cap is the capacitor pad on the right net
+    nearest that converter's pin. Distance is 2-D (pad centre to pad centre): an x-only
+    check passed a cap that wrapped to a different row directly below its pin."""
+    import math
+    pads = _pads()
+    by_ref: dict[str, dict[str, object]] = {}
+    for p in pads:
+        by_ref.setdefault(p.ref, {})[p.num] = p
+    caps = [p for p in pads if p.ref.startswith("C")]
+    found = {}
+    for axis in ("X", "Y", "Z"):
+        conv = [r for r, ps in by_ref.items()
+                if r.startswith("U") and getattr(ps.get("2"), "net", None) == f"RMSIN_{axis}"]
+        assert len(conv) == 1, f"expected one converter with RMSIN_{axis} on pad 2, got {conv}"
+        u = by_ref[conv[0]]
+        for label, pin, net in (("input cap", "2", f"RMSIN_{axis}"),
+                                ("bias cap", "3", f"BIAS_{axis}"),
+                                ("VDD bypass", "7", "+5V5")):
+            assert u[pin].net == net, f"{conv[0]} pin {pin} is {u[pin].net}, expected {net}"
+            cands = [c for c in caps if c.net == net]
+            assert cands, f"no capacitor on {net}"
+            d, ref = min((math.dist((c.x, c.y), (u[pin].x, u[pin].y)), c.ref) for c in cands)
+            found[f"{conv[0]}.{pin} {label}"] = (ref, round(d, 2))
+    far = {k: v for k, v in found.items() if v[1] > LTC1966_SUPPORT_CAP_MAX_MM}
+    assert not far, (f"support cap more than {LTC1966_SUPPORT_CAP_MAX_MM} mm from its pin: "
+                     f"{far}\n(all: {found})")

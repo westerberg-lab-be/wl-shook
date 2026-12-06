@@ -1590,7 +1590,7 @@ BNC's coupling nut, the slide switch and the TEST button would all sit too far b
 to be gripped, thumbed or pressed. "Sizing the lid openings," above, is where that gets fixed: a
 dish thins the lid locally and a bore cuts through what is left, bringing each of those three down
 to a small, checked remainder below the now-reachable surface — see that table for the current
-per-part numbers. The five indicator LEDs (`D10` included) are indifferent to all of this, because
+per-part numbers. The five indicator LEDs (`D11` included) are indifferent to all of this, because
 they need line of sight rather than contact and a hole or light pipe serves them at any depth;
 `C15`–`C20` and `J2` do not actuate through the lid at all.
 

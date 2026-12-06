@@ -53,14 +53,14 @@ charge pump. Buying fab tolerance the design cannot use cost it ten nets.
 
 | | |
 |---|---|
-| Track segments | 1226 |
-| Total track length | 3805 mm |
-| Vias | 471 |
+| Track segments | 1097 |
+| Total track length | 3765 mm |
+| Vias | 444 |
 | Zones | 2 |
-| &nbsp;&nbsp;on `B.Cu` | 1765 mm (46%) |
-| &nbsp;&nbsp;on `F.Cu` | 2040 mm (54%) |
-| &nbsp;&nbsp;at 0.2 mm | 3258 mm |
-| &nbsp;&nbsp;at 0.4 mm | 548 mm |
+| &nbsp;&nbsp;on `B.Cu` | 1793 mm (48%) |
+| &nbsp;&nbsp;on `F.Cu` | 1972 mm (52%) |
+| &nbsp;&nbsp;at 0.2 mm | 3160 mm |
+| &nbsp;&nbsp;at 0.4 mm | 604 mm |
 
 **The by-layer rows can only ever be `F.Cu` and `B.Cu`, and that is correct.** `In1.Cu`
 and `In2.Cu` are **poured, not routed** — solid ground planes the router never searches
@@ -123,8 +123,8 @@ understanding before repairing.
 
 | Zone net | Layer | Filled polygons | Area (mm²) |
 |---|---|---|---|
-| `AGND` | `In1.Cu` | **1** | 5679.6 |
-| `AGND` | `In2.Cu` | **1** | 5679.6 |
+| `AGND` | `In1.Cu` | **1** | 5697.4 |
+| `AGND` | `In2.Cu` | **1** | 5697.4 |
 
 **Every zone filled as a single polygon.** The planes are continuous; the island stitcher has nothing to do on this board.
 
@@ -158,8 +158,8 @@ unfilled zone makes DRC report every ground connection as missing.
 
 | Type | Count | Status |
 |---|---|---|
-| `silk_over_copper` | 24 | accepted, see below |
-| `silk_overlap` | 22 | accepted, see below |
+| `silk_over_copper` | 33 | accepted, see below |
+| `silk_overlap` | 23 | accepted, see below |
 | `courtyards_overlap` | 1 | accepted, see below |
 | `npth_inside_courtyard` | 1 | accepted, see below |
 | `unconnected_items` | 0 | none |
@@ -168,8 +168,8 @@ unfilled zone makes DRC report every ground connection as missing.
 
 - **`courtyards_overlap` (1)** — H1 and U5 overlap ON PURPOSE -- the mounting bolt sits directly under the accelerometer to close the mechanical load path (spec 7.2). tests/test_geometry.py asserts this coincidence; it is a design decision, not a collision.
 - **`npth_inside_courtyard` (1)** — Same H1/U5 pair, stated the other way round by DRC.
-- **`silk_overlap` (22)** — Cosmetic, same reasoning.
-- **`silk_over_copper` (24)** — Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not affect copper, and on a board this dense some reference designators have nowhere clear to sit. Worth a pass by a human before fab if legibility matters.
+- **`silk_overlap` (23)** — Cosmetic, same reasoning.
+- **`silk_over_copper` (33)** — Cosmetic. The fab clips silkscreen where it crosses a mask opening; it does not affect copper, and on a board this dense some reference designators have nowhere clear to sit. Worth a pass by a human before fab if legibility matters.
 
 ## Cost, so nobody is surprised
 

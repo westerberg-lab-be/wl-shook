@@ -106,6 +106,7 @@ from __future__ import annotations
 
 import math
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -117,6 +118,7 @@ from kicad_pcb import (  # noqa: E402
     Board,
     extract_footprint,
     footprint_courtyard,
+    footprint_pads,
     read_placed_pads,
 )
 import gen_shook_power as _power  # noqa: E402
@@ -278,6 +280,83 @@ def local_courtyard(lib: str, mod: str) -> tuple[float, float, float, float] | N
     return (cx - r, cy - r, cx + r, cy + r)
 
 
+@dataclass(frozen=True)
+class Cluster:
+    """Parts that must stay together, packed by shelf_fill() as ONE item.
+
+    `members` are (ref, dx, dy, rot) relative to the cluster origin; `box` is the union of
+    the members' own courtyards in that same frame. shelf_fill() treats `box` exactly as it
+    treats a single footprint's courtyard -- tallest-first sort, row wrap, obstacle
+    avoidance -- and lays every member at origin + (dx, dy). It exists because the packer has
+    no adjacency term at all: anything that has to sit AT another part's pins, rather than
+    merely in the same region, cannot be left to it as loose items. That is how the three
+    LTC1966 channels' support caps ended up 9-31 mm from their pins.
+    """
+    name: str
+    members: tuple[tuple[str, float, float, float], ...]
+    box: tuple[float, float, float, float]
+
+
+#: Courtyard-to-courtyard gap inside a Cluster, mm. Small on purpose -- the point of a
+#: cluster is adjacency -- but nonzero, so self_check() never sees two courtyards touch, and
+#: wide enough with the pads' own set-back that one 0.2 mm track at 0.15 mm clearance still
+#: passes between an 0603's pad and an MSOP-8's (0.745 mm of pad-to-pad gap; 0.5 needed).
+CLUSTER_GAP = 0.15
+
+
+def ltc1966_cluster(footprints: dict, u: str, cc: str, c_b: str, c_byp: str) -> Cluster:
+    """One LTC1966 with the three caps that belong at its pins (gen_shook_detector.py's
+    `_place_rms_axis`): the input coupling cap `cc` (pad 2 = `RMSIN_<axis>`, to IN1 = pin 2),
+    the bias bypass `c_b` (pad 1 = `BIAS_<axis>`, to IN2 = pin 3) and the VDD bypass `c_byp`
+    (pad 1 = `+5V5`, to VDD = pin 7).
+
+    Every offset is DERIVED from the library footprints' own courtyards and pad positions,
+    none typed:
+
+    - `cc` and `c_b` stack on the converter's LEFT, straddling the midpoint of pins 2 and 3.
+      `cc` at rot 0 already faces pin 2 with its `RMSIN` pad; `c_b` is turned 180 deg so its
+      `BIAS` pad, not its `AGND` pad, is the one next to pin 3.
+    - `c_byp` sits ABOVE the converter, right-aligned to its courtyard, turned 180 deg so its
+      `+5V5` pad is the outer (right) one -- pin 7 escapes right and up into it -- and its
+      `AGND` pad sits over pin 8, which is also ground.
+
+    WHY ABOVE, NOT BESIDE PIN 7. Beside it (the first version) made the cluster 12.6 mm wide:
+    three of them plus a film averaging cap no longer fit one 41 mm detector row, the third
+    wrapped, and the row of 0603s it displaced spilled one part onto a row of its own --
+    +1.2 mm of region height, which pushed REGION_POWER 0.1 mm off the board. Above, the
+    cluster is ~9.5 mm wide and ~5.1 mm tall; all three share a row with the film cap.
+    """
+    def lm(ref):
+        return footprints[ref].split(":", 1)
+    ux0, uy0, ux1, uy1 = local_courtyard(*lm(u))
+    upads = footprint_pads(*lm(u))
+    cap_fps = {footprints[r] for r in (cc, c_b, c_byp)}
+    assert len(cap_fps) == 1, f"{u}'s support caps use differing footprints {cap_fps}"
+    cx0, cy0, cx1, cy1 = local_courtyard(*lm(cc))
+    assert abs(cx0 + cx1) < 1e-9 and abs(cy0 + cy1) < 1e-9, (
+        f"{footprints[cc]} courtyard is not centred on its origin; the 180 deg turn of "
+        f"{c_b} below assumes it is")
+    half_w, half_h = cx1, cy1
+
+    def pin_y(n):
+        (pos,) = upads[n]
+        return pos[1]
+    left_x = ux0 - CLUSTER_GAP - half_w
+    mid23 = (pin_y("2") + pin_y("3")) / 2
+    above_y = uy0 - CLUSTER_GAP - half_h
+    members = (
+        (u, 0.0, 0.0, 0),
+        (cc, left_x, mid23 - half_h - CLUSTER_GAP / 2, 0),
+        (c_b, left_x, mid23 + half_h + CLUSTER_GAP / 2, 180),
+        (c_byp, ux1 - half_w, above_y, 180),
+    )
+    boxes = [(ux0, uy0, ux1, uy1)] + [
+        (dx - half_w, dy - half_h, dx + half_w, dy + half_h) for _r, dx, dy, _rot in members[1:]]
+    box = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+           max(b[2] for b in boxes), max(b[3] for b in boxes))
+    return Cluster(name=f"{u} cluster", members=members, box=box)
+
+
 def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=()):
     """Pack `items` (ref strings) left-to-right starting at (x0, y0), wrapping to a new
     row (below the tallest item placed so far) whenever the next one would cross
@@ -311,11 +390,17 @@ def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=()):
     obstacle, the packer advances past the obstacle (same row if there is still room, a
     new row otherwise) instead of silently placing a footprint on top of a hole.
     """
-    def height_of(ref: str) -> float:
-        lib, mod = footprints[ref].split(":", 1)
+    def box_of(item) -> tuple[float, float, float, float]:
+        if isinstance(item, Cluster):
+            return item.box
+        lib, mod = footprints[item].split(":", 1)
         crtyd = local_courtyard(lib, mod)
-        assert crtyd, f"{ref} ({lib}:{mod}) draws no courtyard -- shelf_fill can't pack it"
-        return crtyd[3] - crtyd[1]
+        assert crtyd, f"{item} ({lib}:{mod}) draws no courtyard -- shelf_fill can't pack it"
+        return crtyd
+
+    def height_of(item) -> float:
+        bx = box_of(item)
+        return bx[3] - bx[1]
 
     def blocked_by(box):
         bx0, by0, bx1, by1 = box
@@ -327,8 +412,7 @@ def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=()):
 
     x, y, row_h, first = x0, y0, 0.0, True
     for ref in sorted(items, key=height_of, reverse=True):
-        lib, mod = footprints[ref].split(":", 1)
-        bx0, by0, bx1, by1 = local_courtyard(lib, mod)
+        bx0, by0, bx1, by1 = box_of(ref)
         w, h = bx1 - bx0, by1 - by0
         if not first and (x + w > x0 + max_w):
             x, y, row_h = x0, y + row_h + pad, 0.0
@@ -342,7 +426,14 @@ def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=()):
                 x, y, row_h = x0, y + row_h + pad, 0.0
         else:
             raise AssertionError(f"{ref}: could not find an obstacle-clear spot after 8 tries")
-        lay_fn(ref, round(cx, 3), round(cy, 3))
+        if isinstance(ref, Cluster):
+            for mref, dx, dy, rot in ref.members:
+                if rot:
+                    lay_fn(mref, round(cx + dx, 3), round(cy + dy, 3), rot=rot)
+                else:
+                    lay_fn(mref, round(cx + dx, 3), round(cy + dy, 3))
+        else:
+            lay_fn(ref, round(cx, 3), round(cy, 3))
         x += w + pad
         row_h = max(row_h, h)
         first = False
@@ -552,7 +643,7 @@ def main() -> int:
 
     b = Board(project="shook", width=W, height=H, sch_filename="shook.kicad_sch")
 
-    def lay(ref: str, x: float, y: float) -> None:
+    def lay(ref: str, x: float, y: float, rot: float = 0) -> None:
         """Place `ref` at (x, y), rot=0 (see module docstring, "PLACEMENT STRATEGY" --
         this is a pre-routing placement pass; Step 4's human router is free to reorient
         anything). Footprint/value come from the merged sheet-generator data above; nets
@@ -565,7 +656,7 @@ def main() -> int:
         libname, modname = lib_id.split(":", 1)
         b.place(
             libname, modname, ref, values.get(ref, ""),
-            x, y, rot=0, pad_nets=nets.get(ref, {}),
+            x, y, rot=rot, pad_nets=nets.get(ref, {}),
         )
 
     # === Board outline =====================================================
@@ -633,33 +724,21 @@ def main() -> int:
     dt = role_refs["detector"]
     dx0, dy0, dx1, dy1 = REGION_DETECTOR
 
-    def _rms_caps_by_pin(axis_c: list[str]) -> list[str]:
-        """Order the three LTC1966 channels' caps so each INPUT COUPLING cap (`cc`) lands
-        in the 0603 slot nearest its own converter's IN1 pin.
-
-        `axis_c` arrives as one group of four per axis, in gen_shook_detector.py's own
-        order: (cc, c_b, c_ave, c_byp). Passed through as-is, shelf_fill() laid the 0603s
-        out at 4.16 mm pitch under converters 7.56 mm apart, so the caps drifted right of
-        their own chips -- 0.6, 5.5 and 10.4 mm for X, Y, Z. `RMSIN_<axis>` is the
-        high-impedance node between `cc` and IN1, the copper on this board that most wants
-        to be short; the Z input took a 10 mm trace and the Y input, walled in on the left
-        of a 0.65 mm-pitch MSOP, did not route at all (the one unconnected item the
-        Phase 3 Task 9 review held fab on).
-
-        Slots 0, 2 and 4 of the cap row sit nearest the three IN1 pins, so the three `cc`
-        go there and the bias/bypass caps fill the gaps between them. The film `c_ave`
-        caps go last: they are taller, so shelf_fill()'s tallest-first sort moves them to
-        an earlier row whatever their position in this list. The OUTCOME is what is
-        guarded, not this order: tests/test_placement.py::
-        test_each_rms_converters_input_cap_sits_under_its_own_input_pin measures the
-        written board, so a pack change that breaks the alignment fails the suite.
-        """
-        assert len(axis_c) == 12, f"expected 3 axes x (cc, c_b, c_ave, c_byp), got {axis_c}"
-        (x_cc, x_b, x_ave, x_byp), (y_cc, y_b, y_ave, y_byp), (z_cc, z_b, z_ave, z_byp) = (
-            axis_c[0:4], axis_c[4:8], axis_c[8:12])
-        return [x_cc, x_b, y_cc, x_byp, z_cc, y_b, y_byp, z_b, z_byp, x_ave, y_ave, z_ave]
+    # THE THREE RMS CHANNELS ARE PACKED AS CLUSTERS, not as loose parts -- see
+    # ltc1966_cluster(). Each converter's three pin-local caps (input coupling, bias
+    # bypass, VDD bypass) travel with it; its film averaging cap `c_ave` (7.2 x 4.5 mm THT)
+    # stays a loose item, because it is on the RMS output node, not a pin-local bypass, and
+    # it is taller than the whole cluster.
+    _axis_c = dt["axis_c"]
+    assert len(_axis_c) == 4 * len(dt["ltc"]), (
+        f"expected (cc, c_b, c_ave, c_byp) per converter, got {_axis_c} for {dt['ltc']}")
+    _rms_clusters, _rms_film = [], []
+    for _i, _u in enumerate(dt["ltc"]):
+        _cc, _c_b, _c_ave, _c_byp = _axis_c[4 * _i:4 * _i + 4]
+        _rms_clusters.append(ltc1966_cluster(footprints, _u, _cc, _c_b, _c_byp))
+        _rms_film.append(_c_ave)
     detector_items = [
-        *dt["ltc"], *dt["axis_r"], *_rms_caps_by_pin(dt["axis_c"]),
+        *_rms_clusters, *dt["axis_r"], *_rms_film,
         dt["u_max"], *dt["max_d"], dt["r_bleed"], dt["max_byp_c"],
         *dt["r_sum"], *dt["sumv_gain_r"], dt["u_sum"],
         *dt["comb_r"], dt["rv_gain"], dt["r_fs"], dt["jp_fs"],

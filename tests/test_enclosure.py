@@ -606,7 +606,7 @@ def test_the_usb_c_opening_is_recessed_not_a_flush_hole():
 
     It is one of exactly three mitigations for the hazard Sec.5.4 concedes cannot be
     interlocked (a cable left plugged in bonds ground through the VBUS return and defeats
-    the floating supply). The other two are built: `D10` is the indicator, and the
+    the floating supply). The other two are built: `D11` is the indicator, and the
     checklist line is `wl-works`'s. A flush hole would satisfy the *cutout* and silently
     drop the mitigation, which is precisely what happened for the years this was tracked
     nowhere -- so the recess is asserted, not assumed.
