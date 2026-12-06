@@ -1602,12 +1602,26 @@ none of which exists any more. It now checks three things:
   collision on the first mating. It is a board placement question, outside this task, and is
   recorded rather than worked round. The lid's Ø16 bore over them is not the problem; the nut
   is.
-- **The enclosure is mirrored in Y relative to the board.** It has been since Task 12. KiCad's
-  board frame is y-down: `kicad-cli pcb export step` places board (24, 18) at (24, −18). The
-  generator mapped board y to +y. The bolt pattern (x 24/78, y 18/52) is not symmetric about
-  the board's centre line, so the printed bosses would not have met the board's holes. Found
-  here. Fixed in the commit after this one by flipping `board_to_part()`, the one place every
-  feature now goes through, and pinning it to `kicad-cli`'s convention in a test.
+- **The enclosure was mirrored in Y relative to the board. Fixed in the commit after the
+  feature commit.** It had been since Task 12. KiCad's board frame is y-down:
+  `kicad-cli pcb export step` places board (24, 18) at (24, −18). The generator mapped board y
+  to +y. The bolt pattern (x 24/78, y 18/52) is not symmetric about the board's centre line.
+  H1's mirror image is 4 mm from H2, so the printed bosses would not have met the board's
+  holes, and the boss and pillar meant for U5 would have met the board 30 mm from it. Every
+  existing test passed, because each read the board through the same mirrored map.
+  - **The fix.** `board_to_part()`, the one function every feature now goes through, is
+    `(x − w/2, h/2 − y)`.
+  - **The tests.**
+    - `test_board_to_part_keeps_the_board_right_way_up` pins the map.
+    - `test_bosses_land_on_the_holes_in_kicads_own_3d_board` exports the committed board
+      with `kicad-cli` and requires every boss centre to fall in a drilled hole and its
+      mirror image not to. Nothing from this repository's own parsing is in that check.
+  - **Where things now are.** J1's wall, and so the saddle, is the part's −Y face.
+  - **Reading the older sections.** "South" in the Task 12b/12c sections means board −y,
+    toward the board's y = 0 edge, which is the part's +Y.
+  - **The same error elsewhere.** `wl_shook/geometry.py` said the board origin was
+    "lower-left". That comment is corrected. `hardware/shook/floorplan.md` says the same and
+    is left for the board's owner.
 - **Running the generator needs the package installed.** Use `pip install -e .`, or
   `PYTHONPATH=.`, because `wl_shook` is imported. This is unchanged and already listed under
   "Regenerating and testing".

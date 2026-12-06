@@ -845,9 +845,9 @@ BOARD_PATH = Path(__file__).parents[1] / "hardware/shook/shook.kicad_pcb"
 #        not obstruct. Nothing else within 40 mm.                                 CHOSEN
 #   -X   SW1's knob is 9.3 mm from the inner wall and slides ALONG X, toward that wall;
 #        the gauge LEDs are 5.3 mm in.
-#   -Y/+Y (board y = 0 edge): the BNC's axis is 11.5 mm from the outer face, and the BNC is
+#   +Y   (board y = 0 edge): the BNC's axis is 11.5 mm from the outer face, and the BNC is
 #        mated every session; a plug with its cable needs room all round.
-#   +Y/-Y (board y = 66 edge, J1's): the gauge LEDs are 1.6 mm from the inner wall, and a
+#   -Y   (board y = 66 edge, J1's): the gauge LEDs are 1.6 mm from the inner wall, and a
 #        96 mm plate behind them blocks the line of sight to the indicators.
 #
 # On a wing of the BASE, a pack pushed or pulled loads the base -- the chair bolts' side --
@@ -1049,9 +1049,18 @@ def board_to_part(x: float, y: float) -> tuple[float, float]:
 
     ONE function, used by every feature this generator places from the board -- the bosses,
     the clamp pillar, the lid's openings and relief, the pack-lead entry -- so the frame
-    convention lives in one place and one test pins it."""
+    convention lives in one place and one test pins it.
+
+    KiCad's board frame is y-DOWN (hardware/gen/kicad_pcb.place_point()), and this frame is
+    z-up and right-handed, so board y is NEGATED: a part near the board's y = 66 edge is at
+    -Y here, exactly as in KiCad's own 3-D export, which puts board (x, y) at (x, -y).
+    Until 2026-12-06 this was (x - w/2, y - h/2), and the whole enclosure was the board's
+    mirror image in Y -- bosses that missed the holes -- from Task 12 on.
+    tests/test_enclosure.py::test_bosses_land_on_the_holes_in_kicads_own_3d_board checks
+    it against kicad-cli's own export of the committed board.
+    """
     w, h = BOARD_OUTLINE_MM
-    return (x - w / 2, y - h / 2)
+    return (x - w / 2, h / 2 - y)
 
 
 def _place_point(fx: float, fy: float, rot: float, lx: float, ly: float) -> tuple[float, float]:

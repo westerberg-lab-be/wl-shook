@@ -1,4 +1,5 @@
 import math
+import shutil
 import re
 from pathlib import Path
 
@@ -742,7 +743,9 @@ def test_fat_neck_step_clears_u5s_real_package_height():
     w, h = BOARD_OUTLINE_MM
     ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
     ax, ay = ACC_XY_MM
-    lx, ly = ax + WALL_MM - ow / 2, ay + WALL_MM - oh / 2
+    from enclosure.gen_enclosure import board_to_part
+
+    lx, ly = board_to_part(ax, ay)
     board_top_z = -(INNER_H_MM - BOSS_H_MM - BOARD_THICKNESS_MM)
 
     def shape_volume(shape) -> float:
@@ -920,6 +923,71 @@ def test_board_to_part_handles_footprint_rotation_like_kicad():
     for rot in (0.0, 90.0, 180.0, 270.0, 30.0):
         assert _place_point(10.0, 20.0, rot, 3.25, 2.25) == pytest.approx(
             place_point(10.0, 20.0, rot, 3.25, 2.25), abs=1e-9)
+
+
+def test_board_to_part_keeps_the_board_right_way_up():
+    """KiCad's board frame is y-DOWN (hardware/gen/kicad_pcb.place_point()'s docstring), and
+    this enclosure's frame is z-up, right-handed: seen from above, a board point with a
+    LARGER KiCad y is further toward -Y. So the map must be (x - w/2, h/2 - y), the same as
+    KiCad's own 3-D export, (x, -y), up to the board-centre shift.
+
+    Until the fix that added this test the map was (x - w/2, y - h/2) -- the enclosure was
+    the board's MIRROR IMAGE in Y, from Task 12 on. Every self-consistency test passed,
+    because each read the board through the same mirrored map. The bolt pattern (y 18 and
+    52 on a 66 mm board) is not symmetric about the centre line, so the printed bosses would
+    have missed the board's holes (H1's mirror is 4 mm from H2), and the boss and clamp
+    pillar meant for U5 would have met the board 30 mm away from it.
+    """
+    from enclosure.gen_enclosure import board_to_part
+
+    w, h = BOARD_OUTLINE_MM
+    ox, oy = board_to_part(0.0, 0.0)
+    for x, y in [(24.0, 18.0), (78.0, 52.0), (96.0, 66.0), (5.28, 64.37)]:
+        px, py = board_to_part(x, y)
+        assert (px - ox, py - oy) == pytest.approx((x, -y), abs=1e-12)
+    assert board_to_part(w / 2, h / 2) == pytest.approx((0.0, 0.0), abs=1e-12)
+
+
+@pytest.mark.committed_board
+@pytest.mark.skipif(shutil.which("kicad-cli") is None, reason="kicad-cli not installed")
+def test_bosses_land_on_the_holes_in_kicads_own_3d_board(tmp_path):
+    """The independent check: export the committed board's own 3-D body with kicad-cli
+    (board only, no parts), and require that every boss centre, carried into KiCad's 3-D
+    frame, sits in an open drilled hole -- and that its mirror image in Y does NOT. Nothing
+    in this repository's own parsing is in that loop."""
+    import subprocess
+
+    from enclosure.gen_enclosure import BOARD_PATH, board_to_part
+
+    out = tmp_path / "board.step"
+    subprocess.run(
+        ["kicad-cli", "pcb", "export", "step", "--no-components", "--board-only",
+         "--force", "-o", str(out), str(BOARD_PATH)],
+        check=True, capture_output=True,
+    )
+    board = build123d.import_step(str(out))
+    bb = board.bounding_box()
+    w, h = BOARD_OUTLINE_MM
+    assert (bb.size.X, bb.size.Y) == pytest.approx((w, h), abs=0.01)
+    # KiCad's own frame, re-centred: part (px, py) <-> 3-D (px + cx, py + cy).
+    cx, cy = (bb.min.X + bb.max.X) / 2, (bb.min.Y + bb.max.Y) / 2
+    zc = (bb.min.Z + bb.max.Z) / 2
+
+    def material_at(px, py):
+        with build123d.BuildPart() as probe:
+            with build123d.Locations((px + cx, py + cy, zc)):
+                build123d.Cylinder(0.5, 0.2)
+        return shape_volume(board.intersect(probe.part))
+
+    for x, y in boss_centres():
+        px, py = board_to_part(x, y)
+        assert material_at(px, py) == pytest.approx(0.0, abs=1e-9), (
+            f"boss for board ({x}, {y}) lands on solid board in KiCad's own 3-D export"
+        )
+        assert material_at(px, -py) > 0.0, (
+            f"the Y-mirror of the boss for ({x}, {y}) is also a hole -- the check cannot "
+            f"tell the two frames apart"
+        )
 
 
 @pytest.mark.committed_board

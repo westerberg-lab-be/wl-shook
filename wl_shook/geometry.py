@@ -18,7 +18,10 @@ board/enclosure pair was just generated, and nothing else -- no ERC, no DRC, no 
 render -- would say so on its own. Fix the coordinate that moved, not the test.
 """
 
-#: Board outline, millimetres, origin at the lower-left corner.
+#: Board outline, millimetres, in KiCad's own board frame: origin at the TOP-left corner
+#: as KiCad draws it, +y DOWN (hardware/gen/kicad_pcb.place_point()). This said "lower-left"
+#: until 2026-12-06, and the enclosure generator was built mirror-imaged in Y on that
+#: reading -- see enclosure/gen_enclosure.board_to_part().
 BOARD_OUTLINE_MM = (96.0, 66.0)
 
 #: ADXL354 package centre, millimetres, in board coordinates.
