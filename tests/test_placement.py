@@ -31,6 +31,7 @@ catches any pad-to-pad overlap between components, the other catches any footpri
 courtyard understates its own extent, which is the root cause and the thing that makes the
 first one possible.
 """
+import math
 import re
 import sys
 from pathlib import Path
@@ -471,3 +472,81 @@ def test_each_rms_converters_support_caps_sit_at_their_own_pins():
     far = {k: v for k, v in found.items() if v[1] > LTC1966_SUPPORT_CAP_MAX_MM}
     assert not far, (f"support cap more than {LTC1966_SUPPORT_CAP_MAX_MM} mm from its pin: "
                      f"{far}\n(all: {found})")
+
+
+#: The BNC plug's coupling-nut keep-out, restated here from its sources rather than imported,
+#: so a change to the generator's constants cannot quietly move what this test enforces:
+#: - nut OD 14.50 mm: MilesTek MTCN0001 Rev 1 (2018) straight 50-ohm BNC crimp plug, "Width/
+#:   Dia. 0.571 in [14.50 mm]" -- the widest of three plug drawings (MTCN0004 14.48 mm; L-com
+#:   BAC836A-58 Rev G coupling nut 13.7 mm);
+#: - how far the nut may come down the jack: MIL-STD-348B Fig. 301-2 (series BNC, socket
+#:   contact -- the jack), dim S >= .414 in (10.52 mm) behind the jack's front face, Note 2
+#:   "Clearance for mating connector coupling nut";
+#: - the jack's front face above the board: PART_HEIGHTS_MM's own entry for the BNC footprint
+#:   (TE C-1478204 Rev C, 13.70 mm), read from enclosure/gen_enclosure.py, not restated;
+#: - 1.0 mm margin round the nut: controller ruling, Task 6 fix round 2.
+_BNC_FOOTPRINT = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
+_BNC_NUT_OD_MM = 14.50
+_BNC_NUT_S_MIN_MM = 10.52
+_BNC_NUT_MARGIN_MM = 1.0
+
+
+@pytest.mark.committed_board
+def test_no_tall_part_stands_under_the_bnc_plugs_coupling_nut():
+    """No part taller than the mated BNC plug nut's lowest edge has its courtyard inside a
+    circle of (nut OD / 2 + 1.0 mm) round the BNC's axis. By height and distance only: the BNC
+    is found by its footprint, every other part is judged by its PART_HEIGHTS_MM height and its
+    placed courtyard, and no designator appears here.
+
+    The vertical BNC's mating plug arrives from above and its knurled coupling nut slides down
+    over the jack's barrel; Task 7 found 13 mm averaging film caps 6.7 and 7.1 mm from the axis
+    -- under the nut. A part shorter than the nut's lowest edge may sit under it."""
+    from hardware.gen.gen_shook_pcb import (BNC_FOOTPRINT, BNC_NUT_CLEARANCE_S_MIN_MM,
+                                            BNC_NUT_KEEPOUT_MARGIN_MM, BNC_PLUG_NUT_OD_MM,
+                                            part_heights_mm)
+    # the generator enforces the same rule from the same sources
+    assert (BNC_FOOTPRINT, BNC_PLUG_NUT_OD_MM, BNC_NUT_CLEARANCE_S_MIN_MM,
+            BNC_NUT_KEEPOUT_MARGIN_MM) == (_BNC_FOOTPRINT, _BNC_NUT_OD_MM, _BNC_NUT_S_MIN_MM,
+                                          _BNC_NUT_MARGIN_MM)
+    heights = part_heights_mm()
+    placed = _placed_footprints(BOARD.read_text())
+    bncs = [(x, y) for _ref, libmod, x, y, _rot, _v in placed if libmod == _BNC_FOOTPRINT]
+    assert len(bncs) == 1, f"expected one vertical BNC on the board, found {len(bncs)}"
+    # the axis is pad 1 (the centre pin), which is the footprint's own origin
+    assert footprint_pads(*_BNC_FOOTPRINT.split(":", 1))["1"] == [(0.0, 0.0, 0.0)]
+    ax, ay = bncs[0]
+    nut_low = heights[_BNC_FOOTPRINT][0] - _BNC_NUT_S_MIN_MM
+    radius = _BNC_NUT_OD_MM / 2 + _BNC_NUT_MARGIN_MM
+    assert 0.0 < nut_low < heights[_BNC_FOOTPRINT][0]
+
+    under, judged = [], 0
+    for ref, libmod, x, y, rot, _v in placed:
+        if libmod == _BNC_FOOTPRINT:
+            continue
+        assert libmod in heights, f"{ref} ({libmod}) has no PART_HEIGHTS_MM entry"
+        h = heights[libmod][0]
+        box = _placed_courtyard(libmod, x, y, rot)
+        if box is None or h <= nut_low:
+            continue
+        judged += 1
+        gap = math.hypot(max(box[0] - ax, 0.0, ax - box[2]), max(box[1] - ay, 0.0, ay - box[3]))
+        if gap < radius:
+            under.append((ref, libmod, h, round(gap, 2)))
+    assert judged >= 10, f"only {judged} parts are taller than {nut_low:.2f} mm -- parser failure?"
+    assert not under, (
+        f"parts taller than the BNC plug nut's lowest mated edge ({nut_low:.2f} mm above the "
+        f"board) with a courtyard within {radius:.2f} mm of the BNC axis ({ax}, {ay}): {under}")
+
+
+def test_the_bnc_nut_keepout_sees_a_tall_part_under_the_nut():
+    """Positive control: the board-free measure the test above uses flags a 13 mm film cap
+    whose courtyard comes within 6.7 mm of the axis (C28 on the board Task 7 reviewed), and
+    passes one whose courtyard is 9.15 mm away, outside the 8.25 mm circle."""
+    from hardware.gen.gen_shook_pcb import bnc_nut_keepout, rect_circle_gap
+    kx, ky, kr, kh = bnc_nut_keepout((0.0, 0.0))
+    assert (round(kr, 2), round(kh, 2)) == (8.25, 3.18)
+    film = "Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
+    near = _placed_courtyard(film, 0.0, 6.7 + 3.85, 0.0)  # courtyard top edge local -3.85
+    far = _placed_courtyard(film, 0.0, 13.0, 0.0)
+    assert rect_circle_gap(near, kx, ky) < kr
+    assert rect_circle_gap(far, kx, ky) >= kr

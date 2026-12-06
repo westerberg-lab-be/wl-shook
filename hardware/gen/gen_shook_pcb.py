@@ -268,6 +268,89 @@ SENSOR_SHELF_Y0_MM = 25.0
 REGION_MARKER = (34.0, 3.0, 49.0, 24.0)
 
 
+# ---------------------------------------------------------------------------
+# THE BNC PLUG'S COUPLING-NUT KEEP-OUT (NP-F power Task 6, fix round 2)
+# ---------------------------------------------------------------------------
+# The BNC is a VERTICAL PCB jack: the mating plug arrives from above, and its knurled coupling
+# nut slides DOWN over the jack's barrel to engage the bayonet studs. Task 7 found two 13 mm
+# averaging film caps 6.7 and 7.1 mm from the BNC's axis -- under that nut. Every number of
+# the rule below is sourced:
+#
+# - The nut's diameter: the widest of three straight 50-ohm BNC cable plugs whose drawings
+#   were retrieved on 2026-12-06 -- MilesTek MTCN0001 Rev 1 (2018), "Width/Dia. 0.571 in
+#   [14.50 mm]"; MilesTek MTCN0004, 0.57 in [14.48 mm]; L-com BAC836A-58 Rev G (07/27/07),
+#   coupling nut "dia .54 [13.7]". A plug's widest part IS its coupling nut.
+# - How far DOWN the nut comes: MIL-STD-348B (2014) Figure 301-2, "Interface, series BNC,
+#   socket contact" -- the jack this board carries -- dimension S, measured from the jack's
+#   outer-conductor front face back along the barrel, minimum .414 in (10.52 mm), Note 2:
+#   "Clearance for mating connector coupling nut." Any compliant jack keeps that length clear
+#   for the nut, so a nut may legitimately occupy it: the nut's lowest edge can reach the
+#   front face minus 10.52 mm. This is the interface standard's envelope, not one plug's
+#   measured length -- conservative by construction, which is the side to err on for a
+#   collision that happens at first mating.
+# - The front face's height above the board: 13.70 mm, the BNC's own entry in
+#   enclosure/gen_enclosure.py's PART_HEIGHTS_MM (TE customer drawing C-1478204 Rev C).
+#
+# So the nut's lowest mated edge is 13.70 - 10.52 = 3.18 mm above the board, and no part
+# taller than that may have its courtyard inside a circle of 14.50/2 + 1.0 = 8.25 mm round the
+# BNC's axis. Heights come from PART_HEIGHTS_MM itself (part_heights_mm() below), so a part
+# re-selected there moves this rule with it. tests/test_placement.py::
+# test_no_tall_part_stands_under_the_bnc_plugs_coupling_nut checks the committed board.
+BNC_FOOTPRINT = "Connector_Coaxial:BNC_TEConnectivity_1478204_Vertical"
+BNC_PLUG_NUT_OD_MM = 14.50            # MilesTek MTCN0001 Rev 1, widest of the three sourced
+BNC_NUT_CLEARANCE_S_MIN_MM = 10.52    # MIL-STD-348B Fig. 301-2, dim S min, Note 2
+BNC_NUT_KEEPOUT_MARGIN_MM = 1.0       # controller ruling, Task 6 fix round 2
+#: When a keep-out pushes an EMPTY shelf row down, the row restarts at the circle's clearing Y
+#: rounded UP to this step (shelf_fill()). MEASURED, not derived. The averaging-caps row is the
+#: one row it moves (circle clears at y = 16.75), and five row tops were routed on 2026-12-06,
+#: the board otherwise identical:
+#:     16.751  the exact clearing Y                          MARK_V unrouted
+#:     16.775  cap pads on the router's 0.125 mm grid         RMS_X unrouted
+#:     16.875                                                 RMS_Y unrouted
+#:     17.0    this step                                      88/88, attempt 3 of 4
+#:     17.6    stepping by the shelf's own 1.2 mm pad         MARK_V, RMS_X unrouted
+#: The routing is chaotic in placement (task-6-report.md); this is the value that closes it, and
+#: it only ever moves a row further from the nut, never nearer.
+KEEPOUT_ROW_STEP_MM = 0.5
+
+_ENCLOSURE_SRC = Path(__file__).resolve().parents[2] / "enclosure" / "gen_enclosure.py"
+
+
+def part_heights_mm() -> dict[str, tuple[float, str]]:
+    """enclosure/gen_enclosure.py's PART_HEIGHTS_MM -- `{footprint lib id: (height above the
+    board's top face, source)}` -- read from that file's own source rather than imported,
+    because importing the enclosure generator imports build123d, and the board generator must
+    not need the CAD stack. Only the two assignments the dict depends on (`_STOCK` and
+    `PART_HEIGHTS_MM`) are executed; the table stays where it lives and is the one source of
+    truth for both the lid and this keep-out."""
+    import ast
+
+    tree = ast.parse(_ENCLOSURE_SRC.read_text())
+    wanted = [n for n in tree.body if isinstance(n, ast.Assign)
+              and any(isinstance(t, ast.Name) and t.id in ("_STOCK", "PART_HEIGHTS_MM")
+                      for t in n.targets)]
+    assert len(wanted) == 2, (
+        f"expected _STOCK and PART_HEIGHTS_MM in {_ENCLOSURE_SRC}, found {len(wanted)}")
+    ns: dict = {}
+    exec(compile(ast.Module(body=wanted, type_ignores=[]), str(_ENCLOSURE_SRC), "exec"), ns)
+    return ns["PART_HEIGHTS_MM"]
+
+
+def bnc_nut_keepout(axis_xy: tuple[float, float]) -> tuple[float, float, float, float]:
+    """(cx, cy, radius, max_height): the coupling-nut keep-out round a BNC whose axis (pad 1,
+    the centre pin) is at `axis_xy`. See the block comment above for every number."""
+    jack_h, _src = part_heights_mm()[BNC_FOOTPRINT]
+    nut_low = jack_h - BNC_NUT_CLEARANCE_S_MIN_MM
+    assert nut_low > 0, f"the nut's lowest edge {nut_low:.2f} mm is not above the board"
+    return (axis_xy[0], axis_xy[1], BNC_PLUG_NUT_OD_MM / 2 + BNC_NUT_KEEPOUT_MARGIN_MM, nut_low)
+
+
+def rect_circle_gap(box: tuple[float, float, float, float], cx: float, cy: float) -> float:
+    """Distance from (cx, cy) to the nearest point of the axis-aligned `box` (0 inside it)."""
+    x0, y0, x1, y1 = box
+    return math.hypot(max(x0 - cx, 0.0, cx - x1), max(y0 - cy, 0.0, cy - y1))
+
+
 def _circular_radius_if_degenerate(crtyd: tuple[float, float, float, float]) -> float | None:
     """If `crtyd` is the degenerate (centre-point, edge-point) box footprint_courtyard()
     returns for a CIRCULAR courtyard (see module docstring, "A CIRCULAR-COURTYARD GOTCHA"),
@@ -482,7 +565,7 @@ def grid_cluster(footprints: dict, name: str, cols: list[list[list[str]]]) -> Cl
     return Cluster(name=name, members=tuple(members), box=box)
 
 
-def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=()):
+def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=(), keepouts=()):
     """Pack `items` (ref strings) left-to-right starting at (x0, y0), wrapping to a new
     row (below the tallest item placed so far) whenever the next one would cross
     x0+max_w. Each item's placement point is derived from ITS OWN real library courtyard
@@ -514,6 +597,13 @@ def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=()):
     in a gap between them. Before placing an item, if its candidate box would overlap any
     obstacle, the packer advances past the obstacle (same row if there is still room, a
     new row otherwise) instead of silently placing a footprint on top of a hole.
+
+    `keepouts`: HEIGHT-LIMITED circles (cx, cy, r, max_h, owner) -- a region only parts no taller
+    than `max_h` (enclosure/gen_enclosure.py's PART_HEIGHTS_MM, by footprint; a cluster counts
+    as its tallest member) may occupy: the BNC plug's coupling nut (bnc_nut_keepout()). A
+    taller item whose box would reach inside one advances, like an obstacle, to the first X
+    at which it clears the circle at its own Y; a shorter one ignores it, and so does `owner`,
+    the part the circle is drawn round (the BNC is not under its own plug's nut).
     """
     def box_of(item) -> tuple[float, float, float, float]:
         if isinstance(item, Cluster):
@@ -527,12 +617,32 @@ def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=()):
         bx = box_of(item)
         return bx[3] - bx[1]
 
-    def blocked_by(box):
+    heights = part_heights_mm() if keepouts else {}
+
+    def tallest(item) -> float:
+        refs = [m[0] for m in item.members] if isinstance(item, Cluster) else [item]
+        return max(heights[footprints[r]][0] for r in refs)
+
+    # the box-top Y below which every keep-out that blocked this item on its current row stops
+    # mattering; reset whenever the item starts a row
+    keepout_clear_y = None
+
+    def blocked_by(box, item):
+        nonlocal keepout_clear_y
         bx0, by0, bx1, by1 = box
         hits = [
             ox1 for ox0, oy0, ox1, oy1 in obstacles
             if bx0 < ox1 and ox0 < bx1 and by0 < oy1 and oy0 < by1
         ]
+        for kx, ky, kr, kh, owner in keepouts:
+            if item != owner and tallest(item) > kh and rect_circle_gap(box, kx, ky) < kr:
+                dy = max(by0 - ky, 0.0, ky - by1)
+                # the X at which this box's left edge clears the circle at this Y, less the
+                # pad the caller adds back -- the circle already carries its own margin
+                hits.append(kx + math.sqrt(max(kr * kr - dy * dy, 0.0)) - pad + 1e-6)
+                keepout_clear_y = max(keepout_clear_y or 0.0,
+                                      math.ceil((ky + kr) / KEEPOUT_ROW_STEP_MM - 1e-9)
+                                      * KEEPOUT_ROW_STEP_MM)
         return max(hits) if hits else None
 
     x, y, row_h, first = x0, y0, 0.0, True
@@ -541,14 +651,23 @@ def shelf_fill(lay_fn, footprints, items, x0, y0, max_w, pad=1.2, obstacles=()):
         w, h = bx1 - bx0, by1 - by0
         if not first and (x + w > x0 + max_w):
             x, y, row_h = x0, y + row_h + pad, 0.0
+        keepout_clear_y = None
         for _ in range(8):  # bounded: a legitimate board has few obstacles per region
             cx, cy = x - bx0, y - by0
-            past = blocked_by((cx + bx0, cy + by0, cx + bx1, cy + by1))
+            past = blocked_by((cx + bx0, cy + by0, cx + bx1, cy + by1), ref)
             if past is None:
                 break
             x = past + pad
             if x + w > x0 + max_w:
-                x, y, row_h = x0, y + row_h + pad, 0.0
+                step = row_h + pad
+                if row_h == 0.0 and keepout_clear_y is not None and keepout_clear_y > y:
+                    # an EMPTY row pushed off its own line by a keep-out circle: a pad-sized
+                    # step means nothing here (there is no row above it to clear), so step
+                    # to whichever comes first -- the next pad, or the Y at which the item's
+                    # top edge passes below the circle -- not past it
+                    step = min(pad, keepout_clear_y - y)
+                x, y, row_h = x0, y + step, 0.0
+                keepout_clear_y = None
         else:
             raise AssertionError(f"{ref}: could not find an obstacle-clear spot after 8 tries")
         if isinstance(ref, Cluster):
@@ -655,6 +774,29 @@ def board_edge_local_y(lib: str, mod: str) -> float | None:
         f"there is no single edge to place this footprint against."
     )
     return ys.pop()
+
+
+def self_check_bnc_nut_keepout(b: Board, footprints: dict, bnc_ref: str) -> None:
+    """Every placed part, not only the ones the detector shelf packed: none taller than the
+    BNC plug nut's lowest mated edge may have its courtyard inside the nut's keep-out circle
+    (bnc_nut_keepout()). By height and distance, never by designator."""
+    bx, by, _rot = b.ref_positions[bnc_ref]
+    kx, ky, kr, kh = bnc_nut_keepout((bx, by))
+    heights = part_heights_mm()
+    under = []
+    for ref in sorted(b.ref_positions):
+        if ref == bnc_ref:
+            continue
+        h = heights[footprints[ref]][0]
+        box = real_bbox(b, footprints, ref)
+        if box is not None and h > kh and rect_circle_gap(box, kx, ky) < kr:
+            under.append(f"{ref} ({h} mm, courtyard {rect_circle_gap(box, kx, ky):.2f} mm "
+                         f"from the axis)")
+    assert not under, (
+        f"parts taller than the BNC plug nut's lowest mated edge ({kh:.2f} mm) inside its "
+        f"{kr:.2f} mm keep-out: {under}")
+    print(f"BNC nut keep-out: r={kr:.2f} mm round ({kx}, {ky}), parts over {kh:.2f} mm "
+          f"excluded -- clear")
 
 
 def self_check(b: Board, footprints: dict, sensor_ref: str, hole_refs: list[str]) -> None:
@@ -984,9 +1126,16 @@ def main() -> int:
         f"the protection column under TP2 reaches y={_y:.2f}, below J3's row (which ends at "
         f"y={dy0 + _j3_y1 - j3_y0:.2f}) -- it would no longer sit beside J3")
 
+    # The coupling-nut keep-out round the BNC (see bnc_nut_keepout()): its axis is pad 1, the
+    # centre pin, which is this footprint's own origin. The reserved protection column under
+    # TP2 is inside it and is all shorter than the nut's lowest edge (checked board-wide by
+    # self_check_bnc_nut_keepout() after placement, not assumed here).
+    assert footprints[dt["j_bnc"]] == BNC_FOOTPRINT, footprints[dt["j_bnc"]]
+    nut_keepout = bnc_nut_keepout((j3_x, j3_y))
     y_detector_end = shelf_fill(
         lay, footprints, detector_items, dx0, dy0, dx1 - dx0,
         obstacles=[hole_bbox(2), tp_reserved, *(slot[3] for slot in prot_slots)],
+        keepouts=[(*nut_keepout, dt["j_bnc"])],
     )  # BOLT_XY_MM[2] == (78, 18) falls inside this region -- H3.
     assert y_detector_end <= dy1, f"detector region ran to y={y_detector_end:.1f}, region ends {dy1}"
 
@@ -1200,6 +1349,7 @@ def main() -> int:
           f"({expected} components + {len(hole_refs)} mounting holes)")
 
     self_check(b, footprints, u_sensor, hole_refs)
+    self_check_bnc_nut_keepout(b, footprints, role_refs["detector"]["j_bnc"])
 
     # Read the file back and re-measure the one distance this whole task's coupling
     # depends on -- see module docstring and gen_mule_pcb.py's own precedent ("measures

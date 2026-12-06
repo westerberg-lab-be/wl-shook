@@ -39,11 +39,11 @@ short list:
 * **A fifth region, the swap marker, sits in the Sensor corner's top band** -- see the
   `Swap marker` row below and the corrected note at the end of "Why the Experimenter face was
   reshaped."
-* **Detector region (plan Task 6):** three placement changes, each measured.
+* **Detector region (plan Task 6):** four placement changes, each measured.
   1. The three 2.2 µF averaging film caps (`C28`, `C32`, `C36`, now WIMA MKS 2 7.2 x 7.2 x 13 mm
      bodies, `Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2`) pack as one row
-     cluster at `y = 19.05` instead of loose. Loose, the region ran to 47.2 against its 45.0
-     ceiling.
+     cluster instead of loose (now at `y = 20.85`, see 4). Loose, the region ran to 47.2
+     against its 45.0 ceiling.
   2. **A connector-side protection column under `TP2`**, in the BNC's own 11 mm row: the BAT54S
      clamp `D6` (66.13, 8.35), the §4.3 RF ferrite `FB2` (65.95, 11.05) and its shunt `C41`
      (65.68, 12.78), `CLUSTER_GAP` apart. Packed loose, `D6` landed ~22 mm from the BNC and
@@ -54,7 +54,27 @@ short list:
      to `U11` is unchanged: 6.57 mm centre to centre, inside the 8.0 mm that keeps `BUF_IN` short).
      Loose, the low-pass 0603s landed in the last row, ~30 mm from `U11`, and `LPF_B` did not
      route. Two other layouts were routed and rejected (`gen_shook_pcb.py` records both).
-  The detector now ends at **38.03** (was 40.87 before NP-F power).
+  4. **The BNC plug's coupling-nut keep-out (Task 6 fix round 2).** The vertical BNC's mating
+     plug comes down from above and its knurled coupling nut slides over the jack's barrel; Task 7
+     found `C28` and `C32` (13 mm tall) with courtyards 6.7 and 7.1 mm from the BNC's axis, under
+     the nut. Rule, every number sourced (`gen_shook_pcb.py`, "THE BNC PLUG'S COUPLING-NUT
+     KEEP-OUT"): nut OD **14.50 mm** (MilesTek MTCN0001 straight 50-ohm BNC plug, widest of three
+     drawings; L-com BAC836A-58 gives 13.7), nut allowed down to **10.52 mm** below the jack's
+     front face (MIL-STD-348B Fig. 301-2, dim S min, "Clearance for mating connector coupling
+     nut"), front face **13.70 mm** above the board (`PART_HEIGHTS_MM`, TE C-1478204 Rev C) --
+     so nothing taller than **3.18 mm** may have its courtyard within **8.25 mm** of `J2`'s axis
+     at `(57.5, 8.5)`. `shelf_fill()` takes it as a height-limited keep-out, heights read from
+     `enclosure/gen_enclosure.py`'s `PART_HEIGHTS_MM`; `self_check_bnc_nut_keepout()` checks every
+     placed part after placement; `tests/test_placement.py::
+     test_no_tall_part_stands_under_the_bnc_plugs_coupling_nut` checks the committed board by
+     height and distance. The protection column (`D6` 2.22 mm, `FB2`, `C41`, `TP2`) is inside
+     the circle and all under 3.18 mm. Effect: the averaging-caps row drops 1.8 mm (`y` 19.05 ->
+     20.85, its courtyard top 17.00 against the circle's 16.75), and the rows below it (`U7`-`U9`,
+     `JP2`, `D3`-`D5`) follow by the same 1.8 mm; nothing else moves. The 0.25 mm beyond the
+     circle is `KEEPOUT_ROW_STEP_MM` (0.5 mm), measured: row tops of 16.751, 16.775, 16.875 and
+     17.6 each left one or two nets unrouted, 17.0 routes 88/88 (`gen_shook_pcb.py` keeps the
+     table).
+  The detector now ends at **39.83** (38.03 before the keep-out, 40.87 before NP-F power).
 
 ## Regions
 
@@ -62,7 +82,7 @@ short list:
 |---|---|---|
 | Sensor corner | ADXL354C (`U5`) directly over the bolt at `ACC_XY_MM`; its bias network (`R12`, `R13`, `C13`), decoupling (`C10`-`C12`), RANGE jumper (`JP1`), ACC_TEMP test point (`TP1`); the quad op-amp (`U6`) and its own bypass (`C14`) implementing the three 2 Hz high-pass stages, with each axis's own high-pass R/C pair adjacent to it (the six 169 kΩ/0.47 µF pairs -- `R15,R16,R18,R19,R21,R22` with `C17,C18,C20,C21,C23,C24`, non-contiguous -- **not** `R14`-`R19`/`C15`-`C20` as this row said until 2026-09-12; see the note below the table) | Short, stiff mechanical load path (spec Sec.7.2) -- see "Why the bolt sits where the sensor is," below; short, high-impedance runs from the sensor's own analog outputs to the first thing that buffers them |
 | Swap marker (`REGION_MARKER`, `(34, 3, 49, 24)`, NP-F power) | The hold timer of the 0.125 V swap marker: the TLV7032 dual comparator (`U12`), its 2.2 µF film hold capacitor (`C43`), its `PACK_REF` threshold divider (`R47`/`R48`), the `PACK_ABSENT`→`HOLD` network (`R49`, `R50`, `D7`), the `HOLD_TH` divider (`R51`/`R52`) and bypass (`C44`), and the Task 5 rail-failure override (TLV7041 `U14`, its `VBAT_UV` divider `R55`/`R56`, bypass `C46`). Content runs `y = 3` → **20.64**. The marker's SPDT (`U13`, TS12A12511) is **not** here: it sits at the output buffer in the Detector region | **XY-disjoint from everything the Sensor corner's top band is reserved for, so no part height matters.** The lid's clamp pillar fat stage (`PILLAR_FAT_D_MM` 8.0 at `sensor_clamp_centre()` = (24.0, 13.625)) reaches `x = 28.0`; `U5`'s courtyard `x = 28.2`; the captive-bolt boss (`BOSS_D_MM` 11.5 at (24, 18)) `x = 29.75`. `x0 = 34.0` clears all three by ≥ 4.25 mm, and `y1 = 24` stops above `SENSOR_SHELF_Y0_MM` (25.0). `tests/test_placement_generator.py::test_the_marker_region_stays_clear_of_the_sensor_clamp` asserts both against the enclosure's own constants. The hold timer is slow DC logic (a static `PACK_SENSE` divider, a 1.27 s hold, outputs that switch only at a swap), so its distance from the output buffer costs nothing |
-| Detector | Three RMS converters (`U7`-`U9`), the max network (`U10`, `D3`-`D5`, `R29`), the summing/combiner amp (`U11`) with its gain trim (`RV1`) and FS-select jumper (`JP2`), and the output low-pass filter (`R46`, `R47`, `C38`, `C39`). **NP-F power:** designators in this row are Phase 2's; read the current ones from `shook-bom.csv`. The three averaging film caps now pack as one row (`C28`, `C32`, `C36` at `y = 19.05`), and the marker's SPDT `U13` sits here, at the output buffer, with the buffer's low-pass (`R44`, `R45`, `C39`, `C40`) and series resistor (`R46`) in the same column | Sits between the sensor corner and the output edge, on the signal's own path -- no detour. The bulk of this board's component count (detector.kicad_sch places **57** references as of Phase 2, was 54 -- Task 1 added `TP2`, Task 4 added `FB1`/`C40`; **51** of them physically live here, unchanged from Phase 1, the other **6** belong to the Output edge below — was 3 (`R45`,`D5`,`J3`, now renumbered), Phase 2 added three more there; re-derived 2026-09-12 against the regenerated netlist, not counted by hand — see that row) |
+| Detector | Three RMS converters (`U7`-`U9`), the max network (`U10`, `D3`-`D5`, `R29`), the summing/combiner amp (`U11`) with its gain trim (`RV1`) and FS-select jumper (`JP2`), and the output low-pass filter (`R46`, `R47`, `C38`, `C39`). **NP-F power:** designators in this row are Phase 2's; read the current ones from `shook-bom.csv`. The three averaging film caps now pack as one row (`C28`, `C32`, `C36` at `y = 20.85`, outside the BNC plug nut's keep-out), and the marker's SPDT `U13` sits here, at the output buffer, with the buffer's low-pass (`R44`, `R45`, `C39`, `C40`) and series resistor (`R46`) in the same column | Sits between the sensor corner and the output edge, on the signal's own path -- no detour. The bulk of this board's component count (detector.kicad_sch places **57** references as of Phase 2, was 54 -- Task 1 added `TP2`, Task 4 added `FB1`/`C40`; **51** of them physically live here, unchanged from Phase 1, the other **6** belong to the Output edge below — was 3 (`R45`,`D5`,`J3`, now renumbered), Phase 2 added three more there; re-derived 2026-09-12 against the regenerated netlist, not counted by hand — see that row) |
 | Output edge | The output buffer's 100R series resistor (`R48`), the Sec.4.3 RF ferrite and shunt cap (`FB1`, `C40`, Phase 2 Task 4, outside the 100R element), the shield-bond tie point (`TP2`, Phase 2 Task 1 -- see "Phase 3 placement constraints," below), the BAT54S clamp pair (`D6`), and the BNC itself (`J3`). **NP-F power: the BNC is now `J2`** (at `(57.5, 8.5)`), `TP2` sits one pad-width past its right edge at `(65.95, 4.75)`, and **under `TP2` a reserved column holds the clamp `D6`, the ferrite `FB2` and the shunt `C41`** -- the parts this row's rationale is about, now beside the jack rather than wherever the packer put them. The series resistor (`R46`) rides with the buffer instead: the long run across row 1 is `OUT_PROT`, behind the 100R | Exposed connector, protection right at the connector -- the series resistor, ferrite/shunt and clamp diodes are only useful if nothing uninsulated sits between them and the jack they protect |
 
 > **Every designator in the table above was re-verified against the regenerated `shook.net`/
@@ -193,7 +213,7 @@ Phase 2's six axis RF filters had taken it to `45.68`.
 |---|---|---|---|
 | Sensor corner | (3, 3, 49, 47) | shelf runs y=25.0 → **45.68** (unchanged) | 1.32mm |
 | Swap marker | (34, 3, 49, 24) | y=3 → **20.64** | 3.36mm |
-| Detector (+ Output edge) | (52, 3, 93, 45) | to y=**38.03** | 6.97mm nominal; the Power corner's `y0 = max(43.0, detector_end + 2.0)` stays at 43.0 until the detector passes 41.0, so 2.97mm is spendable |
+| Detector (+ Output edge) | (52, 3, 93, 45) | to y=**39.83** (38.03 before the BNC nut keep-out) | 5.17mm nominal; the Power corner's `y0 = max(43.0, detector_end + 2.0)` stays at 43.0 until the detector passes 41.0, so 1.17mm is spendable |
 | Power corner | (**39**, 43, 93, 66) | shelf 43.0 → **55.62**; pack-connector + bank strip **56.9** → **65.5** | 0.08mm between the shelf and the strip's reservation at 55.7; 0.5mm to the board edge |
 | Experimenter face | (3, 43.3, **38**, 66) | starts y=**46.18**, runs to y=**61.54**; LED bar reserved at 63.24-65.5 | 0.5mm to the board edge |
 

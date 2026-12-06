@@ -64,14 +64,14 @@ current-capacity figure sourced from a fab or from IPC-2221.
 
 | | |
 |---|---|
-| Track segments | 1414 |
-| Total track length | 3677 mm |
-| Vias | 496 |
+| Track segments | 1467 |
+| Total track length | 3821 mm |
+| Vias | 516 |
 | Zones | 2 |
-| &nbsp;&nbsp;on `B.Cu` | 1702 mm (46%) |
-| &nbsp;&nbsp;on `F.Cu` | 1975 mm (54%) |
-| &nbsp;&nbsp;at 0.2 mm | 2889 mm |
-| &nbsp;&nbsp;at 0.4 mm | 788 mm |
+| &nbsp;&nbsp;on `B.Cu` | 1812 mm (47%) |
+| &nbsp;&nbsp;on `F.Cu` | 2009 mm (53%) |
+| &nbsp;&nbsp;at 0.2 mm | 3032 mm |
+| &nbsp;&nbsp;at 0.4 mm | 789 mm |
 
 **The by-layer rows can only ever be `F.Cu` and `B.Cu`, and that is correct.** `In1.Cu`
 and `In2.Cu` are **poured, not routed** — solid ground planes the router never searches
@@ -134,8 +134,8 @@ understanding before repairing.
 
 | Zone net | Layer | Filled polygons | Area (mm²) |
 |---|---|---|---|
-| `AGND` | `In1.Cu` | **1** | 5647.1 |
-| `AGND` | `In2.Cu` | **1** | 5647.1 |
+| `AGND` | `In1.Cu` | **1** | 5634.2 |
+| `AGND` | `In2.Cu` | **1** | 5634.2 |
 
 **Every zone filled as a single polygon.** The planes are continuous; the island stitcher has nothing to do on this board.
 
@@ -161,9 +161,9 @@ high-pass filter-internal nodes are the board's most sensitive. It is static, so
 but a high-impedance trace beside a high-impedance one couples both ways. Where it
 actually went, measured off this board by `quiet_node_separation()`:
 
-- `PACK_SENSE`: 29 segments, 92.2 mm, copper within x 43.62..72.38, y 1.25..54.88 mm.
-- Closest same-layer approach to a high-impedance high-pass node (`FA_*`/`FB_*`, the filter-internal nodes inside the sensor shelf): **10.23 mm**, edge to edge, to FA_Y (C21.2).
-- Closest same-layer approach to a high-pass OUTPUT (`HP_*`, each a unity-follower output, so driven, not high-impedance): **0.55 mm**, to HP_X. Every `HP_*` net crosses the x = 49..52 channel between the sensor shelf and the Detector region to reach its RMS converter; so does `PACK_SENSE`. Not floored, reported.
+- `PACK_SENSE`: 38 segments, 96.0 mm, copper within x 43.62..72.38, y 1.25..56.50 mm.
+- Closest same-layer approach to a high-impedance high-pass node (`FA_*`/`FB_*`, the filter-internal nodes inside the sensor shelf): **5.73 mm**, edge to edge, to FA_Y (C21.2).
+- Closest same-layer approach to a high-pass OUTPUT (`HP_*`, each a unity-follower output, so driven, not high-impedance): **4.78 mm**, to HP_X. Every `HP_*` net crosses the x = 49..52 channel between the sensor shelf and the Detector region to reach its RMS converter; so does `PACK_SENSE`. Not floored, reported.
 - `tests/test_routing.py::test_pack_sense_stays_clear_of_the_high_pass_nodes` fails the build if the `FA_*`/`FB_*` approach falls under 1.0 mm.
 
 ## DRC
