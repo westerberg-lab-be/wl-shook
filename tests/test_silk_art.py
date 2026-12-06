@@ -39,12 +39,16 @@ def test_the_art_is_wl_styles_outlined_one_color_avatar_unchanged():
 
 
 def test_the_vendored_module_is_wl_syncs_unchanged_below_its_header():
-    """The drift check the header's `diff` command performs, against the copy's own content:
-    the header is comment lines only, and the first code line is wl-sync's first line."""
-    lines = (ROOT / "hardware" / "gen" / "silk_art.py").read_text().splitlines()
+    """The drift check the header's `diff` command performs, without needing wl-sync: the
+    header is comment lines only, and everything below it hashes to wl-sync's file at
+    6f7267a (sha256 of ../wl-sync/hardware/gen/silk_art.py, 2026-12-06). A local edit to
+    the body fails here; a back-port updates the hash and the header together."""
+    lines = (ROOT / "hardware" / "gen" / "silk_art.py").read_text().splitlines(keepends=True)
     k = next(i for i, ln in enumerate(lines) if not ln.startswith("#"))
     assert "wl-sync @ 6f7267a" in lines[0]
     assert lines[k].startswith('"""The lab\'s mark as silkscreen')
+    assert hashlib.sha256("".join(lines[k:]).encode()).hexdigest() == (
+        "56ae0607a33cc5067ce4d9434097b31f0f9027e681a80b906be8cc12f66cd33d")
 
 
 def test_the_mark_is_brand_md_s_one_color_ring(art):
@@ -76,6 +80,21 @@ def test_the_mark_is_brand_md_s_one_color_ring(art):
         everything = [(x, y) for x, y, _r in art.disks] + [(rx, ry), (sx + sw / 2, sy + sh / 2)]
         assert not any(at(cleared, x, y) for x, y in everything)
     assert len(art.glyphs) == 2           # the `w` and the italic `l`
+
+
+def test_the_glyphs_get_the_groups_translate_too(art):
+    """avatar_art() lifts the file's `<g transform="translate(0.5, 3)">` onto every item.
+    The ring items are checked in BRAND.md's coordinates above; this checks the glyphs,
+    independently of the adapter: the `w` path's first point, `M1542.2028... 964.2400...`,
+    under its own `translate(71, 116) scale(0.036, -0.036)` and then the group's (0.5, 3).
+    A glyph left untranslated, or moved by any other amount, fails."""
+    w = art.glyphs[0]
+    want = (0.5 + 71.0 + 0.036 * 1542.2028198242188, 3.0 + 116.0 - 0.036 * 964.2400512695312)
+    assert math.dist(w[0][0], want) < 1e-9
+    # and the `l`, the same way: its first point, M369.879... 1233.0148...
+    lg = art.glyphs[1]
+    want = (0.5 + 131.624 + 0.036 * 369.87933349609375, 3.0 + 116.0 - 0.036 * 1233.014892578125)
+    assert math.dist(lg[0][0], want) < 1e-9
 
 
 def test_curves_are_flattened_within_the_tolerance():
@@ -130,13 +149,68 @@ def test_the_back_reads_from_the_back():
 
 
 # ---- size ---------------------------------------------------------------------------------
-# Measured on the art in its own units (fab-prep Task 4 report: raster morphology of the
-# glyphs as silk_art paints them, 0.025 units per pixel, disks by exact distance transform).
-# THINNEST: an opening by a disk 2.2 units across leaves both glyphs whole; only taper tips
-# and serif corners go (at 1.0 unit, 0.15 mm here, 0.057 mm^2 in all). A stroke thinner than
-# the disk would break its glyph. The open circle's ring is 3.74 units (the file's stroke).
-THINNEST_STROKE_UNITS = 2.2
+# The open circle's ring is 3.74 units: the file's own stroke-width.
 RING_STROKE_UNITS = 3.74
+# What the derivation below must find, in art units: no stroke of the `w` or the `l` breaks
+# under an opening by a disk this wide. Derived on the art (fab-prep Task 4: 2.2, between
+# 2.2 and 2.5 at 0.025 units per pixel); the floor the generator's comment cites.
+THINNEST_STROKE_FLOOR_UNITS = 2.2
+
+
+def _raster_glyphs(art, px: float):
+    """The glyphs as silk_art paints them (each outline with its counters cut in, read
+    even-odd), on a grid of `px` art units, by scanline: pixel centres, row by row."""
+    import numpy as np
+    polys = [sa.fracture(o, h) for g in art.glyphs for o, h in sa.fill_regions(g)]
+    xs = [p[0] for c in polys for p in c]
+    ys = [p[1] for c in polys for p in c]
+    x0, y0 = min(xs) - 4 * px, min(ys) - 4 * px
+    nx = int((max(xs) - x0) / px) + 5
+    ny = int((max(ys) - y0) / px) + 5
+    ax = np.concatenate([np.array(c)[:, 0] for c in polys])
+    ay = np.concatenate([np.array(c)[:, 1] for c in polys])
+    bx = np.concatenate([np.roll(np.array(c)[:, 0], -1) for c in polys])
+    by = np.concatenate([np.roll(np.array(c)[:, 1], -1) for c in polys])
+    cx = x0 + (np.arange(nx) + 0.5) * px
+    img = np.zeros((ny, nx), dtype=bool)
+    for j in range(ny):
+        y = y0 + (j + 0.5) * px
+        hit = (ay > y) != (by > y)
+        xi = np.sort(ax[hit] + (y - ay[hit]) * (bx[hit] - ax[hit]) / (by[hit] - ay[hit]))
+        for k in range(0, len(xi) - 1, 2):
+            img[j] |= (cx >= xi[k]) & (cx < xi[k + 1])
+    return img
+
+
+def thinnest_stroke_units(art, px: float = 0.05) -> float:
+    """The widest disk, in art units, by which a morphological opening of the glyphs still
+    leaves them as many parts as they are (both whole): a stroke thinner than the disk would
+    be cut through. Taper tips and serif corners are shaved by any opening and do not count;
+    only a stroke that breaks does. Opening by exact Euclidean distance transforms; parts
+    under 0.05 units^2 (pixel crumbs) are not counted. Bisection to `px`."""
+    import numpy as np
+    from scipy import ndimage
+    img = _raster_glyphs(art, px)
+    inside = ndimage.distance_transform_edt(img) * px
+
+    def parts(a):
+        lab, n = ndimage.label(a, structure=np.ones((3, 3)))
+        if n == 0:
+            return 0
+        sizes = ndimage.sum(a, lab, range(1, n + 1)) * px * px
+        return int((sizes > 0.05).sum())
+
+    def opened(d):
+        core = inside > d / 2
+        return ndimage.distance_transform_edt(~core) * px <= d / 2
+
+    whole = parts(img)
+    lo, hi = 0.5, 6.0
+    assert parts(opened(lo)) == whole and parts(opened(hi)) != whole
+    while hi - lo > px:
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if parts(opened(mid)) == whole else (lo, mid)
+    return lo
 
 
 def _glyph_gap(art) -> float:
@@ -175,11 +249,15 @@ def _glyph_gap(art) -> float:
 def test_the_smallest_strokes_and_gaps_print_at_015_mm(art):
     """PCBWay's least silkscreen line, 0.15 mm (pcbway.com/capabilities.html, read
     2026-12-06), against the art's thinnest stroke, its ring, and its narrowest gap between
-    separate parts, each at AVATAR_SCALE. The gap is computed here; it is the glyphs' 8.3
-    units (with the target square's corner bounded by its circumscribed circle)."""
+    separate parts, each at AVATAR_SCALE. The stroke and the gap are both derived here from
+    the SVG: the stroke by thinnest_stroke_units(), the gap by _glyph_gap() (the glyphs'
+    8.3 units, the target square's corner bounded by its circumscribed circle)."""
+    pytest.importorskip("scipy")
+    thinnest = thinnest_stroke_units(art)
+    assert thinnest >= THINNEST_STROKE_FLOOR_UNITS
     gap = _glyph_gap(gen.avatar_art(0.01))
     assert gap > 5.0
-    for units in (THINNEST_STROKE_UNITS, RING_STROKE_UNITS, gap):
+    for units in (thinnest, RING_STROKE_UNITS, gap):
         assert gen.AVATAR_SCALE * units >= 0.15, units
     assert gen.CAPTION_SIZE >= 1.0 and gen.CAPTION_SIZE * 0.15 >= 0.15
 
@@ -269,6 +347,11 @@ def test_the_mark_its_clear_space_and_the_caption_hold_no_pad_hole_slot_or_keepo
         for bx, by in gen.BOLT_XY_MM:
             assert not _box_circle(box, bx, by, boss_r), (name, bx, by)
     assert text.count('(layer "Edge.Cuts")') == 1
+    # no SMD pad on the back copper (the drilled-pad check above is then every pad there is)
+    smd = re.findall(r'\(pad "[^"]*" smd \w+\s*\(at [^)]*\)\s*\(size [^)]*\)\s*'
+                     r'\(layers ([^)]*)\)', text)
+    assert len(smd) > 300 and len(smd) == len(re.findall(r'\(pad "[^"]*" smd ', text))
+    assert not [ls for ls in smd if "B." in ls or '"*.Cu"' in ls], "an SMD pad on the back"
     assert "(keepout" not in text
     # the caption sits one clear space from the art, beside it
     ax0 = gen.avatar_box()[0]
@@ -301,28 +384,111 @@ def _touches_ink(x: float, y: float, r: float, shapes, text_boxes) -> bool:
     return any(_box_circle(b, x, y, r) for b in text_boxes)
 
 
-@pytest.mark.committed_board
-def test_every_via_under_the_ink_or_the_caption_is_tented_on_the_back_mask():
-    """By geometry: each via whose pad meets the mark's ink or a caption line is tented on
-    B.Mask, so the silkscreen prints on mask over it, not on an exposed ring (where the fab
-    would clip it). A via is tented by the board's setup `(tenting (front yes) (back yes))`
-    unless it carries its own `(tenting ...)` override; none may override the back to no.
-    Caption lines are bounded by CAPTION_CHAR_W x size per character, 1.7 x size high."""
-    text = BOARD.read_text()
+def _mask_users(text: str) -> list[tuple[str, int]]:
+    """Every place the file names the back mask ("B.Mask", "*.Mask" or "F&B.Mask"), as
+    (the tags enclosing it, outermost first, joined with '/', e.g.
+    'kicad_pcb/footprint/pad/layers'; its offset). One scan, strings kept opaque."""
+    hits = {m.start() for m in re.finditer(r'"(?:B|\*|F&B)\.Mask"', text)}
+    stack, out, in_str, i, n = [], [], False, 0, len(text)
+    while i < n:
+        c = text[i]
+        if in_str:
+            if c == "\\":
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+        elif c == '"':
+            if i in hits:
+                out.append(("/".join(stack), i))
+            in_str = True
+        elif c == "(":
+            m = re.match(r"\(([A-Za-z_]+)", text[i:i + 40])
+            stack.append(m.group(1) if m else "")
+        elif c == ")":
+            stack.pop()
+        i += 1
+    return out
+
+
+def branding_via_exposures(text: str) -> tuple[int, list[str]]:
+    """(how many vias meet the mark's ink or a caption line, what could open the back mask
+    over any of them). Empty problems means every such via is under B.Mask:
+
+    - the board's setup tents vias on the back: `(tenting (front yes) (back yes))`;
+    - none of those vias carries its own `(tenting ...)` (an override could open its back);
+    - nothing on the board other than a pad draws on the back mask: every "B.Mask",
+      "*.Mask" or "F&B.Mask" in the file is the layer table's, the stack-up's, or a pad's
+      own `(layers ...)`. A pad's aperture cannot meet these vias, because the pad check
+      keeps every drilled pad out of the branding and no SMD pad is on the back. A mask
+      graphic, a zone or a footprint's fp_* item on B.Mask anywhere fails, so a mask
+      opening over one of these vias cannot pass.
+
+    By geometry: a via meets the ink if its pad disk meets a disk, the ring's annulus, the
+    square, or a glyph polygon (silk_art's own output), or a caption line's box
+    (CAPTION_CHAR_W x size per character, 1.7 x size high)."""
+    problems = []
     setup = _find_setup(text)
-    assert re.search(r"\(tenting\s*\(front yes\)\s*\(back yes\)\s*\)", setup), \
-        "the board's setup no longer tents vias on both sides"
+    if not re.search(r"\(tenting\s*\(front yes\)\s*\(back yes\)\s*\)", setup):
+        problems.append("the board's setup does not tent vias on both sides")
     shapes = gen.avatar_shapes()
     text_boxes = [(tx - len(t) * gen.CAPTION_CHAR_W * gen.CAPTION_SIZE, ty, tx,
                    ty + 1.7 * gen.CAPTION_SIZE) for t, tx, ty in gen.caption_lines()]
-    vias = _vias(text)
-    assert len(vias) > 300
-    under = [(x, y, block) for x, y, d, block in vias
+    under = [(x, y, block) for x, y, d, block in _vias(text)
              if _touches_ink(x, y, d / 2, shapes, text_boxes)]
-    assert under, "no via under the branding: this test no longer exercises anything"
-    # no via there overrides the board's tenting (an override could open the back)
-    overridden = [(x, y) for x, y, block in under if "(tenting" in block]
-    assert not overridden, overridden
+    problems += [f"via at ({x}, {y}) overrides the board's tenting"
+                 for x, y, block in under if "(tenting" in block]
+    # the layer table's row `(3 "B.Mask" user)` (an untagged list) and the stack-up's layer
+    allowed = ("kicad_pcb/layers/", "kicad_pcb/setup/stackup/layer")
+    for owner, pos in _mask_users(text):
+        if owner in allowed or owner.endswith("/pad/layers"):
+            continue
+        problems.append(f"a non-pad item on the back mask: {owner} at offset {pos}")
+    return len(under), problems
+
+
+@pytest.mark.committed_board
+def test_every_via_under_the_ink_or_the_caption_is_tented_on_the_back_mask():
+    """branding_via_exposures() on the committed board: at least one via meets the
+    branding (so the check exercises something: 26 on 2026-12-06), and nothing can open
+    the back mask over any of them."""
+    n, problems = branding_via_exposures(BOARD.read_text())
+    assert n > 0, "no via under the branding: this test no longer exercises anything"
+    assert not problems, problems
+
+
+def _first_under_ink_via(text: str) -> tuple[float, float, str]:
+    shapes = gen.avatar_shapes()
+    return next((x, y, block) for x, y, d, block in _vias(text)
+                if _touches_ink(x, y, d / 2, shapes, []))
+
+
+@pytest.mark.committed_board
+def test_the_tenting_check_fails_on_a_per_via_override():
+    """Control: one under-ink via given `(tenting (front yes) (back no))` must be caught."""
+    text = BOARD.read_text()
+    _x, _y, block = _first_under_ink_via(text)
+    bad = block.replace("\t\t(capping no)",
+                        "\t\t(tenting\n\t\t\t(front yes)\n\t\t\t(back no)\n\t\t)\n"
+                        "\t\t(capping no)", 1)
+    assert bad != block
+    _n, problems = branding_via_exposures(text.replace(block, bad, 1))
+    assert any("overrides the board's tenting" in p for p in problems), problems
+
+
+@pytest.mark.committed_board
+def test_the_tenting_check_fails_on_a_back_mask_opening_over_a_via():
+    """Control: a filled circle on B.Mask over an under-ink via (a real mask opening, which
+    tenting flags alone would not see) must be caught."""
+    text = BOARD.read_text()
+    x, y, _block = _first_under_ink_via(text)
+    hole = (f'\t(gr_circle\n\t\t(center {x} {y})\n\t\t(end {x + 0.35} {y})\n'
+            f'\t\t(stroke (width 0) (type solid))\n\t\t(fill yes)\n'
+            f'\t\t(layer "B.Mask")\n\t\t(uuid "00000000-0000-0000-0000-000000000001")\n\t)\n')
+    at = text.index("\n\t(gr_") + 1
+    _n, problems = branding_via_exposures(text[:at] + hole + text[at:])
+    assert any("non-pad item on the back mask" in p and "gr_circle" in p for p in problems), \
+        problems
 
 
 def _find_setup(text: str) -> str:

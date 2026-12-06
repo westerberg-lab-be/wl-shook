@@ -244,9 +244,10 @@ def avatar_art(tol: float) -> silk_art.Art:
 
 # AVATAR_SCALE, mm per art unit. 0.15 makes the avatar's 160-unit box 24.0 mm square, its
 #   items 3.3 mm across. Two limits, and the second is the one that binds:
-#   - PRINTING. Measured on the art (raster morphology at 0.025 units/px, fab-prep Task 4
-#     report): no stroke of the `w` or the `l` breaks before an opening by a disk 2.2 units
-#     across (0.33 mm here), and the two glyphs are 8.3 units apart (1.25 mm), the open
+#   - PRINTING. Derived on the art by tests/test_silk_art.py::thinnest_stroke_units()
+#     (raster morphology of the glyphs as silk_art paints them; 2.24 units at 0.025 units/px,
+#     2.22 at the test's 0.05): no stroke of the `w` or the `l` breaks before an opening by a
+#     disk 2.2 units across (0.33 mm here), and the two glyphs are 8.3 units apart (1.25 mm), the open
 #     circle's ring 3.74 units (0.56 mm). The avatar has none of the domain lockup's italic
 #     hairlines (0.95 units), so the fab-prep design's ">= 0.158 mm/unit" does not apply to
 #     it: any scale above 0.15 / 2.2 = 0.07 prints. Only taper tips and notch corners are
