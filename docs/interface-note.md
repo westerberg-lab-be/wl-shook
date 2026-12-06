@@ -11,9 +11,17 @@ Every figure below is checked directly against this project's own schematic gene
 `wl_shook.convert.Calibration` defaults (`wl_shook/convert.py`), not read off the design spec and
 trusted on its word — see "Status," at the foot of this note, for what that checking does and
 does not mean given that no physical unit exists yet. Full derivation — the signal chain, the
-combiner mathematics, the power and isolation scheme — lives in
+combiner mathematics — lives in
 [`docs/superpowers/specs/2026-08-13-wl-shook-design.md`](superpowers/specs/2026-08-13-wl-shook-design.md)
-§3–§6, §9; this note restates the settled contract only.
+§3–§4, §9; the power design and the swap marker in
+[`docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md`](superpowers/specs/2026-12-06-wl-shook-npf-power-design.md),
+which replaced that spec's §5 on 2026-12-06. This note restates the settled contract only.
+
+> **Amended 2026-12-06 (NP-F power).** The device now runs from a hot-swappable Sony NP-F pack
+> and has no USB port, no charger and no on-device charging of any kind. The contract gains
+> one level, the **swap marker** (table row and "What the pedestal is for," below). Every other
+> value in the table is unchanged. The `wl-works` line that guarded the USB port is replaced by
+> the swap rule.
 
 ---
 
@@ -32,6 +40,7 @@ combiner mathematics, the power and isolation scheme — lives in
 | Output impedance | **100 Ω series**, with clamp diodes to the rails at the connector |
 | Polarity | **Non-inverted** — more motion is more volts |
 | Grounding | **Floating.** Battery only — no supply drawn from the rig, and no mains reference while the device is running |
+| Swap marker *(added 2026-12-06)* | **0.125 V nominal (≈124 mV realized) ± 25 mV** while no pack is seated and for **~2 s (1.5–3.0 s worst-case window)** after one is — see "What the pedestal is for," below |
 
 `wl-sync`'s own breakout board already expects a 0–5 V single-ended source on its own ±5 V
 convention (`wl-sync` design spec §6.1), so the input stage on that side is a unity buffer with
@@ -55,6 +64,15 @@ note.
 >   that needs the envelope timing to better than ±12% must measure it per unit rather than
 >   read it here.
 
+> **One part in the signal path changed on 2026-12-06, and no figure in the table did.** The
+> LTC1966 input-coupling capacitors went from 1 µF to 0.1 µF so that the output returns to rest
+> within ±10 mV after a pack swap at the 0.25 g setting too. That adds a first-order pole near
+> 0.2 Hz, a decade below the 2 Hz high-pass. **Simulated, not measured** (ngspice,
+> `hardware/spice/results.md`): the in-band output changes by −0.49 % at 2 Hz and −0.02 % at
+> 10 Hz. Those figures rest on the LTC1966's *typical* 8 MΩ input impedance — no minimum is
+> published — and stay under 1 % while it is at least 6.2 MΩ. That is a check on the first built
+> unit, not a settled fact.
+
 ## What the pedestal is for
 
 This is the one number above whose purpose is not obvious, so it is stated plainly rather than
@@ -64,6 +82,33 @@ unplugged, out of battery, or broken. With a 0.250 V floor under every live read
 sample *below* the pedestal means the device was not alive when that sample was taken — so the NI
 record proves liveness sample by sample, after the fact, from the same channel that already
 records motion.
+
+**Since 2026-12-06 the record has three levels, not two.** Read a sample as:
+
+- **0 V — not alive.** Off, unplugged, broken, or out of battery. A swap that outlasts the
+  holdover also reads here, deliberately: a rail-failure comparator pulls the marker to ground
+  before `+5V5` leaves regulation, so an overlong swap reads as dead rather than as a swap
+  (simulated: 13.5 mV at most, from 19–32 s after the pack leaves depending on the holdover
+  bank's age; the bank is sized for 15 s from the lowest gauge bar). **One open edge:** the
+  simulation holds that only to 60 s. Past ~80 s, once `+5V5` has fallen below ~1.6 V, the model
+  reads up to 131 mV, in a region below every op-amp's minimum supply where the model rather
+  than the parts decides. Until the first built unit is measured, treat a marker-level stretch
+  that begins more than a minute into an absence as suspect; its duration tells it apart from a
+  real swap.
+- **0.125 V — alive, pack being swapped.** The device is running on its on-board holdover with
+  no pack seated, or a pack was seated within the last ~2 s (1.5–3.0 s worst case; the hold
+  masks the seating jolt and the fresh pack's supply step). The marker appears within ~60 ms of
+  the pack leaving (derived worst case; 33 ms simulated); an absence shorter than that is not
+  marked, which is what keeps contact bounce out of the record. Switching the device on with a
+  pack already seated shows no marker.
+- **≥ 0.250 V — alive, live reading.** The pedestal and everything above it, as before.
+
+To a comparator thresholded above the pedestal, the marker reads as stillness, exactly as 0 V
+does. `wl-sync`'s own design spec places the accelerometer's gate band at 0.49–1.68 V (its
+decisions register, row 10, re-resolved 2026-08-16), so a swap can neither gate a trial nor
+reach that comparator as motion. **The marker is a record, not a real-time signal.** Acting on a
+swap while a session runs would need a level detector on `wl-sync`'s side; that is a request to
+`wl-sync`, recorded here and in `docs/CHECKPOINT.md`, not a change made by this repository.
 
 **This is a post-hoc proof, not a real-time one.** Nothing in this design detects a dead or
 absent device while a session is running — a deliberate choice, not an oversight, and it covers
@@ -103,14 +148,18 @@ or in this note.
 items — an item and its expected state, e.g. `Ignition Switch … OFF` — deliberately in place of
 full sentences, because that form is what stays readable "at three in the morning with an animal
 in the chair." These two lines are written in that same form, ready to carry into whichever
-`wl-works` checklist covers pre-session rig preparation. Both are mitigations this design chose
-*deliberately, in place of hardware* that could have closed them electrically — see decisions 8
-and 9 and §5.3–§5.4 of the design spec.
+`wl-works` checklist covers rig preparation and running. The first is a mitigation this design
+chose *deliberately, in place of hardware* that could have closed it electrically — see
+decisions 8 and 9 of the design spec. The second is the operating rule for the NP-F pack.
 
 ```
 wl-shook … ON, green
-wl-shook USB … DISCONNECTED
+wl-shook pack … SWAP AT 1 BAR, BETWEEN TRIALS
 ```
+
+> **Changed 2026-12-06.** The second line used to be `wl-shook USB … DISCONNECTED`. The USB port
+> it guarded no longer exists, so that line is obsolete; the `wl-works` copy should be retired
+> and replaced with the swap line above. Nothing in `wl-works` has been changed from here.
 
 **`wl-shook … ON, green`.** A device that was never switched on emits 0 V, and the downstream
 comparator reads 0 V as perfect stillness — the task then runs ungated for the entire session,
@@ -118,28 +167,28 @@ with nothing else complaining (design spec §9, decision 8). A flat battery fail
 silent way, since this design has no low-battery cutoff (decision 9) — which is why one checklist
 line covers both failures with one action. Checked by pressing the `TEST` button and confirming at
 least the lowest-threshold gauge LED lights green: this design has no continuously-lit "power on"
-indicator at all — every panel LED is either momentary (the gauge) or driven directly from the USB
-port rather than the battery (charge status, USB-CONNECTED), deliberately, so that nothing on the
-panel is a light source in front of an animal performing visual psychophysics (design spec §6,
-decision 11) — so the momentary gauge is the only way to check "on" that exists. No green light
-means stop, whether the cause is the switch or the charge; this line is not asking the checker to
-tell those two failures apart. This same line also covers the power-on transient: switch
+indicator at all — every panel LED is one of the three momentary gauge LEDs, deliberately, so
+that nothing on the panel is a light source in front of an animal performing visual
+psychophysics (design spec §6, decision 11) — so the momentary gauge is the only way to check
+"on" that exists. No green light means stop, whether the cause is the switch or a flat pack;
+this line is not asking the checker to tell those two failures apart. This same line also covers the power-on transient: switch
 `wl-shook` on **before** the session, never during — the high-pass capacitors and the RMS
 converters take a second or two to settle at power-up, and the comparator reads that settling as
 motion (design spec §6).
 
-**`wl-shook USB … DISCONNECTED`.** A USB cable left plugged in bonds the analog reference to
-mains earth through the VBUS return the instant it mates, whether or not current is actually
-flowing — **even with charging inhibited by the power switch**, because that interlock cuts charge
-current, not the physical connection (design spec §5.4). That breaks `wl-sync` §5.3's own
-loop-free premise for every analog sensor on its board, not only this channel. This design's own
-bright, continuously-lit USB-CONNECTED LED is the only other defence against it; there is no
-electrical interlock standing behind that LED.
+**`wl-shook pack … SWAP AT 1 BAR, BETWEEN TRIALS`.** Swap the NP-F pack, with the device left
+ON, **between trials, while at least the lowest gauge bar still lights** (press `TEST`). The
+lowest bar is the swap cue: the on-board holdover is sized to carry the device for 15 s from
+that threshold with no pack seated, so the signal chain keeps its state and there is no
+power-on settling transient after the swap. Every swap appears in the NI record at 0.125 V (see
+"What the pedestal is for," above) with no action from anyone. Waiting until no bar lights
+risks the pack running flat mid-trial. A swap that outlasts the holdover reads as dead (above);
+what the output does when a pack is seated after that has not been simulated, so treat the next
+few seconds of the record as unsettled, as at power-on.
 
-**Neither check runs during a session.** Both are pre-session checks for exactly that reason — see
-"What the pedestal is for," above, for what a session run with the device silently dead or
-silently grounded actually looks like afterward in the recorded data, since nothing catches either
-failure in real time once the session has started.
+**The first line is a pre-session check; the second is a rule for during one.** Nothing catches
+a device that was never switched on in real time once the session has started — see "What the
+pedestal is for," above, for what that looks like afterward in the recorded data.
 
 ---
 
@@ -150,10 +199,19 @@ generators and the `wl_shook.convert.Calibration` defaults, not merely read off 
 verified while writing this note. They agree exactly; there is no open disagreement between what
 this project designed and what it has actually generated.
 
-**No physical unit exists.** The schematic is complete and ERC-clean and the board is placed, but
-routing has not started — it is deliberately held behind a pre-layout design-review sign-off that
-cannot be completed until pin-1 handedness is confirmed against two of ADI's own published artifacts
-against the footprint (see `hardware/README.md`, "Pin 1 orientation," and
-`hardware/shook/design-review.md` row 11). Nothing has been fabricated, assembled, or
-bench-measured. Every number above is derived or sourced, none of it measured — read this note as
-the designed contract, not as a calibration certificate.
+**The swap-marker row (2026-12-06) is checked the same way.** 124 mV is
+`hardware/gen/npf_budget.py`'s `mark_v()`: the 23.2 k / 1.00 k divider from `+3V0REF`, which
+`hardware/spice/run.py` refuses to simulate unless the netlist still carries it. The hold window
+is `npf_budget.t_hold_s()`'s worst-case corners, 1.61–2.68 s, inside the row's 1.5–3.0 s. The
+onset and overlong-swap figures are ngspice results in `hardware/spice/results.md`, labelled
+simulated there and here.
+
+**No physical unit exists.** The schematic is ERC-clean and the board is routed on four layers,
+with 0 unconnected items in DRC of the filled board; no fabrication outputs have been generated.
+Nothing has been fabricated, assembled, or bench-measured. Every number above is derived,
+sourced or simulated, none of it measured — read this note as the designed contract, not as a
+calibration certificate.
+
+> *Until 2026-12-06 this section said routing had not started and was held behind the pin-1
+> handedness check. That check closed on 2026-08-15 (`hardware/shook/design-review.md` row 11)
+> and the board has since been routed.*

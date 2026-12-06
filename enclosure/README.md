@@ -162,6 +162,12 @@ stop. All four below, in that order.
 
 ### Where it lands, and why south
 
+> **Reading "south" (note added 2026-12-06).** Here and in Task 12c, "south" means board **−y**,
+> toward the board's y = 0 edge. KiCad's board frame is y-down, so that is *up* as KiCad draws
+> the board, and it is the printed part's **+Y**. See "The enclosure was mirrored in Y" under
+> "NP-F power" below. The direction and every distance in this section are unaffected; only the
+> compass word is.
+
 `floorplan.md` lists more in the sensor corner than just U5: `R12`, `R13`, `C13` (bias network),
 `C10`–`C12` (decoupling), `JP1` (RANGE jumper), `TP1` (ACC_TEMP test point) — and also `U6` (the
 quad op-amp), its bypass `C14`, and each axis's own high-pass R/C pair (the six 169 kΩ/0.47 µF
@@ -1687,6 +1693,12 @@ hardware will sit in.
 
 ## The copper-foil liner is not optional trim
 
+> **NP-F power, 2026-12-06.** The charge-pump doubler this section names (`U2`, LM2660) is gone:
+> there is no switcher in the box (NP-F spec §4.4), and `U2` now names the bank's balancing
+> array. The emitter half of the reasoning below is therefore history. The other half of spec
+> §7.4 — the high-impedance front end opened to the rig's own fields — still stands, and so do
+> the build instructions. The paragraph below is kept as written.
+
 A die-cast enclosure would have done two structural jobs at once: stiffness and EMI shielding.
 This resin shell does neither. Stiffness is covered above (the boss/bolt/sensor load path does
 not depend on it); shielding has no substitute — **the copper-foil liner is the sole containment
@@ -2012,7 +2024,9 @@ so the next session does not repeat the search.
 
 ### Blocked on Phase 3 — do not pick these yet
 
-- **Light pipes for the flat 1206 gauge/charge-status LEDs.** Bivar's **`PLP2`** family is
+- **Light pipes for the flat 1206 gauge/charge-status LEDs.** *(2026-12-06: NP-F power left three
+  flat 1206 gauge LEDs, `D8`–`D10`, and no THT indicator, so item 2 below no longer applies;
+  still unsourced — see "Not yet in this generator".)* Bivar's **`PLP2`** family is
   Active and deep in stock (`PLP2-125`, `PLP2-250`, `PLP2-500` — 0.125/0.250/0.500 in,
   ~$0.69–0.74, 120 k–290 k on hand), so availability is not the problem. What was blocking a
   pick on 2026-09-12, re-checked against what Task 3b and Task 8b actually did rather than

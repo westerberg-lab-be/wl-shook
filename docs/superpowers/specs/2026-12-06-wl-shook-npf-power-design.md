@@ -1,6 +1,9 @@
 # wl-shook — NP-F battery power, hot-swappable, with an automatic swap marker
 
 **Date:** 2026-12-06. **Status:** design, approaches chosen by the owner, not yet planned.
+*(Status 2026-12-06, end of the plan: implemented in schematic, board, simulation and enclosure
+by `docs/superpowers/plans/2026-12-06-wl-shook-npf-power.md` Tasks 1–8; nothing built or
+measured. Current state: `docs/CHECKPOINT.md`.)*
 **Supersedes:** `2026-08-13-wl-shook-design.md` §5.1 (rails), §5.2 (charging), §5.3 (isolation
 interlock), §5.4 (the USB residual), and the §6 rows for *Charge status* and *USB CONNECTED*.
 **Amends** that spec's §3 output contract and `docs/interface-note.md` with one new output level
@@ -334,6 +337,13 @@ Before fab outputs (Phase 3 Task 11) are generated from the revised board:
     side. Recording needs nothing. To be raised in that repository, not built here.
   - `wl-juicer`'s documents describe its pack as "2S2P Li-ion, protected/BMS" on a JST-VH
     connector and do not mention NP-F. If NP-F is the lab decision, it belongs there too.
+
+    > **Correction, 2026-12-06 (plan Task 8), read in that repository.** This is true of
+    > `wl-juicer`'s `main` branch, whose design spec still gives the pack as "2S2P Li-ion,
+    > ~7 Ah, ~52 Wh". It is not true of its branch `wl-juicer-build`, where the same spec's §7.3
+    > ("Battery entry", changed at its Step 9e) already takes two NP-F L-series 2S packs on two
+    > SWIT S-7000F plates, charged off the box. The open item is therefore that branch reaching
+    > `main`, not a change still to be proposed. The original bullet is left as written.
   - `docs/interface-note.md` hands `wl-works` a checklist line, *"wl-shook USB … DISCONNECTED"*.
     It becomes obsolete. The note is updated in this repo; the `wl-works` line should be retired
     and replaced with the swap rule (*swap between trials when one gauge bar remains*) and a note

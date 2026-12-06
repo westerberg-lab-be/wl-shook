@@ -48,7 +48,8 @@ circuit off of.
 - **`hardware/shook/fp-lib-table`** — the footprint-side equivalent: `Resistor_SMD`,
   `Capacitor_SMD`, `Diode_SMD`, `Package_SO` (SOIC/TSSOP, the finest pitch the BOM allows),
   `Package_TO_SOT_SMD` (regulators and the precision reference), `Connector_Coaxial` (the BNC
-  output), `Connector_USB` (the USB-C charge port), plus a `wl-shook` entry for this project's
+  output), `Connector_USB` (the USB-C charge port, removed with NP-F power on 2026-12-06 — no
+  footprint on the board uses it now), plus a `wl-shook` entry for this project's
   own footprints (the ADXL354C's castellated LCC, at minimum). Extend it the same way, as later
   sheets place parts in package families not yet listed here.
 - **`hardware/lib/wl-shook.kicad_sym`** and **`hardware/lib/wl-shook.pretty/`** — this project's
@@ -286,6 +287,7 @@ mathematics, and the calibration procedure are in spec §3, §4 and §8 — not 
 | Output impedance | 100 Ω series, protected |
 | Polarity | Non-inverted |
 | Grounding | Floating — battery only, no supply drawn from the rig |
+| Swap marker (added 2026-12-06) | 0.125 V nominal (≈124 mV realized) ± 25 mV while no NP-F pack is seated and for ~2 s (1.5–3.0 s worst case) after one is — `docs/interface-note.md`; NP-F spec §6 |
 
 ## Regenerating
 
@@ -348,6 +350,8 @@ kicad-cli pcb export drill -o hardware/shook/fab/ hardware/shook/shook.kicad_pcb
 #       chosen on a parameter that is NOT their headline value -- L2 and FB1 on DCR
 #       (the +5V5 headroom budget and the published 100ohm output impedance), L1 on DC
 #       current rating (its return winding carries the full ~500mA charge current).
+#       [2026-12-06: NP-F power removed L1, L2 and the USB charge path; the columns stay
+#       because FB1 (current rating, impedance) and FB2 (DCR) still use them.]
 #       tests/test_bom.py asserts those properties exist on the SCHEMATIC; without these
 #       two fields the artifact a purchaser actually reads carried no limit at all.
 #   (6) NP-F power (2026-12-06) added parts chosen on parameters the eleven columns did not
@@ -469,7 +473,8 @@ from the router's own tallies — the two can disagree, and did.
 **do not proceed to Task 10 (layout) without design-review.md's own Sign-off section
 completed by a person**, per the plan. The review carries forward every still-open item from
 Tasks 0a/3–8 that bears on ordering or layout (the MSOP-8-vs-"SOIC/TSSOP" reading, the
-unverified switch throw-pairing, the still-provisional gauge thresholds) rather than treating a
+unverified switch throw-pairing — moot since NP-F power replaced the switch on 2026-12-06 — the
+still-provisional gauge thresholds) rather than treating a
 clean ERC/test run as the whole story — see that file directly rather than a summary here.
 **ADXL354 pin-1 handedness was on that list and is now closed** (row 11, resolved 2026-08-15
 against ADI's own eval-board design files; see "Pin 1 orientation" above) — it was the only

@@ -7,7 +7,14 @@ is what makes those coordinates real and checkable (`wl_shook/geometry.py`'s `BO
 this floorplan and the enclosure cannot silently disagree about where the board's own footprint
 sits).
 
-Board outline: **96.0 x 66.0 mm** (`BOARD_OUTLINE_MM`), origin at the lower-left corner. Four
+Board outline: **96.0 x 66.0 mm** (`BOARD_OUTLINE_MM`), in KiCad's own board frame: origin at
+the **top-left** corner as KiCad draws it, **+y down**. (This line said "origin at the
+lower-left corner" until 2026-12-06. KiCad's frame is y-down — `kicad-cli pcb export step`
+puts board (24, 18) at (24, −18) — and the enclosure was built mirror-imaged in Y on the
+lower-left reading until NP-F plan Task 7 found it; `wl_shook/geometry.py` and
+`enclosure/README.md` record the fix. Where older text below says "bottom", "top" or "south",
+read it against this frame: "the bottom band" is high y, toward y = 66, and the sensor corner
+around (24, 18) is at the top-left as KiCad draws the board.) Four
 mounting holes at `BOLT_XY_MM`: `(24, 18)`, `(24, 52)`, `(78, 18)`, `(78, 52)` -- the first
 coincides exactly with `ACC_XY_MM`, the ADXL354's own package centre. See "Sensor corner" and
 `wl_shook/geometry.py`'s own module docstring for why that coincidence is load-bearing rather
@@ -15,7 +22,7 @@ than incidental.
 
 ## NP-F power (2026-12-06) -- what changed on this board, read this first
 
-The NP-F power design (`.superpowers/sdd/2026-12-06-wl-shook-npf-power/`) replaced the 18650
+The NP-F power design (`docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md`) replaced the 18650
 cell, its USB-C charger and the LM2660 doubler with a hot-swappable Sony NP-F pack, an ideal-diode
 entry and a four-cell 1 F holdover bank. The board was regenerated, routed and filled on it at
 plan Task 6. Older sections below are kept as the record of how the floorplan got here; where one
@@ -85,6 +92,10 @@ short list:
 | Detector | Three RMS converters (`U7`-`U9`), the max network (`U10`, `D3`-`D5`, `R29`), the summing/combiner amp (`U11`) with its gain trim (`RV1`) and FS-select jumper (`JP2`), and the output low-pass filter (`R46`, `R47`, `C38`, `C39`). **NP-F power:** designators in this row are Phase 2's; read the current ones from `shook-bom.csv`. The three averaging film caps now pack as one row (`C28`, `C32`, `C36` at `y = 20.85`, outside the BNC plug nut's keep-out), and the marker's SPDT `U13` sits here, at the output buffer, with the buffer's low-pass (`R44`, `R45`, `C39`, `C40`) and series resistor (`R46`) in the same column | Sits between the sensor corner and the output edge, on the signal's own path -- no detour. The bulk of this board's component count (detector.kicad_sch places **57** references as of Phase 2, was 54 -- Task 1 added `TP2`, Task 4 added `FB1`/`C40`; **51** of them physically live here, unchanged from Phase 1, the other **6** belong to the Output edge below — was 3 (`R45`,`D5`,`J3`, now renumbered), Phase 2 added three more there; re-derived 2026-09-12 against the regenerated netlist, not counted by hand — see that row) |
 | Output edge | The output buffer's 100R series resistor (`R48`), the Sec.4.3 RF ferrite and shunt cap (`FB1`, `C40`, Phase 2 Task 4, outside the 100R element), the shield-bond tie point (`TP2`, Phase 2 Task 1 -- see "Phase 3 placement constraints," below), the BAT54S clamp pair (`D6`), and the BNC itself (`J3`). **NP-F power: the BNC is now `J2`** (at `(57.5, 8.5)`), `TP2` sits one pad-width past its right edge at `(65.95, 4.75)`, and **under `TP2` a reserved column holds the clamp `D6`, the ferrite `FB2` and the shunt `C41`** -- the parts this row's rationale is about, now beside the jack rather than wherever the packer put them. The series resistor (`R46`) rides with the buffer instead: the long run across row 1 is `OUT_PROT`, behind the 100R | Exposed connector, protection right at the connector -- the series resistor, ferrite/shunt and clamp diodes are only useful if nothing uninsulated sits between them and the jack they protect |
 
+> *(A 2026-09-12 note. At NP-F power (2026-12-06) the `D` prefix moved again: `D1` is now the
+> SMAJ11A pack-entry TVS, the doubler and the USB TVS are gone, and the warning below applies
+> with more force, not less.)*
+>
 > **Every designator in the table above was re-verified against the regenerated `shook.net`/
 > `shook-bom.csv` on 2026-09-12 (Phase 2 Task 8), because `next_ref()`/`find_max_refs()` assign
 > references in generation order across all four sheets and Phase 2 inserted thirteen new parts.
@@ -273,7 +284,8 @@ is 3D-printed resin: there is no die-cast metal shell to act as a Faraday cage, 
 containment this design gets for the doubler's own switching noise is a copper-foil liner applied
 to the resin's inside face (spec's own EMI note). A liner attenuates; it does not zero out coupling
 to whatever sits closest to the noise source, so distance from every noise-sensitive node is the
-next-cheapest thing this floorplan can do for free. The sensor corner (bottom-left, around
+next-cheapest thing this floorplan can do for free. The sensor corner (bottom-left *[sic — top-left
+as KiCad draws the board, which is y-down; see the outline note at the head of this file]*, around
 `ACC_XY_MM = (24, 18)`) is where every noise-sensitive high-impedance node on this board lives --
 the ADXL354's own analog outputs and the three high-pass stages immediately downstream of them,
 before anything has buffered or filtered them. The doubler is placed in the Power corner, in the

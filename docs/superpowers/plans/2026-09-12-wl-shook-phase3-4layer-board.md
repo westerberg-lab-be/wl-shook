@@ -703,6 +703,11 @@ Update `hardware/README.md`'s routing workflow to match whatever is true afterwa
 
 Step 2's three eyeball checks were already run on 2026-09-12 and all three pass (`CHECKPOINT.md` has the table). **Re-run them against the regenerated board**, because the re-place may have moved things: the ADXL354 over a mounting hole, its pads reaching past the package outline, and the doubler away from the sensor corner.
 
+> **2026-12-06 (NP-F power).** The third check is moot: there is no doubler on the board any more,
+> and no switcher of any kind. This task waited for the NP-F power plan
+> (`docs/superpowers/plans/2026-12-06-wl-shook-npf-power.md`) and is now unblocked; the board it
+> runs against is the NP-F board (88/88 nets, 0 unconnected on the filled board).
+
 - [ ] Generate gerbers, drill and position files into `hardware/shook/fab/`.
 - [ ] Render top and bottom and re-run the three visual checks.
 - [ ] Update `docs/CHECKPOINT.md`: the entry criteria are closed, and `fab/` now exists — which means the safety argument that rested on its absence no longer applies and the board/schematic agreement test is what replaces it.

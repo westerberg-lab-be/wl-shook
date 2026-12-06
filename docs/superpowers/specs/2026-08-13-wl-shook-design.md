@@ -24,6 +24,16 @@ threshold is an I²C-DAC-set behavioural parameter. That document's §12 open it
 Interface facts restated here originate in that document, which is itself public. No private
 source material is reproduced.
 
+> **Superseded in part, 2026-12-06 — NP-F power.**
+> [`2026-12-06-wl-shook-npf-power-design.md`](2026-12-06-wl-shook-npf-power-design.md) replaces
+> this spec's power design: §5 entire (one 18650 cell, the charge-pump doubler, USB-C charging,
+> the charger interlock and its residual), decision 7, and the §6 rows for the power switch's
+> second pole, *Charge status* and *USB CONNECTED*. It adds one output level to §3 (the swap
+> marker) and bench steps to §8.2 for the first built unit. The signal chain (§4), the rest of
+> the output contract, the mechanics (§7) and calibration (§8.1) stand. **The original text is
+> kept as written**; each superseded passage carries a dated note pointing here. The live
+> statement of the contract is `docs/interface-note.md`.
+
 ---
 
 ## 1. What the device is for
@@ -56,7 +66,7 @@ chair is still, so any movement of that baseline is movement of a behavioural cr
 | 4 | **True vector magnitude, approximated, not a sum of axes** | The device is specified as total motion energy *in all directions*. Summing the three per-axis RMS values is an L1 norm with a 1.73:1 direction-dependent gain sitting underneath a behavioural threshold. See §4.4 |
 | 5 | **Per-axis RMS first, combine second** | Mathematically required, not a preference. Vector RMS over a window is the L2 norm *of the per-axis RMS values*. See §4.3 |
 | 6 | **ADXL354C**, ceramic LCC with castellated side terminals | The only hand-solderable route to a 3-axis analog accelerometer. Preserves `wl-sync` §10.1's "nothing finer than SOIC/TSSOP, no QFN" BOM rule across the entire board with no exception to justify |
-| 7 | **Charger disabled whenever the power switch is ON** | Makes "charging during a session" physically impossible rather than merely discouraged, protecting `wl-sync` §5.3's loop-free premise. Does not cover a cable plugged in without charging — see §5.4 |
+| 7 | **Charger disabled whenever the power switch is ON** *(superseded 2026-12-06: there is no charger on the device — NP-F spec §4.1)* | Makes "charging during a session" physically impossible rather than merely discouraged, protecting `wl-sync` §5.3's loop-free premise. Does not cover a cable plugged in without charging — see §5.4 |
 | 8 | **No real-time liveness detection** | Owner's decision. A device never switched on emits 0 V, which the comparator reads as stillness. Mitigated by a 0.250 V pedestal that makes the NI record prove liveness post-hoc, plus a `wl-works` checklist item. See §9 |
 | 9 | **No low-battery cutoff** | Considered and declined. A spare comparator channel could have forced the output to full scale below a cutoff; owner chose not to. A flat battery therefore fails the same silent way as a switched-off device |
 | 10 | **3D-printed enclosure, Rigid 4000 on a Form 4B** | Owner's decision. Costs the Faraday cage a die-cast box would have provided, recovered by a copper-foil liner (§7.4) |
@@ -83,6 +93,12 @@ This section is what `wl-sync` needs and the whole of what this repository owes 
 | Polarity | Non-inverted: more motion is more volts |
 | Grounding | Floating. Battery only, no mains reference, no supply drawn from the rig |
 | Absent-device output | 0 V — distinguishable from the 0.250 V pedestal, but see §9 |
+
+> **Amended 2026-12-06 (NP-F spec §6).** The table gains one level: a **swap marker** of
+> 0.125 V nominal (≈124 mV realized) ± 25 mV while no pack is seated and for ~2 s (1.5–3.0 s
+> worst case) after one is. It sits between "dead" (0 V) and the pedestal, so the NI record
+> distinguishes all three. Every value in the table above is unchanged. The amended contract,
+> with the marker's timing, is in `docs/interface-note.md`.
 
 **The pedestal is load-bearing.** 0 V and "perfectly still" would otherwise be the same
 reading. With it, any recorded sample below the pedestal means the device was off, unplugged,
@@ -222,7 +238,8 @@ second quad op-amp and three more diodes. Not worth it; the two-term form is the
 Gain and pedestal are applied by one summing amplifier: full scale trims to 5.000 V, pedestal to
 0.250 V from the precision reference. A 2-pole ~10 Hz low-pass follows. That corner is
 transparent to a 200 ms envelope and simultaneously scrubs any charge-pump residue off the rail
-(§5.1), which is why the switcher in §5.1 is benign.
+(§5.1), which is why the switcher in §5.1 is benign. *(2026-12-06: there is no switcher any more —
+NP-F spec §4.4; the filter is unchanged.)*
 
 A rail-to-rail buffer drives the BNC through 100 Ω. **Clamp diodes to the rails at the
 connector**: the BNC is exposed on a chair and a person will touch it, and without protection one
@@ -245,6 +262,15 @@ does not have to be rediscovered.
 ---
 
 ## 5. Power, charging, isolation
+
+> **Superseded 2026-12-06** by
+> [`2026-12-06-wl-shook-npf-power-design.md`](2026-12-06-wl-shook-npf-power-design.md) §4–§5,
+> for every subsection below (§5.1 rails, §5.2 charging, §5.3 the interlock, §5.4 the USB
+> residual). The device now runs from a Sony NP-F 2S pack on an external plate, through entry
+> protection, an ideal diode, an inrush resistor and a supercapacitor holdover bank, then `SW1`,
+> into the same LP2951 and REF3030. There is no switcher, no USB port, no charger and no
+> interlock; packs are charged off the device. The text below is kept as written, as the record
+> of the design it replaced.
 
 ### 5.1 Rails
 
@@ -330,10 +356,10 @@ source in the behavioural environment and a blinking one is worse.
 
 | Control / indicator | Behaviour |
 |---|---|
-| Power switch | Latching, DPDT. One pole switches the rails; the spare pole inhibits the charger (§5.3) |
+| Power switch | Latching, DPDT. One pole switches the rails; the spare pole inhibits the charger (§5.3) *(superseded 2026-12-06: `SW1` is now an E-Switch EG1218 slide switch gating the rails only — no charger to inhibit; NP-F spec §4.2)* |
 | Battery gauge, 3 LEDs | **Momentary — lit only while a TEST button is held.** Removes most of the current budget and all of the light pollution |
-| Charge status | Charging / full / fault, from the charger's own status pin. Only meaningful with a cable in, which is by definition not during a session |
-| USB CONNECTED | Bright, unmissable. The only defence against §5.4 |
+| Charge status | Charging / full / fault, from the charger's own status pin. Only meaningful with a cable in, which is by definition not during a session *(superseded 2026-12-06: removed with the charger — NP-F spec §4.1)* |
+| USB CONNECTED | Bright, unmissable. The only defence against §5.4 *(superseded 2026-12-06: removed with the USB port — NP-F spec §4.1)* |
 
 No configuration is exposed on the outside. Time constant, high-pass corner, sensor range and
 full-scale gain are all internal solder-selectable or jumper settings — a front-panel control on a
@@ -393,6 +419,11 @@ own fields.
 **Line the shell with copper foil tape**, overlapping seams, one soldered tab to board ground,
 bonded at the same single point as the BNC shell so no loop forms inside the box. Conductive
 nickel spray is the tidier alternative for a production run of five.
+
+> **Amended 2026-12-06 (NP-F power).** The charge-pump doubler named above is gone; there is no
+> switcher in the box (NP-F spec §4.4). The emitter half of this argument therefore no longer
+> applies. The other half — the high-impedance front end opened to the rig's own fields — is
+> unchanged, and the liner's build instructions above stand as written.
 
 ### 7.5 No alignment procedure, by construction
 
@@ -461,6 +492,59 @@ mathematics, not a measurement.
 | Runtime | Measured current converted to hours |
 | Emissions | Neural noise floor compared with the box switched on and off (§7.4) |
 
+### 8.2a First built unit: the NP-F power checks (added 2026-12-06)
+
+NP-F spec §8 item 6 moves its simulated acceptance (§8.4 (a)–(d) there) and the OFF-state drain
+onto the bench. **None of these has been run; there is no unit.** The simulated figure each one
+is compared with is in `hardware/spice/results.md` (labelled simulated) or derived in
+`hardware/gen/npf_budget.py`.
+
+**1. A timed 15 s swap from the swap cue, with the BNC recorded.** Draw a pack down until `TEST`
+lights exactly one gauge bar (GAUGE1, 6.98 V realized at `VBAT`). Device ON, no motion. Record
+`SHOOK_OUT` at the BNC, and probe `+5V5`, `+3V0REF` and `VBAT`. Remove the pack, wait 15 s by
+the clock, seat a fully charged pack. Run it twice: once at each `JP2` setting (1.0 g and
+0.25 g full scale).
+
+| Check | Criterion | Simulated |
+|---|---|---|
+| Rails through the absence | `+5V5` inside 5.340–5.609 V throughout; `+3V0REF` peak-to-peak < 1 mV | 2.9 mV / 0.46 mV ptp |
+| Marker onset | at 0.125 ± 0.025 V within 100 ms of removal | 33 ms |
+| Marker level | 0.125 ± 0.025 V for the whole absence | 124.0 mV |
+| Marker hold | releases 1.5–3.0 s after the pack is seated; one marker, not several | 2.04 s |
+| Return to rest | after the hold releases, within ±10 mV of the pre-swap resting value, at **both** `JP2` settings | +1.7 mV (1.0 g), +6.9 mV (0.25 g) |
+| No marker at power-on | switch ON with a pack already seated: no 0.125 V step | none |
+
+**2. OFF-state pack current.** `SW1` OFF, pack seated, ammeter in series with the pack:
+**≤ 20 µA** (NP-F spec §4.2). Derived budget 11.8 µA (`npf_budget.off_drain_ua()`).
+
+**3. Items the design could only carry, not close.** Each was found in the NP-F work and rests
+on an assumption no published document settles.
+
+- **LTC1966 input impedance.** The 0.1 µF input-coupling capacitors keep the in-band change
+  under 1 % only while the LTC1966's differential input impedance is ≥ 6.2 MΩ (8 MΩ typical,
+  no minimum published). Confirm the in-band output change at 2 Hz is under 1 % (simulated
+  −0.49 %).
+- **A long absence.** Hold the pack out with the device ON and the BNC recorded. From about
+  2 s after `+5V5` leaves 5.340 V the output must read below 50 mV (simulated 13.5 mV). Keep
+  recording past ~80 s, until `+5V5` is below 1.6 V: the model reads up to 131 mV there, below
+  every op-amp's minimum supply, so the part decides, not the model. Record what it does; no
+  criterion is set.
+- **Inrush.** First insertion of a full pack into an empty bank: peak pack current within the
+  1.88 A bound (simulated 1.709 A), and the pack's own protection does not trip. The bound comes
+  from `J1`'s 2 A rating, because Sony publishes no pack-protection data.
+- **The NP-F plate.** Adafruit 2089 publishes no current rating and does not name the F970.
+  Fit an F970, and confirm the plate's contacts carry the inrush above.
+- **LTC4412HV GATE clamp at cold.** At switch-off, GATE − GND must stay ≥ −0.3 V (simulated
+  −0.038 V at 25 °C). The BAT54 clamp's margin is a 25 °C figure; its datasheet gives no cold
+  maximum. Check at the coldest temperature the box will see.
+- **BNC plug clearance.** Mate a real BNC plug. The board's keep-out for the plug's coupling
+  nut derives from a 13.70 mm jack height (TE `C-1478204`; `gen_shook_detector.py`'s
+  2026-08-17 note reads the same figure off the BOM part's Amphenol `112404` drawing) and the
+  nut's reach from MIL-STD-348B dimension S.
+- **Plate fasteners.** The plate's thickness at its holes is unpublished, so the screw length is
+  chosen at first article. Check the captive nuts in the base's wing stay put with the plate
+  off.
+
 ### 8.3 The test that exists because of decision 2
 
 **Warm the box across a realistic room-temperature range and record baseline against the
@@ -491,7 +575,8 @@ Two things mitigate it, and neither is real-time:
   channel sits at 0 V rather than the pedestal had no working motion gate, and that is visible in
   the NI record sample by sample.
 - **A `wl-works` checklist item** — `wl-shook … ON, green` and `USB … DISCONNECTED` — catches it
-  at 9 am rather than at 9:05.
+  at 9 am rather than at 9:05. *(2026-12-06: the USB line is obsolete with the USB port; its
+  replacement is the swap rule, `docs/interface-note.md`.)*
 
 The hardware alternative, priced and declined: `wl-sync` §6.5 leaves the fourth comparator of its
 quad unpopulated, the `MCP4728` has a fourth channel free, and the GPIO map leaves 26/27 spare —
@@ -542,7 +627,7 @@ range, the 0.250 V pedestal, and the ~10 Hz output bandwidth. That note is what 
 | 3 | **Full-scale acceleration is an estimate.** Nobody has measured what a shaken chair produces; 1.0 g RMS is a guess. Covered by two jumpers (±2/±8 g sensor, 1.0/0.25 g gain), but the first real session is likely to move the default | Post-bring-up |
 | 4 | Baseline drift versus temperature — magnitude unknown until §8.3 runs | Post-bring-up; gates any revisit of decision 1 |
 | 5 | Mount resonance with a resin shell; fallback is an embedded aluminium plate (§7.2) | Bring-up |
-| 6 | Charge-pump emissions with only a copper liner containing them (§7.4) | Bring-up |
+| 6 | Charge-pump emissions with only a copper liner containing them (§7.4) *(moot 2026-12-06: no charge pump — NP-F spec §4.4)* | Bring-up |
 | 7 | Whether the isotropy claim needs shaker verification, or whether §8.1's three-axis agreement suffices in practice | Deferred |
 | 8 | 2 Hz high-pass corner — a guess at where postural ends and shaking begins. Solder-selectable for that reason | Post-bring-up |
 | 9 | Exact enclosure dimensions, pending cell and board outline | Layout |
@@ -559,4 +644,4 @@ made silently. **The `wl-sync` side of item 1 is the owner's, already in progres
 |---|---|---|---|
 | 1 | Accelerometer arrives on mini-XLR TB4M, one of four powered sensor-head positions (§9.1) | **BNC, non-powered** | The device is battery-powered and floating, so it needs no supply from the board and only two conductors. BNC keeps it a standalone instrument readable on any scope or DAQ |
 | 2 | Accelerometer output range unknown, front-end scaling underived (§12 item 5) | **0–5.000 V, 0.250 V pedestal, ~10 Hz bandwidth** | Inside the board's own ±5 V convention (§6.1), so the input stage is a unity buffer |
-| 3 | — | **New `wl-works` checklist items**: `wl-shook … ON, green` and `USB … DISCONNECTED` | The only mitigations for §9 and §5.4 respectively, both of which are operational rather than electrical by decision |
+| 3 | — | **New `wl-works` checklist items**: `wl-shook … ON, green` and `USB … DISCONNECTED` *(2026-12-06: the USB line is obsolete; it becomes `wl-shook pack … SWAP AT 1 BAR, BETWEEN TRIALS` — `docs/interface-note.md`)* | The only mitigations for §9 and §5.4 respectively, both of which are operational rather than electrical by decision |

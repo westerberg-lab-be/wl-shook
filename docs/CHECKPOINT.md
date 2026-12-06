@@ -1,120 +1,135 @@
-# wl-shook — handoff, 2026-12-06
+# wl-shook — handoff, 2026-12-06 (NP-F power done)
 
-**Read this first, then `hardware/README.md` for how to run things.** Branch `main` (renamed from
-`feat/wl-shook-v1` on 2026-08-18 — older commit messages and notes still use the old name).
+**Read this first, then `hardware/README.md` for how to run things.** The work is on branch
+**`phase3-4layer-board`, local only — it has not been pushed** and has no upstream. It carries
+Phase 3's 4-layer board and then the NP-F power plan (from `58e3be6`) ahead of `main`.
+`main` was renamed from `feat/wl-shook-v1` on 2026-08-18; older commit messages and notes still
+use the old name.
 
 This is a handoff, not a history. How each defect was found lives in
-`hardware/shook/design-review.md` (rows 1–16); the transferable version in
+`hardware/shook/design-review.md` (rows 1–24); the transferable version in
 [`lessons-for-future-projects.md`](lessons-for-future-projects.md); the blow-by-blow in `git log`.
 What follows is only what a fresh session needs in order to act.
+
+**Nothing has been fabricated, assembled or measured.** Every figure in this repository is derived
+or sourced from a datasheet, or simulated in ngspice and labelled so. Not one is a measurement.
+Preserve that distinction in anything you write — several entries below exist only because it was
+once blurred.
+
+Design record (renders, decisions, rulings, open gates; predates NP-F power):
+<https://claude.ai/code/artifact/9840f907-2eab-4fac-a8b8-d08067168b6a>
 
 ---
 
 ## State
 
+Every number here was read from the files on 2026-12-06, after the last commit of the NP-F plan.
+
 | | |
 |---|---|
-| Schematic | 4 sheets, ERC **0/0** |
-| BOM | 65 data rows (66 lines with header), 142 components, Tolerance/Voltage/Dielectric columns populated — **not locked**: Phase 2 (2026-09-12) added 13 parts across 4 sheets; was "locked — 56 lines, 129 components" through Phase 1 |
-| Board | **4 layers as of Phase 3 Task 9 (2026-09-13)** — `F.Cu` signal / `In1.Cu` ground / `In2.Cu` ground / `B.Cu` signal. Regenerated from the netlist, so it now carries all 142 components (146 footprints, including the four mounting holes). **89 of 89 nets, 0 unconnected, 0 blocking DRC** (2026-12-06, re-placed and re-routed after the Task 9 review). The 58 remaining DRC findings — silkscreen overlaps, and the deliberate `H1`/`U5` coincidence — are accepted with reasons in `routing.md`. (Between Task 9 and its review this row said "0 blocking DRC" while `RMSIN_Y` was still open: it counted violations and left the unconnected item out. "Blocking" here counts both.) |
-| | 1097 segments, 3765 mm of track, 444 vias, two `AGND` plane zones. `F.Cu` 1972 mm (52%) / `B.Cu` 1793 mm (48%); the inner planes carry no track length **by design** — they are poured, not routed |
-| | **How `RMSIN_Y` closed — read this before blaming the router next time.** Task 9 left it open (`U8.2` ↔ `C29.2`) and called it congestion, on four probes including "all 89 nets route alone on an empty board". The congestion was real but it was *caused by placement*: the shelf packer has no adjacency term, and it laid the three LTC1966 channels' nine pin-local caps (input coupling, bias bypass, VDD bypass) out as one row, 9–31 mm from the pins they serve; the Y input — on the walled-in left side of a 0.65 mm-pitch MSOP — had to cross the cluster. A first fix reordered that row: it closed `RMSIN_Y` but pushed the bias and VDD bypasses further out, and the second review caught the trade. **The fix that stands** (2026-12-06): `gen_shook_pcb.py`'s `ltc1966_cluster()` packs each converter with its three caps as ONE `Cluster` item, every offset derived from library pads — all nine caps now 2.0–2.3 mm from their own pins, the board routes completely on the second attempt, and the detector region came out 1.5 mm *shorter*. Guarded by `tests/test_placement.py::test_each_rms_converters_support_caps_sit_at_their_own_pins` (2-D distance, resolved by net). Cost: tighter clusters put more reference labels over pads — `silk_over_copper` 24 → 33, `silk_overlap` 22 → 23, both in the accepted cosmetic set. "Routes alone on an empty board" rules out a router bug; it does not rule out a placement that makes a route needlessly hard |
-| Enclosure | base + lid + battery hatch; all penetrations cut. Every penetration now resolves by **footprint library id with an asserted instance count**, never by designator (Phase 3 Task 8b) |
-| Tests | **149 passing**, 0 xfailed, 0 skipped |
+| Schematic | 4 sheets, ERC **0** (`kicad-cli sch erc --exit-code-violations`) |
+| BOM | `shook-bom.csv`: **74 lines, 152 components** (`sum(Qty)`); 31 lines carry an MPN. Sixteen columns, grouped by Value, Footprint and MPN (command in `hardware/README.md`). **Not locked**; stock, price and lead time empty |
+| Board | 4 layers (`F.Cu` signal / `In1.Cu` ground / `In2.Cu` ground / `B.Cu` signal). **156 footprints** (152 components + 4 mounting holes). **88 of 88 nets routed; DRC of the committed, filled board: 0 unconnected.** Remaining DRC findings, all accepted with reasons in `hardware/shook/routing.md`: `silk_overlap` 194, `silk_over_copper` 110, `courtyards_overlap` 1 and `npth_inside_courtyard` 1 (the deliberate `H1`/`U5` bolt-under-sensor pair). 1467 segments, 3821 mm of track, 516 vias; each ground plane filled as one polygon. Two full regenerations are byte-identical. Routing closed on attempt 3 of 4 — a thin margin; expect a placement change to need care |
+| Power | Sony NP-F 2S pack on an external plate → `SMAJ11A` TVS → ferrite + 1 µF → LTC4412HV ideal diode + AO4407A → 4.7 Ω inrush → four 1 F supercapacitors in series (ALD810025 balancing) → `SW1` (E-Switch EG1218) → `VBAT` → LP2951 → `+5V5`. No switcher, no USB, no charger anywhere |
+| Budgets (derived) | `hardware/gen/npf_budget.py` (`python3 hardware/gen/npf_budget.py` prints them): design load 10 mA; `V_min_LDO` 5.726 V; bank needs 0.126 F, has 0.158 F at end of life; inrush ≤ 1.88 A, 49 mV drop; OFF drain 11.8 µA of 20 µA; marker 124 mV; hold 1.61–2.68 s |
+| Simulation | ngspice, `tests/test_spice.py` (runs only where ngspice is installed), results in `hardware/spice/results.md` — **simulated, not measured** |
+| Output contract | Unchanged, plus the **swap marker**: 0.125 V ± 25 mV while no pack is seated and ~2 s after one is (`docs/interface-note.md`) |
+| Enclosure | Base + lid only. NP-F plate (Adafruit 2089, provisional) on a wing on the base's +X wall with captive nuts; bay, hatch and USB port gone; base 109.8 × 96 × 111.95 mm. **Un-mirrored in Y on 2026-12-06**: since enclosure Task 12 the bosses had missed the board's holes (KiCad's board frame is y-down) — `enclosure/README.md`, "NP-F power" |
+| Tests | **216 passed**, 0 xfailed, 0 skipped (`python3 -m pytest -q`, with ngspice installed) |
 
-Plan tasks 1–10, 11 (Steps 3, 3b, 4), 12, 12b, 12c and 15 are complete, and as of 2026-09-12 so is
-the Phase 2 EMC/shielding plan (`docs/superpowers/plans/2026-09-12-wl-shook-phase2-emc-shielding.md`,
-tasks 1–8). The 2026-08-15/16
-enclosure work — cell choice, shell resize, all penetrations — is **not** a plan task; it is
-written up as "Task 12d" inside `enclosure/README.md` for continuity with 12b/12c, but do not go
-looking for it in the plan.
+## What NP-F power decided (2026-12-06)
 
-**Nothing has been fabricated, assembled or measured.** Every figure in this repository is derived
-or sourced from a datasheet. Not one is a measurement. Preserve that distinction in anything you
-write — several rows below exist only because it was once blurred.
+The binding spec is `docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md` (with its
+dated correction notes); the plan is `docs/superpowers/plans/2026-12-06-wl-shook-npf-power.md`,
+Tasks 1–8, all complete. In short:
 
-Design record (renders, decisions, rulings, open gates):
-<https://claude.ai/code/artifact/9840f907-2eab-4fac-a8b8-d08067168b6a>
+- **Power** from any NP-F size on one external plate; charging moves off the device. The
+  original spec's §5, decision 7 and the USB/charge §6 rows carry dated supersession notes.
+- **Hot swap.** The bank is upstream of `SW1` and sized for 15 s from the lowest gauge bar
+  (GAUGE1, 6.98 V realized), at end of life. The gauge reads 2S through a halved divider.
+- **Swap marker** on the existing BNC: comparator A on `PACK_SENSE` → `PACK_ABSENT`; a hold
+  timer (1N4148W set diode ∥ 576 k, 2.2 µF film); comparator B → `SWAP`; a TS12A12511 puts
+  `MARK_V` (≈124 mV) on the output buffer's input. Absences under ~60 ms are not marked; no
+  marker at power-on with a pack seated.
+- **Rail-failure override** (added on simulated evidence): a TLV7041 on `VBAT` pulls `MARK_V` to
+  ground before `+5V5` leaves regulation, so an overlong swap reads dead, not as a swap.
+- **LTC1966 input coupling 1 µF → 0.1 µF**, so the output returns to rest after a swap at the
+  0.25 g setting too (simulated in-band change −0.49 % at 2 Hz).
+- **LTC4412HV GATE protection**: BAT54 clamp plus 100 Ω / 1 µF snubber, `GND_SW` → `PACK_ID`.
+- **`SW1`** is an EG1218, 9.5 mm below the lid's surface: a tool or fingernail switch.
+- **Board**: BNC plug-nut keep-out (nothing taller than 3.18 mm within 8.25 mm of the BNC axis;
+  MIL-STD-348B dimension S).
+- Review rows 18–24 in `hardware/shook/design-review.md`; first-built-unit bench steps in the
+  original spec's new §8.2a.
 
 ---
 
 ## Do this next
 
-**Phase 3 Task 9 was reviewed on 2026-12-06** (commits `bd7347e`..`442f31f`). Verdict: *ready
-for Task 10, with fixes before Task 11.* It verified the board against every count this page
-states, reproduced the committed copper by full regeneration, and mutation-tested both the
-board/schematic agreement test and the anti-pad clearance fix. It found three things that matter:
+1. **The owner's items** (next section). None blocks Task 11, but the plate choice and the
+   pack mass decide whether the box as modelled is the box that gets printed.
+2. **Phase 3 Task 10 — retire the island stitcher. Still pending.** The evidence is unchanged and
+   still measured: each ground plane fills as **one polygon** (`routing.md`, *"Ground planes as
+   filled"*), so there is nothing to stitch, and `stitch_ground_islands.py`'s `filled_islands()`
+   discards the layer — on a two-zone board it pools both planes and calls the smaller a
+   fragment of the larger. `repair_pour_islands()` is the same question inside the router
+   (design-review row 16).
+3. **Phase 3 Task 11 — fab outputs. Now unblocked:** the NP-F spec held it until the power design
+   was final, and it is. `hardware/shook/fab/` does not exist yet. **Gate: DRC on the filled
+   board reports 0 unconnected** — true today; re-check after any regeneration. Two findings from
+   the Phase 3 Task 9 review still apply to files generated from the board and have not been
+   re-checked since: the board footprints carried none of the schematic's MPN / Tolerance /
+   Voltage fields, and `TP1`/`TP2`'s exclude-from-BOM flag differed between board and schematic.
+   Before fab, the design-review §7 MSOP-vs-"SOIC or TSSOP" reading now covers **three** 0.65 mm
+   parts, not one (LTC1966, TLV7032, TS12A12511 — §3's note). Of the plan's three eyeball checks,
+   the third (doubler away from the sensor corner) is moot; the plan carries a dated note.
+4. **The final whole-branch review**, then `superpowers:finishing-a-development-branch`. The
+   branch is local only; push it before anything else depends on it.
 
-- **`RMSIN_Y` was open and the plan's bar is "0 unconnected".** The Phase 1 board had 0, so it
-  was a regression, not a carried gap. **CLOSED 2026-12-06** through the generator — see the
-  State table above for how, and why "congestion" was the wrong diagnosis.
-- **The docs claimed the plane fills were optional for connectivity.** They are not: `AGND` is a
-  pour net, so its SMD pads reach ground only through the filled planes. Corrected in
-  `hardware/README.md`, the `render_ground_planes()` and `net_order()` docstrings, and the plan's
-  Task 6 (dated correction note).
-- **Regeneration reproduced the geometry but not the file.** ~70k non-UUID lines differed
-  between two regenerations of unchanged geometry. **CLOSED 2026-12-06.** Cause: every run
-  minted random UUIDs, and pcbnew's re-save (in `fill_zones.py`) writes footprints in UUID
-  order and tracks by net, then UUID — so random UUIDs shuffled the file. `kicad_pcb.uid(key)`
-  now derives each board UUID from a content key (a footprint by reference, a track by its
-  net/layer/coordinates). Measured: two independent full regenerations — place, route, fill,
-  fill — are **byte-identical**, which is stronger than the plan's "every diff line a UUID".
-  Guarded by `test_placement_is_byte_reproducible`, `test_router_copper_uuids_are_derived_from_the_copper`
-  and `test_every_uuid_on_the_committed_board_is_unique`. The commit that introduced it
-  re-keys every UUID once, so its board diff is large; from then on a board diff is real.
+## Open items for the owner
 
-Then, in order:
+One line each; the reasoning is where each points.
 
-0. ~~Close `RMSIN_Y` and make the board file deterministic~~ — both done 2026-12-06. "0
-   unconnected" stays a gate on Task 11, checked by DRC on the **filled** board — re-check it
-   after any regeneration.
-1. **Task 10 — retire the island stitcher.** The evidence it needs is already measured and sitting
-   in `hardware/shook/routing.md` under *"Ground planes as filled"*: **one filled polygon per
-   plane**, 5697.4 mm² each. There is nothing to stitch on this stackup, and
-   `stitch_ground_islands.py` is worse than redundant here — its `filled_islands()` discards the
-   captured layer, so on a two-zone board it pools both planes and calls the smaller one a
-   fragment of the larger. Task 9 left the file untouched on purpose; it is Task 10's.
-   `repair_pour_islands()` is the same question inside the router and now has a **measured**
-   answer rather than an argued one — see design-review row 16 and `## 11` below.
-2. **Task 11 — fab outputs.** `hardware/shook/fab/` still does not exist. **Gate: DRC on the
-   filled board reports 0 unconnected.** Read the superseded-not-skipped note further down before
-   generating anything. The review also found the board footprints carry none of the schematic's
-   MPN/Tolerance/Voltage fields (KiCad's parity check lists 114) and that `TP1`/`TP2`'s
-   exclude-from-BOM flag differs between board and schematic — both matter to position and BOM
-   files generated from the board.
-3. **The final whole-branch review**, then `superpowers:finishing-a-development-branch`.
+- **Pack mass on the chair:** up to 348 g (an F970 plus the plate) hangs off one side of a resin box bolted to the chair; the coupling is yours (NP-F spec §2, `enclosure/README.md`).
+- **NP-F plate choice and rating:** Adafruit 2089 is provisional — no current rating published, F970 not named, no dimensioned drawing.
+- **Inrush data:** the 1.88 A bound comes from `J1`'s 2 A rating because Sony publishes no pack-protection data.
+- **`SW1` needs a tool or fingernail** through a 10.1 × 5.6 mm lid slot; a printed slider cap needs a retention nobody has specified.
+- **Packs with their own USB port:** `wl-juicer`'s branch `wl-juicer-build` (design spec §7.3, owner ruling R-L56 4) disqualifies any NP-F pack with a USB or other port, because a cable on a seated pack re-creates the mains bond this box's USB port used to; nothing in `wl-shook` says the same yet.
+- **`wl-sync`, real-time swap detection:** a level detector for the 0.125 V marker on `wl-sync`'s side, if swaps must be acted on live. Recording needs nothing. A request to raise there, not built here.
+- **`wl-juicer`, recording NP-F:** its `main` still gives a 2S2P pack; its branch `wl-juicer-build` already takes two NP-F packs (§7.3). The item is that branch reaching `main`. That same §7.3 cites this repository's interface note for the USB hazard, which this plan removed from the note (it survives in git history and the original spec §5.4).
+- **`wl-works`, the USB checklist line:** retire `wl-shook USB … DISCONNECTED` and carry `wl-shook pack … SWAP AT 1 BAR, BETWEEN TRIALS` (`docs/interface-note.md`). Not changed from here.
+- **Phase 3 Task 10** (retire the island stitcher) is still pending; **Phase 3 Task 11** (fab outputs) is now unblocked.
+- **Bench items on the first built unit** — the original spec's §8.2a, listed next.
 
-**Carried, not blocking, for whoever does the next documentation pass:**
-`enclosure/README.md:1255` and `:1260` still state live clearance constraints keyed to the
-designators `J3`, `SW1`, `SW2`. Nothing in that file documents those three ever drifting identity
-— unlike the `D` prefix, which drifted twice — so they are the general fragility rather than a
-proven-imminent failure. Phase 3 Tasks 8b–8d retired every other instance.
+## Bench items for the first built unit
+
+All in the original spec's §8.2a, with criteria and the simulated figure each is compared with:
+
+- the timed 15 s swap from a pack at the GAUGE1 threshold, BNC recorded: rails, marker level and hold, return to rest at **both** `JP2` settings;
+- the OFF-state pack current with `SW1` OFF (≤ 20 µA; 11.8 µA derived);
+- the LTC1966 input impedance assumption behind the 0.1 µF change (≥ 6.2 MΩ keeps the in-band change < 1 %);
+- the output during an absence longer than ~80 s, once `+5V5` is below 1.6 V (the model showed up to 131 mV);
+- the BNC jack height (13.70 mm, from TE's drawing and, per `gen_shook_detector.py`'s 2026-08-17 note, Amphenol `112404`'s) behind the plug-nut keep-out — mate a real plug;
+- the plate screw length (plate thickness at the holes is unpublished) and the captive nuts' retention with the plate off;
+- the plate's current rating and F970 fit (Adafruit 2089 unverified);
+- the 1.88 A inrush bound (no Sony protection data);
+- the BAT54 clamp's margin at cold (25 °C figure only); and, not yet checked on paper, the LTC4412HV GATE ~8 V above its own GND with the pack absent and the bank charged (design-review row 19).
+
+**Carried, not blocking:** the old note that `enclosure/README.md`'s lid-opening constraints were
+keyed to the designators `J3`, `SW1`, `SW2` is discharged. `J3` did drift (it is `J2` now); those
+lines are in the Task 12d history section, and the live lid openings resolve by footprint id
+(`enclosure/README.md`, "The lid openings, on the regenerated board").
 
 **Then, in rough order of value:**
 
-1. **Close the unsourced hardware.** It accumulated across the enclosure work and is the last
-   thing standing between this design and a parts order: the **captive panel screws** (blocked on
-   the chair bracket, which spec §7.3 assigns to the owner — the *bushing* half of this is now
-   closed, `BUSHING_D_MM` = 3.30 mm, the Tappex `002M2` location hole), **cell spring contacts**
-   (Keystone `5207` identified, one compressed-height check outstanding against
-   `CELL_SPRING_ALLOWANCE_MM = 3.0`), **hatch retention**, **light pipes** for the four flat 1206
-   gauge/charge-status LEDs and, separately, for the proud 5 mm THT indicator — those need
-   different pipe *types*, not merely different lengths — and the **USB-C sealing plug**, without
-   which spec §5.4's mitigation is only two-thirds present. See `enclosure/README.md`'s
-   "Sourcing pass on the unselected hardware" for what was already searched and what blocks each.
-   Note that the light pipes were blocked on the LEDs moving; **they have now moved**, so that
-   half of the blocker is discharged and the parts are sizeable against a real board.
-2. **Procurement columns** — stock, price, lead time, lifecycle on all 65 lines (was 56 through
-   Phase 1; `shook-bom.csv` has no Stock/Price/Lead-time field at all yet, on the original lines
-   or Phase 2's). Left until near ordering on purpose; the data is volatile.
-
-**Two items that used to sit in this list are closed, recorded here so nobody re-opens them:**
-the **CK JS202011CQN throw-pairing** (design-review row 1, open since Phase 1 Task 9) resolved
-against the manufacturer datasheet — commons at pins 2 and 5, pairs {1,4} and {3,6}, so the
-charge-inhibit interlock works in the direction the design assumes; and the **gauge-LED
-regrouping**, which Phase 3 Task 3b fixed in `gen_shook_pcb.py` and Task 9's regeneration
-realised on the board — the four now share one row and span under 25 mm, asserted both at
-generation time and by `tests/test_placement.py::test_the_four_gauge_leds_are_contiguous`.
+1. **Close the unsourced hardware.** Still open: the **captive panel screws** (blocked on the
+   chair bracket, which spec §7.3 assigns to the owner; the bushing half is closed,
+   `BUSHING_D_MM` = 3.30 mm, Tappex `002M2`) and **light pipes** for the three flat 1206 gauge
+   LEDs `D8`–`D10`. The cell spring contact, hatch retention, the THT-indicator light pipe and
+   the USB-C sealing plug left with the 18650, the hatch and the port. See `enclosure/README.md`'s
+   "Sourcing pass on the unselected hardware".
+2. **Procurement columns** — stock, price, lead time, lifecycle on all 74 lines. Left until near
+   ordering on purpose; the data is volatile.
 
 ---
 
@@ -217,33 +232,51 @@ reading a designator off silkscreen would not expect:
 ## Still open, and why
 
 - **`design-review.md` §7 is unsigned, deliberately.** Every row is evaluated, including the four
-  added during layout (13–16). The signature is a person's; an agent ticking its own boxes would
-  defeat the instrument. Routing proceeded past this gate on the owner's explicit instruction.
+  added during layout (13–16) and the seven added for NP-F power (18–24, each derived or
+  simulated). The signature is a person's; an agent ticking its own boxes would defeat the
+  instrument. Routing proceeded past this gate on the owner's explicit instruction.
 - **Row 12, `+5V5` loop stability** — passes on analysis; no measurement exists. Task 14 check 10.
-- **Procurement half closed.** `procurement-check.md` has a real orderable MPN per line and found
-  three BOM defects in the writing: through-hole diode part numbers on SMD footprints; `JP1`/`JP2`
-  with no shunts on the BOM at all; `C4`/`C5` needing a DC-bias check (a 16 V X5R at the doubler's
-  ~8.4 V typically loses 50–70% of its capacitance).
-- **Gauge thresholds still provisional.** No citable low-rate discharge curve exists for any
-  candidate cell. `gauge-thresholds.md` establishes the thresholds are being read off the *wrong
-  kind* of curve — this device draws C/200 (~1 mV IR sag) against published 0.2C curves (~48 mV) —
-  and the error runs the unfavourable way, so the only warning this design has fires later than
-  intended. **Free fix: Task 14 check 7's runtime test *is* the experiment that produces the real
+  Its input side changed with NP-F (the LDO now runs from the holdover bank through `SW1`, with a
+  1 µF input capacitor added); the output-side analysis is unchanged.
+- **Procurement half closed.** `procurement-check.md` has a real orderable MPN per line *as of
+  Phase 1–2* and found three BOM defects in the writing: through-hole diode part numbers on SMD
+  footprints; `JP1`/`JP2` with no shunts on the BOM at all; and a DC-bias check on the doubler's
+  reservoir caps, which NP-F power removed. It predates the NP-F parts; today 31 of the BOM's 74
+  lines carry an MPN in the schematic itself.
+- **Gauge thresholds still provisional** — now 6.98 / 7.34 / 7.72 V on a 2S NP-F pack, the same
+  per-cell targets. No citable low-rate discharge curve exists for any candidate cell or pack.
+  `gauge-thresholds.md` (written for the 2000 mAh 18650) establishes the thresholds are being read
+  off the *wrong kind* of curve — this device draws C/200 (~1 mV IR sag) against published 0.2C
+  curves (~48 mV) — and the error runs the unfavourable way, so the only warning this design has
+  fires later than intended. **Free fix: Task 14 check 7's runtime test *is* the experiment that produces the real
   curve. Log `VBAT` during it.**
-- **The BNC is marginal, and it is a first-article check.** `J3`'s barrel is 11 mm of a 13.7 mm
+- **The BNC is marginal, and it is a first-article check.** `J2`'s (was `J3`) barrel is 11 mm of a 13.7 mm
   connector; a coupling nut needs ~5 mm proud of whatever it descends against. The lid's Ø24 dish
   and Ø16 bore leave roughly 4 mm of knurl exposed — grippable, not comfortable, and the best a
   flat lid can do at this cavity depth. **Try a real plug.** If it fails: a right-angle BNC (board
-  change) or a panel-mount BNC on a pigtail (BOM change).
-- **`SW1`/`SW2` are finger-reachable but 9–11 mm recessed.** Workable. A printed slider cap and a
-  captive plunger are the improvements; both need a fastener nobody has picked.
+  change) or a panel-mount BNC on a pigtail (BOM change). Since 2026-12-06 the board also keeps
+  every part taller than 3.18 mm out from under the plug's coupling nut.
+- **`SW1` is a tool or fingernail switch; `SW2` is finger-reachable but ~10 mm recessed.** A
+  printed slider cap and a captive plunger are the improvements; both need a fastener nobody has
+  picked.
 - **What genuinely needs hardware** is all *measuring the built device*: spin calibration (**trim
   to 4.670 V** — not 5.000, and no longer 4.663), tap test, temperature sweep against `ACC_TEMP`,
-  and the first-article print check — measure the clamp pillar for **neck bow as well as contact**.
+  the first-article print check — measure the clamp pillar for **neck bow as well as contact** —
+  and the NP-F bench steps above (original spec §8.2a).
 
 ---
 
 ## Traps that will bite you specifically
+
+**"Congestion" can be a placement defect — read this before blaming the router.** Phase 3 Task 9
+left `RMSIN_Y` open and called it congestion, on four probes including "all nets route alone on
+an empty board". The congestion was real but *caused by placement*: the shelf packer has no
+adjacency term and laid the three LTC1966 channels' nine pin-local caps out as one row, 9–31 mm
+from their pins. `gen_shook_pcb.py`'s `ltc1966_cluster()` now packs each converter with its own
+caps as one item (guarded by `tests/test_placement.py::test_each_rms_converters_support_caps_sit_at_their_own_pins`).
+"Routes alone on an empty board" rules out a router bug; it does not rule out a placement that
+makes a route needlessly hard. The NP-F board routed on attempt 3 of 4, so the margin is thin
+again.
 
 **The routing workflow is now four steps, not five** — `route → fill → fill → drc`, commands in
 `hardware/README.md`. **Skipping either fill still makes the DRC report structurally incapable of
@@ -300,15 +333,18 @@ Regenerate all four children after the root.
 load the board; they belong in `shook.kicad_pro`. And `min_clearance` there is a *floor*, not the
 clearance DRC applies between nets — that comes from the net class.
 
-**`INNER_H_MM` = 21.5 is not a free number.** Three things bound it at once: the 18650 in its floor
-bay (18.5 + clearance), `D11` (19.20 above the cavity floor — the THT `WP7113ID` USB-CONNECTED
-indicator; until the Phase 3 regeneration the board called it `D10` while the schematic called
-it `D11`, and since then both say `D11`), and `J3`'s barrel tip (21.30, i.e.
-0.20 below the lid). Raising it "to give the BNC room" does not work — a plug cannot reach a barrel
-that ends flush with a lid at *any* cavity height — and it costs battery and board clearance. The
-clamp pillar's entire buckling chain derives from it (`enclosure/README.md`, "Task 12d"), and note
-that shortening it made the margin **worse**, not better: only the fat segment shortened, so
-capacity rose 6.8% while axial stiffness rose 17.6%.
+**`INNER_H_MM` = 21.5 is not a free number.** Since NP-F power it is bound by one part, the BNC
+`J2`: board top 7.6 + jack 13.70 + 0.20 clearance. The holdover bank's cans (15.5 mm) are taller,
+and they sit under a 1.8 mm relief pocket in the lid rather than raising the cavity — raising it
+would sink the BNC barrel 2.0 mm below the lid's underside (`enclosure/README.md`, "`INNER_H_MM`:
+re-derived, and it stays 21.5"). (Until 2026-12-06 three things bound it: the 18650 in its floor
+bay, the THT USB-CONNECTED indicator and the BNC; the first two are gone.) Raising it "to give the
+BNC room" does not work — a plug cannot reach a barrel that ends flush with a lid at *any* cavity
+height. The clamp pillar's entire buckling chain derives from it (`enclosure/README.md`, "Task
+12d"), and note that shortening it made the margin **worse**, not better: only the fat segment
+shortened, so capacity rose 6.8% while axial stiffness rose 17.6%.
+
+*(The choke in the next trap left the board with the USB port on 2026-12-06. The lesson did not.)*
 
 **A generic KiCad symbol's pin pairing is not the real part's pin pairing — and this is the most
 valuable thing Phase 2 learned.** `Device:L_Coupled`, the generic 4-pin coupled-inductor symbol,
