@@ -2,6 +2,8 @@
 
 > **Re-scoped 2026-12-06 (owner): PCBWay only, 5 boards, 1 assembled.** Where a task below names JLCPCB's BOM/CPL, LCSC numbers or JLCPCB's quote form, read PCBWay's turnkey BOM, centroid and quote form instead. Task 2's JLCPCB stack-up stays as the board's nominal build (PCBWay builds its own); the DFM check keeps JLCPCB's figures except where PCBWay publishes a stricter one, and its text height is PCBWay's 0.8 mm. LCSC numbers in the parts map are optional and informational. The ledger carries the rulings.
 
+> **Added 2026-12-06 (owner): Tasks 8 and 9** — independent design analysis and real-part simulation. **They run after Task 4 and before Task 5** (execution order 1, 2, 3, 4, 8, 9, 5, 6, 7), so a finding can still change the board before the fab files are made. Task 7 also gains a 1:1 print sheet and a bring-up checklist.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the NP-F board ready to quote and order at JLCPCB and PCBWay. That means DRC with zero violations, the JLCPCB build's stack-up, the lab's branding on the back, a parts map, deterministic fab outputs and quote notes. This also closes Phase 3 Tasks 10 and 11.
@@ -213,4 +215,54 @@
   Record the results and the render paths.
 - [ ] **Step 4: `fab-look.md`.** One look for the owner: every DRC-legal item a person should see before ordering, and every flagged part (NO MPN, hand-fit, unstocked). Nothing signs off.
 - [ ] **Step 5: CHECKPOINT and design-review.** Update CHECKPOINT: `fab/` now exists, so the safety argument that rested on its absence is replaced by the board/schematic agreement test and Task 6's staleness test. Update the owner's open items. Add design-review rows (derived, never measured).
+- [ ] **Step 5a: First-article aids.**
+  - A 1:1 print sheet of the top copper, paste and courtyards (PDF via `kicad-cli pcb export pdf`, scale 1), for laying every hand-fit and mechanical part on paper before ordering.
+  - `hardware/shook/bring-up.md`: power the first board section by section from a current-limited supply (entry and ideal diode, bank, LDO, reference, sensor, signal chain, marker, output). Give each step's expected values from `npf_budget.py` and simulation, labelled derived or simulated, and its stop condition.
 - [ ] **Step 6: Manifest and final checks.** Run `wl-check`. Run the full suite, ERC 0, and DRC zero violations (except the documented exception). Commit.
+
+---
+
+### Task 8: Independent design analysis — kicad-happy analyzers
+
+**Runs after Task 4, before Task 5.**
+
+**Files:**
+- Create: `hardware/shook/analysis/kicad-happy-review.md` (findings and their disposition)
+- Modify: only what a confirmed finding requires, through generators
+
+- [ ] **Step 1: Read the skills.** `~/.claude/plugins/cache/kicad-happy/kicad-happy/2.1.0/skills/kicad/SKILL.md` and `.../emc/SKILL.md`. Follow their documented procedure on `hardware/shook/shook.kicad_sch` and `shook.kicad_pcb`.
+- [ ] **Step 2: Run them.** Run the schematic and PCB analysis (pin usage, power tree, regulator and divider checks, footprint and pad checks, DFM) and the EMC pre-compliance pass. Keep the raw outputs under `hardware/shook/analysis/`.
+- [ ] **Step 3: Disposition every finding:**
+  - **confirmed defect:** fix it through a generator, add a test, regenerate;
+  - **false positive:** say why, citing the datasheet or design doc;
+  - **accepted:** say who decides; an owner item goes to Task 7's fab-look.
+
+  Never wave a finding away without a reason.
+- [ ] **Step 4:** If the board changed, run the full pipeline: DRC zero violations (Task 3's test), byte-identical. Run the full suite. Commit.
+
+### Task 9: Real-part simulation — maker models in LTspice and ngspice
+
+**Runs after Task 8, before Task 5.**
+
+**Files:**
+- Create: `hardware/spice/vendor/` (manufacturer models as downloaded; each with source URL, version and date; check each licence permits keeping a copy in the repository, otherwise record the URL and checksum only)
+- Create: `hardware/spice/real/` (benches using the real models)
+- Modify: `hardware/spice/results.md`, `tests/test_spice.py`
+
+- [ ] **Step 1: Find the models.**
+  - **LTspice** (`/Applications/LTspice.app`; the owner is installing it 2026-12-06) ships Analog Devices' models for **LTC4412** and **LTC1966**. Confirm they are present and how LTspice runs headless on macOS (batch mode on a netlist). If headless runs aren't possible, report it.
+  - **TI's PSpice models** for TLV7032, TLV7041, TS12A12511, REF3030, LP2951 and the signal-chain op-amps, from ti.com product pages. Try them in ngspice (`hardware/spice` already runs ngspice-47). Record which load and which are encrypted or unsupported.
+  - The ADXL354 has no SPICE model: it stays an ideal source.
+- [ ] **Step 2: Real-model benches**, generated like `run.py`'s from the netlist and `npf_budget`:
+  - **(a) Hot swap with the real LTC4412:** pack out, 15 s holdover, re-seat; the GATE dip at switch-off; inrush. Compare each result with the behavioural result in `results.md`.
+  - **(b) LTC1966 chain with the real model:** in-band gain at 2 and 10 Hz, settling after a step, accuracy at the 0.25 g setting, and the 0.1 µF coupling-cap change.
+  - **(c) Marker path with TI models where they load:** thresholds, hold, the TLV7041 override.
+- [ ] **Step 3: Noise and tolerance.**
+  - `.noise` on the signal chain to output (µV rms in band), labelled simulated.
+  - Monte Carlo over the 1 % / 0.1 % resistors and REF3030 for the gauge and marker thresholds. Compare with `npf_budget`'s worst-case figures.
+- [ ] **Step 4: Results.**
+  - `results.md` gains a "real-part models" section. Every disagreement with the behavioural results is explained.
+  - A design-changing finding stops the task with a report: no circuit change without a controller ruling.
+  - Tests in `test_spice.py` skip cleanly where LTspice or a model is absent, and say so.
+  - Update `wl.yaml` (`third_party`: LTspice, why) and run `wl-check`.
+  - Run the full suite. Commit.
