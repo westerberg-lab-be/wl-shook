@@ -1,0 +1,246 @@
+* wl-shook -- behavioural and device models for the NP-F hot-swap / swap-marker benches.
+*
+* SIMULATED, NOT MEASURED. Every model below is labelled with what it stands for, the document
+* its numbers come from, and what it leaves out. Datasheets were read 2026-12-06 (the same
+* documents npf_budget.py cites unless named otherwise here). Parameters that depend on the
+* schematic (set points, divider values, C_AVE) are passed in by run.py from the exported
+* netlist and npf_budget -- nothing in this file is a schematic value.
+*
+* Node 0 is AGND throughout.
+
+* ---------------------------------------------------------------------------------------------
+* Discrete semiconductors (real SPICE primitives, parameters fitted to datasheet points)
+* ---------------------------------------------------------------------------------------------
+
+* AO4407A P-FET (AOS AO4407A datasheet Rev.11.1 Mar 2024): VGS(th) -2.3 V typ; RDS(on) < 17 mohm
+* @ VGS -6 V -- KP set for 14 mohm there; Ciss 2060 pF, Crss 295 pF typ (added as explicit caps by
+* the subckt). Level 1: no subthreshold conduction, no temperature. IDSS is modelled with the
+* LTC4412HV's ILEAK as one back-feed source in the bench (npf_budget.PACK_F_BACKFEED_A).
+.model AO4407A_MOS PMOS (LEVEL=1 VTO=-2.3 KP=19.3 LAMBDA=0 IS=1e-18 CBD=0 CBS=0)
+* AO4407A body diode: VSD 0.7 V typ / 1.0 V max @ IS 1 A. Fitted to the TYPICAL 0.7 V so a
+* cold-bank inrush through it is the LARGER of the two (a lower drop lets more current through).
+.model AO4407A_BODY D (IS=1.6e-10 N=1.2 RS=0.01 CJO=0)
+
+.subckt AO4407A d g s
+M1 d g s s AO4407A_MOS W=1 L=1
+Dbody d s AO4407A_BODY
+Cgs g s 1.765n
+Cgd g d 295p
+.ends AO4407A
+
+* BSS138 N-FET (onsemi BSS138/D Rev.7): VGS(th) 1.3 V typ; RDS(on) 6.0 ohm @ VGS 4.5 V typ.
+* IDSS (0.5 uA max) omitted: it only matters with the gate low, and then it only pulls GND_SW
+* further down, which the benches do not test against.
+.model BSS138_MOS NMOS (LEVEL=1 VTO=1.3 KP=0.052 LAMBDA=0 IS=1e-18 CBD=0 CBS=0)
+
+* BAT54 Schottky (onsemi BAT54T1/D Rev.12, 25 C): VF 0.24 V max @ 0.1 mA, 0.32 V max @ 1 mA.
+* N and IS fitted through those two maxima (npf_budget.GND_CLAMP_VF_POINTS). Also used for the
+* BAT54S output clamp pair on SHOOK_OUT. Reverse leakage is the diode IS only (~0.1 uA).
+.model BAT54 D (IS=9.7e-8 N=1.34 RS=1.0 CJO=10p)
+
+* 1N4148W (Diodes Inc. DS30086 Rev.32-2): the common 1N4148 SPICE parameter set. Its VF at 1 mA
+* is 0.58 V, under the 0.715 V datasheet maximum npf_budget's 'min' hold corner uses; the
+* simulation is therefore a NOMINAL run, not the worst corner. Reverse leakage (25 nA max) is not
+* modelled beyond IS.
+.model D1N4148W D (IS=2.52n N=1.752 RS=0.568 BV=100 IBV=1u CJO=4p)
+
+* SMAJ11A TVS (Bourns SMAJ REV.09/20): VBR 12.2 V min @ 1 mA. Modelled as a breakdown diode with
+* no standby leakage (IR 1 uA max @ 11 V is omitted -- leaving it out can only hold PACK_RAW up
+* longer after the pack leaves, so the plate-contact test is not helped by the omission).
+.model SMAJ11A D (IS=1e-15 N=1 BV=12.2 IBV=1m RS=0.05 CJO=0)
+
+* ---------------------------------------------------------------------------------------------
+* DGH105Q2R7 supercapacitor cell (CDE DGH series catalog Mar-24): one cell = C in series with its
+* DC ESR, with the 72 h leakage (8 uA at 2.7 V) as a parallel resistor. C and ESR are passed in
+* per corner by run.py (nominal / end-of-life / inrush). Omitted: self-discharge redistribution,
+* charge redistribution between the porous-electrode time constants, temperature, and the
+* ALD810025 SAB balancing array (which conducts ~nA at the <= 2.1 V per cell these benches see).
+* ---------------------------------------------------------------------------------------------
+.subckt DGH_CELL top bot PARAMS: C=1 ESR=0.4 RLEAK=337.5k
+Resr top mid {ESR}
+Ccell mid bot {C}
+Rleak mid bot {RLEAK}
+.ends DGH_CELL
+
+* ---------------------------------------------------------------------------------------------
+* LTC4412HV ideal-diode controller -- BEHAVIOURAL (4412hvfs, RS mirror; Electrical
+* Characteristics and Operation). Stands for:
+*   - power source selector: supplied from the higher of VIN and SENSE, enabled while that
+*     supply is >= 2.5 V above its own GND pin (operating range 2.5-36 V). CTL is tied to GND on
+*     this board, so CTL is not modelled;
+*   - forward regulation of VIN - SENSE to VFR 20 mV typ: gate sink up to IG(SNK) 50 uA typ
+*     (which "stops when the GATE voltage reaches ground or the gate clamp voltage"),
+*     gate source up to IG(SRC) 2.5 uA typ, linear over a 5 mV error band (the datasheet gives
+*     no amplifier gain; 5 mV is a modelling choice inside the 10-32 mV VFR spread);
+*   - reverse turn-off: SENSE > VIN + VRTO (20 mV typ) "rapidly" pulls GATE to SENSE -- a 1 k
+*     pull-up, which gives tG(OFF) ~ 13 us into the FET's 2 nF, matching the 13 us typ;
+*   - gate clamp VG(ON) 7.0 V typ below the higher supply;
+*   - quiescent current IQFH 32 uA max from whichever pin supplies it, to GND.
+* (The GND port is named gndpin: ngspice aliases any node called 'gnd' to ground.)
+* Omitted: STAT, CTL, the reverse-threshold hysteresis, temperature, IQ's dependence on supply.
+* The pin leakage (ILEAK) is modelled in the bench together with the FET's IDSS.
+* ---------------------------------------------------------------------------------------------
+.subckt LTC4412HV vin sense gate gndpin
+Bvdd vdd 0 V = max(V(vin), V(sense))
+Ben en 0 V = 0.5*(1+tanh((V(vdd)-V(gndpin)-2.5)/0.1))
+Bfrom fsel 0 V = 0.5*(1+tanh((V(vin)-V(sense))/1m))
+Biqv vin gndpin I = 32u*V(en)*V(fsel)
+Biqs sense gndpin I = 32u*V(en)*(1-V(fsel))
+Be e 0 V = V(vin)-V(sense)-0.020
+Brev rev 0 V = 0.5*(1+tanh((V(sense)-V(vin)-0.020)/2m))
+Bsnk gate gndpin I = V(en)*50u*min(max(V(e)/5m,0),1)*min(max((V(gate)-V(gndpin))/0.1,0),1)
+Bsrcv vin gate I = V(en)*V(fsel)*2.5u*min(max(-V(e)/5m,0),1)
+Bsrcs sense gate I = V(en)*(1-V(fsel))*2.5u*min(max(-V(e)/5m,0),1)
+Brto sense gate I = V(en)*V(rev)*(V(sense)-V(gate))/1k
+Bclampv vin gate I = V(en)*V(fsel)*0.1*max(V(vdd)-7.0-V(gate),0)
+Bclamps sense gate I = V(en)*(1-V(fsel))*0.1*max(V(vdd)-7.0-V(gate),0)
+* ASSUMED, not documented: Absolute Maximum Ratings give GATE -0.3 V min referred to GND, which
+* implies a GND-to-GATE junction; it is modelled as a silicon diode so that an unpowered GATE
+* below its own GND is clamped as the real part would clamp it, not left floating. The benches
+* report every excursion of GATE - GND below -0.3 V.
+Dgg gndpin gate D1N4148W
+.ends LTC4412HV
+
+* ---------------------------------------------------------------------------------------------
+* LP2951 LDO (adjustable, LP2951ACM/NOPB) -- BEHAVIOURAL. Stands for:
+*   - set point VSET = Vref x (1 + R_top/R_bot), passed in by run.py from the real feedback
+*     divider in the netlist and Vref 1.235 V typ (SNVS764R §6.6, LP2951AC);
+*   - line regulation: KLINE (V/V), from SNVS764R §6.6 LP2951AC "0.2 %" max over
+*     (VONOM + 1 V) <= VIN <= 30 V, -40..125 C, spread linearly over that input span;
+*   - ripple rejection above DC: a first-order high-pass of VIN, gain KHF above FHF, drawn as an
+*     envelope ON OR ABOVE the typical curves of SNVS764R Figure 6-21 (IL = 1 mA / 10 mA,
+*     CL = 1 uF: ~75 dB flat to ~500 Hz, minimum ~22 dB near 40 kHz) -- so it overstates the
+*     feed-through at every frequency;
+*   - dropout: smooth minimum of the regulated target and VIN - VSAT with a 20 mV knee. VSAT is
+*     solved by run.py so that at VIN - VOUT = VDO (npf_budget.lp2951_dropout_v at the design
+*     load) the output is 100 mV low -- the datasheet's own definition of dropout (note 9);
+*   - pass element: a transconductance from IN to OUT, source-only (a PNP LDO cannot sink),
+*     current limit 200 mA (SNVS764R typ), so IN current = OUT current;
+*   - ground current IGND (npf_budget LOAD_MA, the interpolated maximum at 10 mA) from IN.
+* Omitted: loop dynamics and output impedance (the real 10 uF / 1 ohm network in the netlist is
+* kept but the model is not stable-or-not), noise, temperature, the ERROR output.
+* ---------------------------------------------------------------------------------------------
+.subckt LP2951 in out PARAMS: VSET=5.5328 KLINE=4.7e-4 VLREF=6.533 KHF=0.079 FHF=5k VSAT=0.117 IGND=1.514m
+Bbuf ib 0 V = V(in)
+Chp ib hp 1n
+Rhp hp 0 {1/(2*3.14159265*{FHF}*1n)}
+Breg reg 0 V = {VSET}+{KLINE}*(V(in)-{VLREF})+{KHF}*V(hp)
+Btgt tgt 0 V = min(V(reg), V(in)-{VSAT}) - 0.02*ln(1+exp(-abs(V(reg)-V(in)+{VSAT})/0.02))
+Bpass in out I = min(0.2, max(0, 10*(V(tgt)-V(out))))
+Bgnd in 0 I = {IGND}*tanh(max(V(in),0)/1.0)
+.ends LP2951
+
+* ---------------------------------------------------------------------------------------------
+* REF3030 voltage reference -- BEHAVIOURAL (REF30 SBVS032K §6.6 REF3030 rows). Stands for:
+*   - VOUT 3.000 V; line regulation 375 uV/V max (VREF + 50 mV <= VIN <= 5.5 V);
+*   - PSRR vs frequency: SBVS032K Figure 6-38 (typical, REF3025): 80 dB flat, falling 20 dB/dec
+*     from ~10 Hz to ~0 dB at ~100 kHz -- modelled as a high-pass of VIN with unity gain above
+*     100 kHz, i.e. |H| = f / 100 kHz, which is that line;
+*   - dropout 50 mV max (smooth minimum, 5 mV knee); source-only output, 45 mA (ISC typ);
+*   - IQ 59 uA max (-40..125 C) from IN.
+* Omitted: load regulation, noise, temperature drift, turn-on settling (120 us typ).
+* ---------------------------------------------------------------------------------------------
+.subckt REF3030 in out PARAMS: VOUT=3.000 KLINE=375u VLREF=5.0 FHF=100k VDO=0.05 IQ=59u
+Bbuf ib 0 V = V(in)
+Chp ib hp 1n
+Rhp hp 0 {1/(2*3.14159265*{FHF}*1n)}
+Breg reg 0 V = {VOUT}+{KLINE}*(V(in)-{VLREF})+V(hp)
+Btgt tgt 0 V = min(V(reg), V(in)-{VDO}) - 0.005*ln(1+exp(-abs(V(reg)-V(in)+{VDO})/0.005))
+Bpass in out I = min(0.045, max(0, 10*(V(tgt)-V(out))))
+Biq in 0 I = {IQ}*tanh(max(V(in),0)/1.0)
+.ends REF3030
+
+* ---------------------------------------------------------------------------------------------
+* TLV7032 comparator channel (push-pull) -- BEHAVIOURAL (TI SLVSE13J §5.9/§5.10/§6.4). Stands for:
+*   - internal hysteresis VHYS, centred on VIO (VHYS 3/10/25 mV min/typ/max; VIO +/-8 mV max) --
+*     passed in; the benches use the typical 10 mV and 0 mV offset;
+*   - propagation delay tPD 3 us typ: a first-order lag of tau = tPD / ln 2 on the decision;
+*   - output: VEE..VCC through ROUT = 75 ohm (VOH 4.8 V typ and VOL 0.25 V typ @ 3 mA, 5 V);
+*   - power-on reset: "the POR circuit holds the output low (at VEE)" while VS < 1.6 V (§6.4),
+*     released after tON 200 us typ (a lag of 200 us / ln 2 on the release).
+* Omitted: input bias (2 pA), supply current (in the bench's design-load sink), common-mode
+* limits, the output's short-circuit limit (29 mA), temperature.
+* ---------------------------------------------------------------------------------------------
+.subckt TLV7032_CH inp inn out vcc vee PARAMS: VHYS=10m VIO=0 TPD=3u TON=200u
+Bdec s 0 V = 0.5*(1+tanh((V(inp)-V(inn)-{VIO}+{VHYS}*(V(sd)-0.5))/0.2m))
+Rd s sd 1k
+Cd sd 0 {TPD/0.6931/1k}
+Bpor p 0 V = 0.5*(1+tanh((V(vcc)-V(vee)-1.6)/0.02))
+Rp p pd 1k
+Cp pd 0 {TON/0.6931/1k}
+Bo o 0 V = V(vee) + (V(vcc)-V(vee))*V(sd)*min(max(V(pd),0),1)
+Ro o out 75
+.ends TLV7032_CH
+
+* ---------------------------------------------------------------------------------------------
+* TS12A12511 SPDT analog switch -- BEHAVIOURAL (TI SCDS248E §6.7, 5 V single supply,
+* -40..85 C). Stands for:
+*   - RON 12.5 ohm max on whichever channel is closed; ROFF 1 Gohm (not specified; the OFF
+*     leakage below dominates);
+*   - IN low connects NC to COM, IN high connects NO to COM; logic threshold 1.6 V (midway
+*     between VINL 0.8 V max and VINH 2.4 V min);
+*   - break-before-make: a channel closes tON after IN changes (178 ns max) and opens tOFF after
+*     (95.2 ns max), so both are open for the interval between (tBBM 44 ns min);
+*   - OFF leakage: 50 nA max, injected into COM (worst sign for the buffer's input).
+* Omitted: charge injection (65 pC typ into 1 nF), capacitances, RON flatness, supply current.
+* ---------------------------------------------------------------------------------------------
+.subckt TS12A12511 com nc no in PARAMS: RON=12.5 TON=178n TOFF=95.2n ILEAK=50n
+Bl l 0 V = 0.5*(1+tanh((V(in)-1.6)/0.05))
+Ron_ l don 1k
+Con_ don 0 {TON/0.6931/1k}
+Roff_ l doff 1k
+Coff_ doff 0 {TOFF/0.6931/1k}
+Bno no com I = (V(no)-V(com))*(1e-9 + (1/{RON})*min(max(V(don),0),1)*min(max(V(doff),0),1))
+Bnc nc com I = (V(nc)-V(com))*(1e-9 + (1/{RON})*min(max(1-V(don),0),1)*min(max(1-V(doff),0),1))
+Ilk 0 com {ILEAK}
+.ends TS12A12511
+
+* ---------------------------------------------------------------------------------------------
+* MCP6004 op-amp unit -- BEHAVIOURAL (Microchip DS20001733L). Stands for: GBWP 1 MHz typ, DC
+* open-loop gain 88 dB (the datasheet MINIMUM; 112 dB typ), single pole; output clamped to the
+* rails (VSS..VDD). Omitted: VOS (+/-4.5 mV max -- a constant offset, identical with and without
+* the swap, so it cannot move a before/after comparison), slew rate (0.6 V/us), the 25 mV
+* VOL/VOH swing limit (specified with RL to VDD/2), output current limit, supply current, noise.
+* ---------------------------------------------------------------------------------------------
+.subckt MCP6004_U inp inn out vdd vss PARAMS: GM=1m AOL=25119 GBW=1Meg
+Bg 0 n I = {GM}*(V(inp)-V(inn)) - 10*(V(n) - max(min(V(n), V(vdd)), V(vss)))
+Rn n 0 {AOL/GM}
+Cn n 0 {GM/(2*3.14159265*GBW)}
+Eo out 0 n 0 1
+.ends MCP6004_U
+
+* ---------------------------------------------------------------------------------------------
+* LTC1966 RMS-to-DC converter -- BEHAVIOURAL, as spec §8.4 allows: square -> Z_OUT 85 kohm (typ,
+* Electrical Characteristics p.3) into the real averaging capacitor C_AVE (value passed in from
+* the netlist) -> square root. Differential input impedance 8 Mohm typ (Electrical
+* Characteristics p.3) between IN1 and IN2 -- which is what sets RMSIN's DC level and its
+* 8 s recovery through the 1 uF input coupling capacitor. The mean square is carried at
+* 1e-4 V^2 per volt for numerical resolution; a 0.1 uV floor keeps the square root
+* differentiable at zero.
+* Omitted: the converter's own offset and dead zone at mV inputs, its 85 kohm output impedance
+* working into the 200 kohm combiner (a constant gain error that is the same before and after
+* a swap), its supply rejection, delta-sigma ripple, temperature.
+* ---------------------------------------------------------------------------------------------
+.subckt LTC1966 in1 in2 out PARAMS: CAVE=2.2u ZOUT=85k
+Rin in1 in2 8Meg
+Bsq sq 0 V = (V(in1)-V(in2))*(V(in1)-V(in2))/1e-4
+Rz sq ms {ZOUT}
+Cave ms 0 {CAVE}
+Bout out 0 V = sqrt(max(V(ms),0)*1e-4 + 1e-14)
+.ends LTC1966
+
+* ---------------------------------------------------------------------------------------------
+* ADXL354 one axis -- BEHAVIOURAL (ADXL354 Rev.B, Farnell mirror 4097455, Table 1). The 0 g
+* output is "referred to V1P8ANA/2" with V1P8ANA = 1.8 V from the part's internal LDO; it is
+* modelled here, as the task brief directs, as RATIOMETRIC TO +3V0REF: 0.9 V / 3.0 V = 0.30 of
+* VSUPPLY. That passes every fractional change of +3V0REF straight to the output, which the
+* real part's internal LDO would attenuate -- the real part's own supply rejection is omitted,
+* in the direction that overstates the swap's effect. Output through the on-chip 32 kohm
+* series resistor (Table 1, typ). Motion: ACC adds SENS (V/g) x a(t) from the bench.
+* Omitted: noise (22.5 ug/rtHz), 0 g offset (+/-75 mg) and its drift, sensitivity error, the
+* 1.5 kHz internal anti-alias filter, temperature.
+* ---------------------------------------------------------------------------------------------
+.subckt ADXL354_AXIS vsupply accel out PARAMS: K0=0.30 SENS=0.4
+Bo o 0 V = {K0}*V(vsupply) + {SENS}*V(accel)
+Rs o out 32k
+.ends ADXL354_AXIS
