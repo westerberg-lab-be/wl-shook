@@ -1261,3 +1261,53 @@ def test_every_power_sheet_ic_is_certified_non_switching():
             offenders.append(f"{ref} ({mpn})")
     assert checked, "no power-sheet IC from npf_budget.PARTS was found -- the check is vacuous"
     assert not offenders, f"power-sheet ICs not certified non-switching: {offenders}"
+
+
+# ---------------------------------------------------------------------------------------
+# Battery gauge on the 2S pack (spec 2026-12-06 §4.3). Parts are resolved by the nets they
+# bridge and by value, never by designator.
+# ---------------------------------------------------------------------------------------
+#: The single-cell design's own worst-case-bright LED current: (4.2 V - Vf 2.2 V typ -
+#: Vsat 0.25 V typ) / 392 ohm, from gen_shook_indicators.py's "GAUGE-LED SERIES RESISTOR".
+_GAUGE_LED_VF_TYP_V = 2.2     # Kingbright APT3216SGC datasheet, VF typ @ IF=20 mA
+_GAUGE_VSAT_TYP_V = 0.25      # LM339 VOL typ at ISINK<=4 mA (TI SNOSBJ3E)
+_GAUGE_LED_I_AT_FULL_1S_A = (4.2 - _GAUGE_LED_VF_TYP_V - _GAUGE_VSAT_TYP_V) / 392.0
+
+
+def test_gauge_reads_two_cell_thresholds_from_the_netlist():
+    """Realized thresholds, from the netlist's own VBAT -> VBAT_SENSE -> AGND divider and the
+    three +3V0REF ladder dividers, equal npf_budget.gauge_thresholds_v() within 0.5 %."""
+    _ensure_netlist()
+    pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)
+    _, r_hi = _part_between(pads, values, "VBAT", "VBAT_SENSE", "R")
+    _, r_lo = _part_between(pads, values, "VBAT_SENSE", "AGND", "R")
+    scale = (r_hi + r_lo) / r_lo
+    realized = []
+    for n in (1, 2, 3):
+        tap = f"GAUGE{n}_REF"
+        _, ladder_hi = _part_between(pads, values, "+3V0REF", tap, "R")
+        _, ladder_lo = _part_between(pads, values, tap, "AGND", "R")
+        realized.append(npf_budget.V_REF3V0 * ladder_lo / (ladder_lo + ladder_hi) * scale)
+    expected = npf_budget.gauge_thresholds_v()
+    for n, (got, want) in enumerate(zip(realized, expected), start=1):
+        assert got == pytest.approx(want, rel=0.005), f"GAUGE{n}: realized {got:.3f} V, budget {want:.3f} V"
+    assert realized == sorted(realized), "GAUGE1 must be the lowest threshold (the swap cue)"
+
+
+def test_gauge_led_current_stays_inside_the_leds_rating_at_a_full_pack():
+    """Each gauge LED's series resistor (found as the R between TEST_BTN and the LED anode)
+    gives, at a full 8.4 V pack, the current the single-cell design gave at 4.2 V -- no more
+    (the comparator's tabulated sink point and the LED rating are the ceiling) and not
+    meaningfully less (the bars must stay as bright as they were)."""
+    _ensure_netlist()
+    pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)
+    leds = [ref for ref, v in values.items() if v == "APT3216SGC"]
+    assert len(leds) == 3, f"expected three gauge LEDs, found {sorted(leds)}"
+    for led in leds:
+        anode_net = next(net for pad, net in pads[led].items() if net.startswith("GAUGE") and net.endswith("_LED_A"))
+        _, r = _part_between(pads, values, "TEST_BTN", anode_net, "R")
+        i_full = (npf_budget.V_PACK_MAX - _GAUGE_LED_VF_TYP_V - _GAUGE_VSAT_TYP_V) / r
+        assert i_full <= _GAUGE_LED_I_AT_FULL_1S_A * 1.01, (
+            f"{anode_net}: {i_full*1e3:.2f} mA at 8.4 V exceeds the single-cell design's "
+            f"{_GAUGE_LED_I_AT_FULL_1S_A*1e3:.2f} mA")
+        assert i_full >= _GAUGE_LED_I_AT_FULL_1S_A * 0.95, f"{anode_net}: {i_full*1e3:.2f} mA is dimmer than before"

@@ -9,8 +9,24 @@ the charge-status LED (driven from the BQ21040's CHRGb pin) and the USB-CONNECTE
 LED -- with USB charging itself: there is no charger and no USB port left for either to
 report on. Their full design history is in git (this file before 2026-12-06) and in the
 2026-08-13 plan's task-7-report.md. What remains below is the gauge. Its VBAT range and
-VBAT_SENSE divider still describe the single-cell design; plan Task 3 retargets the gauge
-to the 2S pack.
+VBAT_SENSE divider and LED resistors were rescaled to the 2S pack by plan Task 3 (see
+"2S RESCALE (NP-F)" just below; the single-cell derivation that follows it is kept as the
+per-cell basis it was rescaled from).
+
+2S RESCALE (NP-F, spec 2026-12-06 sec.4.3).  Per-cell targets are unchanged (3.50/3.70/
+3.90 V per cell); the pack is two cells in series, so the gauge reads 2x.  VBAT_SENSE is
+now 698k/100k (npf_budget.VBAT_SENSE_R_HI/_LO, E96 698k vs the ideal 702k): ratio
+100/798 = 0.12531 (was 100/401).  The three +3V0REF ladder dividers (243k/226k/210k over
+100k) are untouched.  Realized pack thresholds, from npf_budget.gauge_thresholds_v():
+    GAUGE1  6.98 V   <- the SWAP CUE: when only one bar remains, swap between trials
+    GAUGE2  7.34 V
+    GAUGE3  7.72 V
+(targets 7.0/7.4/7.8 V; each realized value is within 0.3 V, as the single-cell ones
+were within 20 mV per cell).  VBAT_SENSE spans 0.75-1.05 V over the usable pack range
+as before; the LM339 common-mode ceiling is TEST_BTN - 1.5 V = 5.5 V at VBAT=7.0 V
+(was 1.5 V), so it is easier, not harder, to meet.  LED resistor: 1.33 k, see
+"GAUGE-LED SERIES RESISTOR (2S)".  Quiescent VBAT_SENSE draw is 8.4/798k = 10.5 uA at a
+full pack (7.0 V: 8.8 uA) -- the same as the single-cell 4.2 V/401k figure.
 
 Modelled directly on hardware/gen/gen_shook_detector.py (Task 6), the immediately
 preceding generator of this exact kind in this repo -- per the brief's own instruction:
@@ -185,7 +201,24 @@ into this comparator (VBAT_SENSE: 0.748-1.047V across VBAT's own 3.0-4.2V range;
 three REF taps: 0.875-0.968V) sits comfortably under that ceiling with real margin
 (>=450mV at the worst corner) -- checked against the REAL sourced number, not assumed.
 
-GAUGE-LED SERIES RESISTOR -- R=392ohm (E96) per channel, deliberately sized so the
+GAUGE-LED SERIES RESISTOR (2S) -- R=1.33k (E96) per channel, sized so the current at a
+full 8.4 V pack equals what the single-cell design's 392 ohm gave at 4.2 V (same LED,
+Kingbright APT3216SGC, VF=2.2 V typ/2.5 V max @ IF=20 mA; same comparator, VOL=0.25 V typ
+at ISINK<=4 mA):
+    target (single-cell, 4.2 V): (4.2-2.2-0.25)/392 = 4.46 mA
+    ideal R at 8.4 V: (8.4-2.2-0.25)/4.464 mA = 1333 ohm -> E96 1.33k
+    realized at 8.4 V:           5.95/1330 = 4.47 mA  (+0.2 %)
+    at GAUGE1's own threshold, 6.98 V (lowest VBAT at which GAUGE1 can be lit):
+                                 4.53/1330 = 3.41 mA typ
+    at GAUGE2's threshold 7.34 V: 3.68 mA;  GAUGE3's 7.72 V: 3.96 mA
+    worst-dim corner (GAUGE1, VBAT=6.98 V, VF max 2.5 V, VOL max 0.4 V):
+                                 4.08/1330 = 3.07 mA -- no longer a "genuinely dim" corner.
+Dissipation per resistor at 8.4 V: it drops 5.95 V at 4.47 mA = 26.6 mW (any 0603 or
+larger is fine).  The comparator sinks 4.47 mA, at the edge of its tabulated 4 mA
+point exactly as before.  The single-cell derivation below is the original, kept for the
+per-cell reasoning; read its 392 ohm / 3.0-4.2 V figures as the 1S basis.
+
+GAUGE-LED SERIES RESISTOR (1S basis) -- R=392ohm (E96) per channel, deliberately sized so the
 WORST-CASE-BRIGHT corner (VBAT=4.2V, LED Vf=2.2V typ, comparator Vsat=0.25V typ) lands
 close to the comparator's own TABULATED test condition (ISINK<=4mA, VOL 250/400mV
 typ/max) rather than extrapolating past it:
@@ -330,6 +363,7 @@ how kicad_sch.py itself is the only intentionally-shared machinery in this proje
 """
 from pathlib import Path
 
+import npf_budget
 from kicad_sch import (
     Sch,
     find_max_refs,
@@ -525,9 +559,15 @@ def _place_test_button(sch, refs):
 # ---------------------------------------------------------------------------
 # Step 1b: VBAT_SENSE divider (common IN- for all three gauge comparators).
 # ---------------------------------------------------------------------------
+VBAT_SENSE_R_HI_VALUE = "698k"   # == npf_budget.VBAT_SENSE_R_HI (asserted at import below)
+VBAT_SENSE_R_LO_VALUE = "100k"   # == npf_budget.VBAT_SENSE_R_LO
+GAUGE_LED_R_VALUE = "1.33k"      # E96; 4.47 mA at 8.4 V -- see "GAUGE-LED SERIES RESISTOR"
+assert npf_budget.VBAT_SENSE_R_HI == 698e3 and npf_budget.VBAT_SENSE_R_LO == 100e3
+
+
 def _place_vbat_sense(sch, refs):
-    r_hi = two_pin(sch, "Device", "R", "R", "301k", X_VS, Y_VS - SAT_DY, "VBAT", "VBAT_SENSE", footprint=FOOTPRINT_R)
-    r_lo = two_pin(sch, "Device", "R", "R", "100k", X_VS, Y_VS + SAT_DY, "VBAT_SENSE", "AGND", footprint=FOOTPRINT_R)
+    r_hi = two_pin(sch, "Device", "R", "R", VBAT_SENSE_R_HI_VALUE, X_VS, Y_VS - SAT_DY, "VBAT", "VBAT_SENSE", footprint=FOOTPRINT_R)
+    r_lo = two_pin(sch, "Device", "R", "R", VBAT_SENSE_R_LO_VALUE, X_VS, Y_VS + SAT_DY, "VBAT_SENSE", "AGND", footprint=FOOTPRINT_R)
     refs["vbat_sense_r"] = [r_hi, r_lo]
 
 
@@ -568,7 +608,7 @@ def _place_gauge_comparator(sch, refs):
 
         # Gauge LED (right satellite): TEST_BTN -> r_led -> LED(A) -> LED(K)=gauge_net.
         led_a_net = f"{gauge_net}_LED_A"
-        r_led = two_pin(sch, "Device", "R", "R", "392", X_GLED, y - SAT_DY, "TEST_BTN", led_a_net, footprint=FOOTPRINT_R)
+        r_led = two_pin(sch, "Device", "R", "R", GAUGE_LED_R_VALUE, X_GLED, y - SAT_DY, "TEST_BTN", led_a_net, footprint=FOOTPRINT_R)
         led(
             sch, "gauge_led", refs, "APT3216SGC", X_GLED, y + SAT_DY, gauge_net, led_a_net,
             FOOTPRINT_LED_1206, extra_props={"MPN": "APT3216SGC", "Manufacturer": "Kingbright"},
@@ -658,19 +698,16 @@ def _place_annotations(sch):
         "GAUGE ELECTRICAL SUMMARY (full derivation in this generator's own",
         "module docstring). LM339 (TI SNOSBJ3E, real datasheet): quad open-",
         "collector comparator, IN- of all three channels tied to VBAT_SENSE",
-        "(a /4.0-ish divider of VBAT, 301k/100k), IN+ of each channel its own",
+        "(a /7.98 divider of the 2S pack VBAT, 698k/100k), IN+ of each channel its own",
         "threshold tap off +3V0REF. Output LOW (LED lit) when VBAT_SENSE is",
         "ABOVE that channel's own threshold -- more charge, more bars lit.",
-        "Common-mode check: ceiling = TEST_BTN(min 3.0V) - 1.5V = 1.5V; every",
+        "Pack thresholds 6.98/7.34/7.72V (2S); GAUGE1 is the swap cue.",
+        "Common-mode check: ceiling = TEST_BTN(min 7.0V) - 1.5V = 5.5V; every",
         "signal into this part (0.75-1.05V) sits well under it.",
-        "Gauge LED series R=392ohm/channel, sized to the comparator's own",
-        "tabulated ISINK<=4mA/VOL<=400mV test point. Current varies with VBAT",
-        "(this circuit is VBAT-gated, not regulated-rail-gated -- see the",
-        "module docstring for why): ~2.9-4.5mA typical-to-bright, dimmer",
-        "(~0.3mA) only at the simultaneous worst case of VBAT floor + LED Vf",
-        "max + comparator Vsat max together, and even then only possible on",
-        "GAUGE1 -- GAUGE2/3 require VBAT above their own higher thresholds to",
-        "be lit at all, which is incompatible with that same dim corner.",
+        "Gauge LED series R=1.33k/channel: 4.47mA at 8.4V (the single-cell",
+        "design's own 4.46mA at 4.2V), 3.41mA typ at GAUGE1's 6.98V threshold.",
+        "Current varies with VBAT (this circuit is VBAT-gated, not regulated-",
+        "rail-gated -- see the module docstring for why).",
         "Unused 4th channel: IN+ tied to TEST_BTN, IN- tied to AGND -- forces",
         "output permanently open/high-Z, never floating, never toggling.",
     ]
