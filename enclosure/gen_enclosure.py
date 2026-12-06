@@ -886,29 +886,77 @@ PLATE_MASS_G = 28.0
 PACK_ENVELOPE_MAX_MM = (70.8, 39.3, 60.0)
 PACK_MASS_MAX_G = 320.0
 
-#: The wing's thickness, millimetres. A static check, not a vibration claim: the worst pack
-#: plus plate (348 g) with its centre of mass 48 mm off the wing's mid-plane, on a 96 mm-wide
-#: root, bends the root at 0.64 MPa per g of vertical acceleration (6M / (b t^2)); lateral
-#: acceleration at the pack's height gives 0.53 MPa per g. Stiffness against the chair's own
-#: motion is the owner's open item (spec Sec.2), not settled by this number.
-PLATE_WING_T_MM = 4.0
-#: M3 through the plate's Ø4 holes (the M3 normal clearance, ISO 273 medium series, 3.4 mm --
-#: a standard value, not read from a document in this task), a nut and washer on the wing's
-#: inner face. Adafruit ships "four mounting screws" without naming them.
-PLATE_SCREW_CLEARANCE_D_MM = 3.4
-#: ISO 7089 M3 washer outside diameter, millimetres (standard value, not read in this task).
-PLATE_WASHER_OD_MM = 7.0
-#: Room between the lowest washer and the lid's top face, millimetres -- the nuts are
-#: reached with the lid ON, so a plate change never re-seats the clamp pillar.
-PLATE_NUT_CLEARANCE_MM = 0.5
 #: Gap between the wing and the seated lid's edge above the base, millimetres: twice Form
 #: 4B's own +-0.1 mm, so print tolerance cannot make the lid rub the wing.
 LID_SIDE_GAP_MM = 2 * FORM4B_PRINT_TOLERANCE_MM
 
+# THE PLATE'S FASTENERS ARE CAPTIVE INSIDE THE WING (fix round 1, 2026-12-06). The first
+# version put a washer and nut on the wing's INNER face, 0.5 mm above the lid: reachable with
+# the lid on, but the nut and the screw's tail stood over the lid's +X rim, so the lid could
+# not be lifted while the plate was bolted on -- every lid removal would have meant
+# unbolting the plate's two lower screws. Now nothing is on the inner face at all. Each M3
+# nut sits in a slot inside the wing's thickness, slid in from the wing's own +-Y edge (flats
+# up and down, so it cannot turn), and the screw comes from the plate side and ends in a
+# BLIND bore. Through the wing, outside to inside:
+#
+#   outer web (clamped between the plate and the nut)   PLATE_OUTER_WEB_MM      2.0
+#   nut slot                                            PLATE_NUT_SLOT_DEPTH_MM 2.6
+#   room for the screw's tail                           PLATE_SCREW_TAIL_MM     2.0
+#   resin floor, never drilled through                  PLATE_INNER_FLOOR_MM    1.0
+#   relief standing off the lid                         LID_SIDE_GAP_MM         0.2
+#                                                       PLATE_WING_T_MM         7.8
+#
+# Heat-set inserts are NOT an option: this resin is a thermoset (module docstring, and
+# README.md "Fasteners: no heat-set inserts").
+#: ISO 4032 M3 hex nut: width across flats 5.5, height m 2.4 mm -- standard values, not read
+#: from a document in this task. Across corners is the sharp-hex figure, AF / cos 30.
+NUT_M3_AF_MM = 5.5
+NUT_M3_M_MM = 2.4
+NUT_M3_E_MM = NUT_M3_AF_MM / math.cos(math.radians(30.0))
+#: M3 screw nominal diameter, and its clearance bore (ISO 273 medium series, 3.4 mm --
+#: standard values, not read from a document in this task). Adafruit ships "four mounting
+#: screws" without naming them; use screws chosen by PLATE_SCREW_GRIP_* below, not those.
+PLATE_SCREW_D_MM = 3.0
+PLATE_SCREW_CLEARANCE_D_MM = 3.4
+#: Slot clearance per side, millimetres: twice Form 4B's +-0.1, so a nut at tolerance slides.
+PLATE_NUT_SLOT_CLEARANCE_MM = 2 * FORM4B_PRINT_TOLERANCE_MM
+PLATE_NUT_SLOT_W_MM = NUT_M3_AF_MM + 2 * PLATE_NUT_SLOT_CLEARANCE_MM
+PLATE_NUT_SLOT_DEPTH_MM = NUT_M3_M_MM + PLATE_NUT_SLOT_CLEARANCE_MM
+#: The web the screw clamps against the nut, millimetres: twice the 1.0 mm thinnest web this
+#: design accepts (LID_DISH_FLOOR_MM), because this one carries the screw's clamp load.
+PLATE_OUTER_WEB_MM = 2.0
+#: Room past the nut for the screw's tail, millimetres. M3 cap and button screws above 6 mm
+#: come in 2 mm length steps (ISO 4762 / ISO 7380 length series -- standard values, not read
+#: in this task), so the length window below must be at least 2 mm wide; this makes it 2.2.
+PLATE_SCREW_TAIL_MM = 2.0
+#: Resin left between the longest screw's tip and the wing's (relieved) inner face, mm.
+PLATE_INNER_FLOOR_MM = 1.0
+#: The wing's thickness, millimetres -- DERIVED, the stack above (was 4.0 before fix round 1).
+#:
+#: A static check, not a vibration claim: the worst pack plus plate (348 g) with its centre of
+#: mass 49.9 mm off the wing's mid-plane (3.9 + 16 + 30), on a 96 mm-wide root, bends the root
+#: at 0.18 MPa per g of vertical acceleration (6M / (b t^2)); acceleration normal to the wing,
+#: acting at the plate's centre 39.5 mm above the base's top, gives 0.14 MPa per g. Stiffness
+#: against the chair's own motion is the owner's open item (spec Sec.2), not settled by this.
+PLATE_WING_T_MM = (PLATE_OUTER_WEB_MM + PLATE_NUT_SLOT_DEPTH_MM + PLATE_SCREW_TAIL_MM
+                   + PLATE_INNER_FLOOR_MM + LID_SIDE_GAP_MM)
+#: THE SCREW-LENGTH RULE. Length under the head = the plate's own thickness at its mounting
+#: hole (NOT published -- measure it) + a grip between these two, millimetres: at least
+#: through the whole nut, at most to the end of the tail bore. Anything longer bottoms in the
+#: blind bore (it cannot reach the lid); anything shorter does not engage the full nut.
+PLATE_SCREW_GRIP_MIN_MM = PLATE_OUTER_WEB_MM + NUT_M3_M_MM
+PLATE_SCREW_GRIP_MAX_MM = PLATE_OUTER_WEB_MM + PLATE_NUT_SLOT_DEPTH_MM + PLATE_SCREW_TAIL_MM
+#: Room between the nut slot and the lid's top plane, millimetres.
+PLATE_NUT_CLEARANCE_MM = 0.5
+
 _BASE_TOP_Z_MM = WALL_MM + INNER_H_MM
 _LID_TOP_Z_MM = _BASE_TOP_Z_MM + WALL_MM
-#: The lowest hole row, millimetres above the chair face -- its washer just clears the lid.
-PLATE_HOLE_Z0_MM = _LID_TOP_Z_MM + PLATE_WASHER_OD_MM / 2 + PLATE_NUT_CLEARANCE_MM
+#: The lowest hole row, millimetres above the chair face. With the nuts captive in the wing
+#: the lid no longer bounds it; it is kept just above the lid's top plane (the slot's half
+#: height + PLATE_NUT_CLEARANCE_MM) so the pack's keep-clear volume stays as high off the
+#: chair face as before (~16 mm, the only clearance to the chair the repository can state)
+#: without growing the base's height.
+PLATE_HOLE_Z0_MM = _LID_TOP_Z_MM + PLATE_NUT_SLOT_W_MM / 2 + PLATE_NUT_CLEARANCE_MM
 #: Which pitch runs which way. The plate fits its rectangular pattern in four rotations, two
 #: of which put the 66 vertical, so whichever way the real plate's 66 runs, it mounts --
 #: possibly turned 90 degrees, which turns its slide direction, not its fit. The 66 is put
@@ -1211,11 +1259,22 @@ def _obround(p0: tuple[float, float], p1: tuple[float, float], radius: float, z0
     return solid
 
 
+def _hex_nut(x0: float, y: float, z: float, af: float, m: float):
+    """An M3-style hex prism, axis along X from x0 inward (-X) by m, flats facing +-Z."""
+    e = 2 * af
+    one = Pos(x0 - m / 2, y, z) * Box(m, e, af)
+    return (one & (Pos(x0 - m / 2, y, z) * Rot(60, 0, 0) * Box(m, e, af))
+            & (Pos(x0 - m / 2, y, z) * Rot(120, 0, 0) * Box(m, e, af)))
+
+
 def build_npf_plate_mount():
     """The wing the NP-F plate bolts to, in the BASE's frame: a PLATE_WING_T_MM flange on
     the +X wall, PLATE_ENVELOPE_MM wide and as tall as the plate, fused to the wall up to the
-    base's top and standing LID_SIDE_GAP_MM off the lid's edge above it, with the four
-    PLATE_HOLES through it. See PLATE_FACE for why this face."""
+    base's top and standing LID_SIDE_GAP_MM off the lid's edge above it. At each of the four
+    PLATE_HOLES: a clearance bore from the outer face, BLIND, ending PLATE_INNER_FLOOR_MM
+    short of the relieved inner face; and a nut slot inside the wing's thickness, from the
+    hole out to the wing's own +-Y edge, so the nut slides in from the side. See PLATE_FACE
+    for why this face, and LID_SIDE_GAP_MM's block for why the nuts are captive."""
     w, h = BOARD_OUTLINE_MM
     ow = w + 2 * WALL_MM
     xa, xb = ow / 2, ow / 2 + PLATE_WING_T_MM
@@ -1224,11 +1283,35 @@ def build_npf_plate_mount():
     wing = _box(xa, xb, -half, half, 0.0, top)
     wing = wing - _box(xa - 1.0, xa + LID_SIDE_GAP_MM, -half - 1.0, half + 1.0,
                        _BASE_TOP_Z_MM, top + 1.0)
+    bore_end = xb - PLATE_SCREW_GRIP_MAX_MM
+    slot_in = xb - PLATE_OUTER_WEB_MM
+    slot_out = slot_in - PLATE_NUT_SLOT_DEPTH_MM
+    reach = NUT_M3_E_MM / 2 + PLATE_NUT_SLOT_CLEARANCE_MM
     for y, z in PLATE_HOLES:
-        wing = wing - Pos(xa - 1.0, y, z) * Rot(0, 90, 0) * Cylinder(
-            PLATE_SCREW_CLEARANCE_D_MM / 2, PLATE_WING_T_MM + 2.0,
+        s = 1.0 if y > 0 else -1.0
+        wing = wing - Pos(bore_end, y, z) * Rot(0, 90, 0) * Cylinder(
+            PLATE_SCREW_CLEARANCE_D_MM / 2, xb + 1.0 - bore_end,
             align=(Align.CENTER, Align.CENTER, Align.MIN))
+        wing = wing - _box(slot_out, slot_in, y - s * reach, s * (half + 1.0),
+                           z - PLATE_NUT_SLOT_W_MM / 2, z + PLATE_NUT_SLOT_W_MM / 2)
     return wing
+
+
+def plate_fastener_hardware() -> list:
+    """The plate's fastener hardware as solids, in the BASE's frame, at its WORST case for
+    the lid: each nut seated against the outer web, each screw at the LONGEST length the
+    rule allows (PLATE_SCREW_GRIP_MAX_MM past the wing's outer face). Not printed -- built so
+    tests can check that none of it reaches into the seated lid's lift-off column, and that
+    all of it fits the wing's bores and slots."""
+    w, _h = BOARD_OUTLINE_MM
+    xb = w / 2 + WALL_MM + PLATE_WING_T_MM
+    parts = []
+    for y, z in PLATE_HOLES:
+        parts.append(_hex_nut(xb - PLATE_OUTER_WEB_MM, y, z, NUT_M3_AF_MM, NUT_M3_M_MM))
+        parts.append(Pos(xb - PLATE_SCREW_GRIP_MAX_MM, y, z) * Rot(0, 90, 0) * Cylinder(
+            PLATE_SCREW_D_MM / 2, PLATE_SCREW_GRIP_MAX_MM,
+            align=(Align.CENTER, Align.CENTER, Align.MIN)))
+    return parts
 
 
 def npf_keepout():

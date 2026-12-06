@@ -1393,15 +1393,45 @@ from the outer face to the nearest opening:
 
 `PLATE_FACE = "+X"`. The geometry, in the base's frame with z up from the chair face:
 
-- **The wing.** It runs x 51–55 and is 96 mm wide in y. It is fused to the wall up to the base's
+- **The wing.** It runs x 51–58.8 and is 96 mm wide in y. It is fused to the wall up to the base's
   top at z 24.5. Above that it stands `LID_SIDE_GAP_MM` = 0.2 mm (2 × Form 4B's ±0.1) off the
   lid's edge, so a seated lid never touches it. That makes pack insertion a load on the
   **base**, and so on the chair bolts, never on the lid's preload.
   `test_pack_insertion_loads_the_base_not_the_lid` checks both the zero overlap and the gap.
-- **The holes.** There are four M3 clearance holes, Ø3.4 (ISO 273 medium, a standard value),
-  on 69 mm across and 66 mm up. The lowest row is at z 31.5: the lid top at 27.5, plus a
-  washer radius of 3.5 (ISO 7089 M3, 7.0 OD, a standard value), plus 0.5. So every nut and
-  washer is reached with the lid **on**, and changing the plate never re-seats the clamp
+- **The holes.** There are four holes on 69 mm across and 66 mm up, with the lowest row at
+  z 30.95. Each is an M3 clearance bore, Ø3.4 (ISO 273 medium, a standard value), entered
+  from the plate side. Each bore is **blind**.
+- **The captive nuts (fix round 1).** Nothing is on the wing's inner face. The first version
+  put a washer and nut there, 0.5 mm above the lid. Those could be reached with the lid on, but
+  they stood over the lid's +X rim, so **the lid could not be lifted while the plate was
+  bolted on**.
+  - **Where the nut goes.** Each M3 nut (ISO 4032: 5.5 across flats, 2.4 high, standard values)
+    slides into a slot inside the wing's thickness. The slot runs from the wing's own ±Y edge
+    to the hole, with the nut's flats up and down so it cannot turn.
+  - **The stack through the wing, outside to inside:**
+
+    | Layer | Thickness (mm) |
+    |---|---|
+    | outer web, clamped between plate and nut | 2.0 |
+    | nut slot | 2.6 |
+    | room for the screw's tail | 2.0 |
+    | resin floor | 1.0 |
+    | the 0.2 mm lid gap | 0.2 |
+    | **total = `PLATE_WING_T_MM`** (was 4.0) | **7.8** |
+
+  - **Screw-length rule.** Length under the head = the plate's own thickness at its hole + 4.4
+    to 6.6 mm. The plate's thickness there is not published, so measure it. Use screws chosen
+    by that rule, not necessarily the four Adafruit ships unnamed. A screw that is too long
+    bottoms in the blind bore and cannot reach the lid.
+  - **The tests.** `test_the_lid_lifts_off_with_the_plate_bolted_on` sweeps the seated lid's
+    whole plan footprint upward. It requires that column to miss every nut, and every screw at
+    the longest length the rule allows, and requires all of that hardware to fit the wing.
+    `test_the_plate_holes_are_on_the_published_pattern_and_blind` checks that each bore is
+    open to its tail, closed by its floor, and that each slot is open to the wing's edge.
+- **Service order.** The **lid** comes off with the plate and pack still on: undo the lid's
+  own fastening and lift it straight up. The **plate** comes off with the lid still on, its
+  four screws undone from the plate side. Each nut stays in its slot unless pushed out
+  sideways. Neither job disturbs the other, and changing the plate never re-seats the clamp
   pillar.
 - **The pitch orientation.** The plate fits its rectangular pattern in four rotations, two of
   which put the 66 vertical. So the plate mounts whichever way its own 66 runs. A 90° turn
@@ -1417,7 +1447,7 @@ from the outer face to the nearest opening:
   Sony's own pages refused the fetch (HTTP 403), so Sony is not a source. A search summary
   quoted Sony's own figures inside this envelope.
 - **The keep-clear volume** (`npf_keepout()`). The 96 mm square stands 16 + 60 = 76 mm off the
-  wing, x 55–131, z 16.5–112.5. Its lowest point is **16.5 mm above the chair face**.
+  wing, x 58.8–134.8, z 15.95–111.95. Its lowest point is **15.95 mm above the chair face**.
   `test_npf_plate_is_not_on_the_chair_mounting_face` holds that above z = 0.
   `test_npf_plate_mount_does_not_cover_any_lid_opening` drives every opening's access column
   up through the wing and the keep-clear volume.
@@ -1427,15 +1457,16 @@ from the outer face to the nearest opening:
   face's plane. If the owner's bracket rises up the +X side of the box, this is the first thing
   to check.
 
-The base is now **106 × 96 × 112.5 mm**. That is inside the Form 4B's build volume as a search
+The base is now **109.8 × 96 × 111.95 mm**. That is inside the Form 4B's build volume as a search
 summary of formlabs.com gave it (20.0 × 12.5 × 21.0 cm). The page itself did not render the
 figure, so confirm it before the first print. The base will need supports under the wing's
 outboard face. The lid is 102 × 72 × 17.05 mm including the pillar.
 
 **The mass of an F970 on the box is the owner's open item** (spec §2 non-goals). Up to 348 g
 (a 320 g pack plus the 28 g plate) hangs off one side of a resin box bolted to a primate chair.
-`PLATE_WING_T_MM`'s comment gives a static number only: the wing root bends at 0.64 MPa per g
-vertical and 0.53 MPa per g lateral. That is a sanity check, not a vibration or fatigue claim.
+`PLATE_WING_T_MM`'s comment gives a static number only. At the 7.8 mm wing, the root bends at
+0.18 MPa per g vertical and 0.14 MPa per g normal to the wing (it was 0.64 and 0.53 at the
+first version's 4.0 mm). That is a sanity check, not a vibration or fatigue claim.
 This generator does not design the chair coupling, and nothing here should be read as saying
 the coupling is fine.
 
@@ -1465,9 +1496,10 @@ moves J1 stops the build instead of cutting a hole in the wrong wall.
 
 **The lead's length is a necessary check, not a sufficient one.** The exit point on the plate
 is not published. The four-rotation freedom lets its exit go in the quadrant nearest the
-entry. The worst point of that quadrant, routed square round the wing's edge, is 184.6 mm. Add
-15.8 mm for the saddle, the wall and the housing, and the total is **200.3 mm against 215 mm of
-lead**. That leaves 14.7 mm, which is thin.
+entry. The worst point of that quadrant, routed square round the wing's edge, is 187.8 mm (the
+thicker wing moved the plate out 3.8 mm). Add 15.8 mm for the saddle, the wall and the
+housing, and the total is **203.6 mm against 215 mm of lead**. That leaves 11.4 mm, which is
+thin.
 `test_the_plate_lead_reaches_the_cable_entry` holds the sum. A real lead with a real exit is a
 first-article fit.
 

@@ -316,12 +316,16 @@ def test_the_pack_envelope_is_the_largest_published_np_f970():
     assert bb.size.Z == pytest.approx(PLATE_ENVELOPE_MM, abs=1e-6)
 
 
-def test_the_plate_holes_are_on_the_published_pattern_and_reachable():
-    """Four holes on the 66 x 69 mm pattern Adafruit publishes, through the wing, with the
-    nut side of every one ABOVE the seated lid -- a nut that can only be reached by taking
-    the lid off would make every plate swap a clamp-pillar re-seat."""
+def test_the_plate_holes_are_on_the_published_pattern_and_blind():
+    """Four holes on the 66 x 69 mm pattern Adafruit publishes. Each is OPEN from the wing's
+    outer face to the end of its tail bore -- so the longest screw the length rule allows
+    fits -- and CLOSED behind that by a resin floor, so no screw, however long, can come out
+    of the wing's inner face. Each nut slot is open from its hole to the wing's own edge, so
+    a nut can be slid in with the base finished."""
     from enclosure.gen_enclosure import (
-        PLATE_HOLE_PITCH_MM, PLATE_HOLES, PLATE_SCREW_CLEARANCE_D_MM, PLATE_WASHER_OD_MM,
+        NUT_M3_E_MM, PLATE_ENVELOPE_MM, PLATE_HOLE_PITCH_MM, PLATE_HOLES,
+        PLATE_INNER_FLOOR_MM, PLATE_NUT_SLOT_DEPTH_MM, PLATE_NUT_SLOT_W_MM,
+        PLATE_OUTER_WEB_MM, PLATE_SCREW_CLEARANCE_D_MM, PLATE_SCREW_GRIP_MAX_MM,
         PLATE_WING_T_MM, build_npf_plate_mount,
     )
 
@@ -329,19 +333,60 @@ def test_the_plate_holes_are_on_the_published_pattern_and_reachable():
     zs = sorted({round(z, 6) for _y, z in PLATE_HOLES})
     assert len(PLATE_HOLES) == 4 and len(ys) == 2 and len(zs) == 2
     assert sorted([ys[1] - ys[0], zs[1] - zs[0]]) == sorted(PLATE_HOLE_PITCH_MM)
-    assert zs[0] - PLATE_WASHER_OD_MM / 2 > _lid_top_z(), (
-        "the lowest hole's washer lands on the lid -- its nut is not reachable with the lid on"
-    )
     wing = build_npf_plate_mount()
-    ow = BOARD_OUTLINE_MM[0] + 2 * WALL_MM
+    xb = BOARD_OUTLINE_MM[0] / 2 + WALL_MM + PLATE_WING_T_MM
+
+    def rod(x0, x1, y, z, r):
+        with build123d.BuildPart() as p:
+            with build123d.Locations(build123d.Location(((x0 + x1) / 2, y, z), (0, 90, 0))):
+                build123d.Cylinder(r, x1 - x0)
+        return p.part
+
     for y, z in PLATE_HOLES:
-        with build123d.BuildPart() as rod:
-            with build123d.Locations(build123d.Location(
-                    (ow / 2 + PLATE_WING_T_MM / 2, y, z), (0, 90, 0))):
-                build123d.Cylinder(PLATE_SCREW_CLEARANCE_D_MM / 2 - 0.05,
-                                   PLATE_WING_T_MM + 2.0)
-        assert shape_volume(wing.intersect(rod.part)) == pytest.approx(0.0, abs=1e-6), (
-            f"hole at (y={y}, z={z}) is not open through the wing"
+        bore = rod(xb - PLATE_SCREW_GRIP_MAX_MM + 0.01, xb + 1.0, y, z,
+                   PLATE_SCREW_CLEARANCE_D_MM / 2 - 0.05)
+        assert shape_volume(wing.intersect(bore)) == pytest.approx(0.0, abs=1e-6), (
+            f"hole at (y={y}, z={z}) is not open to the end of its tail bore"
+        )
+        floor = rod(xb - PLATE_SCREW_GRIP_MAX_MM - PLATE_INNER_FLOOR_MM + 0.05,
+                    xb - PLATE_SCREW_GRIP_MAX_MM - 0.05, y, z, 1.0)
+        assert shape_volume(wing.intersect(floor)) == pytest.approx(floor.volume, rel=1e-6), (
+            f"hole at (y={y}, z={z}) has no resin floor -- a long screw comes out inside"
+        )
+        s = 1.0 if y > 0 else -1.0
+        x_in = xb - PLATE_OUTER_WEB_MM
+        lane = _slab(x_in - PLATE_NUT_SLOT_DEPTH_MM + 0.05, x_in - 0.05,
+                     min(y - s * NUT_M3_E_MM / 2, s * (PLATE_ENVELOPE_MM / 2 + 1.0)),
+                     max(y - s * NUT_M3_E_MM / 2, s * (PLATE_ENVELOPE_MM / 2 + 1.0)),
+                     z - PLATE_NUT_SLOT_W_MM / 2 + 0.05, z + PLATE_NUT_SLOT_W_MM / 2 - 0.05)
+        assert shape_volume(wing.intersect(lane)) == pytest.approx(0.0, abs=1e-6), (
+            f"the nut slot at (y={y}, z={z}) is not open from the hole to the wing's edge"
+        )
+
+
+@pytest.mark.committed_board
+def test_the_lid_lifts_off_with_the_plate_bolted_on():
+    """Fix round 1. The first version's nuts and screw tails stood on the wing's inner face,
+    over the lid's +X rim: the lid could not come off until the plate's lower screws did.
+    The seated lid's whole plan footprint, swept straight up from where it sits, must miss
+    every piece of fastener hardware -- the nuts, and every screw at the LONGEST length the
+    length rule allows -- and that hardware must fit the wing it is in."""
+    from enclosure.gen_enclosure import build_npf_plate_mount, plate_fastener_hardware
+
+    w, h = BOARD_OUTLINE_MM
+    ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
+    column = _slab(-ow / 2, ow / 2, -oh / 2, oh / 2, WALL_MM + INNER_H_MM, 1000.0)
+    wing = build_npf_plate_mount()
+    hardware = plate_fastener_hardware()
+    assert len(hardware) == 8
+    for part in hardware:
+        bb = part.bounding_box()
+        assert shape_volume(column.intersect(part)) == pytest.approx(0.0, abs=1e-9), (
+            f"fastener hardware at x {bb.min.X:.2f}..{bb.max.X:.2f} stands in the lid's "
+            f"lift-off column (x <= {ow / 2})"
+        )
+        assert shape_volume(wing.intersect(part)) == pytest.approx(0.0, abs=1e-6), (
+            f"fastener hardware at x {bb.min.X:.2f}..{bb.max.X:.2f} does not fit the wing"
         )
 
 
