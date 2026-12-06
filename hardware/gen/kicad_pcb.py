@@ -27,6 +27,16 @@
 # choice of four layers, the Sig/GND/GND/Sig role assignment and this dielectric split
 # are wl-shook's own (spec Sec.2.3), not part of any back-port. Left for whoever next
 # holds both trees to judge.
+#
+# BACK-PORT, 2026-12-06 (fab-prep Task 2), read from wl-sync @ 85a902b's own
+# hardware/gen/kicad_pcb.py: `four_layer_stackup()` and Board's `stackup` field. Two
+# differences from that revision, both deliberate. (1) four_layer_stackup() gains optional
+# `mask_color`/`silk_color` (empty writes what wl-sync's writes). (2) Board.render() keeps
+# `(general (thickness 1.6))` rather than deriving it from the stack-up (wl-sync's
+# `_stackup_thickness()`), because here that figure is BOARD_THICKNESS_MM's cross-check and
+# the enclosure's pillar length; see render()'s comment. With no `stackup` the file is as
+# before (GENERIC_STACKUP). wl-sync's two-layer path, `copper_layers` and `silk_stroke_min`
+# are not back-ported.
 
 """Reusable helpers for generating KiCad 10 .kicad_pcb files programmatically.
 
@@ -436,6 +446,69 @@ def _escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
+def four_layer_stackup(*, outer_cu: float, inner_cu: float, prepreg: float, core: float,
+                       prepreg_material: str, core_material: str, epsilon_r: float,
+                       loss_tangent: float, mask: float, finish: str,
+                       mask_color: str = "", silk_color: str = "") -> str:
+    """A KiCad `(stackup ...)` block for a symmetric four-layer build: outer copper,
+    prepreg, inner copper, core, inner copper, prepreg, outer copper, with a solder mask of
+    `mask` mm on each side. Thicknesses in mm. The figures are the caller's, and should be
+    the fabricator's own for the build ordered. Indented for Board's (setup ...).
+
+    Back-ported from wl-sync @ 85a902b (hardware/gen/kicad_pcb.py), unchanged except for
+    `mask_color` and `silk_color`, added here (fab-prep Task 2, 2026-12-06): KiCad's own
+    `(color ...)` on the mask and silkscreen layers, which its 3D viewer renders. Empty
+    writes no colour, which is what wl-sync's version writes."""
+    def diel(n, kind, t, mat):
+        return (f'\t\t\t(layer "dielectric {n}" (type "{kind}") (thickness {t:g}) '
+                f'(material "{_escape(mat)}") (epsilon_r {epsilon_r:g}) '
+                f'(loss_tangent {loss_tangent:g}))\n')
+
+    def cu(name, t):
+        return f'\t\t\t(layer "{name}" (type "copper") (thickness {t:g}))\n'
+
+    def col(c):
+        return f' (color "{_escape(c)}")' if c else ""
+    return ("\t\t(stackup\n"
+            f'\t\t\t(layer "F.SilkS" (type "Top Silk Screen"){col(silk_color)})\n'
+            '\t\t\t(layer "F.Paste" (type "Top Solder Paste"))\n'
+            f'\t\t\t(layer "F.Mask" (type "Top Solder Mask"){col(mask_color)} (thickness {mask:g}))\n'
+            + cu("F.Cu", outer_cu) + diel(1, "prepreg", prepreg, prepreg_material)
+            + cu("In1.Cu", inner_cu) + diel(2, "core", core, core_material)
+            + cu("In2.Cu", inner_cu) + diel(3, "prepreg", prepreg, prepreg_material)
+            + cu("B.Cu", outer_cu)
+            + f'\t\t\t(layer "B.Mask" (type "Bottom Solder Mask"){col(mask_color)} (thickness {mask:g}))\n'
+            '\t\t\t(layer "B.Paste" (type "Bottom Solder Paste"))\n'
+            f'\t\t\t(layer "B.SilkS" (type "Bottom Silk Screen"){col(silk_color)})\n'
+            f'\t\t\t(copper_finish "{_escape(finish)}")\n'
+            "\t\t\t(dielectric_constraints no)\n"
+            "\t\t)\n")
+
+
+#: The stack-up Board.render() writes when the caller gives none: the generic FR4 split this
+#: file has written since Phase 3 Task 5 (see render()'s comment). Kept for any caller that
+#: names no fabricator; gen_shook_pcb.py gives JLCPCB's build since fab-prep Task 2.
+GENERIC_STACKUP = (
+    "\t\t(stackup\n"
+    '\t\t\t(layer "F.SilkS" (type "Top Silk Screen"))\n'
+    '\t\t\t(layer "F.Paste" (type "Top Solder Paste"))\n'
+    '\t\t\t(layer "F.Mask" (type "Top Solder Mask") (color "Green") (thickness 0.01))\n'
+    '\t\t\t(layer "F.Cu" (type "copper") (thickness 0.035))\n'
+    '\t\t\t(layer "dielectric 1" (type "prepreg") (thickness 0.2) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))\n'
+    '\t\t\t(layer "In1.Cu" (type "copper") (thickness 0.035))\n'
+    '\t\t\t(layer "dielectric 2" (type "core") (thickness 1.04) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))\n'
+    '\t\t\t(layer "In2.Cu" (type "copper") (thickness 0.035))\n'
+    '\t\t\t(layer "dielectric 3" (type "prepreg") (thickness 0.2) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))\n'
+    '\t\t\t(layer "B.Cu" (type "copper") (thickness 0.035))\n'
+    '\t\t\t(layer "B.Mask" (type "Bottom Solder Mask") (color "Green") (thickness 0.01))\n'
+    '\t\t\t(layer "B.Paste" (type "Bottom Solder Paste"))\n'
+    '\t\t\t(layer "B.SilkS" (type "Bottom Silk Screen"))\n'
+    '\t\t\t(copper_finish "None")\n'
+    "\t\t\t(dielectric_constraints no)\n"
+    "\t\t)\n"
+)
+
+
 @dataclass
 class Board:
     """Accumulates the pieces of a .kicad_pcb file as it's built."""
@@ -444,6 +517,10 @@ class Board:
     width: float
     height: float
     sch_filename: str = ""
+    # The fabricator's build, from four_layer_stackup() (back-ported from wl-sync @ 85a902b).
+    # Empty writes GENERIC_STACKUP, the generic split this file wrote before fab-prep Task 2.
+    # Unlike wl-sync's copy, (general (thickness ...)) is NOT derived from it: see render().
+    stackup: str = ""
 
     def __post_init__(self):
         self.footprints_text: list[str] = []
@@ -797,6 +874,20 @@ class Board:
         # dielectric rather than inventing new per-layer values. If a real fab's stock 4-layer
         # stackup is chosen later and it disagrees with 1.6mm or this split, update both this
         # comment and wl_shook/geometry.py's BOARD_THICKNESS_MM together.
+        #
+        # UPDATE, fab-prep Task 2 (2026-12-06): the generic split above is now only the
+        # default (GENERIC_STACKUP), written when the caller gives no `stackup`.
+        # gen_shook_pcb.py gives JLCPCB's build, JLC041611-7628 (its STACKUP, with the
+        # source): copper 0.035 / prepreg 0.203 / copper 0.030 / core 1.03 / copper 0.030 /
+        # prepreg 0.203 / copper 0.035, so the INNER copper is 0.030mm finished, not the
+        # 0.035mm stated above. `(general (thickness 1.6))` is deliberately kept at 1.6, the
+        # thickness ORDERED (the owner's decision, fab-prep design) and the figure
+        # BOARD_THICKNESS_MM and the enclosure use, rather than derived from the stack-up as
+        # wl-sync's copy does: JLCPCB's layers sum to 1.566 pressed, 1.596 with two
+        # 0.01524mm masks, and JLCPCB's tolerance on a 1.6mm board is +/-10%. pcbnew keeps
+        # the two apart -- measured 2026-12-06: a board whose stack-up summed to 1.59 and whose
+        # general thickness was 1.6, loaded and saved by pcbnew 10.0.5, kept (thickness 1.6).
+        stackup = self.stackup or GENERIC_STACKUP
         net_lines = "\n".join(
             f'\t(net {code} "{_escape(name)}")'
             for name, code in sorted(self.net_codes.items(), key=lambda kv: kv[1])
@@ -835,24 +926,7 @@ class Board:
 \t\t(33 "B.Fab" user)
 \t)
 \t(setup
-\t\t(stackup
-\t\t\t(layer "F.SilkS" (type "Top Silk Screen"))
-\t\t\t(layer "F.Paste" (type "Top Solder Paste"))
-\t\t\t(layer "F.Mask" (type "Top Solder Mask") (color "Green") (thickness 0.01))
-\t\t\t(layer "F.Cu" (type "copper") (thickness 0.035))
-\t\t\t(layer "dielectric 1" (type "prepreg") (thickness 0.2) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
-\t\t\t(layer "In1.Cu" (type "copper") (thickness 0.035))
-\t\t\t(layer "dielectric 2" (type "core") (thickness 1.04) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
-\t\t\t(layer "In2.Cu" (type "copper") (thickness 0.035))
-\t\t\t(layer "dielectric 3" (type "prepreg") (thickness 0.2) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
-\t\t\t(layer "B.Cu" (type "copper") (thickness 0.035))
-\t\t\t(layer "B.Mask" (type "Bottom Solder Mask") (color "Green") (thickness 0.01))
-\t\t\t(layer "B.Paste" (type "Bottom Solder Paste"))
-\t\t\t(layer "B.SilkS" (type "Bottom Silk Screen"))
-\t\t\t(copper_finish "None")
-\t\t\t(dielectric_constraints no)
-\t\t)
-\t\t(pad_to_mask_clearance 0)
+{stackup}\t\t(pad_to_mask_clearance 0)
 \t\t(allow_soldermask_bridges_in_footprints no)
 \t\t(tenting front back)
 \t)

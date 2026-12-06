@@ -117,6 +117,7 @@ from kicad_pcb import (  # noqa: E402
     _split_children,
     Board,
     extract_footprint,
+    four_layer_stackup,
     footprint_courtyard,
     footprint_pads,
     place_point,
@@ -134,6 +135,47 @@ OUT = Path(__file__).resolve().parent.parent / "shook"
 PCB_PATH = OUT / "shook.kicad_pcb"
 
 W, H = BOARD_OUTLINE_MM
+
+# ===========================================================================
+# The stack-up (fab-prep Task 2, 2026-12-06). The owner's decisions (fab-prep design,
+# docs/superpowers/specs/2026-12-06-wl-shook-fab-prep-design.md): JLCPCB and PCBWay quoted,
+# 1.6 mm, 1 oz copper on all four layers, ENIG, black solder mask, white silkscreen. The
+# figures are JLCPCB's build (PCBWay's is not recorded here); they are JLCPCB's own
+# build for that order, JLC041611-7628, the one its stack-up choice offers as "No
+# requirement" (the default) for 4 layers, 1.6 mm, outer 1 oz, inner 1 oz: top copper 0.035,
+# 7628 prepreg 0.203, inner copper 0.030, core 1.03 ("1.1mm 1/1OZ with copper"), inner
+# copper 0.030, 7628 prepreg 0.203, bottom copper 0.035; pressed thickness 1.566 mm. Source:
+# the impedance-template service behind JLCPCB's impedance calculator and stack-up picker,
+#   POST https://cart.jlcpcb.com/api/overseas-shop-cart/v1/shoppingCart/
+#        getImpedanceTemplateSettings
+#   {"stencilLayer":4,"stencilPly":1.6,"cuprumThickness":1,"insideCuprumThickness":1}
+# fetched by wl-sync on 2026-12-05 (its hardware/breakout/fab/README.md section 3; the file
+# last touched at wl-sync 85a902b) and copied here unchanged:
+# hardware/shook/fab/sources/jlc-stackup-4L-1.6mm-1oz-1oz-2026-12-05.json.
+# tests/test_fab_stackup.py reads the layers from that file, not from the literals below.
+#
+# The inner copper is 0.030 mm finished, not the 35 um the generic stack-up this replaces
+# gave. Checked 2026-12-06 (fab-prep Task 2 report): no figure in this repository was
+# computed from the inner copper's thickness. The inner layers carry the two AGND planes and
+# no track (spec 2026-08-17 Sec.5.1); routing.md's plane figures are areas and polygon
+# counts, which a thickness does not change; the 0.4 mm power width is a choice, not an
+# IPC-2221 figure, and on the outer layers, whose copper stays 0.035 mm.
+#
+# epsilon_r 4.4 is JLCPCB's figure for 7628 prepreg ("7628 Prepreg 4.4",
+# jlcpcb.com/capabilities/pcb-capabilities, read 2026-12-06); it publishes none for the core,
+# and 4.4 is used for it too, as wl-sync does. The mask is 0.6 mil (0.01524 mm) on copper
+# ("Copper-surface soldermask thickness | 0.6 mil", jlcpcb.com/help/article/
+# User-Guide-to-the-JLCPCB-Impedance-Calculator, read 2026-12-06, "for reference only").
+# Nothing on this board is impedance-controlled, so the dielectric figures are recorded, not
+# relied on. loss_tangent 0.02 is KiCad's own FR4 figure. The board's (general (thickness))
+# stays the ordered 1.6 mm (kicad_pcb.Board.render(), and BOARD_THICKNESS_MM).
+# ===========================================================================
+STACKUP = four_layer_stackup(
+    outer_cu=0.035, inner_cu=0.030, prepreg=0.203, core=1.03,
+    prepreg_material="FR4 7628 (JLC041611-7628)", core_material="FR4 core (JLC041611-7628)",
+    epsilon_r=4.4, loss_tangent=0.02, mask=0.01524, finish="ENIG",
+    mask_color="Black", silk_color="White")
+
 MOUNTING_HOLE_FP = ("MountingHole", "MountingHole_2.2mm_M2")  # no pad/net -- this
 # design is deliberately floating (single AGND pour, no chassis bond -- spec Sec.5.3,
 # floorplan.md), and bonding a mounting hole to AGND would reintroduce exactly the
@@ -918,7 +960,8 @@ def main() -> int:
         "netlist -- a part is in a sheet generator but not in this file's placement list"
     )
 
-    b = Board(project="shook", width=W, height=H, sch_filename="shook.kicad_sch")
+    b = Board(project="shook", width=W, height=H, sch_filename="shook.kicad_sch",
+              stackup=STACKUP)
 
     def lay(ref: str, x: float, y: float, rot: float = 0) -> None:
         """Place `ref` at (x, y), rot=0 (see module docstring, "PLACEMENT STRATEGY" --
