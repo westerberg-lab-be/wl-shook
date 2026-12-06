@@ -65,3 +65,11 @@ def test_hold_after_a_short_knock_out_is_still_at_least_a_second():
 
 def test_nominal_hold_after_a_fifteen_second_swap_is_two_seconds():
     assert abs(B.t_hold_s("nom", absence_s=15.0) - 2.0) <= 0.2
+
+
+def test_the_gnd_clamp_keeps_ltc4412_gate_inside_its_absolute_maximum():
+    """SW1 OFF: GATE sits at PACK_ID and the controller's GND is clamped one Schottky drop
+    above it, so GATE - GND >= -VF. 4412hvfs: GATE -0.3 V min, referenced to GND. At 25 C
+    (the datasheet tabulates no cold VF maximum)."""
+    assert B.gnd_clamp_current_max_a() >= B.V_PACK_MAX / B.PACK_BLEED_R
+    assert -B.gnd_clamp_vf_max_v() > B.LTC4412_GATE_MIN_V

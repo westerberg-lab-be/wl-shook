@@ -903,8 +903,8 @@ def main() -> int:
     #
     # Each IC's own passives travel with it as a Cluster, so the packer cannot scatter them:
     # the LDO (ESR resistor and output cap at OUT, input cap and feedback divider at IN/FB),
-    # the ideal diode (P-FET with its controller and gate resistor, then the BSS138 return
-    # and the bleed that returns through it), the pack entry (TVS, then the ferrite and entry
+    # the ideal diode (P-FET with its controller and gate resistor, then the BSS138 return,
+    # the bleed that returns through it and the GND_SW clamp), the pack entry (TVS, then the ferrite and entry
     # cap, then the sense divider), and the reference with its two caps.
     ldo_cluster = ic_side_cluster(
         footprints, pw["u_ldo"],
@@ -917,7 +917,7 @@ def main() -> int:
     u_id, q_id, r_gs, q_gate = pw["ideal_diode"]
     r_sense_hi, r_sense_lo, r_bleed = pw["pack_sense_r"]
     id_cluster = ic_side_cluster(footprints, q_id, left_cols=[],
-                                 right_cols=[[u_id, r_gs], [q_gate, r_bleed]])
+                                 right_cols=[[u_id, r_gs], [q_gate, r_bleed], pw["gnd_clamp"]])
     entry_cluster = ic_side_cluster(footprints, pw["tvs"], left_cols=[],
                                     right_cols=[[pw["ferrite"], pw["entry_c"]],
                                                 [r_sense_hi, r_sense_lo]])

@@ -23,6 +23,9 @@ The chain, net by net (every net local to this sheet except VBAT, AGND and PACK_
             BSS138 whose gate is VBAT -- i.e. only while SW1 is ON. While OFF the controller
             draws nothing (BSS138 IDSS bounds it) and the P-FET's body diode still charges the
             bank from a seated pack: expected, and budgeted (npf_budget.PARTS["ideal_diode"]).
+            A BAT54T1G (anode GND_SW, cathode PACK_ID) holds GND_SW within one Schottky drop
+            of PACK_ID while OFF, so the controller's GATE never sits more than 0.3 V below
+            its own GND (4412hvfs Absolute Maximum Ratings; npf_budget.PARTS["gnd_clamp"]).
   VHOLD     behind the 4.7 ohm PNP300 inrush resistor: the holdover bank, four DGH105Q2R7
             1 F cells in series (BANK_3/BANK_2/BANK_1 the taps), balanced by an ALD810025
             SAB array. Upstream of SW1, so OFF disconnects the load and a pack swap with SW1
@@ -97,6 +100,7 @@ X_ENTRY_C = GRID(140)
 X_SENSE = GRID(180)          # pack-sense divider, stacked
 X_BLEED = GRID(220)          # PACK_F bleed into GND_SW
 X_QGATE, Y_QGATE = GRID(220), GRID(60)   # BSS138 returning GND_SW to AGND
+X_CLAMP = GRID(270)          # BAT54T1G holding GND_SW within a Schottky drop of PACK_ID
 # Ideal diode and inrush, row 2.
 Y_ID = GRID(110)
 X_U_ID = GRID(40)            # LTC4412HV
@@ -199,7 +203,8 @@ def _place_pack_entry(sch, refs):
         footprint=B.PARTS["tvs"].footprint,
         # Hidden BOM parameters: the TVS is chosen on standoff (above 8.4 V) and clamp (under
         # the LP2951's 30 V absolute maximum), not on its part number alone.
-        extra_props=_part_props("tvs", V_standoff="11V", V_clamp_max="18.2V"),
+        extra_props=_part_props("tvs", V_standoff=f"{B.TVS_V_STANDOFF_V:g}V",
+                                V_clamp_max=f"{B.TVS_V_CLAMP_MAX_V:g}V"),
     )
 
     # --- ferrite --------------------------------------------------------------------------
@@ -208,7 +213,7 @@ def _place_pack_entry(sch, refs):
         footprint=B.PARTS["ferrite"].footprint,
         # Chosen on its impedance FLOOR (220 ohm -25 % = 165 ohm, over the 100 ohm the
         # spec asks for) and it carries the whole inrush peak, so both limits go on the BOM.
-        extra_props=_part_props("ferrite", Z_min="165R@100MHz",
+        extra_props=_part_props("ferrite", Z_min=f"{B.FERRITE_Z_MIN_OHM:g}ohm@100MHz",
                                 I_rated_min=f"{B.inrush_peak_a():.2f}A"),
     )
 
@@ -259,6 +264,17 @@ def _place_pack_entry(sch, refs):
     _label_pins(sch, X_QGATE, Y_QGATE, pins, {"1": "VBAT", "2": "AGND", "3": "GND_SW"})
     refs["ideal_diode"] = [u_id, q_id, r_gs, q_gate]
 
+    # GND_SW clamp: anode GND_SW, cathode PACK_ID (Device:D_Schottky 1 K, 2 A; D_SOD-123 pad 1
+    # is the cathode band). With SW1 OFF the bleed lifts GND_SW toward PACK_F while GATE sits
+    # at PACK_ID, a body-diode drop below it -- past the LTC4412HV's GATE -0.3 V absolute
+    # maximum (4412hvfs, referenced to GND). The clamp bounds GATE - GND to -VF, VF <=
+    # npf_budget.gnd_clamp_vf_max_v() (0.245 V at the 116 uA worst case). npf_budget.PARTS
+    # ["gnd_clamp"] has the derivation.
+    refs["gnd_clamp"] = [two_pin(
+        sch, "Device", "D_Schottky", "D", "BAT54T1G", X_CLAMP, Y_QGATE, "PACK_ID", "GND_SW",
+        footprint=B.PARTS["gnd_clamp"].footprint, extra_props=_part_props("gnd_clamp"),
+    )]
+
     # --- inrush ---------------------------------------------------------------------------
     refs["inrush"] = [two_pin(
         sch, "Device", "R", "R", f"{B.INRUSH_R_OHM:g}", X_INRUSH, Y_ID, "PACK_ID", "VHOLD",
@@ -275,10 +291,12 @@ def _place_pack_entry(sch, refs):
             X_BANK0 + i * SAT_DX, Y_BANK, nodes[i], nodes[i + 1],
             footprint=B.PARTS["bank_cell"].footprint,
             # Hidden BOM parameters (spec §5.3): rating, DC ESR and leakage are what the
-            # hold time, the series-voltage margin and the OFF drain were derived from.
+            # hold time, the series-voltage margin and the OFF drain were derived from. The
+            # rating goes in Voltage, the column every other capacitor's rating is in, not in
+            # a second column of its own.
             extra_props=_part_props(
-                "bank_cell", V_rated=f"{B.BANK_CELL_V_RATED:g}V",
-                ESR_max=f"{B.BANK_CELL_ESR_OHM:.3f}", I_leak_max=f"{B.BANK_CELL_LEAKAGE_UA:g}uA",
+                "bank_cell", Voltage=f"{B.BANK_CELL_V_RATED:g}V",
+                ESR_max=f"{B.BANK_CELL_ESR_OHM:g}ohm", I_leak_max=f"{B.BANK_CELL_LEAKAGE_UA:g}uA",
                 Tolerance="-10/+30%"),
         ))
 
@@ -526,7 +544,11 @@ def _place_annotations(sch):
         "SW1 OFF: the LTC4412HV's GND/CTL and the PACK_F bleed return to AGND only through",
         "the BSS138, whose gate is VBAT, so with SW1 OFF they draw nothing. The 1.50M",
         "gate-source R holds the P-FET off, and its body diode still charges the bank from",
-        "a seated pack -- expected. OFF drain, part by part (npf_budget.OFF_DRAIN_UA):",
+        "a seated pack -- expected. The BAT54T1G holds GND_SW within one Schottky drop of",
+        f"PACK_ID, so GATE stays above the LTC4412HV's GND: GATE abs max {B.LTC4412_GATE_MIN_V:g} V",
+        f"vs GND (4412hvfs); clamp VF <= {B.gnd_clamp_vf_max_v():.3f} V at "
+        f"{B.gnd_clamp_current_max_a() * 1e6:.0f} uA (BAT54T1/D, 25 C).",
+        "OFF drain, part by part (npf_budget.OFF_DRAIN_UA):",
         f"{B.off_drain_ua():.1f} uA against the spec's {B.OFF_DRAIN_LIMIT_UA:g} uA.",
     ]
     lines_inrush = [

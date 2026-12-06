@@ -92,6 +92,23 @@ PARTS: dict[str, Part] = {
         "power_gate", "BSS138", "onsemi", "Package_TO_SOT_SMD:SOT-23",
         "onsemi BSS138/D Rev. 7 (April 2024), Electrical Characteristics: BVDSS 50 V min; "
         "IDSS 0.5 uA max @ VDS 50 V, 25 C; VGS(th) 0.8/1.3/1.5 V @ 1 mA."),
+    # GND_SW clamp (Task 2 fix round 1, 2026-12-06). With SW1 OFF the BSS138 is off, the PACK_F
+    # bleed pulls GND_SW -- the LTC4412HV's GND -- up toward PACK_F, while its GATE sits at
+    # PACK_ID through the 1.50 M gate-source resistor: a body-diode drop BELOW its own GND.
+    # 4412hvfs Absolute Maximum Ratings: GATE -0.3 V min, "All voltages are referenced to GND".
+    # A body-diode drop (0.4-1 V) violates that. This Schottky, anode GND_SW and cathode PACK_ID,
+    # holds GND_SW within one Schottky drop of PACK_ID; nothing in the unpowered controller can
+    # pull GATE below its own GND, and the 1.50 M pulls it to PACK_ID, so GATE - GND >= -VF.
+    # VF is bounded at gnd_clamp_current_max_a() by gnd_clamp_vf_max_v(), below 0.3 V.
+    # Its current flows pack -> bleed -> clamp -> bank: charging, not OFF drain. While ON it is
+    # reverse-biased by the bank (<= 8.4 V, IR 2 uA max @ 25 V): a load on the bank only.
+    # The cathode is on PACK_ID, not on the gate: a clamp on GATE would be the "external
+    # opposing leakage" 4412hvfs warns its few-uA IG(SRC) pull-up cannot overcome.
+    "gnd_clamp": Part(
+        "gnd_clamp", "BAT54T1G", "onsemi", "Diode_SMD:D_SOD-123",
+        "onsemi BAT54T1/D Rev. 12 (November 2024), Electrical Characteristics (TA 25 C): VF 0.24 V "
+        "max @ IF 0.1 mA, 0.32 V max @ 1.0 mA, 0.40 V max @ 10 mA; IR 2.0 uA max @ VR 25 V; "
+        "V(BR)R 30 V min. SOD-123, pin 1 cathode."),
     # Inrush element: a plain resistor. Charging any capacitor from a voltage source dissipates
     # 1/2 C V^2 in the path whatever the mechanism, so the job is to bound the PEAK and to have a
     # part rated to absorb that energy. 4.7 ohm +/-5 % bounds a 0 V bank to 8.4/4.465 = 1.88 A
@@ -371,6 +388,32 @@ PACK_REF_R_FB = 4.22e6
 # Bleed so PACK_F falls promptly once the pack is gone, returned through `power_gate` (draws
 # only while SW1 is ON, so it is not OFF drain).
 PACK_BLEED_R = 100e3
+
+# The LTC4412HV's GATE limit and the GND_SW clamp that keeps it (PARTS["gnd_clamp"]).
+LTC4412_GATE_MIN_V = -0.3      # 4412hvfs Absolute Maximum Ratings, GATE, referenced to GND.
+LTC4412_IQ_MAX_A = 32e-6       # 4412hvfs IQFH 32 uA max @ 36 V (larger than at 8.4 V).
+GND_CLAMP_VF_POINTS = ((0.1e-3, 0.24), (1.0e-3, 0.32))   # BAT54T1G VF max, (IF A, VF V), 25 C.
+
+
+def gnd_clamp_current_max_a() -> float:
+    """Worst clamp current, SW1 OFF: a pack seated onto an empty bank. The bleed carries the
+    whole pack voltage (PACK_ID ~ 0) and the controller, now powered between PACK_F and a GND one
+    Schottky drop above the bank, adds its quiescent. It falls as the bank charges."""
+    return V_PACK_MAX / PACK_BLEED_R + LTC4412_IQ_MAX_A
+
+
+def gnd_clamp_vf_max_v() -> float:
+    """VF max at gnd_clamp_current_max_a(), log-interpolated between the datasheet's 0.1 mA and
+    1 mA maxima (25 C; the datasheet tabulates no cold maximum)."""
+    (i0, v0), (i1, v1) = GND_CLAMP_VF_POINTS
+    i = gnd_clamp_current_max_a()
+    return v0 + (v1 - v0) * math.log10(i / i0) / math.log10(i1 / i0)
+
+
+# Hidden BOM limits the entry parts are chosen on (PARTS["tvs"], PARTS["ferrite"]).
+TVS_V_STANDOFF_V = 11.0        # SMAJ11A VRWM.
+TVS_V_CLAMP_MAX_V = 18.2       # SMAJ11A VC @ IPP 22.0 A (10/1000 us).
+FERRITE_Z_MIN_OHM = 165.0      # BLM18KG221SN1: 220 ohm -25 % at 100 MHz.
 ENTRY_C_F = 1.0e-6
 ENTRY_C_TOL = 0.10
 # Current that can hold PACK_F up after the pack leaves: the LTC4412HV's VIN-pin leakage when

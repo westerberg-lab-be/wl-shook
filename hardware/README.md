@@ -350,11 +350,17 @@ kicad-cli pcb export drill -o hardware/shook/fab/ hardware/shook/shook.kicad_pcb
 #       current rating (its return winding carries the full ~500mA charge current).
 #       tests/test_bom.py asserts those properties exist on the SCHEMATIC; without these
 #       two fields the artifact a purchaser actually reads carried no limit at all.
-# The command below is the one that produced the committed shook-bom.csv (eleven columns).
+#   (6) NP-F power (2026-12-06) added parts chosen on parameters the eleven columns did not
+#       carry: the holdover cells on DC ESR and leakage (the hold time and the OFF drain are
+#       derived from them; their 2.7 V rating goes in Voltage), the entry TVS on standoff
+#       and clamp voltage, the entry ferrite on its impedance floor. ESR_max, I_leak_max,
+#       V_standoff, V_clamp_max and Z_min carry them; tests/test_bom.py reads them back out
+#       of the CSV and compares them to hardware/gen/npf_budget.py.
+# The command below is the one that produced the committed shook-bom.csv (sixteen columns).
 # Re-run it after ANY schematic regeneration; do not reach for a shorter form.
 kicad-cli sch export bom \
-  --fields "Reference,Value,Tolerance,Voltage,Dielectric,DCR_max,I_rated_min,Footprint,MPN,Manufacturer,QUANTITY" \
-  --labels "Reference,Value,Tolerance,Voltage,Dielectric,DCR_max,I_rated_min,Footprint,MPN,Manufacturer,Qty" \
+  --fields "Reference,Value,Tolerance,Voltage,Dielectric,DCR_max,I_rated_min,ESR_max,I_leak_max,V_standoff,V_clamp_max,Z_min,Footprint,MPN,Manufacturer,QUANTITY" \
+  --labels "Reference,Value,Tolerance,Voltage,Dielectric,DCR_max,I_rated_min,ESR_max,I_leak_max,V_standoff,V_clamp_max,Z_min,Footprint,MPN,Manufacturer,Qty" \
   --group-by Value,Footprint \
   -o hardware/shook/shook-bom.csv hardware/shook/shook.kicad_sch
 ```

@@ -2,144 +2,9 @@
 	(version 20260306)
 	(generator "eeschema")
 	(generator_version "10.0")
-	(uuid "a42bceae-5751-48aa-9554-969b58be8c27")
+	(uuid "1e5649e0-7152-4670-939a-e533230aca2a")
 	(paper "A3")
 	(lib_symbols)
-	(sheet
-		(at 20.32 20.32)
-		(size 76.2 38.1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(stroke
-			(width 0.1524)
-			(type solid)
-		)
-		(fill
-			(color 0 0 0 0)
-		)
-		(uuid "193b531f-ca17-4a70-a241-23bca926e3b4")
-		(property "Sheetname" "power"
-			(at 20.32 19.05 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Sheetfile" "sheets/power.kicad_sch"
-			(at 20.32 59.69 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(instances
-			(project "shook"
-				(path "/a42bceae-5751-48aa-9554-969b58be8c27"
-					(page "2")
-				)
-			)
-		)
-	)
-	(sheet
-		(at 109.22 20.32)
-		(size 76.2 38.1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(stroke
-			(width 0.1524)
-			(type solid)
-		)
-		(fill
-			(color 0 0 0 0)
-		)
-		(uuid "2206b468-20a2-4bfe-933d-1ae8ce24d5d7")
-		(property "Sheetname" "frontend"
-			(at 109.22 19.05 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Sheetfile" "sheets/frontend.kicad_sch"
-			(at 109.22 59.69 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(instances
-			(project "shook"
-				(path "/a42bceae-5751-48aa-9554-969b58be8c27"
-					(page "3")
-				)
-			)
-		)
-	)
-	(sheet
-		(at 198.12 20.32)
-		(size 76.2 38.1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(stroke
-			(width 0.1524)
-			(type solid)
-		)
-		(fill
-			(color 0 0 0 0)
-		)
-		(uuid "8b27094f-38cb-4889-a93e-18ed1bf6f5be")
-		(property "Sheetname" "detector"
-			(at 198.12 19.05 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Sheetfile" "sheets/detector.kicad_sch"
-			(at 198.12 59.69 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(instances
-			(project "shook"
-				(path "/a42bceae-5751-48aa-9554-969b58be8c27"
-					(page "4")
-				)
-			)
-		)
-	)
 	(sheet
 		(at 287.02 20.32)
 		(size 76.2 38.1)
@@ -154,7 +19,7 @@
 		(fill
 			(color 0 0 0 0)
 		)
-		(uuid "a063216a-eb25-4aca-bd39-37612b322583")
+		(uuid "0dee255d-d729-4f49-9a94-388c85a9d22b")
 		(property "Sheetname" "indicators"
 			(at 287.02 19.05 0)
 			(show_name no)
@@ -179,8 +44,143 @@
 		)
 		(instances
 			(project "shook"
-				(path "/a42bceae-5751-48aa-9554-969b58be8c27"
+				(path "/1e5649e0-7152-4670-939a-e533230aca2a"
 					(page "5")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 109.22 20.32)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "1da35e8b-bdfc-4b23-bb09-754c5e2ca9de")
+		(property "Sheetname" "frontend"
+			(at 109.22 19.05 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "sheets/frontend.kicad_sch"
+			(at 109.22 59.69 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "shook"
+				(path "/1e5649e0-7152-4670-939a-e533230aca2a"
+					(page "3")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 198.12 20.32)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "4b556774-f3eb-4367-9926-624a52cf45a9")
+		(property "Sheetname" "detector"
+			(at 198.12 19.05 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "sheets/detector.kicad_sch"
+			(at 198.12 59.69 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "shook"
+				(path "/1e5649e0-7152-4670-939a-e533230aca2a"
+					(page "4")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 20.32 20.32)
+		(size 76.2 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "c6a8e7fe-c1fe-4e83-87ec-57f93fd330f2")
+		(property "Sheetname" "power"
+			(at 20.32 19.05 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "sheets/power.kicad_sch"
+			(at 20.32 59.69 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "shook"
+				(path "/1e5649e0-7152-4670-939a-e533230aca2a"
+					(page "2")
 				)
 			)
 		)

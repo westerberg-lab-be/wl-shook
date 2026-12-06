@@ -51,6 +51,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from hardware.gen.check_shook_netlist import (  # noqa: E402
+    _NODE_RE,
     parse_component_fields,
     parse_component_values,
     parse_netlist,
@@ -957,7 +958,9 @@ REMOVED_NETS = {"VBUS", "VBUS_F", "VBUS_RTN", "VBUS_CHG", "VBUS_DET", "CHG_STAT"
 #: The pack-side chain, upstream of SW1. PACK_ID is the ideal diode's output (its P-FET's
 #: source and the controller's SENSE pin); ID_GATE is that FET's gate.
 UPSTREAM_NETS = {"PACK_RAW", "PACK_F", "VHOLD"}
-_CHAIN_NETS = {"PACK_RAW", "PACK_F", "PACK_ID", "ID_GATE", "VHOLD", "VBAT"}
+#: The series chain from the pack to the bank. VBAT is NOT on it: VBAT is downstream of SW1,
+#: so a part bridging any of these to VBAT is a path the open switch does not interrupt.
+_CHAIN_NETS = {"PACK_RAW", "PACK_F", "PACK_ID", "ID_GATE", "VHOLD"}
 
 
 def _mpn_refs(fields: dict, mpn: str) -> list[str]:
@@ -1081,29 +1084,94 @@ def test_ldo_runs_straight_from_vbat():
     assert pads[ldo[0]]["8"] == "VBAT", f"{ldo[0]} IN is on {pads[ldo[0]]['8']!r}, not VBAT"
 
 
-#: Resistors carry no MPN, so they are mapped to their OFF-drain role by what they reach:
-#: the pack-sense divider by its tap, the bleed by the switched return it sinks into.
-_RESISTOR_ROLE_BY_NET = {"PACK_SENSE": "pack_sense", "GND_SW": "power_gate"}
+def _pin_functions(path=None) -> dict[tuple[str, str], str]:
+    """{(ref, pin): pin name} from the netlist's own `(pinfunction "NAME_PIN")`, so a pad is
+    identified by what it IS (G, S, D, A, K, GND, CTL) rather than by a pin number that
+    depends on which stock symbol drew the part."""
+    out = {}
+    for ref, pin, pinfunction, _pintype in _NODE_RE.findall(Path(path or NETLIST).read_text()):
+        name = (pinfunction or "").rsplit("_", 1)[0]
+        out[(ref, pin)] = name
+    return out
 
 
-def test_every_part_upstream_of_the_switch_is_in_the_off_drain_budget():
-    """Spec §4.2: the OFF drain (pack seated, SW1 OFF) is budgeted part by part in
-    npf_budget.OFF_DRAIN_UA. Every part with a pad on PACK_RAW, PACK_F or VHOLD must map
-    to a role in that budget, so a part added later cannot drain the pack unaccounted.
+def _pad_named(pads: dict, pinfn: dict, ref: str, name: str) -> list[str]:
+    """Nets of every pad of `ref` whose pin name is `name`."""
+    return [net for pin, net in pads[ref].items() if pinfn.get((ref, pin)) == name]
 
-    Exempt, and why:
-      - capacitors other than the bank cells: no DC path (their insulation is counted as
-        `entry_c` where it matters, the one ceramic across the full pack voltage);
-      - series elements -- parts whose every pad is on the chain itself (ferrite, P-FET,
-        inrush resistor, gate-source resistor): current through them lands on a downstream
-        node whose own drain is counted, so they cannot drain the pack to ground;
-      - the pack connector: it is the source's own terminal.
+
+def _gated_controller_return(pads: dict, fields: dict, pinfn: dict) -> dict:
+    """What makes npf_budget.OFF_DRAIN_UA["ideal_diode"] = 0.0 true, asserted from the netlist.
+
+    The LTC4412HV draws 19-32 uA whenever it is powered. It is budgeted at zero OFF drain
+    because its GND and CTL do not reach AGND while SW1 is OFF. That holds only if, on the
+    controller's GND net:
+      - GND and CTL share that net, and the net is not AGND;
+      - the ONLY path to AGND is an N-FET with its drain there, source on AGND and gate on
+        VBAT (downstream of SW1, so it is off while SW1 is OFF);
+      - every resistor on it has its other end on PACK_F (the bleed: returned through the
+        FET, so it too draws only while ON);
+      - the only other part is the GND clamp Schottky, anode on that net and cathode on
+        PACK_ID: current through it charges the bank, it is not a path to ground.
+    Anything else on the net fails. Parts are resolved by MPN and pin NAME, never by designator.
+    Returns {"net", "gate_fet", "bleed", "clamp"}.
     """
+    ctl = _one_by_mpn(fields, "ideal_diode")
+    gnd = _pad_named(pads, pinfn, ctl, "GND")
+    ctl_pin = _pad_named(pads, pinfn, ctl, "CTL")
+    assert len(gnd) == 1 and len(ctl_pin) == 1, f"{ctl}: GND {gnd}, CTL {ctl_pin}"
+    net = gnd[0]
+    assert ctl_pin[0] == net, f"{ctl}: CTL is on {ctl_pin[0]!r}, not its own GND net {net!r}"
+    assert net != "AGND", (
+        f"{ctl}'s GND is AGND itself: its 19-32 uA quiescent then drains the pack with SW1 OFF, "
+        f"and npf_budget.OFF_DRAIN_UA['ideal_diode'] = 0.0 is false"
+    )
+    gate_fets, bleed, clamp, other = [], [], [], []
+    for ref in sorted(r for r, bp in pads.items() if r != ctl and net in bp.values()):
+        prefix = ref.rstrip("0123456789")
+        nets = set(pads[ref].values())
+        if prefix == "Q":
+            g = _pad_named(pads, pinfn, ref, "G")
+            s = _pad_named(pads, pinfn, ref, "S")
+            d = _pad_named(pads, pinfn, ref, "D")
+            if g == ["VBAT"] and set(s) == {"AGND"} and set(d) == {net}:
+                gate_fets.append(ref)
+                continue
+        elif prefix == "R" and nets - {net} == {"PACK_F"}:
+            bleed.append(ref)
+            continue
+        elif prefix == "D" and _pad_named(pads, pinfn, ref, "A") == [net] \
+                and _pad_named(pads, pinfn, ref, "K") == ["PACK_ID"]:
+            clamp.append(ref)
+            continue
+        other.append(f"{ref} {pads[ref]}")
+    assert not other, (
+        f"parts on {ctl}'s GND net {net!r} that are not the VBAT-gated return, a PACK_F bleed "
+        f"or the PACK_ID clamp -- each is a path the open switch may not interrupt: {other}"
+    )
+    assert len(gate_fets) == 1, (
+        f"{net!r} must reach AGND through exactly one N-FET gated from VBAT, found {gate_fets}"
+    )
+    assert len(clamp) == 1 and fields[clamp[0]].get("MPN") == npf_budget.PARTS["gnd_clamp"].mpn, (
+        f"{net!r} needs the {npf_budget.PARTS['gnd_clamp'].mpn} clamp to PACK_ID (the GATE "
+        f"-0.3 V absolute maximum while SW1 is OFF), found {clamp}"
+    )
+    return {"net": net, "gate_fet": gate_fets[0], "bleed": set(bleed), "clamp": clamp[0]}
+
+
+def test_the_ideal_diode_controller_returns_to_agnd_only_through_the_vbat_gated_fet():
+    """Pins the gating OFF_DRAIN_UA["ideal_diode"] = 0.0 and the bleed's budget rest on;
+    `_gated_controller_return` has the rules."""
     _ensure_netlist()
-    pads, fields = parse_netlist(NETLIST), parse_component_fields(NETLIST)
+    _gated_controller_return(parse_netlist(NETLIST), parse_component_fields(NETLIST),
+                             _pin_functions())
+
+
+def _off_drain_unbudgeted(pads: dict, fields: dict, pinfn: dict) -> list[str]:
+    """The body of the OFF-drain test, separate so a mutated netlist can be fed to it."""
+    gated = _gated_controller_return(pads, fields, pinfn)
     role_by_mpn = {p.mpn: role for role, p in npf_budget.PARTS.items()}
     bank_mpn = npf_budget.PARTS["bank_cell"].mpn
-
     unbudgeted = []
     for ref, by_pad in sorted(pads.items()):
         on = set(by_pad.values())
@@ -1118,18 +1186,48 @@ def test_every_part_upstream_of_the_switch_is_in_the_off_drain_budget():
         if on <= _CHAIN_NETS:
             continue
         if prefix == "R" and not mpn:
-            roles = {_RESISTOR_ROLE_BY_NET[n] for n in on if n in _RESISTOR_ROLE_BY_NET}
-            role = roles.pop() if len(roles) == 1 else None
+            # Resistors carry no MPN. Mapped by what they are, not by a net name: the
+            # pack-sense divider by its tap; the bleed only if _gated_controller_return
+            # proved it returns through the VBAT-gated FET.
+            if "PACK_SENSE" in on:
+                role = "pack_sense"
+            elif ref in gated["bleed"]:
+                role = "power_gate"
+            else:
+                role = None
         else:
             role = role_by_mpn.get(mpn)
         if role not in npf_budget.OFF_DRAIN_UA:
             unbudgeted.append(f"{ref} (MPN {mpn!r}, role {role!r}, nets {sorted(on)})")
+    return unbudgeted
+
+
+def test_every_part_upstream_of_the_switch_is_in_the_off_drain_budget():
+    """Spec §4.2: the OFF drain (pack seated, SW1 OFF) is budgeted part by part in
+    npf_budget.OFF_DRAIN_UA. Every part with a pad on PACK_RAW, PACK_F or VHOLD must map
+    to a role in that budget, so a part added later cannot drain the pack unaccounted.
+
+    Exempt, and why:
+      - capacitors other than the bank cells: no DC path (their insulation is counted as
+        `entry_c` where it matters, the one ceramic across the full pack voltage);
+      - series elements -- parts whose every pad is on the pack-to-bank chain (ferrite,
+        P-FET, inrush resistor, gate-source resistor): current through them lands on a
+        downstream node whose own drain is counted. VBAT is not on that chain: a part
+        bridging the chain to VBAT is not exempt. SW1 itself is not exempt either -- it is
+        budgeted, as `sw1` (its open-contact insulation);
+      - the pack connector: it is the source's own terminal.
+    The LTC4412HV's 0.0 and the bleed's mapping to `power_gate` hold only because
+    `_gated_controller_return` passes first.
+    """
+    _ensure_netlist()
+    unbudgeted = _off_drain_unbudgeted(parse_netlist(NETLIST), parse_component_fields(NETLIST),
+                                       _pin_functions())
     assert not unbudgeted, "parts upstream of SW1 outside the OFF-drain budget:\n  " + "\n  ".join(unbudgeted)
 
 
 #: NON_SWITCHING lists ICs. Its own comment exempts these roles: "Discrete FETs, passives
 #: and the SAB array are not listed: they have no internal circuitry that could switch."
-_DISCRETE_ROLES = {"ideal_diode_fet", "power_gate", "bank_balance"}
+_DISCRETE_ROLES = {"ideal_diode_fet", "power_gate", "bank_balance", "gnd_clamp"}
 
 
 def _power_sheet_refs() -> set[str]:
