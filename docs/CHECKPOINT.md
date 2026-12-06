@@ -20,7 +20,7 @@ What follows is only what a fresh session needs in order to act.
 | | 1226 segments, 3805 mm of track, 471 vias, two `AGND` plane zones. `F.Cu` 2040 mm (54%) / `B.Cu` 1765 mm (46%); the inner planes carry no track length **by design** — they are poured, not routed |
 | | **How `RMSIN_Y` closed — read this before blaming the router next time.** Task 9 left it open (`U8.2` ↔ `C29.2`) and called it congestion, on four probes including "all 89 nets route alone on an empty board". The congestion was real but it was *caused by placement*: the shelf packer laid the LTC1966 input coupling caps out in schematic order, so they drifted 0.6 / 5.5 / 10.4 mm right of their own `IN1` pins (X/Y/Z), and the Y input — on the walled-in left side of a 0.65 mm-pitch MSOP — had to cross the whole cluster. `gen_shook_pcb.py`'s `_rms_caps_by_pin()` puts each cap in the slot nearest its pin (now 0.6 / 1.4 / 2.1 mm), the board routes completely on the second attempt, and `tests/test_placement.py::test_each_rms_converters_input_cap_sits_under_its_own_input_pin` guards the alignment. "Routes alone on an empty board" rules out a router bug; it does not rule out a placement that makes a route needlessly hard |
 | Enclosure | base + lid + battery hatch; all penetrations cut. Every penetration now resolves by **footprint library id with an asserted instance count**, never by designator (Phase 3 Task 8b) |
-| Tests | **145 passing**, 0 xfailed, 0 skipped |
+| Tests | **148 passing**, 0 xfailed, 0 skipped |
 
 Plan tasks 1–10, 11 (Steps 3, 3b, 4), 12, 12b, 12c and 15 are complete, and as of 2026-09-12 so is
 the Phase 2 EMC/shielding plan (`docs/superpowers/plans/2026-09-12-wl-shook-phase2-emc-shielding.md`,
@@ -52,16 +52,22 @@ board/schematic agreement test and the anti-pad clearance fix. It found three th
   pour net, so its SMD pads reach ground only through the filled planes. Corrected in
   `hardware/README.md`, the `render_ground_planes()` and `net_order()` docstrings, and the plan's
   Task 6 (dated correction note).
-- **Regeneration reproduces the geometry but not the file.** A full re-route + fill gives
-  identical segments, vias, placements and fill polygons, but ~70k non-UUID text lines differ —
-  most likely `fill_zones.py`'s pcbnew re-save reordering the file. The plan's "every diff line a
-  UUID" bar is not met, and without it a board change cannot be reviewed with `git diff`.
+- **Regeneration reproduced the geometry but not the file.** ~70k non-UUID lines differed
+  between two regenerations of unchanged geometry. **CLOSED 2026-12-06.** Cause: every run
+  minted random UUIDs, and pcbnew's re-save (in `fill_zones.py`) writes footprints in UUID
+  order and tracks by net, then UUID — so random UUIDs shuffled the file. `kicad_pcb.uid(key)`
+  now derives each board UUID from a content key (a footprint by reference, a track by its
+  net/layer/coordinates). Measured: two independent full regenerations — place, route, fill,
+  fill — are **byte-identical**, which is stronger than the plan's "every diff line a UUID".
+  Guarded by `test_placement_is_byte_reproducible`, `test_router_copper_uuids_are_derived_from_the_copper`
+  and `test_every_uuid_on_the_committed_board_is_unique`. The commit that introduced it
+  re-keys every UUID once, so its board diff is large; from then on a board diff is real.
 
 Then, in order:
 
-0. **Make the board file order deterministic** before Task 11. (`RMSIN_Y`, the other half of
-   this step, is closed.) "0 unconnected" stays a gate on Task 11, checked by DRC on the
-   **filled** board — re-check it after any regeneration.
+0. ~~Close `RMSIN_Y` and make the board file deterministic~~ — both done 2026-12-06. "0
+   unconnected" stays a gate on Task 11, checked by DRC on the **filled** board — re-check it
+   after any regeneration.
 1. **Task 10 — retire the island stitcher.** The evidence it needs is already measured and sitting
    in `hardware/shook/routing.md` under *"Ground planes as filled"*: **one filled polygon per
    plane**, 5679.6 mm² each. There is nothing to stitch on this stackup, and

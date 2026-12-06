@@ -302,7 +302,11 @@ kicad-cli sch erc --exit-code-violations -o hardware/shook/erc.rpt hardware/shoo
 ```
 
 Each `gen_*.py` above is deterministic and idempotent (safe to re-run after any edit to the
-generator itself) but is NOT idempotent across a `kicad-cli sch upgrade` in between: upgrade
+generator itself). **The board is byte-reproducible end to end** — place, route, fill, fill
+writes the same file every time — because `kicad_pcb.uid(key)` keys each board UUID on content;
+pcbnew sorts by UUID on save, so random UUIDs used to reshuffle the file on every run. (The
+schematic side still mints random UUIDs in `kicad_sch.uid()`; that was not changed.) The
+schematic generators are NOT idempotent across a `kicad-cli sch upgrade` in between: upgrade
 rewrites the file in place (bumping its version string, reformatting some whitespace, and
 re-ordering sibling `(sheet ...)` blocks arbitrarily) — re-running `gen_shook.py` after upgrading
 overwrites that rewrite with fresh generator output again, which is fine, just not a no-op diff.

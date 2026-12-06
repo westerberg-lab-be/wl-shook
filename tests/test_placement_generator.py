@@ -479,3 +479,26 @@ def test_the_board_declares_four_copper_layers(generated):
         f"copper layer ordinals {ordinals} do not match KiCad 10.0.5's own numbering "
         f"-- see this test's docstring for how that numbering was established"
     )
+
+
+def test_placement_is_byte_reproducible(generated, tmp_path):
+    """Two runs of the placement generator write the SAME FILE, not merely the same geometry.
+
+    The plan's "Done when" asks that a regeneration diff be nothing but UUIDs; the Task 9
+    review found ~70k non-UUID lines instead. Cause: every run minted fresh random UUIDs,
+    and pcbnew (`fill_zones.py`'s re-save) writes footprints in UUID order and tracks by
+    net then UUID -- so random UUIDs shuffled the whole file on every regeneration and no
+    board change could be reviewed with `git diff`. `kicad_pcb.uid(key)` now derives each
+    UUID from a stable content key, which fixes both the UUIDs and the order they sort in.
+    """
+    mp = pytest.MonkeyPatch()
+    pcb = tmp_path / "shook.kicad_pcb"
+    try:
+        mp.setattr(gen, "OUT", tmp_path)
+        mp.setattr(gen, "PCB_PATH", pcb)
+        assert gen.PCB_PATH.resolve() != COMMITTED_BOARD.resolve()
+        assert gen.main() == 0
+    finally:
+        mp.undo()
+    second = pcb.read_text()
+    assert second == generated["text"], "two placement runs wrote different files"

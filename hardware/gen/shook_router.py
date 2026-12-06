@@ -1170,7 +1170,7 @@ def render_segments(segments, net_codes) -> str:
             f"\t\t(width {_f(width)})\n"
             f'\t\t(layer "{LAYER_NAME[layer]}")\n'
             f"\t\t(net {net_codes[net]})\n"
-            f'\t\t(uuid "{uid()}")\n'
+            f'\t\t(uuid "{uid(f"seg:{net}:{layer}:{_f(width)}:{_f(x1)}:{_f(y1)}:{_f(x2)}:{_f(y2)}")}")\n'
             f"\t)"
         )
     return "\n".join(out)
@@ -1186,7 +1186,7 @@ def render_vias(vias, net_codes) -> str:
             f"\t\t(drill {_f(VIA_DRILL)})\n"
             f'\t\t(layers "F.Cu" "B.Cu")\n'
             f"\t\t(net {net_codes[net]})\n"
-            f'\t\t(uuid "{uid()}")\n'
+            f'\t\t(uuid "{uid(f"via:{net}:{_f(x)}:{_f(y)}")}")\n'
             f"\t)"
         )
     return "\n".join(out)
@@ -1232,7 +1232,7 @@ def render_ground_planes(width, height, net_codes, net="AGND") -> str:
             f"\t\t(net {net_codes[net]})\n"
             f'\t\t(net_name "{net}")\n'
             f'\t\t(layers "{layer}")\n'
-            f'\t\t(uuid "{uid()}")\n'
+            f'\t\t(uuid "{uid(f"zone:{net}:{layer}")}")\n'
             f'\t\t(name "AGND pour ({layer})")\n'
             f"\t\t(hatch edge 0.5)\n"
             f"\t\t(connect_pads\n\t\t\t(clearance {_f(CLEARANCE)})\n\t\t)\n"

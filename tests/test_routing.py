@@ -933,3 +933,27 @@ def test_the_committed_board_carries_its_copper_at_the_top_level(board):
         "upgrade a board between placement and routing."
     )
     assert not re.search(r"^\t\t\(zone\b", board, re.M), "a zone is nested inside a footprint"
+
+
+def test_router_copper_uuids_are_derived_from_the_copper():
+    """Same copper in, same UUIDs out; different copper, different UUIDs. See
+    test_placement_generator.py::test_placement_is_byte_reproducible for why this matters
+    (pcbnew sorts tracks by UUID within a net, so a random UUID reorders the file)."""
+    from hardware.gen.shook_router import render_segments, render_vias, render_ground_planes
+    codes = {"A": 1, "B": 2, "AGND": 3}
+    segs = [(1.0, 2.0, 3.0, 2.0, 0, 0.2, "A"), (1.0, 2.0, 3.0, 2.0, 1, 0.2, "A"),
+            (1.0, 2.0, 3.0, 2.0, 0, 0.2, "B")]
+    vias = [(5.0, 5.0, "A"), (6.0, 5.0, "A")]
+    assert render_segments(segs, codes) == render_segments(segs, codes)
+    assert render_vias(vias, codes) == render_vias(vias, codes)
+    assert render_ground_planes(96.0, 66.0, codes) == render_ground_planes(96.0, 66.0, codes)
+    uu = re.findall(r'\(uuid "([^"]+)"\)', render_segments(segs, codes) + render_vias(vias, codes))
+    assert len(uu) == len(set(uu)) == 5, uu
+
+
+def test_every_uuid_on_the_committed_board_is_unique():
+    """Content-keyed UUIDs collide if two items share a key. KiCad tolerates a duplicate
+    KIID silently in places, so this is checked on the real file rather than trusted."""
+    uu = re.findall(r'\(uuid "([^"]+)"\)', BOARD.read_text())
+    dup = sorted({u for u in uu if uu.count(u) > 1}) if len(uu) != len(set(uu)) else []
+    assert not dup, f"{len(dup)} duplicated UUIDs on the board, e.g. {dup[:3]}"

@@ -126,8 +126,29 @@ FPROOT = Path("/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints")
 LOCAL_FPROOT = Path(__file__).resolve().parent.parent / "lib"
 
 
-def uid() -> str:
-    return str(uuid.uuid4())
+#: Namespace for content-keyed board UUIDs. Fixed forever: changing it re-keys every item on
+#: the board, which is exactly the whole-file churn `uid(key)` exists to prevent.
+_UUID_NS = uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/jakewesterberg/wl-shook/kicad_pcb")
+
+
+def uid(key: str | None = None) -> str:
+    """A UUID for one board item -- derived from `key` when one is given, random otherwise.
+
+    WHY KEYED. pcbnew re-saves a board with footprints in UUID order and tracks grouped by
+    net, then in UUID order (measured on this board after `fill_zones.py`). With random
+    UUIDs every regeneration therefore shuffled the whole file: a full re-route of
+    unchanged geometry differed from the committed board in ~70k non-UUID lines, and no
+    board change could be reviewed with `git diff` (Phase 3 Task 9 review). A uuid5 of a
+    stable content key fixes the UUID and the position it sorts to. The key names the ITEM
+    (a footprint by reference, a track by its own net/layer/coordinates), not a counter, so
+    adding one part does not re-key every part after it.
+
+    Keys must be unique per board; tests/test_routing.py::
+    test_every_uuid_on_the_committed_board_is_unique checks the written file.
+    """
+    if key is None:
+        return str(uuid.uuid4())
+    return str(uuid.uuid5(_UUID_NS, key))
 
 
 def _fmt(v: float) -> str:
@@ -515,6 +536,13 @@ class Board:
 
         kept: list[str] = []
         seen_pads: set[str] = set()
+        # Pads and graphics inside one footprint, keyed by reference + position in the
+        # library footprint's own child order (stable: it is the library file's order). A
+        # counter is safe HERE, unlike board-wide, because it is scoped to one reference.
+        _child_n = iter(range(10**6))
+
+        def child_uid() -> str:
+            return uid(f"fp:{ref}:child:{next(_child_n)}")
         for child in children:
             tag = _child_tag(child)
             if tag in _DROP_TAGS:
@@ -528,14 +556,14 @@ class Board:
                 self.pad_positions.setdefault((ref, num), []).append(
                     place_point(x, y, rot, lx, ly)
                 )
-                fields = f'\n\t\t(uuid "{uid()}")'
+                fields = f'\n\t\t(uuid "{child_uid()}")'
                 if num in pad_nets:
                     net_name = pad_nets[num]
                     code = self.net_code(net_name)
                     fields = f'\n\t\t(net {code} "{_escape(net_name)}")' + fields
                 child = _inject_before_close(child, fields)
             elif tag in _UUID_TAGS:
-                child = _inject_before_close(child, f'\n\t\t(uuid "{uid()}")')
+                child = _inject_before_close(child, f'\n\t\t(uuid "{child_uid()}")')
             assert not (rot and tag in _UNROTATABLE_TAGS), (
                 f"{lib_id}: contains a `{tag}`, whose orientation this generator does not "
                 f"know how to transform, and {ref} is placed at rot={rot}. Place it "
@@ -569,7 +597,7 @@ class Board:
         )
 
         self.ref_positions[ref] = (x, y, rot)
-        fp_uuid = uid()
+        fp_uuid = uid(f"fp:{ref}")
         at = f"{x} {y}" if rot == 0 else f"{x} {y} {rot}"
         # Every property is a text element, so its `at` angle is absolute too (module
         # docstring, constraint 6): pcbnew writes the footprint's own rotation on all four,
@@ -579,28 +607,28 @@ class Board:
             f'\t\t(property "Reference" "{ref}"\n'
             f'\t\t\t(at {ref_x} {ref_y} {prot})\n'
             f'\t\t\t(layer "F.SilkS")\n'
-            f'\t\t\t(uuid "{uid()}")\n'
+            f'\t\t\t(uuid "{uid(f"fp:{ref}:prop:Reference")}")\n'
             f'\t\t\t(effects (font (size 0.8 0.8) (thickness 0.13)))\n'
             f'\t\t)\n'
             f'\t\t(property "Value" "{_escape(value)}"\n'
             f'\t\t\t(at 0 0 {prot})\n'
             f'\t\t\t(layer "F.Fab")\n'
             f'\t\t\t(hide yes)\n'
-            f'\t\t\t(uuid "{uid()}")\n'
+            f'\t\t\t(uuid "{uid(f"fp:{ref}:prop:Value")}")\n'
             f'\t\t\t(effects (font (size 0.9 0.9) (thickness 0.15)))\n'
             f'\t\t)\n'
             f'\t\t(property "Datasheet" ""\n'
             f'\t\t\t(at 0 0 {prot})\n'
             f'\t\t\t(layer "F.Fab")\n'
             f'\t\t\t(hide yes)\n'
-            f'\t\t\t(uuid "{uid()}")\n'
+            f'\t\t\t(uuid "{uid(f"fp:{ref}:prop:Datasheet")}")\n'
             f'\t\t\t(effects (font (size 1 1) (thickness 0.15)))\n'
             f'\t\t)\n'
             f'\t\t(property "Description" ""\n'
             f'\t\t\t(at 0 0 {prot})\n'
             f'\t\t\t(layer "F.Fab")\n'
             f'\t\t\t(hide yes)\n'
-            f'\t\t\t(uuid "{uid()}")\n'
+            f'\t\t\t(uuid "{uid(f"fp:{ref}:prop:Description")}")\n'
             f'\t\t\t(effects (font (size 1 1) (thickness 0.15)))\n'
             f'\t\t)'
         )
@@ -669,7 +697,7 @@ class Board:
             f'\t\t(stroke (width 0.15) (type default))\n'
             f'\t\t(fill none)\n'
             f'\t\t(layer "Edge.Cuts")\n'
-            f'\t\t(uuid "{uid()}")\n'
+            f'\t\t(uuid "{uid(f"edge:{x1}:{y1}:{x2}:{y2}")}")\n'
             f'\t)'
         )
 
@@ -689,7 +717,7 @@ class Board:
             f'\t\t(net 0)\n'
             f'\t\t(net_name "")\n'
             f'\t\t(layers {layers_txt})\n'
-            f'\t\t(uuid "{uid()}")\n'
+            f'\t\t(uuid "{uid(f"keepout:{name}")}")\n'
             f'\t\t(name "{_escape(name)}")\n'
             f'\t\t(hatch edge 0.5)\n'
             f'\t\t(connect_pads (clearance 0))\n'
@@ -718,7 +746,7 @@ class Board:
             f'\t(gr_text "{_escape(contents)}"\n'
             f'\t\t(at {x} {y} 0)\n'
             f'\t\t(layer "{layer}")\n'
-            f'\t\t(uuid "{uid()}")\n'
+            f'\t\t(uuid "{uid(f"text:{layer}:{x}:{y}:{contents}")}")\n'
             f'\t\t(effects (font (size {size} {size}) (thickness {size * 0.15:.3f})))\n'
             f'\t)'
         )
