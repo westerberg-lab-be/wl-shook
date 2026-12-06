@@ -1092,7 +1092,7 @@ that constant, so all of it was re-derived. Not scaled — re-derived.
 ### Why the height moved
 
 30.0 was never written down as a decision, but the arithmetic is exact: `7.6` (board top) +
-`11.6` (`D10`, the tallest part) + `~10` (a pouch cell) = `29.2`. It was sized for a cell
+`11.6` (`D11`, the tallest part — `D10` before the Phase 3 regeneration) + `~10` (a pouch cell) = `29.2`. It was sized for a cell
 lying **on the board**, which was forced by the cavity being exactly the board's own
 96 × 66 footprint — there was nowhere else to put one. That arrangement is also what left
 every top-actuated control 17–21 mm below the lid.
@@ -1103,7 +1103,7 @@ set by what actually lives in the cavity:
 | | Reaches | Clearance at 21.5 |
 |---|---|---|
 | Protected 18650 lying on the floor | 18.50 | 3.00 |
-| `D10`, tallest board component | 19.20 | 2.30 |
+| `D11`, tallest board component | 19.20 | 2.30 |
 | `J3` BNC, tip of the barrel | **21.30** | **0.20** |
 
 The BNC binds, and only just. It must **not** be given more room: a plug cannot reach a
@@ -1498,7 +1498,7 @@ interlock: plugging the cable in bonds ground through the VBUS return whether or
 flows, defeating the floating-supply premise `wl-sync` §5.3 depends on, and §5.3's charge-inhibit
 switch stops *charging* but not that galvanic path. Its three stated mitigations are a recessed
 connector with a sealing plug, an unmissable USB-CONNECTED indicator, and a `wl-works` checklist
-line. `D10` is the indicator; the checklist is `wl-works`'s; **this is the third**, and it was
+line. `D11` is the indicator; the checklist is `wl-works`'s; **this is the third**, and it was
 tracked in no plan task and no generator until this month. A flush hole would have satisfied "the
 USB-C cutout" and silently dropped a third of the mitigation.
 
@@ -1564,14 +1564,14 @@ the board.
 | Part | Height above board | Source |
 |---|---|---|
 | `J3` vertical BNC | **13.70mm** | TE `C-1478204` Rev C: 18.2 overall − 4.5 pin protrusion, sharing one extension line |
-| `D10` LED 5mm THT | **11.60mm** | measured, `LED_D5.0mm.step` |
+| `D11` LED 5mm THT | **11.60mm** | measured, `LED_D5.0mm.step` |
 | `C15`–`C20` box film | **9.00mm** | measured, `C_Rect_L7.2mm_W4.5mm_P5.00mm_...step` |
 | `SW1` slide switch | **5.50mm** | measured, `SW_CK_JS202011CQN_DPDT_Straight.step` |
 | `SW2` tactile 6mm | **4.30mm** | measured, `SW_PUSH_6mm.step` |
 | `J2` USB-C horizontal | **3.26mm** | measured, `USB_C_Receptacle_GCT_...step` |
 
 The below-lid-underside and below-lid-outer-face figures used to be tabulated here too. They are
-not, any more: for the four of these six with a lid penetration — `J3`, `D10`, `SW1`, `SW2` — they
+not, any more: for the four of these six with a lid penetration — `J3`, `D11`, `SW1`, `SW2` — they
 only ever duplicated "Sizing the lid openings," above, and a second, hand-kept copy of a number
 derived from `INNER_H_MM` is exactly how the ones that were here went stale. That table carries
 the current figures, computed at `INNER_H_MM = 21.5`. `C15`–`C20` and `J2` are not in it because

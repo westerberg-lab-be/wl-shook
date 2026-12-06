@@ -1,4 +1,4 @@
-# wl-shook — handoff, 2026-09-13
+# wl-shook — handoff, 2026-12-06
 
 **Read this first, then `hardware/README.md` for how to run things.** Branch `main` (renamed from
 `feat/wl-shook-v1` on 2026-08-18 — older commit messages and notes still use the old name).
@@ -16,7 +16,7 @@ What follows is only what a fresh session needs in order to act.
 |---|---|
 | Schematic | 4 sheets, ERC **0/0** |
 | BOM | 65 data rows (66 lines with header), 142 components, Tolerance/Voltage/Dielectric columns populated — **not locked**: Phase 2 (2026-09-12) added 13 parts across 4 sheets; was "locked — 56 lines, 129 components" through Phase 1 |
-| Board | **4 layers as of Phase 3 Task 9 (2026-09-13)** — `F.Cu` signal / `In1.Cu` ground / `In2.Cu` ground / `B.Cu` signal. Regenerated from the netlist, so it now carries all 142 components (146 footprints, including the four mounting holes). **88 of 89 nets, 1 unconnected item, 0 blocking DRC.** |
+| Board | **4 layers as of Phase 3 Task 9 (2026-09-13)** — `F.Cu` signal / `In1.Cu` ground / `In2.Cu` ground / `B.Cu` signal. Regenerated from the netlist, so it now carries all 142 components (146 footprints, including the four mounting holes). **88 of 89 nets, 1 unconnected item — and that one item BLOCKS fab.** The other 48 DRC findings (silkscreen overlaps, and the deliberate `H1`/`U5` coincidence) are accepted with reasons in `routing.md`; the unconnected `RMSIN_Y` is not. (Until the Task 9 review this row said "0 blocking DRC" — it counted violations only and left the open connection out — `routing.md` has always said **Blocking: 1**.) |
 | | 1221 segments, 3706 mm of track, 474 vias, two `AGND` plane zones. `F.Cu` 1998 mm (54%) / `B.Cu` 1709 mm (46%); the inner planes carry no track length **by design** — they are poured, not routed |
 | | The one unrouted connection is `RMSIN_Y` (`U8.2` ↔ `C29.2`), in the densest part of the detector region. It is congestion, not a router ceiling — established by four probes, the decisive one being that **all 89 nets route alone on an empty board**, which was false in both incidents this file records below as ceilings-that-were-bugs |
 | Enclosure | base + lid + battery hatch; all penetrations cut. Every penetration now resolves by **footprint library id with an asserted instance count**, never by designator (Phase 3 Task 8b) |
@@ -40,25 +40,41 @@ Design record (renders, decisions, rulings, open gates):
 
 ## Do this next
 
-**Phase 3 Task 9 is implemented but NOT yet reviewed.** That is the single most important
-thing on this page. Commits `bd7347e`, `f60a889`, `aef9309`, `ecc06ff` on branch
-`phase3-4layer-board` regenerated the board, fixed the router's clearance model and recorded two
-measurements — the suite is green and the tree is clean, but no reviewer has looked at any of it.
-**Dispatch the Task 9 review before Task 10.** Every other task in this phase went through one,
-and three of them caught real defects in work that reported itself finished.
+**Phase 3 Task 9 was reviewed on 2026-12-06** (commits `bd7347e`..`442f31f`). Verdict: *ready
+for Task 10, with fixes before Task 11.* It verified the board against every count this page
+states, reproduced the committed copper by full regeneration, and mutation-tested both the
+board/schematic agreement test and the anti-pad clearance fix. It found three things that matter:
+
+- **`RMSIN_Y` is open and the plan's bar is "0 unconnected".** The Phase 1 board had 0, so this
+  is a regression, not a carried gap. It must close — through the generator, never by hand —
+  before Task 11. A board ordered today has the Y-axis RMS converter's input open.
+- **The docs claimed the plane fills were optional for connectivity.** They are not: `AGND` is a
+  pour net, so its SMD pads reach ground only through the filled planes. Corrected in
+  `hardware/README.md`, the `render_ground_planes()` and `net_order()` docstrings, and the plan's
+  Task 6 (dated correction note).
+- **Regeneration reproduces the geometry but not the file.** A full re-route + fill gives
+  identical segments, vias, placements and fill polygons, but ~70k non-UUID text lines differ —
+  most likely `fill_zones.py`'s pcbnew re-save reordering the file. The plan's "every diff line a
+  UUID" bar is not met, and without it a board change cannot be reviewed with `git diff`.
 
 Then, in order:
 
+0. **Close `RMSIN_Y`, and make the file order deterministic.** Both before Task 11; the first is
+   a hard gate on it. "0 unconnected" is checked by DRC on the **filled** board.
 1. **Task 10 — retire the island stitcher.** The evidence it needs is already measured and sitting
    in `hardware/shook/routing.md` under *"Ground planes as filled"*: **one filled polygon per
-   plane**, 5672.9 mm² each. There is nothing to stitch on this stackup, and
+   plane**, 5677.8 mm² each. There is nothing to stitch on this stackup, and
    `stitch_ground_islands.py` is worse than redundant here — its `filled_islands()` discards the
    captured layer, so on a two-zone board it pools both planes and calls the smaller one a
    fragment of the larger. Task 9 left the file untouched on purpose; it is Task 10's.
    `repair_pour_islands()` is the same question inside the router and now has a **measured**
    answer rather than an argued one — see design-review row 16 and `## 11` below.
-2. **Task 11 — fab outputs.** `hardware/shook/fab/` still does not exist. Read the
-   superseded-not-skipped note further down before generating anything.
+2. **Task 11 — fab outputs.** `hardware/shook/fab/` still does not exist. **Gate: DRC on the
+   filled board reports 0 unconnected.** Read the superseded-not-skipped note further down before
+   generating anything. The review also found the board footprints carry none of the schematic's
+   MPN/Tolerance/Voltage fields (KiCad's parity check lists 114) and that `TP1`/`TP2`'s
+   exclude-from-BOM flag differs between board and schematic — both matter to position and BOM
+   files generated from the board.
 3. **The final whole-branch review**, then `superpowers:finishing-a-development-branch`.
 
 **Carried, not blocking, for whoever does the next documentation pass:**
@@ -235,7 +251,7 @@ layer tracks cut the `B.Cu` pour into 8 islands, and a ground via left on a 10 m
 **On four layers the premise is void, and it was measured rather than argued.** `In1.Cu` and
 `In2.Cu` are poured and never routed, so nothing can cut them; a through via reaches both planes
 the instant it exists, and `B.Cu` copper has no planar adjacency to inner-plane copper. Measured on
-the regenerated board: **one filled polygon per plane**, 5672.9 mm² each (`routing.md`,
+the regenerated board: **one filled polygon per plane**, 5677.8 mm² each (`routing.md`,
 *"Ground planes as filled"*; asserted every run by
 `test_each_ground_plane_filled_as_exactly_one_polygon`). The same parser pointed at the Phase 1
 board still reports **7** polygons, which is what makes that "1" a measurement and not a parser
@@ -278,9 +294,9 @@ load the board; they belong in `shook.kicad_pro`. And `min_clearance` there is a
 clearance DRC applies between nets — that comes from the net class.
 
 **`INNER_H_MM` = 21.5 is not a free number.** Three things bound it at once: the 18650 in its floor
-bay (18.5 + clearance), `D10` (19.20 above the cavity floor — `D10` is the board's and
-`enclosure/gen_enclosure.py`'s own designator for the THT `WP7113ID` USB-CONNECTED indicator; the
-schematic/BOM call this same part `D11`, see the `D1` note above), and `J3`'s barrel tip (21.30, i.e.
+bay (18.5 + clearance), `D11` (19.20 above the cavity floor — the THT `WP7113ID` USB-CONNECTED
+indicator; until the Phase 3 regeneration the board called it `D10` while the schematic called
+it `D11`, and since then both say `D11`), and `J3`'s barrel tip (21.30, i.e.
 0.20 below the lid). Raising it "to give the BNC room" does not work — a plug cannot reach a barrel
 that ends flush with a lid at *any* cavity height — and it costs battery and board clearance. The
 clamp pillar's entire buckling chain derives from it (`enclosure/README.md`, "Task 12d"), and note

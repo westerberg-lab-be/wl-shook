@@ -8,9 +8,9 @@ handful of connections unrouted, concentrated in the dense detector region. What
 is electrically correct, and `hardware/shook/routing.md` -- regenerated from the finished board
 and an actual DRC report -- is where that is established. **This docstring deliberately states
 no counts.** It used to say "about three quarters of the nets" and "DRC reports zero clearance
-violations, zero shorts and zero dangling vias": the first drifted (Phase 3 routes 87 of 89
-nets, 304 of 306 connections) and the second is a DRC result asserted by a file that never ran
-DRC. Read the report, not this paragraph.
+violations, zero shorts and zero dangling vias": the first drifted, and so did the exact
+count that replaced it here in Phase 3 -- wrong within a day of being written -- and the second
+is a DRC result asserted by a file that never ran DRC. Read the report, not this paragraph.
 
 "Two-layer" in the title is about the SEARCH SPACE and is correct on a four-layer board: spec
 Sec.5.1 keeps `F.Cu`/`B.Cu` as the only routed layers, and `In1.Cu`/`In2.Cu` are solid ground
@@ -1209,12 +1209,16 @@ def render_ground_planes(width, height, net_codes, net="AGND") -> str:
     **Emitted UNFILLED, same as the 2-layer board's single pour.** KiCad computes fill
     polygons when the board is opened (or on `Edit > Fill All Zones`), and this generator
     does not attempt to reproduce that computation -- a hand-rolled polygon boolean is
-    exactly the kind of thing that silently produces slightly-wrong copper. That is safe
-    here for one specific reason, and it is worth being explicit about it: **every net on
-    this board, AGND included, is routed with real tracks**, so board connectivity does not
-    depend on either pour existing at all. The planes are shielding and return-path
-    improvement on top of a board that is already complete without them. A DRC run on the
-    unfilled board therefore checks the real connectivity.
+    exactly the kind of thing that silently produces slightly-wrong copper.
+
+    **That makes the fill MANDATORY, not optional: on this board the planes ARE AGND's
+    connectivity.** AGND is in `POUR_NETS`, so it is not routed with tracks: each SMD ground
+    pad gets a short stub and a via (`drop_to_pour()`), and through-hole ground pads reach
+    the planes directly. Without a filled plane those pads connect to nothing. (An earlier
+    version of this docstring said every net "AGND included" was tracked and the board was
+    complete without the pours; that was never true of this router, and believing it would
+    plot gerbers with every SMD ground pad open.) `fill_zones.py` fills both planes with
+    KiCad's own filler, and DRC is only meaningful on the filled board.
     """
     m = EDGE_MARGIN
     pts = [(m, m), (width - m, m), (width - m, height - m), (m, height - m)]
@@ -1336,9 +1340,10 @@ def net_order(pads_by_net: dict[str, list[Pad]], priority: frozenset = frozenset
        as their placement allows. This is the only ordering choice made for an electrical
        reason rather than a packing one.
     2. **Power next.** Widest tracks, so they are the hardest to fit; giving them an
-       uncongested board is the standard heuristic. AGND is deliberately routed here too
-       rather than left to the pour -- see `render_ground_planes()` for why connectivity must
-       not depend on a zone this generator does not fill.
+       uncongested board is the standard heuristic. AGND is NOT in this order: it is a
+       `POUR_NETS` net, given stub-and-via drops to the planes before any signal is routed
+       (see `_route_once`), so its connectivity is the filled planes -- see
+       `render_ground_planes()`.
     3. **Everything else shortest-first.** A short net that fails is usually a real
        obstruction; a long net that fails is usually just late. Doing the short ones first
        leaves the long ones the most freedom.

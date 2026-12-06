@@ -594,8 +594,10 @@ Ordered so the expensive-to-reverse checks come before the work that depends on 
 7. **Fill the planes, check each plane filled as ONE region, fill again, then DRC.** On two
    layers a pour is not a plane — bottom-layer tracks cut it into islands, and a ground via on an
    island is an open circuit the pour hides, so a repair pass belongs between the fills. On four
-   layers with poured inner planes that cannot happen, and the repair pass should be *removed*
-   rather than left running (see §7's scope note). Either way the **check** is the step that
+   layers with poured, never-routed inner planes no *track* can cut them, so on this board it did
+   not happen — but it is not impossible: anti-pads around a dense via field can merge into a
+   slot that splits a plane. The repair pass should still be *removed* rather than left running
+   (see §7's scope note), because the per-plane polygon count below is the real guard. Either way the **check** is the step that
    matters and it is cheap: count the filled polygons per zone, layer-aware, and make it an
    assertion. Generate the report *from the board*, never from the router's tallies.
 8. **Procurement check with real part numbers** — it will find BOM defects nothing else can, such

@@ -292,7 +292,7 @@ LINER_KEEPOUT_R_MM = BOSS_D_MM / 2 + 2.0
 #:
 #: 30.0 until 2026-08-15, when the cell was chosen and this stopped being a placeholder.
 #: 30.0 was sized -- never explicitly, but the arithmetic is exact -- for a cell lying ON
-#: TOP of the board: 7.6 (board top) + 11.6 (D10, the tallest part) + ~10 (a pouch) = 29.2.
+#: TOP of the board: 7.6 (board top) + 11.6 (D11, the tallest part) + ~10 (a pouch) = 29.2.
 #: That arrangement is what stranded every top-actuated control 17-21mm below the lid, and
 #: it was forced by the cavity being exactly the board's own 96 x 66 footprint, leaving a
 #: cell nowhere else to go.
@@ -301,7 +301,7 @@ LINER_KEEPOUT_R_MM = BOSS_D_MM / 2 + 2.0
 #: the height is now set by the three things that actually live in the cavity:
 #:
 #:   protected 18650 lying on the floor   18.50  + 3.00 clearance
-#:   D10, the tallest board component      19.20  (7.6 board top + 11.60) + 2.30
+#:   D11, the tallest board component      19.20  (7.6 board top + 11.60) + 2.30
 #:   J3's BNC, tip of the barrel           21.30  (7.6 + 13.70) -- 0.20 BELOW the lid
 #:
 #: 21.5 clears all three. The BNC is the binding one and it only just fits: at 21.5 its tip
@@ -372,8 +372,8 @@ HATCH_LIP_MM = 2.0
 # working surface sits well below the lid's own underside. Measured heights (README.md,
 # "Component heights"), as distance below the lid's UNDERSIDE at INNER_H_MM = 21.5:
 #
-#   J3  BNC barrel tip   0.20      RV1 trim screw      2.85      D10 LED tip     2.30
-#   SW1 slide actuator   8.40      SW2 button cap      9.60      D6-D9 (1206)  ~12.80
+#   J3  BNC barrel tip   0.20      RV1 trim screw      2.85      D11 LED tip     2.30
+#   SW1 slide actuator   8.40      SW2 button cap      9.60      D7-D10 (1206) ~12.80
 #
 # Two devices handle that, and only two -- a boss does NOT help and was the first thing
 # tried: extending material downward adds depth you have to reach THROUGH, it does not
@@ -386,7 +386,7 @@ HATCH_LIP_MM = 2.0
 #
 # Diameters are bounded by REAL neighbours, surveyed against the live board rather than
 # assumed (see README.md, "Sizing the lid openings"). The binding ones: RV1 (11.1mm tall)
-# sits 9.6mm from J3's centre, and D10 (11.6mm) sits 8.3mm from SW1's.
+# sits 9.6mm from J3's centre, and D11 (11.6mm) sits 8.3mm from SW1's.
 
 #: Material left under a dish, millimetres. 1.0mm of Rigid 4000 over a ~20mm span is thin
 #: but not structural -- the lid's stiffness job is carrying the clamp pillar, which is
@@ -446,7 +446,7 @@ LID_OPENINGS = (
 # premise, and Sec.5.3's charge-inhibit switch stops CHARGING but not that galvanic
 # path. Its three stated mitigations are a recessed connector with a sealing plug, an
 # unmissable USB-CONNECTED indicator, and a wl-works checklist line. The indicator is
-# built (D10); the checklist is wl-works's; the recess and its plug are THIS, and were
+# built (D11); the checklist is wl-works's; the recess and its plug are THIS, and were
 # tracked in no plan task and no generator until 2026-08-15.
 #
 # So the pocket below is not styling. It is one third of the mitigation for the one

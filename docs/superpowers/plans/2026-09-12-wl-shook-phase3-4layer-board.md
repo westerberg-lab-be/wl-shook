@@ -551,6 +551,8 @@ where KiCad loads the board and puts copper on a layer nobody intended."
 
 The existing function emits **one** `AGND` pour on `B.Cu`, deliberately **unfilled** — its docstring explains that KiCad computes fill polygons on open and that a hand-rolled polygon boolean *"is exactly the kind of thing that silently produces slightly-wrong copper"*. **Keep that decision.** Emit the planes unfilled for the same reason, and keep the docstring's argument for why that is safe: every net including `AGND` is routed with real tracks, so connectivity never depends on the pour.
 
+> **Correction, 2026-12-06 (Task 9 review):** the argument quoted in the previous sentence is false and was false when this plan was written. `AGND` is in `POUR_NETS` and is *not* routed with tracks — its SMD pads get a stub and a via to the planes — so on this board the filled planes **are** `AGND`'s connectivity. Emitting the zones unfilled is still right (for the hand-rolled-polygon reason), but only because `fill_zones.py` fills them before DRC and before any fab output. The commit message quoted below repeats the same false claim; it is left as written because it is history.
+
 - [ ] **Step 1: Write the failing test**
 
 ```python

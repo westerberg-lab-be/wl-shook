@@ -424,9 +424,11 @@ polygons each plane filled as. One polygon per plane means continuous copper and
 stitch; more than one would falsify the argument above and is a stop-and-investigate, not a
 thing to run a layer-blind tool at. Read that table rather than this paragraph.
 
-**Why the fills are not optional.** They are no longer load-bearing for *connectivity*: every net
-on this board, `AGND` included, is routed with real tracks, so the planes are shielding and
-return-path improvement on top of a board that is already complete without them. They are still
+**Why the fills are not optional.** They are load-bearing for *connectivity*: `AGND` is a pour
+net, not a tracked one. Each SMD ground pad gets only a short stub and a via down to the planes,
+so **without a filled plane every SMD ground pad is open** — never plot gerbers from an unfilled
+board. (This paragraph used to say the opposite — that every net including `AGND` was tracked and
+the board was complete without the planes. It was never true of this router.) They are also
 load-bearing for *verification*. `shook_router.py` emits both zones as outlines with no fill
 polygons on purpose — computing a fill is a polygon boolean against every pad, track and via on
 the layer, and a hand-rolled version silently produces almost-right copper, the worst possible
