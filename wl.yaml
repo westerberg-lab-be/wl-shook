@@ -27,3 +27,36 @@ third_party:
       tests/test_spice.py simulates the NP-F hot-swap and the swap marker
       (spec §8.4) by running the benches hardware/spice/run.py generates; the
       module skips when ngspice is not installed.
+
+learnings:
+  - at: docs/lessons-for-future-projects.md
+    topics: [pcb, kicad, fab, emc, checks]
+    what: >-
+      Spec-to-board lessons from a 142-component analog board, written for an
+      agent starting a comparable job: checks that report success while
+      measuring nothing, sourcing from the vendor's fabrication output,
+      footprint extents, routing measurements, the ground pour on two layers,
+      EMC shielding.
+
+tools:
+  - name: kicad-sch
+    at: hardware/gen/kicad_sch.py
+    topics: [kicad, pcb]
+    what: >-
+      Helpers that generate KiCad .kicad_sch files from Python. Vendored from
+      wl-sync, with the instance-path and reference-start fixes backported.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/kicad_sch.py
+      commit: 4638ba802313197113730596f0acd64ffa5adb9d
+
+  - name: kicad-pcb
+    at: hardware/gen/kicad_pcb.py
+    topics: [kicad, pcb]
+    what: >-
+      Helpers that generate KiCad .kicad_pcb files from Python. Vendored from
+      wl-sync, then changed here to emit a four-layer stackup.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/kicad_pcb.py
+      commit: 5d9c16a62d8a6c854249f1cdaa302f84cb02c0dc
