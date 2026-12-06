@@ -105,6 +105,7 @@ generalised past it.
 from __future__ import annotations
 
 import math
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -128,6 +129,7 @@ import gen_shook_frontend as _frontend  # noqa: E402
 import gen_shook_detector as _detector  # noqa: E402
 import gen_shook_indicators as _indicators  # noqa: E402
 from silk_labels import place_labels, read_geometry  # noqa: E402
+import silk_art  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from wl_shook.geometry import ACC_XY_MM, BOARD_OUTLINE_MM, BOLT_XY_MM, WALL_MM  # noqa: E402
@@ -202,6 +204,44 @@ STACKUP = four_layer_stackup(
 # ===========================================================================
 SILK_STROKE_MIN_MM = 0.15
 REF_TEXT_MM = 0.8
+
+# ===========================================================================
+# The lab's mark on the back silkscreen (fab-prep Task 4; the owner's decision of 2026-12-06:
+# no fabricator's mark, the back carries the lab's branding). The art is wl-style's outlined
+# ONE-COLOUR AVATAR, 01-logo/svg/outlined/westerberg-lab-avatar-black.svg, added at wl-style
+# b53eb36 ("logo: add an outlined set") and copied unchanged to hardware/shook/art/ (sha256
+# ab6f5fa1...623dff0cd; tests/test_silk_art.py). One-colour because silkscreen is one ink:
+# BRAND.md section 1's one-colour form swaps the magenta singleton (144 degrees) for an open
+# circle. Outlined, so its Newsreader `w` and italic `l` are already paths. The domain lockup
+# was ruled out (fab-prep design): its hairlines need >= 0.158 mm per art unit, which makes it
+# over 106 mm wide on a 96 mm board.
+#
+# NOT YET ON THE BOARD (fab-prep Task 4 stopped before placement: see that task's report).
+# silk_art.py (vendored from wl-sync) reads the file. Unlike wl-sync's domain lockup, the
+# avatar wraps everything in one `<g transform="translate(0.5, 3)">`, which silk_art.parse()
+# refuses (it reads no transformed group); avatar_art() lifts that one translate out and
+# applies it to every parsed item, so the vendored module stays unchanged.
+# ===========================================================================
+AVATAR_SVG = OUT / "art" / "westerberg-lab-avatar-black.svg"
+
+
+def avatar_art(tol: float) -> silk_art.Art:
+    """The avatar, parsed by silk_art, in the SVG's own user units (viewBox 0 0 160 160).
+    `tol` is the curve-flattening tolerance in art units."""
+    svg = AVATAR_SVG.read_text()
+    num = r"[-+]?(?:\d+\.?\d*|\.\d+)"
+    groups = re.findall(r"<g\b", svg)
+    m = re.search(rf'<g transform="translate\(\s*({num})\s*,\s*({num})\s*\)">(.*?)</g>',
+                  svg, re.S)
+    assert len(groups) == 1 and m, "the avatar was read as ONE translated <g>; it changed"
+    tx, ty = float(m.group(1)), float(m.group(2))
+    art = silk_art.parse(svg[:m.start()] + m.group(3) + svg[m.end():], tol)
+    art.disks = [(cx + tx, cy + ty, r) for cx, cy, r in art.disks]
+    art.rings = [(cx + tx, cy + ty, r, w) for cx, cy, r, w in art.rings]
+    art.rects = [(x + tx, y + ty, w, h) for x, y, w, h in art.rects]
+    art.glyphs = [[[(x + tx, y + ty) for x, y in c] for c in g] for g in art.glyphs]
+    return art
+
 
 MOUNTING_HOLE_FP = ("MountingHole", "MountingHole_2.2mm_M2")  # no pad/net -- this
 # design is deliberately floating (single AGND pour, no chassis bond -- spec Sec.5.3,
