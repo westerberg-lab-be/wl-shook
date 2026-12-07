@@ -10,6 +10,7 @@
    "url": "https://www.tdk-electronics.tdk.com/inf/20/20/db/fc_2009/B32520_529.pdf",
    "sha256": "35e09ae85db5baabd3dbeddfa8160b12542230ee530691a2fc5f7216f8f051c1",
    "read": "2026-12-07",
+   "obtained": "supplied, not fetched: the controller supplied the PDF after TDK's site answered this task's own fetches with HTTP 403; the sha256 pins the file read",
    "figures": {
     "p.2": "B32529: lead spacing 5.0 +/- 0.4 mm, lead diameter d1 0.5 +/- 0.05 mm; dielectric polyethylene terephthalate (polyester, PET)",
     "p.6": "Ordering codes and packing units (lead spacing 5 mm), 63 V DC / 40 V AC, 2.2 uF: max. dimensions w x h x l 7.8 x 13.0 x 7.8 mm, B32529D0225+***; + = J (+/-5 %), *** = 000 (untaped, standard lead length 6 +/- 1 mm)",

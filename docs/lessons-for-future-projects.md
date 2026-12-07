@@ -396,6 +396,20 @@ ceiling.** §6 records the first. The tell was identical both times — several 
 configurations landing on suspiciously similar numbers — which is exactly what §6 already said to
 watch for, written up, in this same document, before it happened again.
 
+**A search that changes layer before its goal leaves a dangling tail; prune after routing.**
+*(fab-prep Task 5b, 2026-12-07.)* `drop_to_pour()` searches from a ground pad to any cell on the
+bottom layer with room for a via. But its search may change layer anywhere on the way. When it
+did so early, the via went where the layer changed, and that via already reached the planes. The
+path then kept walking on `B.Cu` to the "goal" and stopped there, on nothing. That left a
+10-segment `AGND` tail, which DRC reported as `track_dangling`. Twenty earlier routes never
+produced one; a 0.6 mm placement change did. The fix is `prune_pour_tails()`. It runs after
+routing, so no search ever sees a different grid. It repeatedly removes pour-net track that has
+an end on no via, no pad of its layer and no other same-layer segment. The general rule: when a
+goal is "any cell of kind X", the path can satisfy the real requirement (here, a via) before it
+reaches the goal. Either stop the path at the first point that meets the requirement, or remove
+the remainder afterwards. Then assert that zero dangling-track violations remain, rather than
+trusting the search's own idea of where it ended.
+
 ---
 
 ## 6. Diagnosis: separate "the geometry forbids this" from "my search lost"

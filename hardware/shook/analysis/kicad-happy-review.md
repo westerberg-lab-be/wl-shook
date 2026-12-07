@@ -254,7 +254,9 @@ choose one:
   board by net. On the Task 8b board that is `+3V0REF` 14.38 mm at `C16.1`, `+5V5` 17.12 mm at
   the three LTC1966 V+ pins and two bypass pads, and `VBAT` 34.62 mm at `R55.1`/`SW2.1`, all
   0.2 mm wide. On the Task 8c board `+3V0REF` has no such stub; `+5V5` and `VBAT` are as
-  above.)*
+  above. On the fab-prep Task 5b board, re-routed after the film footprint grew, `routing.md`
+  shows `+3V0REF` 5.62 mm at `C16.1` again, `+5V5` 15.88 mm at `C29.1` and the three LTC1966
+  V+ pins `U7.7`/`U8.7`/`U9.7`, and no `VBAT` entry -- all 0.2 mm wide on a 10 mA board.)*
 - **DRC** (`kicad-cli pcb drc --severity-all`) and `dfm_check.py` both report
   `courtyards_overlap` 1 and `npth_inside_courtyard` 1, with 0 unconnected items. These are
   the ruled `H1`/`U5` pair only, as before.

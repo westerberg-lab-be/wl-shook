@@ -655,7 +655,8 @@ def build_b32529() -> str:
     els = [fp_pad_tht("1", 0, 0, B32529_PAD, B32529_DRILL),
            fp_pad_tht("2", B32529_PITCH, 0, B32529_PAD, B32529_DRILL)]
     els.append(fp_rect(bx0, -by, bx1, by, "F.Fab", 0.1))
-    # Silk just outside the body: its inner edge is 0.6 mm from each pad, past SILK_PAD_GAP.
+    # Silk just outside the body: its inner edge (x = -1.475) is 0.675 mm from each pad
+    # (edge at x = -0.8), past SILK_PAD_GAP.
     els.append(fp_rect(bx0 - sw, -by - sw, bx1 + sw, by + sw, "F.SilkS", sw))
     els.append(fp_rect(bx0 - m, -by - m, bx1 + m, by + m, "F.CrtYd", 0.05))
     els.append(fp_property_ref(cx, -by - m - 1.0))

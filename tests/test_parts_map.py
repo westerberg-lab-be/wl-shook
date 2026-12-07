@@ -528,6 +528,24 @@ def _numbers(text):
     return [float(x) for x in re.findall(r"-?[0-9]*\.?[0-9]+", text)]
 
 
+def _hold_tau_failures(pd):
+    """Where `pd` (a Part data dict) fails the hold capacitor's insulation requirement: an
+    "Insulation time constant" in seconds, at least npf_budget's HOLD_C_LEAK_OHM (Mohm) x
+    HOLD_C (uF) -- 1250 s -- read from the maker's data sheet (a `ds` tag)."""
+    need_s = B.HOLD_C_LEAK_OHM * B.HOLD_C * 1e6
+    tau = pd.get("Insulation time constant")
+    if tau is None:
+        return ["no insulation time constant"]
+    wrong = []
+    if " s" not in tau[0]:
+        wrong.append(f"{tau[0]!r} is not in seconds")
+    elif _numbers(tau[0])[0] < need_s - 1e-9:
+        wrong.append(f"{tau[0]!r} under {need_s:g} s")
+    if not tau[1].startswith("ds "):
+        wrong.append(f"source {tau[1]!r} is not a data sheet")
+    return wrong
+
+
 def test_alternates_hold_the_budget_figures_their_primaries_carry(monkeypatch):
     """Controller ruling 3: an alternate is checked against what the design leans on, not only
     against the BOM's columns. Each figure is read from the map's own Alternate data, so a
@@ -603,11 +621,8 @@ def test_alternates_hold_the_budget_figures_their_primaries_carry(monkeypatch):
               and set(by.values()) == {"HOLD", "AGND"}]
     assert len(hold_c) == 1, hold_c
     (row,) = assigned[hold_c[0]][1]
-    need_s = B.HOLD_C_LEAK_OHM * B.HOLD_C * 1e6
     for mpn, pd in [(row["MPN"], _part_data(row))] + [(a[0], a[-1]) for a in _alternates(row)]:
-        tau = pd["Insulation time constant"]
-        assert _numbers(tau[0])[0] >= need_s - 1e-9 and " s" in tau[0], (mpn, tau, need_s)
-        assert tau[1].startswith("ds "), (mpn, tau)
+        assert not _hold_tau_failures(pd), (mpn, _hold_tau_failures(pd))
 
 
 def test_procurement_problems_are_open_owner_items():
@@ -670,6 +685,15 @@ def test_the_comparators_refuse_known_bad_parts():
     assert not _rating_failures(film, bom[film], pet, "control"), "a PET film part failed a PET film line"
     pp = {**pet, "Dielectric Material": ("Polypropylene (PP), Metallized", "dk")}
     assert _rating_failures(film, bom[film], pp, "control"), "a polypropylene part passed a PET line"
+
+    # The hold capacitor's insulation time constant (fab-prep Task 5b fix round 1): 1250 s from
+    # a data sheet passes; 1000 s, a distributor tag, or a figure without seconds does not.
+    ds = "ds TDK B3252* data sheet (June 2026) p.19"
+    assert not _hold_tau_failures({"Insulation time constant": (">=1250 s (CR > 0.33 uF)", ds)})
+    assert _hold_tau_failures({"Insulation time constant": (">=1000 s (CR > 0.33 uF)", ds)})
+    assert _hold_tau_failures({"Insulation time constant": (">=1250 s (CR > 0.33 uF)", "dk")})
+    assert _hold_tau_failures({"Insulation time constant": (">=1250 Mohm*uF", ds)})
+    assert _hold_tau_failures({})
 
     # X5R ranks worse than the lab's floor and fails the rule where the BOM states nothing;
     # X7R and C0G pass it; X7R fails a C0G line.
