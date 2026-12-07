@@ -168,7 +168,7 @@ these three criteria checked by hand.
 "Why Phase 2 does not touch the board." Phase 2 (tasks 1–8, 2026-09-12) added the EMC/shielding
 features spec §4 asks for — shield-bond pad, doubler LC, output RF filter, front-end RC filters,
 USB CM choke/TVS — entirely as **schematic** edits. It deliberately never ran `gen_shook_pcb.py`,
-`shook_router.py`, `fill_zones.py` or `stitch_ground_islands.py`: Phase 3 re-routes this board
+`shook_router.py`, `fill_zones.py` or `stitch_ground_islands.py` (since deleted): Phase 3 re-routes this board
 wholesale for the new stackup, and routing it twice buys nothing.
 
 **Task 11 Steps 1–2 (fab outputs) is superseded, not skipped.** The section below used to send a
@@ -322,7 +322,7 @@ that can only say one thing.
 *wrong* here: its `filled_islands()` regex-matches every `filled_polygon` from the first `(zone` to
 end-of-file and **discards the captured layer**, so on a two-zone board it pools both planes and
 treats the smaller as a fragment of the larger — stitching two layers that are the same net and
-were never disconnected. Task 10 retired it. `repair_pour_islands()` is worse than inert: it
+were never disconnected. Phase 3 Task 10 retired it (closed in fab-prep Task 1). `repair_pour_islands()` is worse than inert: it
 folds unrepairable strands into the same `failed` list `main()` reads as "ground pad with no
 plane", so it can **raise a false open and change which routing attempt the loop keeps** (measured:
 +8 vias, +48 segments, and a false failure reported on `U9.1`, a pad `drop_to_pour()` had already

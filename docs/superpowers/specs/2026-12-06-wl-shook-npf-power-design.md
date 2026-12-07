@@ -404,6 +404,8 @@ Before fab outputs (Phase 3 Task 11) are generated from the revised board:
 ## 10. Relation to work in flight
 
 Phase 3 (4-layer board) has Task 10 (retire the island stitcher) and Task 11 (fab outputs) left.
+*(2026-12-07: both are done. Task 10 closed in fab-prep Task 1 on 2026-12-06, which deleted
+`stitch_ground_islands.py`; Task 11's outputs are in `hardware/shook/fab/`, fab-prep Tasks 6–7.)*
 Task 10 is independent of this design and can proceed. **Task 11 must wait for this work**, or its
 fab outputs would bake in the single-cell, USB-charged power design. Phase 3's placement tests for
 the doubler (`test_the_pump_capacitor_sits_hard_against_the_doubler`,

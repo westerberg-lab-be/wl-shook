@@ -236,7 +236,8 @@ POUR_NETS = frozenset({"AGND"})
 #: no plane", so on a 4-layer board it can report a FALSE OPEN CIRCUIT on a connected pad --
 #: and because that list feeds `n_bad`, it can also change which attempt the retry loop keeps
 #: as best. So it is not merely inert here: it costs copper, it can report a false open, and
-#: it can bias attempt selection. That is the evidence Task 10 retires it on.
+#: it can bias attempt selection. That is why it stays gated off. (Phase 3 Task 10, closed in
+#: fab-prep Task 1 on 2026-12-06, deleted the separate stitcher and left this gate off.)
 #:
 #: `drop_to_pour()`'s own ordering (ground vias BEFORE the signals) is untouched by this and
 #: stays: its justification is independent -- a ground via needs a free spot on BOTH layers,
@@ -2478,7 +2479,7 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
             ]
 
     # The ground planes, measured rather than asserted. Phase 3 Task 9 skipped the
-    # `stitch_ground_islands.py` pass on a structural argument -- inner planes are not routed
+    # `stitch_ground_islands.py` pass (deleted 2026-12-06, fab-prep Task 1) on a structural argument -- inner planes are not routed
     # on, so nothing cuts them -- and was instructed to falsify that argument rather than
     # believe it. THIS TABLE IS THAT FALSIFICATION TEST, and it is in the generated artifact
     # rather than in a one-off script so it is re-run on every routing change: one polygon per
@@ -2490,7 +2491,8 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "Read back from the filled board by `zone_fill_summary()` — **per zone, on that zone's",
         "own layer.** The layer matters: pooling both planes' polygons into one list and calling",
         "the largest \"the main body\" declares the smaller PLANE a fragment of the larger one,",
-        "which is what `stitch_ground_islands.py` does and why Phase 3 does not run it.",
+        "which is what `stitch_ground_islands.py` did and why Phase 3 never ran it (it was",
+        "deleted on 2026-12-06, fab-prep Task 1).",
         "",
         "**A plane that fills as exactly one polygon is a continuous sheet** — nothing is",
         "stranded on it and there is nothing to stitch. More than one would mean something",

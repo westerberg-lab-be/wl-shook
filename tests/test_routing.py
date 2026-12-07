@@ -127,7 +127,7 @@ def test_the_two_ground_planes_exist_and_are_filled(board):
 def test_each_ground_plane_filled_as_exactly_one_polygon(board):
     """THE PHASE 3 TASK 9 EXPERIMENT, kept as a guard instead of left as a one-off run.
 
-    Task 9 skipped `stitch_ground_islands.py` on a structural argument -- the planes are inner
+    Task 9 skipped `stitch_ground_islands.py` (deleted 2026-12-06, fab-prep Task 1) on a structural argument -- the planes are inner
     layers the router never routes on (spec Sec.5.1), so no track cuts them and there are no
     islands to stitch -- and was instructed to falsify that argument rather than believe it.
     One filled polygon per plane is the falsifiable form of it. More than one means something
@@ -150,9 +150,9 @@ def test_each_ground_plane_filled_as_exactly_one_polygon(board):
         + "\n  ".join(f"{z['layer']} ({z['net']}): {z['polygons']} polygons, areas "
                       f"{[round(a, 1) for a in z['areas_mm2']]} mm²" for z in offenders)
         + "\n\nSTOP. This falsifies the argument Phase 3 Task 9 skipped the island stitcher "
-          "on. Understand what fragments an inner plane before repairing it, and do not run "
-          "stitch_ground_islands.py at it -- that pass is layer-blind and would treat the "
-          "other plane as the fragment."
+          "on. Understand what fragments an inner plane before repairing it, and do not "
+          "resurrect stitch_ground_islands.py (deleted 2026-12-06) for it -- that pass was "
+          "layer-blind and would treat the other plane as the fragment."
     )
 
 
