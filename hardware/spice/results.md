@@ -171,12 +171,11 @@ deliberately low, which overstates inrush); receiver load 1 MΩ on the BNC (not 
 repository); RV1 set for Rg_a = 10.0 kΩ (the 1.0 g design nominal, G' = 11); JP2 bridged 1–2
 unless stated; no lead or contact inductance.
 
-## Real-part models (fab-prep Task 9, 2026-12-07): stopped at a finding
+## Real-part models (fab-prep Task 9, 2026-12-07)
 
 **Simulated, not measured.** Task 9 re-runs the benches above with the makers' own models. It
-**stopped before finishing** (no noise analysis, no Monte Carlo, the LTC1966 bench not run) on
-a finding in the swap cue's worst case, recorded below for a controller ruling. What ran is
-recorded here.
+stopped part-way on a finding in the swap cue's worst case (below), which the owner ruled on
+(Task 9b), and then finished on the new netlist ("Task 9, continued", at the end).
 
 **The finding (derived from the netlist and the data sheets; checked in ngspice; not a circuit
 change).** Three LM339 inverting inputs (U15 pins 4, 6 and 10) sit on `VBAT_SENSE`, and each
@@ -231,9 +230,9 @@ loads but is not used: it fixes dropout at 380 mV and has no line regulation.
 |---|---|---|---|
 | The LTspice conversion itself (nothing swapped), 15 s swap | LTspice 26.0.2.1, behavioural models | ngspice: marker 33.7 ms, release 2.044 s, `+5V5` ptp 2.71 mV, `+3V0REF` ptp 429 µV | marker 34.0 ms, release 2.044 s, `+5V5` ptp 2.68 mV, `+3V0REF` ptp 375 µV. The ptp figures are set by the step at removal and re-seating; the two solvers place their time points differently there |
 | §8.4(a)/(b), 15 s swap | ADI LTC4412 (`LTC4412.sub`, LTspice 26.0.2.1) | marker 33.7 ms, release 2.044 s, `VBAT` min 5.8654 V, `PACK_RAW` < 0.5 V at 399 ms | marker 34.1 ms, release 2.044 s, `VBAT` min 5.8657 V, `+5V5` ptp 2.66 mV, `+3V0REF` ptp 379 µV, `PACK_RAW` < 0.5 V at 399 ms. No difference beyond the solver's |
-| `SW1` OFF with a pack seated: LTC4412 GATE − GND | ADI LTC4412 | −0.038 V (assumed junction) / −0.043 V (none) | **≥ 0.000 V** over the 124 ms simulated: the model's own GATE follows its GND. The run then stalled ("tolerance relaxed") once the controller's GND had risen to within 1.6 V of its supply, below its operating range, and was stopped. `SHOOK_OUT` < 50 mV after 1.50 ms |
+| `SW1` OFF with a pack seated: LTC4412 GATE − GND | ADI LTC4412 | −0.038 V (assumed junction) / −0.043 V (none) | **≥ 0.000 V** over the 124 ms simulated: the model's own GATE follows its GND. The run then stalled ("tolerance relaxed") once the controller's GND had risen to within 1.6 V of its supply, below its operating range, and was stopped. `SHOOK_OUT` < 50 mV after 1.50 ms. *Completed after Task 9b with gear integration: see "Task 9, continued"* |
 | In-band gain, 0.25 g at 2 Hz, 0.1 µF vs 1 µF (cross-simulator check, behavioural LTC1966) | LTspice 26.0.2.1 | ngspice: 636.7 vs 639.8 mV above rest, −0.49 % | 637.0 vs 639.7 mV, −0.42 %; 10 Hz 1146.3 mV (ngspice 1146.2) |
-| LTC1966 chain | ADI LTC1966 (`LTC1966.lib`) | — | **Not run.** Its internal 160 pF / 1 kΩ node holds LTspice to sub-microsecond steps; a 12 s bench wrote 424 MB in its first minute and was stopped. Its differential input resistance is 100 MΩ (`RS3`), not the data sheet's 8 MΩ typical, so it could not have tested Finding 3's input recovery as built |
+| LTC1966 chain | ADI LTC1966 (`LTC1966.lib`) | — | **Not run.** Its internal 160 pF / 1 kΩ node holds LTspice to sub-microsecond steps; a 12 s bench wrote 424 MB in its first minute and was stopped. Its differential input resistance is 100 MΩ (`RS3`), not the data sheet's 8 MΩ typical, so it could not have tested Finding 3's input recovery as built. *Run after Task 9b as a one-channel bench: see "Task 9, continued"* |
 | §8.4(b), 15 s swap | TI TLV7031 for each TLV7032 channel, TI TLV7041 (ngspice, relaxed tolerances†) | same bench at the same tolerances: `PACK_ABSENT` 33.8 ms, release 2.044 s, level 124.006 mV, one `SWAP` edge | `PACK_ABSENT` **34.8 ms**, release 2.044 s, level 124.006 mV flat, one `SWAP` edge. The comparator's inputs cross at the same moment (33.67 / 33.70 ms); TI's output takes 1.08 ms to reach 2.5 V into the hold diode and 2.2 µF, the behavioural 0.17 ms |
 | Rails in the same run | TI comparators | `+5V5` ptp 2.88 mV, `+3V0REF` ptp 444 µV | `+5V5` ptp **31.7 mV**, `+3V0REF` ptp **1.57 mV**, both for ~0.2 ms at the moment `PACK_ABSENT` rises. **A model artefact:** TI's output stage has no current limit and charges the hold capacitor at **120 mA** peak; the data sheet's short-circuit current is 29 mA sourcing (SLVSE13J §5.9), and the behavioural LP2951 (no loop dynamics) answers 120 mA with a 30 mV dip. The behavioural comparator draws 27 mA there |
 
@@ -241,3 +240,68 @@ loads but is not used: it fixes dropout at 380 mV and has no line regulation.
 at run.py's tolerances the moment a comparator flips. They complete at `reltol=1e-3
 abstol=1e-9 vntol=1e-6`, and every comparison with them is against the behavioural bench at
 the same tolerances.
+
+## Task 9, continued (2026-12-07, after Task 9b, on the 69.8 k / 10.0 k netlist)
+
+**Simulated, not measured.** Every figure below is a simulation with the makers' models where
+named and the behavioural ones elsewhere; each is checked by a test in `tests/test_spice.py`
+that skips, saying why, when LTspice, ngspice or a model is absent.
+
+| Bench | Behavioural | Real-part model | Why they differ |
+|---|---|---|---|
+| First insertion into an empty bank (LTspice, ADI LTC4412) | peak 1.709 A from 2 µs (bound 1.881 A); 419.7 A in the first µs (the input capacitors through the contact); FET on (Vgs < −2 V) at 0.296 s; `+5V5` ≥ 5.340 V at 1.621 s; `VBAT` 7.242 V at 3 s | **1.709 A**; 400.1 A first µs; FET on at 0.297 s; `+5V5` at **1.623 s**; 7.237 V at 3 s; no marker | The model's own body diode and gate drive; within a few mV and ms |
+| `SW1` OFF with a pack seated, GATE − GND (ruling C4) | −0.038 V (junction) / −0.043 V | **−0.0001 V** at 1.124 s over the full 1.5 s; `SHOOK_OUT` < 50 mV from 1.47 ms | ADI's model clamps GATE to its own GND internally; the behavioural model's assumed junction lets the BAT54 set −38 mV. It finishes with `.options method=gear cshunt=1e-15 gmin=1e-10` (84 s) |
+| `PACK_PRESENT` thresholds, PACK_F ramp (ngspice, TI TLV7031)‡ | falling 4.9563 V, rising 5.5087 V | falling **4.9580 V**, rising **5.5072 V** (`+5V5` 5.533 V) | TI's model offsets; budget nominal 4.9747 / 5.4900 V at that `+5V5` (the budget carries the hysteresis at its typical) |
+| Overlong (60 s) swap, end-of-life bank, TI TLV7041 | override at 19.05 s, `VBAT` 5.5918 V; `+5V5` < 5.340 V at 19.83 s; `SHOOK_OUT` ≤ 13.5 mV after | **19.06 s**, `VBAT` **5.5908 V**; `+5V5` leaves at 19.82 s; `SHOOK_OUT` ≤ **18.5 mV** | TI's output low level into the marker switch; budget window 5.5172–5.6540 V, nominal 5.5971 V |
+| LTC1966, X channel, 0.25 g at 2 Hz (`HP_X` 45.29 mV peak; LTspice, `maxstep` 0.1 ms) | 31.582 mV, **−1.38 %** of the true RMS; ripple 6.68 mV p-p | 31.479 mV, **−1.70 %**; ripple 12.99 mV p-p | ADI's model is an implicit RMS (x²/y); the behavioural model averages x² and then takes the root, which halves the ripple. Both read low at 2 Hz: the coupling capacitor accounts for −0.49 % of the behavioural figure (two rows down) and almost none of ADI's; the rest is each converter's averaging of a 2 Hz input |
+| Same, 10 Hz (80.90 mV peak) | 56.860 mV, −0.60 %; ripple 2.42 mV p-p | 56.928 mV, **−0.48 %**; ripple 4.87 mV p-p | as above |
+| Coupling 0.1 µF vs 1 µF, 2 Hz | −0.49 % | −0.006 % | ADI's model has 100 MΩ across its inputs (`RS3`), so its coupling corner is 0.016 Hz; the data sheet's 8 MΩ typical (the behavioural model) puts it at 0.2 Hz. **The behavioural figure is the one to trust here** |
+| Step 0 → 0.25 g at 10 Hz / 2 Hz: one-period mean within 1 % of final | 0.780 s / 1.066 s | **0.427 s / 0.700 s** | The implicit RMS loop settles faster than mean-square-then-root with the same C_AVE |
+| Through to `SHOOK_OUT` at the 0.25 g setting (JP2 2–3) | 2 Hz 2.806 V, 10 Hz 4.852 V | ADI's RMS differences carry through unchanged: **−0.33 %** at 2 Hz, **+0.12 %** at 10 Hz | JP2 changes only the post-RMS gain |
+
+‡ TI's ramp stops ngspice ("timestep too small") at the tolerances of the table above; it
+finishes at `reltol=3e-3 vntol=1e-5 abstol=1e-8 rshunt=1e12`, and the behavioural run uses the
+same.
+
+The single-channel LTC1966 bench (`benches.ltc1966_channel`) does not reproduce the
+three-channel swap bench's runaway time steps: with default steps it writes ~1,000 points over
+4 s; `maxstep` 0.1 ms and 0.01 ms agree, so 0.1 ms is used.
+
+**Noise (`hardware/spice/noise.py`; ngspice `.noise` for the resistors, the parts' data-sheet
+noise injected through the bench's own transfer functions).** The LTC1966 squares, so the chain
+is split there; its own noise is not modelled (the data sheet gives none usable).
+
+| Point | Band | Simulated rms | Of which |
+|---|---|---|---|
+| LTC1966 input, `RMSIN_X − BIAS_X` (passband gain 334.6 mV/g) | 2–10 Hz | **18.5 µV** = 55 µg at the passband gain | ADXL354 18.49 µV; REF3030 0.96; MCP6004 HP_X buffer 0.49, VBIAS buffer 0.27; resistors 0.15. **Sensor-limited** |
+| same | 0.1 Hz–100 kHz | **394 µV** = 1.18 mg | ADXL354 392 µV (its 22.5 µg/√Hz to its 1.9 kHz bandwidth, one pole assumed); REF3030 38; MCP6004 9.3; resistors 3.8 |
+| `SHOOK_OUT`, from the three converter outputs on | 0.1–10 Hz | **10.8 µV** | U10D (SUMV) 8.1, U11A (COMB) 6.4, resistors 1.6, the rest ≤ 1.3 each |
+| same | 0.01 Hz–1 kHz | **13.6 µV** | U10D 10.2, U11A 8.1 |
+
+**A finding from the noise run (simulated; not a circuit change, reported for a ruling).**
+Nothing low-passes the front end before the converter, so the LTC1966 measures the sensor's
+whole noise band: 394 µV rms per axis at rest, of which 294 µV lies between 10 Hz and 2 kHz.
+Holding all three converter outputs there moves `SHOOK_OUT` at rest from 249.84 mV to
+**257.78 mV** (+7.9 mV) at the 1 g setting; JP2's 0.25 g setting multiplies the post-RMS gain by
+four, so about **+32 mV** (derived). The interface note's pedestal is 0.250 V with a still
+sensor. The figure leans on the one-pole roll-off assumed above 1.9 kHz (256 µV of the 394 come
+from above 2 kHz) and on the LTC1966 tracking a 394 µV noise input as it would a tone, which its
+data sheet does not characterize at that level. A bench measurement of the resting output with
+the sensor fitted settles it.
+
+**Monte Carlo (`hardware/spice/tolerance.py`; 1000 copies, seed 1; uniform draws inside each
+bound, which is a choice: the data sheets give bounds, not distributions).**
+
+| Threshold | min | median | max | npf_budget worst case |
+|---|---|---|---|---|
+| GAUGE1 cue (`VBAT`, V) | 6.7537 | 7.0523 | 7.3237 | 6.5885 low (all three inputs, 0–70 °C) |
+| Rail-fail trip (`VBAT`, V) | 5.5449 | — | 5.6317 | 5.5172 – 5.6540 |
+| Marker level (V) | 0.11798 | — | 0.13036 | 0.125 ± 0.025 contract |
+| `PACK_PRESENT` rising (PACK_F, V) | 5.3501 | — | 5.6375 | nominal 5.4971; all below the 6.0 V flattest pack |
+| `PACK_PRESENT` falling (PACK_F, V) | 4.8045 | — | 5.1082 | nominal 4.9747 |
+| `HOLD_TH` / `+5V5` | 0.19625 | — | 0.20246 | 0.19619 – 0.20257 |
+
+Every sample is inside the worst-case arithmetic. The cue's median sits above its nominal
+6.980 V because uniform input currents average 200 nA and lift `IN+` through the tap's
+70.8 kΩ; the worst case needs `IN+` at zero, the sampled corner never reaches it.
+
