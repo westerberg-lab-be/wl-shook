@@ -277,7 +277,7 @@ def lp2951_dropout_margin_v(span: str) -> float:
 # 698k/100k until 2026-12-07 (E96 nearest the ideal 702k: 2 x 4.01 = 8.02); then, by owner
 # decision "10x lower divider" (fab-prep Task 9b), 69.8k/10.0k -- the same 7.98 ratio, both E96,
 # both 1 %. Why: three LM339 inputs' bias currents flow out into this node, and at 87.5 k
-# Thevenin they could pull GAUGE1's worst-case cue to 5.96 V; at 8.73 k they move it by
+# Thevenin they could pull GAUGE1's worst-case cue to 5.96 V; at 8.747 k they move it by
 # millivolts. Cost: the divider draws 105 uA from VBAT at 8.4 V instead of 10.5 uA (only while
 # the device is on: VBAT is downstream of SW1).
 VBAT_SENSE_R_HI = 69.8e3
@@ -431,8 +431,11 @@ def bank_series_v_rated() -> float:
 #     and IN- differ by at most IIO max; the other channels' IN- are free, so they sit at IIB
 #     max. For GAUGE1's pair the minimum is at one of two vertices -- IN+ at IIB - IIO with IN-
 #     at IIB (when VBAT_SENSE's Thevenin is the larger, as with 698k/100k: 87.5 k vs 70.8 k), or
-#     IN+ at 0 with IN- at IIO (when the tap's is the larger, as with 69.8k/10.0k: 8.73 k).
+#     IN+ at 0 with IN- at IIO (when the tap's is the larger, as with 69.8k/10.0k: 8.747 k).
 #     The datasheet gives no minimum IIB, so 0 is admissible.
+#   - IIB max is read as a bound on each pin. Read as a bound on the pair's average, one pin
+#     could carry IIB + IIO/2 (475 nA at 0-70 C), which lowers the cue by about 10 mV, to
+#     6.578 V (derived; fab-prep Task 9b fix round 1).
 # The figures this yields are DERIVED from datasheet bounds; nothing here is measured.
 GAUGE_R_TOL = 0.01
 LM339_VIO_MAX_V = {"25C": 0.005, "0-70C": 0.009}

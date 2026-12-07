@@ -31,7 +31,7 @@ which replaced that spec's §5 on 2026-12-06. This note restates the settled con
 |---|---|
 | Connector | BNC, single-ended. **Shield is signal return** — a direct bond, not through a series resistor |
 | Full-scale output | **5.000 V** |
-| Resting output (pedestal) | **0.250 V** — see "What the pedestal is for," below |
+| Resting output (pedestal) | **0.250 V** — see "What the pedestal is for," below. With the sensor fitted, its own noise lifts the resting reading by about **+7.9 mV** at 1 g FS and **+32 mV** at 0.25 g FS (derived and simulated, not measured; see that section) |
 | Transfer function | `Vout = 0.250 V + 4.750 V × (a_rms / FS)`, saturating at 5.000 V |
 | Full-scale acceleration `FS` | **1.0 g** vector RMS by default; **0.25 g** by internal jumper |
 | Output bandwidth | **~10 Hz**, 2-pole low-pass (10.07 Hz as realized) |
@@ -95,6 +95,21 @@ unplugged, out of battery, or broken. With a 0.250 V floor under every live read
 sample *below* the pedestal means the device was not alive when that sample was taken — so the NI
 record proves liveness sample by sample, after the fact, from the same channel that already
 records motion.
+
+**The resting reading sits a little above 0.250 V once the sensor is fitted** (derived and
+simulated, fab-prep Task 9; not measured). The RMS converter's input bandwidth of at least 1 kHz
+is a mandatory requirement (`hardware/part-selection.md` §3.1), so nothing filters the sensor's
+own noise away before the converter. The converter therefore reads that noise as motion:
+about 394 µV rms per axis at its input, or 1.2 mg. At rest the output then reads about
+**+7.9 mV** above the pedestal at 1 g FS and about **+32 mV** at 0.25 g FS, where the
+post-converter gain is four times higher (`hardware/spice/results.md`, "Task 9, continued").
+Two assumptions carry that figure. The sensor's response above its 1.9 kHz bandwidth is taken
+as a single pole, and 256 µV rms of the 394 µV comes from above 2 kHz. The LTC1966 is also
+assumed to track a noise input that small as it would a tone, which its data sheet does not
+characterize. The offset is part of the resting baseline that design decision 2 accepts. The
+design spec's acceptance test, "Noise floor at rest" (§8.2), measures it on the built unit. It
+does not change the reading of the record below: a sample below 0.250 V still means the device
+was not alive.
 
 **Since 2026-12-06 the record has three levels, not two.** Read a sample as:
 
@@ -204,7 +219,9 @@ that threshold with no pack seated, so the signal chain keeps its state and ther
 power-on settling transient after the swap. (15 s is at the threshold's nominal 6.98 V. At its
 worst-case low, 6.59 V over 0–70 °C, an end-of-life bank holds 15 s only if the real load is
 below the 10 mA design floor, as the datasheet maxima say it is: derived, about 11.3 s at
-10 mA and 19.3 s at the datasheet-maximum load. A quick swap is the margin.) **Port-less packs only,
+10 mA and 19.3 s at the datasheet-maximum load. The 11.3 s rests on the LP2951's *typical*
+dropout; at its +250 mV bound it is about 7.3 s. The owner accepted this on 2026-12-07, to be
+checked on unit 1 by a timed 15 s swap from the low-battery cue. A quick swap is the margin.) **Port-less packs only,
 and no cable in a seated pack's port** (added 2026-12-06; "Grounding with an NP-F pack," above;
 owner's ruling, 2026-12-06). Every swap appears in the NI record at 0.125 V (see
 "What the pedestal is for," above) with no action from anyone. Waiting until no bar lights

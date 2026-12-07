@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from hardware.spice.real.models import wine
+from hardware.spice.real.models import LTSPICE_APP, wine
 
 EXE = r"C:\Program Files\ADI\LTspice\LTspice.exe"
 
@@ -28,7 +28,8 @@ EXE = r"C:\Program Files\ADI\LTspice\LTspice.exe"
 def available() -> tuple[bool, str]:
     w = wine()
     if w is None:
-        return False, "LTspice is not installed (/Applications/LTspice.app)"
+        return False, (f"LTspice is not installed: no {LTSPICE_APP}/Contents/SharedSupport/ltspice/bin/wine "
+                       f"(the app path is WL_SHOOK_LTSPICE_APP if set, else /Applications/LTspice.app)")
     return True, ""
 
 

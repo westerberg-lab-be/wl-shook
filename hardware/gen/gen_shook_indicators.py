@@ -31,7 +31,7 @@ full pack (7.0 V: 88 uA); it was 10.5 uA at 698k/100k.
 STIFFER DIVIDER (owner decision 2026-12-07, "10x lower divider"; fab-prep Task 9b).  All
 three LM339 IN- pins sit on VBAT_SENSE, and each sources up to 400 nA (0-70 C; TI SLCS006Z
 sec.6.10).  Through 698k/100k (87.5 k Thevenin) that let GAUGE1's swap cue fire as low as
-5.96 V worst case; through 69.8k/10.0k (8.73 k) the inputs move it by millivolts, and the
+5.96 V worst case; through 69.8k/10.0k (8.747 k) the inputs move it by millivolts, and the
 worst case is 6.59 V (npf_budget.gauge1_cue_min_v(), the input count taken from the
 netlist).  Same ratio, both E96, both 1 %, so every threshold above is unchanged.  Cost:
 +95 uA from VBAT at 8.4 V, only while the device is on (VBAT is downstream of SW1).  The

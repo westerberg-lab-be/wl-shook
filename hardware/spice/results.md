@@ -193,7 +193,7 @@ holds with 200 mV (simulated: `+5V5` ≥ 5.529 V throughout); `V_min_LDO` and th
 trip window move.
 
 **The ruling, and Task 9b (owner, 2026-12-07: "10× lower divider"; derived, then simulated).**
-`R57` / `R58` are now **69.8 k / 10.0 k** (same 7.98 ratio, E96, 1 %; Thevenin 8.75 kΩ, was 87.5 kΩ), and
+`R57` / `R58` are now **69.8 k / 10.0 k** (same 7.98 ratio, E96, 1 %; Thevenin 8.747 kΩ, 69.8 k ∥ 10.0 k; was 87.5 kΩ), and
 `npf_budget` now counts every comparator input on `VBAT_SENSE` (the count is taken from the
 netlist) and carries the LP2951's Figure 6-12 *typical* dropout, 200 mV at 10 mA (`V_min_LDO`
 5.8095 V). With the stiffer divider the worst case moves: the tap's Thevenin (70.8 kΩ) is now
@@ -205,7 +205,7 @@ with `IN+` at IIB − IIO; it is not the worst case. From 6.589 V an end-of-life
 10 mA for **11.26 s** and the 5.94 mA data-sheet load for **19.65 s** (19.33 s at the new
 6.03 mA sum, which carries the divider's own +95 µA): **the cue is above the 6.516 V accepted
 on 2026-12-06, the 10 mA holdover 0.14 s short of the 11.4 s accepted then**, all of it from the
-dropout correction (12.57 s with the old 117 mV). The worst-case dropout is not covered: the
+dropout correction (12.57 s with the old 117 mV). The 11.26 s pairs the 0–70 °C cue with the 25 °C *typical* dropout. SNVS764R Fig. 6-11 adds about 10 % to the dropout by 70 °C, roughly −0.3 s (10.95 s, derived), and the bound below covers that. IIB max is read as a bound on each pin; read as a bound on the pair's average, the cue would be about 10 mV lower, 6.578 V. The owner accepted 11.26 s on 2026-12-07, to be checked on unit 1. The worst-case dropout is not covered: the
 100 mA maxima bound it up to 250 mV higher at 25 °C, which would leave 7.3 s.
 
 | Swap from the worst-case cue, behavioural bench, ngspice (simulated) | Result |
@@ -249,7 +249,7 @@ that skips, saying why, when LTspice, ngspice or a model is absent.
 
 | Bench | Behavioural | Real-part model | Why they differ |
 |---|---|---|---|
-| First insertion into an empty bank (LTspice, ADI LTC4412) | peak 1.709 A from 2 µs (bound 1.881 A); 419.7 A in the first µs (the input capacitors through the contact); FET on (Vgs < −2 V) at 0.296 s; `+5V5` ≥ 5.340 V at 1.621 s; `VBAT` 7.242 V at 3 s | **1.709 A**; 400.1 A first µs; FET on at 0.297 s; `+5V5` at **1.623 s**; 7.237 V at 3 s; no marker | The model's own body diode and gate drive; within a few mV and ms |
+| First insertion into an empty bank (LTspice, ADI LTC4412) | peak 1.709 A from 2 µs (bound 1.881 A); 419.7 A in the first µs (the input capacitors through the contact); FET on (Vgs < −2 V) at 0.296 s; `+5V5` ≥ 5.340 V at 1.621 s; `VBAT` 7.242 V at 3 s | **1.709 A**; 400.1 A first µs; FET on at 0.297 s; `+5V5` at **1.623 s**; 7.237 V at 3 s; no marker | The peak flows through `Q1`'s body diode while the controller is still unpowered, so agreement there says little about ADI's model; what it tests is the later gate turn-on (0.297 vs 0.296 s) and power-up, which agree within a few mV and ms |
 | `SW1` OFF with a pack seated, GATE − GND (ruling C4) | −0.038 V (junction) / −0.043 V | **−0.0001 V** at 1.124 s over the full 1.5 s; `SHOOK_OUT` < 50 mV from 1.47 ms | ADI's model clamps GATE to its own GND internally; the behavioural model's assumed junction lets the BAT54 set −38 mV. It finishes with `.options method=gear cshunt=1e-15 gmin=1e-10` (84 s) |
 | `PACK_PRESENT` thresholds, PACK_F ramp (ngspice, TI TLV7031)‡ | falling 4.9563 V, rising 5.5087 V | falling **4.9580 V**, rising **5.5072 V** (`+5V5` 5.533 V) | TI's model offsets; budget nominal 4.9747 / 5.4900 V at that `+5V5` (the budget carries the hysteresis at its typical) |
 | Overlong (60 s) swap, end-of-life bank, TI TLV7041 | override at 19.05 s, `VBAT` 5.5918 V; `+5V5` < 5.340 V at 19.83 s; `SHOOK_OUT` ≤ 13.5 mV after | **19.06 s**, `VBAT` **5.5908 V**; `+5V5` leaves at 19.82 s; `SHOOK_OUT` ≤ **18.5 mV** | TI's output low level into the marker switch; budget window 5.5172–5.6540 V, nominal 5.5971 V |
@@ -278,16 +278,18 @@ is split there; its own noise is not modelled (the data sheet gives none usable)
 | `SHOOK_OUT`, from the three converter outputs on | 0.1–10 Hz | **10.8 µV** | U10D (SUMV) 8.1, U11A (COMB) 6.4, resistors 1.6, the rest ≤ 1.3 each |
 | same | 0.01 Hz–1 kHz | **13.6 µV** | U10D 10.2, U11A 8.1 |
 
-**A finding from the noise run (simulated; not a circuit change, reported for a ruling).**
-Nothing low-passes the front end before the converter, so the LTC1966 measures the sensor's
-whole noise band: 394 µV rms per axis at rest, of which 294 µV lies between 10 Hz and 2 kHz.
+**A finding from the noise run (simulated; accepted by the controller 2026-12-07 with no
+circuit change).** The converter's input bandwidth of at least 1 kHz is mandatory
+(`hardware/part-selection.md` §3.1). Between the sensor and the converter there is only the
+16 kHz RF shunt, so the LTC1966 measures the sensor's whole noise band, out to its 1.9 kHz bandwidth and beyond: 394 µV rms per axis at rest, of which 294 µV lies between 10 Hz and 2 kHz.
 Holding all three converter outputs there moves `SHOOK_OUT` at rest from 249.84 mV to
 **257.78 mV** (+7.9 mV) at the 1 g setting; JP2's 0.25 g setting multiplies the post-RMS gain by
 four, so about **+32 mV** (derived). The interface note's pedestal is 0.250 V with a still
 sensor. The figure leans on the one-pole roll-off assumed above 1.9 kHz (256 µV of the 394 come
 from above 2 kHz) and on the LTC1966 tracking a 394 µV noise input as it would a tone, which its
-data sheet does not characterize at that level. A bench measurement of the resting output with
-the sensor fitted settles it.
+data sheet does not characterize at that level. Design decision 2 accepts the baseline offset,
+and the design spec's §8.2 acceptance test "Noise floor at rest" measures it.
+`docs/interface-note.md` states it beside the pedestal.
 
 **Monte Carlo (`hardware/spice/tolerance.py`; 1000 copies, seed 1; uniform draws inside each
 bound, which is a choice: the data sheets give bounds, not distributions).**
@@ -301,7 +303,11 @@ bound, which is a choice: the data sheets give bounds, not distributions).**
 | `PACK_PRESENT` falling (PACK_F, V) | 4.8045 | — | 5.1082 | nominal 4.9747 |
 | `HOLD_TH` / `+5V5` | 0.19625 | — | 0.20246 | 0.19619 – 0.20257 |
 
-Every sample is inside the worst-case arithmetic. The cue's median sits above its nominal
+GAUGE1's cue, the rail-fail trip and `HOLD_TH` / `+5V5` have worst-case bounds in npf_budget,
+and every sample is inside them. The marker level is checked against the contract's
+0.125 ± 0.025 V instead, and every sample is inside that too. `PACK_PRESENT` rising and falling
+have only nominals in npf_budget; the samples are compared with those nominals and with the
+6.0 V flattest pack, and are not checked against a bound. The cue's median sits above its nominal
 6.980 V because uniform input currents average 200 nA and lift `IN+` through the tap's
 70.8 kΩ; the worst case needs `IN+` at zero, the sampled corner never reaches it.
 

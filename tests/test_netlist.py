@@ -1372,12 +1372,26 @@ def test_gauge_reads_two_cell_thresholds_from_the_netlist():
     assert realized == sorted(realized), "GAUGE1 must be the lowest threshold (the swap cue)"
 
 
-def _vbat_sense_inputs(pads: dict, fields: dict, pinfn: dict) -> list[tuple[str, str]]:
-    """Every comparator input on VBAT_SENSE, as (ref, pin): each non-passive pad on the net.
+def _symbol_libs(path) -> dict[str, str]:
+    """{reference: symbol library} from each component's `(libsource (lib ...))`, e.g.
+    {"R57": "Device", "U15": "Comparator"}: what a part is, not what its designator says."""
+    text = Path(path).read_text()
+    starts = list(re.finditer(r'\(comp\s+\(ref\s+"([^"]+)"\)', text))
+    out = {}
+    for i, m in enumerate(starts):
+        block = text[m.end(): starts[i + 1].start() if i + 1 < len(starts) else len(text)]
+        ls = re.search(r'\(libsource\s+\(lib\s+"([^"]*)"\)', block)
+        out[m.group(1)] = ls.group(1) if ls else ""
+    return out
+
+
+def _vbat_sense_inputs(pads: dict, fields: dict, pinfn: dict, libs: dict) -> list[tuple[str, str]]:
+    """Every comparator input on VBAT_SENSE, as (ref, pin): each pad on the net whose symbol is
+    not from KiCad's `Device` library (the passives), as hardware/spice/tolerance.py decides it.
     npf_budget carries input currents for the LM339DR only, so any other active part there
     is an error here, not a silent zero."""
     found = sorted((ref, pin) for ref, by_pad in pads.items() for pin, net in by_pad.items()
-                   if net == "VBAT_SENSE" and not ref.startswith(("R", "C")))
+                   if net == "VBAT_SENSE" and libs.get(ref) != "Device")
     for ref, pin in found:
         assert fields[ref].get("MPN") == "LM339DR", f"{ref}.{pin} on VBAT_SENSE: {fields[ref]}"
         assert pinfn.get((ref, pin)) in ("-", "+"), f"{ref}.{pin} is {pinfn.get((ref, pin))!r}, not an input"
@@ -1395,7 +1409,9 @@ def test_the_swap_cue_counts_every_comparator_input_on_vbat_sense():
     around. At the datasheet-maximum load (sum of LOAD_MA) it is still >= 15 s."""
     _ensure_netlist()
     pads, fields, pinfn = parse_netlist(NETLIST), parse_component_fields(NETLIST), _pin_functions()
-    inputs = _vbat_sense_inputs(pads, fields, pinfn)
+    libs = _symbol_libs(NETLIST)
+    assert libs["R57"] == "Device" and libs["R58"] == "Device"
+    inputs = _vbat_sense_inputs(pads, fields, pinfn, libs)
     n = len(inputs)
     assert n == 3, f"comparator inputs on VBAT_SENSE: {inputs}"
     cue_25 = npf_budget.gauge1_cue_min_v(n, "25C")
@@ -1413,12 +1429,12 @@ def test_the_swap_cue_counts_every_comparator_input_on_vbat_sense():
     spare = next(p for p, net in pads[ref].items() if net != "VBAT_SENSE" and pinfn.get((ref, p)) in ("-", "+"))
     more = {r: dict(bp) for r, bp in pads.items()}
     more[ref][spare] = "VBAT_SENSE"
-    assert len(_vbat_sense_inputs(more, fields, pinfn)) == n + 1
+    assert len(_vbat_sense_inputs(more, fields, pinfn, libs)) == n + 1
     other = next(r for r in pads if fields.get(r, {}).get("MPN") == "MCP6004-I/SL")
     more = {r: dict(bp) for r, bp in pads.items()}
     more[other][next(iter(more[other]))] = "VBAT_SENSE"
     with pytest.raises(AssertionError):
-        _vbat_sense_inputs(more, fields, pinfn)
+        _vbat_sense_inputs(more, fields, pinfn, libs)
 
 
 def test_gauge_led_current_stays_inside_the_leds_rating_at_a_full_pack():

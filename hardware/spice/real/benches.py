@@ -158,11 +158,12 @@ def _to_ltspice(text: str, real: tuple[str, ...], save: list[str], bench: str) -
         m = pat.search(text)
         assert m, "no LTC4412HV in this bench"
         u, vin, sense, gate, gnd = m.groups()
-        text = pat.sub(
+        repl = (
             f"X{u} {vin} {gnd} {gnd} {u}_STAT {gate} {sense} LTC4412  ; ADI LTC4412.sub "
             f"(Vin GND CTL STAT Gate Sense; CTL tied to GND as on the board)\n"
             f"R{u}_stat {u}_STAT {gnd} 100Meg  ; STAT is unconnected on the board\n"
-            f".lib {p.name}", text)
+            f'.lib "{ltspice.win_path(p)}"  ; sha256-checked by models.locate()')
+        text = pat.sub(lambda _m: repl, text)   # a function: the Windows path's backslashes stay literal
     if "ltc1966" in real:
         p, _ = locate("LTC1966")
         used.append(p)
@@ -172,7 +173,7 @@ def _to_ltspice(text: str, real: tuple[str, ...], save: list[str], bench: str) -
         text = pat.sub(
             r"X\1 0 \2 \3 0 \4 0 P5V5 LTC1966  ; ADI LTC1966.lib (GND In1 In2 Vss Vout OutRtn Vdd)"
             r"\nC\1_ave \4 0 \5  ; C_AVE from the netlist", text)
-        text = text.replace(".include models_lt.lib", f".include models_lt.lib\n.lib {p.name}", 1)
+        text = text.replace(".include models_lt.lib", f'.include models_lt.lib\n.lib "{ltspice.win_path(p)}"', 1)
     # the parts not swapped keep their behavioural models, renamed in models_lt.lib
     text = re.sub(r"(?m) LTC4412HV$", " LTC4412HV_BEH", text)
     text = re.sub(r"(?m) LTC1966 PARAMS:", " LTC1966_BEH PARAMS:", text)
@@ -299,7 +300,7 @@ def ltc1966_channel(real: bool, f_hz: float, amp_v: float, step_at: float | None
         p, _ = locate("LTC1966")
         used.append(p)
         lines += [f"X{u} 0 in1 bias 0 out 0 vdd LTC1966  ; ADI LTC1966.lib (GND In1 In2 Vss Vout OutRtn Vdd)",
-                  f"Cave out 0 {c_ave:.6g}", f".lib {p.name}"]
+                  f"Cave out 0 {c_ave:.6g}", f'.lib "{ltspice.win_path(p)}"  ; sha256-checked by models.locate()']
     else:
         lines += [f"X{u} in1 bias out LTC1966_BEH PARAMS: CAVE={c_ave:.6g}", ".include models_lt.lib"]
     if options:
