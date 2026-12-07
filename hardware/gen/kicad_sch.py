@@ -2,6 +2,10 @@
 # back-porting: fixes found here belong upstream, and drift between the two copies
 # is the failure mode this note exists to make visible.
 #
+# RECONCILED 2026-12-07 (fab-prep Task 7) with wl-sync @ 4668c98 (wl.yaml's forked_from.commit):
+# reconciled, not carried: features unused here. d9ea88d adds merge_max_refs() (the detector and
+# indicator generators keep their own _merge_max_refs()); 4668c98 adds place(dnp=).
+#
 #   diff hardware/gen/kicad_sch.py ../wl-sync/hardware/gen/kicad_sch.py
 #
 # Backported 2026-08-14 (wl-shook Task 4, power sheet) from wl-sync @ 5d9c16a to

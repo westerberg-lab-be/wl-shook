@@ -589,6 +589,63 @@ a preparation step", "another tool rewrites your format", "the CLI is a subset" 
 
 ---
 
+## 10a. Fab preparation: six things paid for on this board (2026-12-07)
+
+Added in fab-prep Task 7. Each was found the expensive way, or nearly was.
+
+- **Tests that share a mistake all pass.** The enclosure was mirrored in Y relative to the board
+  from enclosure Task 12 until 2026-12-06. KiCad's board frame is y-down; the generator mapped
+  board y to +y, and the bolt pattern is not symmetric, so the printed bosses would have missed
+  the board's holes and the sensor's pillar would have landed 30 mm from the sensor. **Every
+  existing test passed, because each read the board through the same mirrored map**
+  (`enclosure/README.md`, "The enclosure was mirrored in Y"). The fix that holds is a check
+  with nothing of the repository's own parsing in it: export the board with `kicad-cli pcb
+  export step` and require each boss to fall in a drilled hole *and its mirror image not to*.
+  When two artifacts must agree, check one against the other's own tool, not against your
+  reading of it.
+- **Decide which published figure governs before you apply any.** PCBWay's capabilities page
+  has a Standard table and an Advanced one (with a "normal process" column), and JLCPCB fills
+  gaps in both. Task 3 first took "the stricter wins" row by row, and applied it to some
+  Advanced rows and not others without saying why; applied everywhere, it would have reported
+  every 0.15 mm clearance the router keeps (511 findings against Advanced's 0.152) and two stock
+  through-hole rings. The ruling that settled it: **PCBWay's Standard table governs where it
+  states a figure; where it is silent, the stricter of JLCPCB and PCBWay Advanced "normal"; one
+  named exception** (the component-hole ring, held at JLCPCB's 0.20 and sent to PCBWay's
+  engineering review). Write the precedence at the top of the rule file and list every row it
+  was applied to (`hardware/shook/fab/fab-dfm.kicad_dru`).
+- **An earthed probe can hide a floating-ground fault.** A battery box whose only connection is a
+  BNC behaves differently once a scope ground, a bench supply's negative or a debug probe on an
+  earthed computer touches its ground: that ties it to earth, and a fault that only exists while
+  the box floats disappears. Test floating first (battery only, the signal cable only, a
+  battery-powered or differential scope if any), then earth the ground on purpose as a control
+  and require every reading to be unchanged. **Credit: `wl-juicer`**, whose firmware README warns
+  that a probe on an earthed computer means "the floating-box rows of parent spec §12 are never
+  run with the probe attached", and whose design spec's floating-box row runs on the battery
+  alone and then earths `GND` as its control (local branch `wl-juicer-build`, read 2026-12-07).
+  `hardware/shook/bring-up.md` step 11 is this board's version.
+- **Count every input on a shared node, from the netlist.** The swap cue's worst case
+  (`npf_budget.gauge1_cue_min_v()`) counted one LM339 input's bias current flowing out of
+  `VBAT_SENSE`. The netlist has three comparator inputs on that node, so the worst-case cue
+  was 5.963 V, not 6.516 V, and the end-of-life holdover 2.7 s, not 11.4 s. It was found only
+  when fab-prep Task 9 re-ran the benches with the makers' models. The fix took two parts: a
+  10× stiffer divider (owner's decision), and the budget now takes the input count from the
+  netlist, so a fourth input cannot be missed the same way. Any budget that sums currents into
+  a node should read the node's loads from the netlist, not from the designer's memory of them.
+- **Hidden silk references need an assembly drawing, and a test that can see one missing.**
+  Twelve assembled parts' references had no clear place on the silk and are hidden. PCBWay
+  asks that the centroid's designators "match the designators in silkscreen layer or assembly
+  drawing file". So `export_fab.py` writes `shook-assembly-top.pdf` from Edge.Cuts and F.Fab,
+  every assembled part's reference on it. The test reads the drawing's text back, and its
+  control plots the same board *without* F.Fab and must miss exactly the twelve hidden
+  references. That control is what proves the test can fail.
+- **A router worth knowing about, not adopted.** KiCadRoutingTools (MIT, v0.24.5, checked out at
+  `~/GitHub/KiCadRoutingTools`) is a Rust-accelerated A* autorouter for KiCad 9 and 10, as a
+  plugin and a command line, with plane and verification tools. This board's own router closed,
+  so nothing here was changed; for a respin with a new placement, compare it against
+  `shook_router.py` on the same placement before choosing either.
+
+---
+
 ## 11. Suggested order of operations for a new board
 
 Ordered so the expensive-to-reverse checks come before the work that depends on them.

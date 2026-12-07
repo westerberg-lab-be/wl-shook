@@ -9,6 +9,16 @@ summary: >-
   A battery-powered box bolted to the primate chair that measures how much the
   chair is moving and emits it as one analog voltage on a BNC.
 
+status:
+  phase: >-
+    Board final and fab outputs generated for PCBWay (5 boards, 1 assembled,
+    turnkey) on branch fab-prep; nothing quoted, ordered, built or measured.
+  next: >-
+    The owner's one look (hardware/shook/fab-look.md: U12 has no stock), the
+    PCBWay quote (hardware/shook/fab/README.md), the design-review sign-off,
+    then unit 1's bring-up (hardware/shook/bring-up.md).
+  describes: 8da6219ec849dfe025e94492f552c6326f3a9d09
+
 # Nothing this package produces runs on a lab host: it is a board, an analog
 # signal chain and a printed enclosure. Its toolchain is what needs a machine.
 runs_on: []
@@ -16,9 +26,17 @@ builds_on: [dws]
 
 third_party:
   - name: kicad
+    constraint: "==10.0.5"
     why: >-
       The schematic and board are generated from Python into KiCad sources
       (hardware/gen/*.py), so KiCad is a build dependency, not just a viewer.
+      Pinned because the fab outputs are compared byte for byte:
+      hardware/gen/export_fab.py and print_sheet.py plot through kicad-cli, and
+      tests/test_export_fab.py and tests/test_print_sheet.py hold the committed
+      files equal to what 10.0.5 writes. The plotting choices rest on 10.0.5's
+      behaviour too (it centres a PDF plot only when the scale is not exactly
+      1). Another version may plot different bytes: regenerate and review, then
+      move the pin.
   - name: python
     constraint: ">=3.11"
     why: The schematic generators and the conversion library.
@@ -28,6 +46,12 @@ third_party:
       (spec §8.4) by running the benches hardware/spice/run.py generates; the
       module skips when ngspice is not installed. hardware/spice/real/ also runs
       TI's comparator PSpice models in it (`set ngbehavior=ps`).
+  - name: poppler
+    why: >-
+      pdftotext, optional. tests/test_export_fab.py reads the assembly
+      drawing's text layer with it to check every assembled part's reference
+      is on the drawing; without it the test reads kicad-cli's SVG export of
+      the same layers instead. Data-sheet citations were also read with it.
   - name: ltspice
     why: >-
       hardware/spice/real/ re-runs the hot-swap and the LTC1966 chain with Analog
@@ -40,11 +64,12 @@ learnings:
   - at: docs/lessons-for-future-projects.md
     topics: [pcb, kicad, fab, emc, checks]
     what: >-
-      Spec-to-board lessons from a 142-component analog board, written for an
+      Spec-to-board lessons from a 157-component analog board, written for an
       agent starting a comparable job: checks that report success while
       measuring nothing, sourcing from the vendor's fabrication output,
       footprint extents, routing measurements, the ground pour on two layers,
-      EMC shielding.
+      EMC shielding, and fab preparation for PCBWay (which published figure
+      governs, hidden references, floating-ground bench tests).
 
 tools:
   - name: kicad-sch
@@ -53,18 +78,49 @@ tools:
     what: >-
       Helpers that generate KiCad .kicad_sch files from Python. Vendored from
       wl-sync, with the instance-path and reference-start fixes backported.
+      Reconciled 2026-12-07 with wl-sync's later merge_max_refs() and
+      place(dnp=), neither carried: unused here.
     forked_from:
       package: wl-sync
       at: hardware/gen/kicad_sch.py
-      commit: 4638ba802313197113730596f0acd64ffa5adb9d
+      commit: 4668c98be4fb39f2f262ace14372c7c770cf7eab
 
   - name: kicad-pcb
     at: hardware/gen/kicad_pcb.py
     topics: [kicad, pcb]
     what: >-
       Helpers that generate KiCad .kicad_pcb files from Python. Vendored from
-      wl-sync, then changed here to emit a four-layer stackup.
+      wl-sync; carries wl-sync's four-layer stack-up, silk strokes and
+      silk_shapes() back-ported, plus local keyed uids, stack-up colours and a
+      hidden-reference keyword. Reconciled 2026-12-07 with wl-sync 6f7267a
+      (the header says what was carried and what was not).
     forked_from:
       package: wl-sync
       at: hardware/gen/kicad_pcb.py
-      commit: 5d9c16a62d8a6c854249f1cdaa302f84cb02c0dc
+      commit: 6f7267a9c36101a05cf251288f480d66239b1171
+
+  - name: silk-art
+    at: hardware/gen/silk_art.py
+    topics: [kicad, pcb, brand]
+    what: >-
+      Turns wl-style's outlined one-colour lockups into KiCad silkscreen
+      polygons for the back of the board. Copied verbatim from wl-sync below
+      its header.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/silk_art.py
+      commit: 6f7267a9c36101a05cf251288f480d66239b1171
+
+  - name: export-fab
+    at: hardware/gen/export_fab.py
+    topics: [kicad, pcb, fab]
+    what: >-
+      Fabrication and assembly outputs from a routed board through kicad-cli,
+      for PCBWay alone: Gerbers and one drill file from the lower-left place
+      origin, position file, PCBWay's turnkey BOM and centroid from a hand-kept
+      parts map, an assembly drawing, every write-time stamp fixed. Ported from
+      wl-sync with JLCPCB's files removed; the header lists every local change.
+    forked_from:
+      package: wl-sync
+      at: hardware/gen/export_fab.py
+      commit: 6548c0a9dfd10be3a451718410f8aa048d45d576

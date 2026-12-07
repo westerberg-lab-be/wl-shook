@@ -51,6 +51,20 @@
 # filled B.SilkS graphics) and silk_text()'s `justify` keyword with the automatic `mirror` on
 # a back layer, as written there, except that the uuids are this copy's keyed uid() rather
 # than random ones. A front-layer call with no `justify` writes exactly what it did before.
+#
+# RECONCILED, 2026-12-07 (fab-prep Task 7) with wl-sync @ 6f7267a9c36101a05cf251288f480d66239b1171,
+# the last commit that changed wl-sync's copy (wl-sync origin/main a49ee29); wl.yaml's
+# forked_from.commit moves there. Of the five wl-sync commits to this file since 5d9c16a, three
+# are back-ported above (85a902b; 07a58b1, read through the 2a2df15 merge; 6f7267a). Two are
+# reconciled, not carried: features unused here.
+#   1720695: footprint_courtyard_bbox(), the legacy `fp_text reference|value` drop, a second
+#     four-layer render path, place()'s dnp/board_only/sch_path keywords, edge_poly(),
+#     keepout_poly(), drawing_rect(), drawing_line(). gen_shook_pcb.py has its own courtyard
+#     reader (local_courtyard()); no footprint this board places carries a legacy fp_text; the
+#     stack-up is the fab-prep Task 2 back-port above; nothing here draws keep-outs or
+#     drawings through Board.
+#   b79debe: seed_uuids() and a counter-seeded uid(). This copy's keyed uid(key) already makes
+#     the board reproducible from content keys; a counter seed would conflict with it.
 
 """Reusable helpers for generating KiCad 10 .kicad_pcb files programmatically.
 
