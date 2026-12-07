@@ -19,6 +19,13 @@ raised is listed below with what was done about it. There are four dispositions:
 
 Nothing here is measured. No board exists yet.
 
+**fab-prep Task 8b (2026-12-07) re-ran every analyzer** on the board regenerated with the
+sensor's capacitors beside it (`findings-2026-12-07_task8b.json`, run folder
+`2026-12-07_task8b`, the same commands and offline setup as below). Its changes are marked
+"Task 8b" in each entry: DC-001 on `U5` is fixed; VP-001 is re-counted; BE-001 and DC-003 each
+gained entries, dispositioned below. Every other rule's count is unchanged from the Task 8
+*after* run.
+
 ## How it was run
 
 Tools:
@@ -77,8 +84,9 @@ summary block and its versions, with paths made relative. Its output is committe
 
 | Disposition | Findings |
 |---|---|
-| **Fixed in part** | VP-001: open vias in SMD pads. 154 flagged by the analyzer; 201 reach into a pad by geometry (*derived*). A router pass moves 132; 69 remain, walled in, as an owner item (Type VII via fill, or a placement change). |
-| **Accepted, owner** (fab-look) | VP-001's remaining 69; FD-001 no fiducials; DC-001 `U5`/`U6` decoupling distance; TE-001 test-point coverage; SS-001 MPN coverage (Task 5) |
+| **Fixed** | DC-001 on `U5`, the ADXL354 (Task 8b): its three 0.1 µF capacitors are 2.30–2.31 mm from their pins. |
+| **Fixed in part** | VP-001: open vias in SMD pads. 154 flagged by the analyzer; 201 reach into a pad by geometry (*derived*). On the Task 8b board a router pass moves 133; 73 remain, none of them in the sensor's pads, as an owner item (Type VII via fill, or a placement change). |
+| **Accepted, owner** (fab-look) | VP-001's remaining 73; FD-001 no fiducials; DC-001 `U6` decoupling distance; the sensor's VDDIO allowance (optional 0.1 µF at VDDIO on a later revision); TE-001 test-point coverage; SS-001 MPN coverage (Task 5) |
 | **Accepted, ruled** | PM-001 `H1`/`U5`; the 13 hidden references; the tented vias under the back logo; the 11.4 s holdover; the `SW1`/`J1` component-hole rings |
 | **False positive** | every other warning and error, each with its reason below |
 | **Detection / info** | logged; no claim to dispose of |
@@ -162,14 +170,33 @@ able to tolerate a starved joint.
    `B.Cu` track through the old via could not follow to any of the 25 sites it tries, or
    the pass's conservative grid (old vias stay stamped until it ends) hid the site.
 
-**Owner item (Task 7 fab-look, and the PCBWay quote).** For the 69 remaining vias,
+**fab-prep Task 8b (2026-12-07), the board this now describes** (*derived*, on the
+regenerated board, `tests/test_routing.py::test_no_via_reaches_into_an_smd_pad`):
+
+- the sensor's pads are clear. `U5.6`'s ground drop now keeps out of the sensor's pads when
+  it is placed, before any signal exists (`drop_to_pour(keepout=)`); after the signals it was
+  walled in by the sensor's own `+3V0REF` loop. The escape pass also clears the sensor's pads
+  first (`ESCAPE_FIRST_FOOTPRINTS`), and a site it cannot bridge back to its pad now counts as
+  failed rather than moving the via;
+- **73 remain** (`VIAS_LEFT_IN_SMD_PADS`, up from 69): 63 with the drill inside the pad, 10
+  with only the ring over the edge; 133 were moved. The routing re-ran from scratch on a new
+  placement (the sensor's capacitors, and `BIAS_Z`'s divider paired to close the route), and
+  the count is chaotic in placement: 63 and 64 on the three Task 8b placements that did not
+  close;
+- keeping every ground drop out of every pad was measured: about 56 remain, but `OUT_FILT`
+  did not close (`GROUND_DROPS_KEEP_OUT_OF_PADS`, False, with its table);
+- the analyzer's own count is 55 (it was 46).
+
+The 73 are listed in `routing.md`, "Vias in SMD pads", and in the Task 8b report.
+
+**Owner item (Task 7 fab-look, and the PCBWay quote).** For the 73 remaining vias,
 choose one:
 
 - Filled-and-capped vias (IPC-4761 Type VII), if PCBWay offers it for this build. Its cost
   is to be read from PCBWay's own quote page; nothing here states it.
 - A placement change that stops walling these pads in. That is a floorplan task, not this one.
-- Accepting the reflow risk on the assembled boards. The SOIC and 0603 joints may starve,
-  and so may `U5.6`, the ADXL354's own LCC pad.
+- Accepting the reflow risk on the assembled boards. The SOIC and 0603 joints may starve.
+  (The ADXL354's own LCC pads are clear since Task 8b.)
 
 **Tests**, in `tests/test_routing.py`:
 
@@ -192,8 +219,12 @@ choose one:
   the board had 1465 segments and 510 vias, the same counts as the committed board.
 - **After the pass:** 2086 segments, 4184 mm of track, 510 vias. The added copper is the
   dog-bone stubs.
-- **Two `+3V0REF` stubs** at `C16.1` fell back to 0.2 mm (`routing.md`). This is a 10 mA
-  board (`npf_budget.design_load_a()`).
+- **Two `+3V0REF` stubs** at `C16.1` fell back to 0.2 mm. This is a 10 mA
+  board (`npf_budget.design_load_a()`). *(fab-prep Task 8b: this cited `routing.md`, which did
+  not then record it. It now does, in "Power nets below the power width", measured off the
+  board by net. On the Task 8b board that is `+3V0REF` 14.38 mm at `C16.1`, `+5V5` 17.12 mm at
+  the three LTC1966 V+ pins and two bypass pads, and `VBAT` 34.62 mm at `R55.1`/`SW2.1`, all
+  0.2 mm wide.)*
 - **DRC** (`kicad-cli pcb drc --severity-all`) and `dfm_check.py` both report
   `courtyards_overlap` 1 and `npth_inside_courtyard` 1, with 0 unconnected items. These are
   the ruled `H1`/`U5` pair only, as before.
@@ -210,7 +241,18 @@ choose one:
   the owner's call. It goes on the quote notes. Adding fiducials is a generator change in
   `gen_shook_pcb.py`, not made here: no rule in this repository requires them, and the owner
   has not asked.
-- **DC-001: `U5` (ADXL354C) and `U6` (MCP6004) decoupling distance.** The EMC pass says 6.7 mm
+- **DC-001 on `U5`: fixed in fab-prep Task 8b; the Task 8 text follows for the record.** The
+  Task 8b analyzer run no longer flags `U5` (its DC-001 count fell 4 → 3: `U6`, `U10`, `U1`).
+  Each capacitor is now beside the pin it serves (*derived*, pad centre to pad centre):
+  VSUPPLY 2.31 mm, V1P8ANA 2.30 mm, V1P8DIG 2.30 mm, against the lab's
+  `SENSOR_DECOUPLING_MAX_MM` = 3.0 mm. The data sheet was read (ADXL354 Rev. B, pin table: pins
+  8 and 10, "This pin requires a decoupling capacitor"; Fig. 58 draws one at each supply pin).
+  The sensor band's rule became a per-part height model against the lid's clamp pillar and the
+  bolt boss (`floorplan.md`, "The sensor's capacitors beside it"). VDDIO is 8.05 mm from the
+  one `+3V0REF` capacitor, which serves VSUPPLY across the package: accepted by ruling
+  (`SENSOR_VDDIO_MAX_MM`, 9.25 mm, with its reason). Task 7's fab-look carries "optional
+  0.1 µF at VDDIO on a later revision". `U6` is unchanged and stays below.
+- **DC-001: `U5` (ADXL354C) and `U6` (MCP6004) decoupling distance (Task 8).** The EMC pass says 6.7 mm
   and 8.3 mm. Measured supply pin to the nearest capacitor on the same net (*derived*, pad
   centres, `read_pads`):
   - `U5`: VSUPPLY and VDDIO are 19–21 mm from `C12`;
@@ -230,10 +272,16 @@ choose one:
   read the ADXL354 data sheet's decoupling guidance, and if it asks for the capacitors at the
   pins, make a placement change in the sensor band that is checked against the pillar's
   Z-profile. **This is the one finding here that could matter on the bench.**
-- **DC-001: `U10`, `U11`, `U12`, `U1`, moderate.**
-  - MCP6004 and TLV7032 V+ are 7.0–8.2 mm from their 0.1 µF capacitors (*derived*). About 6 nH
-    of trace is 0.04 Ω at the MCP6004's 1 MHz GBW (*derived*, 2πfL). Accepted: placement is
-    floorplan-constrained, and that is a negligible impedance for this bandwidth.
+- **DC-001: `U10` and `U1`, moderate** (the two the analyzer flagged as warnings).
+  - The MCP6004 `U10`'s V+ is 7.0–8.2 mm from its 0.1 µF capacitor (*derived*, pad centres);
+    so are the MCP6004 `U11`'s and the TLV7032 `U12`'s, which the analyzer did **not** flag
+    and which are listed here only because they are measured the same way. That much 0.2 mm
+    track is about 3.0–3.5 nH (*derived*: microstrip inductance per length L′ = Z0·√εeff / c,
+    Hammerstad's closed form for a 0.2 mm track 0.203 mm over `In1.Cu`, εr 4.4, the stackup in
+    `gen_shook_pcb.py`, gives Z0 ≈ 72 Ω and εeff ≈ 3.17, so about 0.43 nH/mm), which is about
+    0.02 Ω at the MCP6004's 1 MHz GBW (2πfL). This line said "about 6 nH ... 0.04 Ω" with no
+    method until fab-prep Task 8b. Accepted: placement is floorplan-constrained, and that is a
+    negligible impedance for this bandwidth.
   - `U1` (LTC4412HV) VIN on `PACK_F` is 12.3 mm from `C1`. The datasheet calls VIN bypassing
     optional ("can be bypassed ... if needed to suppress load transients", LTC4412HV data
     sheet p. 5, local copy, read 2026-12-06, *cited*). Accepted.
@@ -311,11 +359,15 @@ choose one:
   type, not the pours.
 - **PD-001 `+5V5` anti-resonance, 1.32 Ω at 501 MHz** (error, *simulated*). The target of
   0.25 Ω assumes a 1 A transient. `+5V5`'s design load is 10 mA (*derived*,
-  `npf_budget.design_load_a()`; datasheet maxima sum 5.94 mA). At 5 % of 5 V that sets a
-  target of 25 Ω (*derived*), so 1.32 Ω is far inside it. Nothing on the rail switches, either:
+  `npf_budget.design_load_a()`; datasheet maxima sum 5.94 mA). `+5V5` is 5.340–5.609 V
+  (`npf_budget.V5V5_MIN`/`V5V5_MAX`, from `gen_shook_power.py`'s headroom note), so 5 % of
+  the rail over 10 mA sets a target of about 27–28 Ω (*derived*: 0.05 × 5.340 / 0.010 =
+  26.7 Ω, 0.05 × 5.609 / 0.010 = 28.0 Ω; this line said "5 % of 5 V ... 25 Ω" until fab-prep
+  Task 8b), so 1.32 Ω is far inside it. Nothing on the rail switches, either:
   `npf_budget.NON_SWITCHING`.
-- **DC-003 ×6 before, ×5 after, "decoupling cap far from via"** (warning). None of the six is a decoupling
-  capacitor:
+- **DC-003 ×6 before, ×5 after, ×6 on the Task 8b board, "decoupling cap far from via"**
+  (warning). None of them is a decoupling capacitor:
+  - `C19` (Task 8b's addition) is a 0.47 µF high-pass capacitor, `FA_X` to `FB_X`, like `C21`;
   - `C2` and `C4` are 1 F holdover-bank cells;
   - `C28` and `C32` are the LTC1966 averaging capacitors on `RMS_X`/`RMS_Y`;
   - `C21` is a 0.47 µF high-pass capacitor in the signal path.
@@ -332,9 +384,18 @@ choose one:
   - `GND_SW_RC` is that return's snubber node.
   - Source: `gen_shook_power.py`, the `GND_SW` note. Neither is a ground domain. There is one
     ground (`routing.md` "Ground").
-- **BE-001 `PACK_ID` "0.19 mm from the board edge"** (warning). On the board, every `PACK_ID`
-  track and pad is at least 18 mm from the outline (*derived*, segment and pad geometry against
-  the 96 × 66 mm outline). The rule's premise, an edge ground ring for a chassis bond, is open
+- **BE-001 on the Task 8b board, four nets** (warning): `PACK_ID` "0.19 mm", `ACC_1V8D`
+  "0.20 mm", `GTRIM_FB` "0.07 mm" and `SWAP` "0.16 mm" from the board edge. None is near the
+  edge (*derived*, copper edges against the 96 × 66 mm outline): `ACC_1V8D`'s nearest copper is
+  19.40 mm in, `GTRIM_FB`'s 4.74 mm, `SWAP`'s 0.78 mm (a track; the router keeps all copper
+  `EDGE_MARGIN` = 0.5 mm inside, and DRC enforces it), `PACK_ID`'s as below. The figures the
+  rule prints are each below that DRC-enforced floor, so they are not distances to this
+  outline. Same disposition as `PACK_ID`'s.
+- **BE-001 `PACK_ID` "0.19 mm from the board edge"** (warning). On the board, `PACK_ID`'s
+  nearest copper to the outline is a pad edge at 17.23 mm, and its nearest track edge is at
+  18.05 mm (*derived*: copper edges, pad rectangles and track half-widths, against the
+  96 × 66 mm outline; the same on the Task 8 and Task 8b boards). This line said "at least
+  18 mm", which holds for the tracks only, until fab-prep Task 8b. The rule's premise, an edge ground ring for a chassis bond, is open
   by design anyway (spec §7).
 - **IO-001 `J1` "no filtering within 25 mm"** (info). `J1`'s entry protection is the SMAJ11A
   TVS `D1` and the ferrite `FB1`. They are 22–27 mm away because the floorplan packs the power
