@@ -191,6 +191,22 @@
   - The 43 lines without an MPN get the maker part of the matched LCSC part. Never invent one.
 - [ ] **Step 4:** Run the full suite. Commit.
 
+### Task 5b: The film capacitors the prototype can actually get
+
+**Runs after Task 5, before Task 6.** Owner decision, 2026-12-07: "TDK 5 %, widen footprint". No 5 % 2.2 µF PET part in the 7.2 mm body is stocked: WIMA and KEMET quote 26–29 weeks.
+
+- [ ] **Step 1: Read the part.** Read the TDK B32529D0225J000 data sheet: body width and pitch, tolerance, rated voltage and insulation resistance (or its time constant), with pages. Check it against every spec on the four lines, including C43's 1250 s insulation requirement. If it fails any of them, stop and report.
+- [ ] **Step 2: Footprint.**
+  - Widen the footprint for these four lines only, chosen by value and function, so it fits the TDK body.
+  - Clear the courtyard and the lid's height model.
+- [ ] **Step 3: Map and records.**
+  - The parts map's primary becomes the TDK part, with WIMA and KEMET MMK5 J as alternates.
+  - Update the budget only if a figure moves.
+- [ ] **Step 4: Regenerate.**
+  - Run the full pipeline. ERC must show 0. DRC must show zero violations under Task 3's test, with 0 unconnected, and two runs must be byte-identical.
+  - Update the ratchets only if they move, and give the reason.
+  - Run the full suite, then commit.
+
 ### Task 6: `export_fab.py` and the fab outputs
 
 **Files:**
