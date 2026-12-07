@@ -624,6 +624,55 @@ def build_pnp300() -> str:
     )
 
 
+#: TDK B32529 (metallized PET, stacked, 5 mm lead spacing) -- the 2.2 uF / 63 V DC film part
+#: the owner chose for the averaging bank and the swap marker's hold capacitor (fab-prep
+#: Task 5b, 2026-12-07: "TDK 5 %, widen footprint"). TDK Electronics, "Film Capacitors --
+#: Capacitors for RFI Filtering, Smoothing, General-Purpose, Series/Type B3252*C/D/E/N/Q/R/T",
+#: June 2026:
+#:   p.2  lead spacing 5.0 +/- 0.4 mm and lead diameter d1 0.5 +/- 0.05 mm for B32529;
+#:   p.6  "Ordering codes and packing units (lead spacing 5 mm)", 63 V DC row, 2.2 uF:
+#:        max. dimensions w x h x l = 7.8 x 13.0 x 7.8 mm, B32529D0225+***.
+#: The body is 7.8 mm square in plan, so which of w and l lies along the pins does not matter.
+#: KiCad 10 ships no C_Rect footprint of a 7.8 x 7.8 body at 5 mm pitch (L7.2_W8.5 is wide
+#: enough but 0.6 mm short along the pins). This keeps the stock
+#: C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2's pads exactly (1.6 mm pad, 0.8 mm drill:
+#: 0.25 mm round the 0.55 mm worst-case lead) and sizes body and courtyard from TDK's maxima,
+#: with KiCad's 0.25 mm THT courtyard margin -- 8.3 mm square, against the stock one's 7.7.
+B32529_NAME = "C_Rect_L7.8mm_W7.8mm_P5.00mm_TDK_B32529"
+B32529_PITCH = 5.0
+B32529_PAD, B32529_DRILL = 1.6, 0.8
+B32529_L_MAX = 7.8   # along the pins
+B32529_W_MAX = 7.8   # across them
+B32529_H_MAX = 13.0
+B32529_CRTYD_MARGIN = 0.25  # KiCad library convention for THT bodies
+
+
+def build_b32529() -> str:
+    cx = B32529_PITCH / 2
+    bx0, bx1 = cx - B32529_L_MAX / 2, cx + B32529_L_MAX / 2
+    by = B32529_W_MAX / 2
+    m, sw = B32529_CRTYD_MARGIN, SILK_W
+    els = [fp_pad_tht("1", 0, 0, B32529_PAD, B32529_DRILL),
+           fp_pad_tht("2", B32529_PITCH, 0, B32529_PAD, B32529_DRILL)]
+    els.append(fp_rect(bx0, -by, bx1, by, "F.Fab", 0.1))
+    # Silk just outside the body: its inner edge is 0.6 mm from each pad, past SILK_PAD_GAP.
+    els.append(fp_rect(bx0 - sw, -by - sw, bx1 + sw, by + sw, "F.SilkS", sw))
+    els.append(fp_rect(bx0 - m, -by - m, bx1 + m, by + m, "F.CrtYd", 0.05))
+    els.append(fp_property_ref(cx, -by - m - 1.0))
+    els.append(fp_property_val(cx, by + m + 1.0, B32529_NAME))
+    return assemble(
+        B32529_NAME,
+        "TDK B32529 film capacitor, radial, pin pitch 5.00mm, body 7.8 x 7.8 x 13.0mm max "
+        "(TDK B3252* data sheet, June 2026, p.6, 63 V DC 2.2 uF row; leads p.2). Pads as the "
+        "stock C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2.",
+        "C Rect film radial pin pitch 5.00mm TDK B32529",
+        els,
+        attr="through_hole",
+        # Built by gen_wl_shook_3dmodels.build_b32529() from the same maxima.
+        model="${KIPRJMOD}/../lib/wl-shook.3dshapes/" + B32529_NAME + ".step",
+    )
+
+
 def check_tht(modname: str, text: str, expected: dict[str, tuple[float, float]]) -> None:
     """Round-trip through kicad_pcb.py's own parser and confirm every pad sits where the
     drawing puts it -- the same discipline self_check() applies to the ADXL354."""
@@ -722,6 +771,7 @@ def main() -> None:
          {str(i + 1): (i * EG1218_PITCH, 0.0) for i in range(3)}),
         ("R_Axial_PNP300_L12.5mm_D5.1mm_P15.24mm_Horizontal", build_pnp300(),
          {"1": (0.0, 0.0), "2": (PNP300_PITCH, 0.0)}),
+        (B32529_NAME, build_b32529(), {"1": (0.0, 0.0), "2": (B32529_PITCH, 0.0)}),
     ):
         check_tht(modname, text, pads)
         out_path = OUT_DIR / f"{modname}.kicad_mod"

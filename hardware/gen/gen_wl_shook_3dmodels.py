@@ -253,6 +253,39 @@ def self_check_eg1218(part) -> None:
         f"fused on top of the body")
 
 
+# ---------------------------------------------------------------------------
+# TDK B32529 2.2 uF / 63 V film box -- the averaging bank and the swap marker's hold
+# capacitor since fab-prep Task 5b (2026-12-07). KiCad ships no model of a 7.8 x 7.8 mm body at
+# 5 mm pitch, and its W7.2 FKS2/MKS2 model is 9.0 mm tall against a 13.0 mm part. A plain box
+# at TDK's maxima (data sheet June 2026, p.6: w x h x l = 7.8 x 13.0 x 7.8 mm), centred
+# between the pads, from the footprint's own constants. Leads are not modelled.
+# ---------------------------------------------------------------------------
+from gen_wl_shook_footprints import (  # noqa: E402
+    B32529_H_MAX, B32529_L_MAX, B32529_NAME, B32529_PITCH, B32529_W_MAX,
+)
+
+B32529_STEP_NAME = B32529_NAME + ".step"
+
+
+def build_b32529():
+    from build123d import Align, Box, Pos
+
+    return Pos(B32529_PITCH / 2, 0, 0) * Box(B32529_L_MAX, B32529_W_MAX, B32529_H_MAX,
+                                             align=(Align.CENTER, Align.CENTER, Align.MIN))
+
+
+def self_check_b32529(part) -> None:
+    bb = part.bounding_box()
+    cx = B32529_PITCH / 2
+    for lo, hi, want_lo, want_hi, axis in (
+        (bb.min.X, bb.max.X, cx - B32529_L_MAX / 2, cx + B32529_L_MAX / 2, "X"),
+        (bb.min.Y, bb.max.Y, -B32529_W_MAX / 2, B32529_W_MAX / 2, "Y"),
+        (bb.min.Z, bb.max.Z, 0.0, B32529_H_MAX, "Z"),
+    ):
+        assert abs(lo - want_lo) < 1e-6 and abs(hi - want_hi) < 1e-6, (
+            f"B32529 {axis} extent ({lo:.4f}, {hi:.4f}), expected ({want_lo}, {want_hi})")
+
+
 def main() -> None:
     from build123d import export_step
 
@@ -260,6 +293,7 @@ def main() -> None:
     for name, build, check in (
         (STEP_NAME, build_adxl354_lcc14, self_check),
         (EG1218_STEP_NAME, build_eg1218, self_check_eg1218),
+        (B32529_STEP_NAME, build_b32529, self_check_b32529),
     ):
         part = build()
         check(part)

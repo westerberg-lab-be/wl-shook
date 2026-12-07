@@ -312,3 +312,22 @@ def test_the_silk_check_catches_silk_over_a_pad_and_a_thin_line():
         fpgen.check_silk_clears_pads("ADXL354_LCC14", body)
     with pytest.raises(AssertionError, match="under 0.15"):
         fpgen.check_silk_clears_pads("ADXL354_LCC14", good.replace("(width 0.15)", "(width 0.12)"))
+
+
+def test_the_film_capacitor_body_matches_tdks_maxima():
+    """The 2.2 uF film's generated body (fab-prep Task 5b): TDK B32529, max. w x h x l
+    7.8 x 13.0 x 7.8 mm (TDK B3252* data sheet, June 2026, p.6), centred between the 5 mm pads,
+    on the board plane, through the footprint's own constants. The courtyard is the body plus
+    KiCad's 0.25 mm THT margin, so the land pattern covers the part at its maxima."""
+    pytest.importorskip("build123d")
+    from hardware.gen import gen_wl_shook_3dmodels as m3  # noqa: PLC0415
+
+    part = m3.build_b32529()
+    m3.self_check_b32529(part)
+    bb = part.bounding_box()
+    assert (bb.max.X - bb.min.X, bb.max.Y - bb.min.Y) == pytest.approx((7.8, 7.8), abs=1e-6)
+    assert (bb.min.Z, bb.max.Z) == pytest.approx((0.0, 13.0), abs=1e-6)
+    assert (bb.min.X + bb.max.X) / 2 == pytest.approx(2.50, abs=1e-6), "not centred between pads"
+    text = fpgen.build_b32529()
+    fpgen.check_tht(fpgen.B32529_NAME, text, {"1": (0.0, 0.0), "2": (5.0, 0.0)})
+    assert "(start -1.65 -4.15)\n\t\t(end 6.65 4.15)" in text, "courtyard is not body + 0.25 mm"
