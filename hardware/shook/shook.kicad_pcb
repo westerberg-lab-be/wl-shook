@@ -11869,17 +11869,6 @@
 			(layer "F.CrtYd")
 			(uuid "8a90a732-2aee-5c3c-82a5-bd359b2e6188")
 		)
-		(fp_text user "${REFERENCE}"
-			(at 0 -1.65 0)
-			(layer "F.Fab")
-			(uuid "2e49af03-e370-5833-a05e-fadbd90493fa")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(pad "1" thru_hole rect
 			(at 0 0)
 			(size 1.5 1.5)
@@ -16083,17 +16072,6 @@
 			(fill no)
 			(layer "F.CrtYd")
 			(uuid "f35e1ea8-5128-5111-8219-a26873c881a9")
-		)
-		(fp_text user "${REFERENCE}"
-			(at 0 0 0)
-			(layer "F.Fab")
-			(uuid "fcc5cd21-a080-566a-9106-999544cc0cd7")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
 		)
 		(pad "" np_thru_hole circle
 			(at 0 0)
@@ -21945,17 +21923,6 @@
 			(layer "F.CrtYd")
 			(uuid "8b2692a1-252d-5da4-9b4c-d8d6388bcb65")
 		)
-		(fp_text user "${REFERENCE}"
-			(at 0 0 0)
-			(layer "F.Fab")
-			(uuid "3b530cdb-c15a-5209-8676-1ff940b4eb2a")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(pad "" np_thru_hole circle
 			(at 0 0)
 			(size 2.2 2.2)
@@ -25423,17 +25390,6 @@
 			(fill no)
 			(layer "F.CrtYd")
 			(uuid "049d32ee-c5a6-59c9-9ae6-8773e77fd9a0")
-		)
-		(fp_text user "${REFERENCE}"
-			(at 0 0 0)
-			(layer "F.Fab")
-			(uuid "89cec8d5-ca98-55ac-9b84-f1985f2b84dc")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
 		)
 		(pad "" np_thru_hole circle
 			(at 0 0)
@@ -31086,7 +31042,7 @@
 			(uuid "e417650e-9c78-5e67-8c65-6c1c006d9f38")
 		)
 		(fp_text user "${REFERENCE}"
-			(at 0 -2 0)
+			(at 0 2 0)
 			(layer "F.Fab")
 			(uuid "4df185fc-ee86-5a8c-b0d5-6f755396e65c")
 			(effects
@@ -32639,17 +32595,6 @@
 			(fill no)
 			(layer "F.CrtYd")
 			(uuid "6fcf1d2b-7e9a-5111-b56f-0d1674637af1")
-		)
-		(fp_text user "${REFERENCE}"
-			(at 0 0 0)
-			(layer "F.Fab")
-			(uuid "c283af6f-6f2e-5024-8830-faec1b195b6c")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
 		)
 		(pad "" np_thru_hole circle
 			(at 0 0)
@@ -34259,17 +34204,6 @@
 			(fill no)
 			(layer "F.CrtYd")
 			(uuid "d9925b0e-d0f1-5adb-b47e-c46a130bbc17")
-		)
-		(fp_text user "${REFERENCE}"
-			(at 0 -2.15 0)
-			(layer "F.Fab")
-			(uuid "f7041846-ad14-5f8d-bc11-b9f98bc69e8b")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
 		)
 		(pad "1" smd circle
 			(at 0 0)

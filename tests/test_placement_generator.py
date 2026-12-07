@@ -519,29 +519,55 @@ def test_a_label_goes_round_a_pad_and_is_hidden_when_boxed_in():
     assert sl.place_labels(geo, 0.8, 0.15, order=["R1"])["R1"] is None
 
 
-def test_fab_references_are_raised_to_the_drawings_minimum():
-    """fab-prep Task 6 fix round 2: every `${REFERENCE}` on a Fab layer smaller than
-    FAB_REF_MIN_MM is raised to it, stroke in proportion; larger ones, silk and other text are
-    left alone, and a second pass changes nothing; pcbnew's layout and the generator's own are
-    both read. Then the committed board: no Fab reference below the minimum."""
+def test_fab_references_are_fit_for_the_assembly_drawing():
+    """fab-prep Task 6 fix rounds 2 and 3, gen_shook_pcb.fab_references(): every `${REFERENCE}`
+    on a Fab layer smaller than FAB_REF_MIN_MM is raised to it, stroke in proportion; larger
+    ones, silk and other text are left alone; a footprint excluded from the BOM loses its Fab
+    reference, its silk one kept; one named in the moves is placed there, angle kept; a second
+    pass changes nothing; pcbnew's layout and the generator's own are both read. Then the
+    committed board: no Fab reference below the minimum, none on a part outside the BOM, and
+    D3's at its FAB_REF_AT place."""
     def ref(layer, size, thickness, value="${REFERENCE}"):
-        return (f'\t\t(fp_text user "{value}"\n\t\t\t(at 0 0 0)\n\t\t\t(layer "{layer}")\n'
+        return (f'\t\t(fp_text user "{value}"\n\t\t\t(at 0 -2 90)\n\t\t\t(layer "{layer}")\n'
                 f'\t\t\t(effects\n\t\t\t\t(font\n\t\t\t\t\t(size {size} {size})\n'
                 f'\t\t\t\t\t(thickness {thickness})\n\t\t\t\t)\n\t\t\t)\n\t\t)\n')
-    text = ('\t(footprint "L:R"\n' + ref("F.Fab", 0.4, 0.06) + ref("F.Fab", 1, 0.15)
-            + ref("F.SilkS", 0.4, 0.06) + ref("F.Fab", 0.4, 0.06, "${VALUE}") + "\t)\n")
-    got = gen.enlarge_fab_references(text, gen.FAB_REF_MIN_MM)
+    def fp(name, body, attr="smd"):
+        return (f'\t(footprint "L:{name}"\n\t\t(layer "F.Cu")\n'
+                f'\t\t(property "Reference" "{name}"\n\t\t\t(at 0 0 0)\n\t\t\t(layer "F.SilkS")\n\t\t)\n'
+                f'\t\t(attr {attr})\n' + body + "\t)\n")
+    body = (ref("F.Fab", 0.4, 0.06) + ref("F.Fab", 1, 0.15) + ref("F.SilkS", 0.4, 0.06)
+            + ref("F.Fab", 0.4, 0.06, "${VALUE}"))
+    text = fp("R1", body) + fp("H1", ref("F.Fab", 1, 0.15) + ref("F.SilkS", 1, 0.15),
+                                "exclude_from_pos_files exclude_from_bom") + fp("D3", ref("F.Fab", 1, 0.15))
+    got = gen.fab_references(text, gen.FAB_REF_MIN_MM, {"D3": (0.0, 2.0)})
     assert gen.FAB_REF_MIN_MM == 0.5
-    assert got == text.replace("(size 0.4 0.4)\n\t\t\t\t\t(thickness 0.06)",
-                               "(size 0.5 0.5)\n\t\t\t\t\t(thickness 0.075)", 1)
-    assert gen.enlarge_fab_references(got, gen.FAB_REF_MIN_MM) == got
+    want = (fp("R1", body.replace("(size 0.4 0.4)\n\t\t\t\t\t(thickness 0.06)",
+                                  "(size 0.5 0.5)\n\t\t\t\t\t(thickness 0.075)", 1))
+            + fp("H1", ref("F.SilkS", 1, 0.15), "exclude_from_pos_files exclude_from_bom")
+            + fp("D3", ref("F.Fab", 1, 0.15).replace("(at 0 -2 90)", "(at 0 2 90)")))
+    assert got == want
+    assert gen.fab_references(got, gen.FAB_REF_MIN_MM, {"D3": (0.0, 2.0)}) == got
     # the generator's own layout, before pcbnew re-saves the board: read the same way
-    flat = ('(footprint "L:R" (fp_text user "${REFERENCE}" (at 0 0 0) (layer "F.Fab") '
-            '(effects (font (size 0.4 0.4) (thickness 0.06)))) (layer "F.Cu"))')
-    assert gen.enlarge_fab_references(flat, gen.FAB_REF_MIN_MM) == flat.replace(
-        "(size 0.4 0.4) (thickness 0.06)", "(size 0.5 0.5) (thickness 0.075)")
+    flat = ('(footprint "L:R" (layer "F.Cu") (property "Reference" "R1") (attr smd) '
+            '(fp_text user "${REFERENCE}" (at 0 0 0) (layer "F.Fab") '
+            '(effects (font (size 0.4 0.4) (thickness 0.06)))))\n'
+            '(footprint "L:H" (layer "F.Cu") (property "Reference" "H1") '
+            '(attr exclude_from_bom)\n(fp_text user "${REFERENCE}" (at 0 0) (layer "F.Fab")))\n')
+    assert gen.fab_references(flat, gen.FAB_REF_MIN_MM, {}) == flat.replace(
+        "(size 0.4 0.4) (thickness 0.06)", "(size 0.5 0.5) (thickness 0.075)").replace(
+        '\n(fp_text user "${REFERENCE}" (at 0 0) (layer "F.Fab"))', "")
     board = (REPO_ROOT / "hardware" / "shook" / "shook.kicad_pcb").read_text()
-    sizes = [float(s) for s in re.findall(
-        r'\(fp_text user "\$\{REFERENCE\}"\n\t+\(at [^)]*\)\n\t+\(layer "F\.Fab"\)\n'
-        r'(?:\t+[^\n]*\n){1,3}?\t+\(size (\S+) ', board)]
+    starts = [m.start() for m in re.finditer(r"^\t\(footprint ", board, re.M)]
+    fab = {}
+    for a, b in zip(starts, starts[1:] + [len(board)]):
+        blk = board[a:b]
+        name = re.search(r'\(property "Reference" "([^"]*)"', blk).group(1)
+        fab[name] = (re.search(r"\(attr [^)]*exclude_from_bom", blk) is not None, re.findall(
+            r'\(fp_text user "\$\{REFERENCE\}"\n\t+\(at ([^)]*)\)\n\t+\(layer "F\.Fab"\)\n'
+            r'(?:\t+[^\n]*\n){1,3}?\t+\(size (\S+) ', blk))
+    assert {n for n, (excluded, _) in fab.items() if excluded} == {
+        "H1", "H2", "H3", "H4", "TP1", "TP2"}
+    assert all(not texts for excluded, texts in fab.values() if excluded)
+    sizes = [float(s) for excluded, texts in fab.values() if not excluded for _, s in texts]
     assert sizes and min(sizes) >= gen.FAB_REF_MIN_MM
+    assert fab["D3"][1][0][0] == "0 2 0"

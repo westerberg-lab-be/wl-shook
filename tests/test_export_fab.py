@@ -577,6 +577,44 @@ def test_the_frame_check_sees_a_border_and_a_drill_mark():
     assert filled_paths("q\n1 0 0 1 0 0 cm\n0 0 m 1 0 1 1 1 1 c b\nS\n") == 1
 
 
+def reference_boxes(pdf: Path) -> list[tuple[str, float, float, float, float]]:
+    """(word, xMin, yMin, xMax, yMax) of every word of a drawing, as `pdftotext -bbox` gives
+    them: the box of each string as its font draws it, taller than the strokes, so a near miss
+    counts too."""
+    out = subprocess.run(["pdftotext", "-bbox", str(pdf), "-"], capture_output=True, text=True,
+                         check=True).stdout
+    return [(m.group(5), *map(float, m.group(1, 2, 3, 4))) for m in re.finditer(
+        r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)</word>', out)]
+
+
+def overlapping(boxes) -> list[tuple[str, str]]:
+    """Every pair of boxes that overlap."""
+    return [(a[0], b[0]) for i, a in enumerate(boxes) for b in boxes[i + 1:]
+            if a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4]]
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext not on PATH")
+def test_no_two_references_on_the_drawing_overlap():
+    """Fix round 3: on the drawing every reference stands clear of every other (H1's, the
+    captive bolt on U5, overstruck U5's), and its words are exactly the BOM's designators: every
+    one present, and none of a part nobody assembles (H1-H4, TP1, TP2: the board generator gives
+    them no Fab reference, gen_shook_pcb.fab_references())."""
+    boxes = reference_boxes(FAB / "shook-assembly-top.pdf")
+    way = {x for r in bom() for x in refs(r["Designator"])}
+    words = [b[0] for b in boxes]
+    assert len(words) == len(set(words)), "a reference printed twice"
+    assert set(words) == way, (f"missing: {sorted(way - set(words))}; "
+                               f"not a BOM designator: {sorted(set(words) - way)}")
+    assert overlapping(boxes) == []
+
+
+def test_overlap_check_sees_two_texts_on_one_place():
+    """Control: two boxes that share a corner region are caught, two side by side are not."""
+    boxes = [("U5", 10, 10, 20, 18), ("H1", 15, 14, 25, 22), ("C1", 30, 10, 40, 18),
+             ("C2", 40, 10, 50, 18)]
+    assert overlapping(boxes) == [("U5", "H1")]
+
+
 # ---- PCBWay's turnkey BOM ---------------------------------------------------------------------
 def test_pcbway_bom_header_and_lines():
     first = (FAB / "shook-bom-pcbway.csv").read_text().splitlines()[0]

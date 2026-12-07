@@ -171,34 +171,71 @@ def set_place_origin(board_text: str, xy: tuple[float, float]) -> str:
 #: untouched.
 FAB_REF_MIN_MM = 0.5
 
+#: Fab references moved off a neighbour's, footprint-local (x, y), mm (fab-prep Task 6 fix round
+#: 3): no two references on the assembly drawing may overlap (tests/test_export_fab.py reads
+#: their boxes from the PDF). D3's stock place, 2 mm above its SOD-123 body, runs into C27's
+#: reference just above it; below the body (the mirror place) is clear. The part does not move.
+FAB_REF_AT = {"D3": (0.0, 2.0)}
 
-def enlarge_fab_references(board_text: str, size: float) -> str:
-    """The board text with every footprint's `${REFERENCE}` text on F.Fab or B.Fab that is
-    smaller than `size` raised to it, its stroke scaled in proportion (the stock 0.15 ratio).
-    The library footprints are copied into the board unchanged by kicad_pcb.py (vendored), so the
-    text is raised here, as set_place_origin() adds its line. Each text is read to its closing
-    parenthesis, whatever the layout: the generator writes one and pcbnew (fill_zones.py)
-    saves another."""
-    token = re.compile(r'"(?:[^"\\]|\\.)*"|[()]')
+_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[()]')
+
+
+def _sexpr_end(text: str, start: int) -> int:
+    """The index just past the list that opens at `start`, strings respected."""
+    depth = 0
+    for tok in _TOKEN.finditer(text, start):
+        depth += {"(": 1, ")": -1}.get(tok.group(0), 0)
+        if depth == 0:
+            return tok.end()
+    raise ValueError(f"unbalanced list at {start}")
+
+
+def fab_references(board_text: str, size: float, moves: dict) -> str:
+    """The board text with each footprint's `${REFERENCE}` text on F.Fab or B.Fab made fit for
+    the assembly drawing. A footprint excluded from the BOM (`exclude_from_bom`: the mounting
+    holes H1-H4 and the test pads TP1, TP2, nothing anyone assembles) loses it -- H1, the captive
+    bolt, sits on U5, and its reference overstruck U5's. Any other smaller than `size` is raised
+    to it, stroke in proportion (the stock 0.15 ratio); one named in `moves` is placed at that
+    footprint-local (x, y), its angle kept. kicad_pcb.py (vendored) copies the library
+    footprints in unchanged, so this works on the text, as set_place_origin() does, and reads
+    each list to its closing parenthesis, whatever the layout: the generator writes one and
+    pcbnew (fill_zones.py) saves another."""
     num = r"(-?\d+(?:\.\d+)?)"
     font = re.compile(rf"\(size\s+{num}\s+{num}\)(\s+)\(thickness\s+{num}\)")
+    at = re.compile(rf"\(at\s+{num}\s+{num}((?:\s+{num})?)\)")
     out, i = [], 0
-    for m in re.finditer(r'\(fp_text\s+user\s+"\$\{REFERENCE\}"', board_text):
-        if m.start() < i:
+    for fp in re.finditer(r'\(footprint\s+"', board_text):
+        if fp.start() < i:
             continue
-        depth = 0
-        for tok in token.finditer(board_text, m.start()):
-            depth += {"(": 1, ")": -1}.get(tok.group(0), 0)
-            if depth == 0:
-                break
-        end = tok.end()
-        text = board_text[m.start():end]
-        f = font.search(text)
-        if re.search(r'\(layer\s+"[FB]\.Fab"\)', text) and f and float(f.group(1)) < size:
-            h, w, t = float(f.group(1)), float(f.group(2)), float(f.group(4))
-            text = (text[:f.start()] + f"(size {size:g} {w * size / h:g}){f.group(3)}"
-                    f"(thickness {round(t * size / h, 4):g})" + text[f.end():])
-        out.append(board_text[i:m.start()] + text)
+        end = _sexpr_end(board_text, fp.start())
+        block = board_text[fp.start():end]
+        ref = re.search(r'\(property\s+"Reference"\s+"([^"]*)"', block).group(1)
+        excluded = re.search(r"\(attr\b[^()]*\bexclude_from_bom\b", block) is not None
+        parts, j = [], 0
+        for m in re.finditer(r'\(fp_text\s+user\s+"\$\{REFERENCE\}"', block):
+            e = _sexpr_end(block, m.start())
+            text = block[m.start():e]
+            if not re.search(r'\(layer\s+"[FB]\.Fab"\)', text):
+                continue
+            s = m.start()
+            if excluded:                       # drop the text and the line it stood on
+                s = len(block[:s].rstrip(" \t"))
+                s -= block[:s].endswith("\n")
+                parts.append(block[j:s])
+                j = e
+                continue
+            f = font.search(text)
+            if f and float(f.group(1)) < size:
+                h, w, th = float(f.group(1)), float(f.group(2)), float(f.group(4))
+                text = (text[:f.start()] + f"(size {size:g} {w * size / h:g}){f.group(3)}"
+                        f"(thickness {round(th * size / h, 4):g})" + text[f.end():])
+            if ref in moves:
+                a = at.search(text)
+                x, y = moves[ref]
+                text = text[:a.start()] + f"(at {x:g} {y:g}{a.group(3)})" + text[a.end():]
+            parts.append(block[j:m.start()] + text)
+            j = e
+        out.append(board_text[i:fp.start()] + "".join(parts) + block[j:])
         i = end
     return "".join(out) + board_text[i:]
 
@@ -2056,8 +2093,8 @@ def main() -> int:
     for line, tx, ty in caption_lines():
         b2.silk_text(line, tx, ty, size=CAPTION_SIZE, layer="B.SilkS", justify="left top")
 
-    board_text = enlarge_fab_references(set_place_origin(b2.render(), PLACE_ORIGIN_MM),
-                                        FAB_REF_MIN_MM)
+    board_text = fab_references(set_place_origin(b2.render(), PLACE_ORIGIN_MM),
+                                FAB_REF_MIN_MM, FAB_REF_AT)
 
     OUT.mkdir(parents=True, exist_ok=True)
     PCB_PATH.write_text(board_text)
