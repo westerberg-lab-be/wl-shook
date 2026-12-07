@@ -66,12 +66,15 @@ LAB_RULE_WORST = "X7R"
 #: Designs with 29,836 at DigiKey, enough for this order. Keyed by MPN, never by designator.
 KEPT_BY_RULING_3 = {"AO4407A": "Not For New Designs"}
 
-#: wl-sync hardware/gen/export_fab.py KINDS, verbatim. Its PCBWay writer derives each line's
-#: Description as f"{KINDS.get(prefix, 'Part')}, {spec or ' / '.join(values)}"; the map's own
-#: Description must be that string, so what the owner reads here is what PCBWay receives.
-WL_SYNC_KINDS = {"C": "Capacitor", "R": "Resistor", "L": "Inductor", "FB": "Ferrite bead",
-                 "D": "Diode", "F": "PTC resettable fuse", "U": "IC", "J": "Connector",
-                 "SW": "Switch", "Q": "Transistor"}
+#: The PCBWay exporter's kind table (hardware/gen/export_fab.py KINDS): wl-sync's verbatim
+#: plus JP "Jumper" and RV "Trimmer", added locally in fab-prep Task 6 fix round 1 (controller
+#: ruling; a back-port candidate). The writer derives each line's Description as
+#: f"{KINDS.get(prefix, 'Part')}, {spec or ' / '.join(values)}" over the whole line -- every part
+#: of one (MPN, Manufacturer) -- and the map's own Description must be that string, so what the
+#: owner reads here is what PCBWay receives.
+EXPORT_KINDS = {"C": "Capacitor", "R": "Resistor", "L": "Inductor", "FB": "Ferrite bead",
+                "D": "Diode", "F": "PTC resettable fuse", "U": "IC", "J": "Connector",
+                "SW": "Switch", "Q": "Transistor", "JP": "Jumper", "RV": "Trimmer"}
 
 #: npf_budget's insulation figure for the 1 uF X7R entry capacitor (PARTS entry_c, the OFF-drain
 #: and GND_SW snubber arithmetic): Murata's > 500 ohm*F. An alternate must state at least this.
@@ -222,12 +225,13 @@ def test_every_placed_part_matches_exactly_one_row_and_every_row_is_used():
     assert len(assigned) == 157
 
 
-def _wl_sync_description(row, values):
-    """The Description wl-sync's pcbway() would write for this row's parts (`values`: their
-    Values in designator order)."""
-    prefix = re.match(r"[A-Za-z]+", row["Designators"]).group(0)
+def _export_description(first_row, refs, values):
+    """The Description the exporter's pcbway() writes for one BOM line: `refs` are all the
+    line's parts in designator order (every map row with that MPN and Manufacturer), `values`
+    their Values, and `first_row` the map row of the first of them, whose Spec it uses."""
+    prefix = re.match(r"[A-Za-z]+", refs[0]).group(0)
     distinct = list(dict.fromkeys(values))
-    return f"{WL_SYNC_KINDS.get(prefix, 'Part')}, {row['Spec'] or ' / '.join(distinct)}"
+    return f"{EXPORT_KINDS.get(prefix, 'Part')}, {first_row['Spec'] or ' / '.join(distinct)}"
 
 
 def test_designators_quantities_lines_and_types_agree_with_the_design():
@@ -235,15 +239,25 @@ def test_designators_quantities_lines_and_types_agree_with_the_design():
     turnkey BOM. They are derived, so they are checked: Designators and Qty against the parts
     each row matches, Type against the board's own footprint attributes, Description as
     wl-sync's pcbway() derives it (kind from the designator prefix, then the Spec, else the
-    parts' Values), and Line the way pcbway() numbers lines -- one per (MPN, Manufacturer), a
+    parts' Values, over the whole line when several rows share one MPN -- fab-prep Task 6 fix
+    round 1), and Line the way pcbway() numbers lines -- one per (MPN, Manufacturer), a
     row with no MPN on its own, ordered by first designator, fitted rows only."""
     by_row, values = {}, {}
     for ref, (part, rows) in _assign().items():
         by_row.setdefault((rows[0]["Value"], rows[0]["Footprint"]), []).append(ref)
         values[ref] = part["value"]
     attrs = _board_attrs()
+    rows = _map()
+    key_of = lambda i, r: (r["MPN"], r["Manufacturer"]) if r["MPN"] != NO_MPN else ("row", i)
+    line_refs, row_of = {}, {}
+    for i, r in enumerate(rows):
+        if r["Placement"] == "no-part":
+            continue
+        for x in by_row[(r["Value"], r["Footprint"])]:
+            line_refs.setdefault(key_of(i, r), []).append(x)
+            row_of[x] = r
     lines = {}
-    for i, r in enumerate(_map()):
+    for i, r in enumerate(rows):
         refs = sorted(by_row[(r["Value"], r["Footprint"])], key=_ref_key)
         tag = f"{r['Value']} ({r['Footprint']})"
         assert r["Designators"] == ",".join(refs), tag
@@ -254,9 +268,10 @@ def test_designators_quantities_lines_and_types_agree_with_the_design():
             continue
         assert "exclude_from_bom" not in attr, f"{tag}: the board leaves it off the BOM"
         assert r["Type"] == {"smd": "SMD", "through_hole": "THT"}[attr], tag
-        want = _wl_sync_description(r, [values[x] for x in refs])
-        assert r["Description"] == want, f"{tag}: Description {r['Description']!r}, wl-sync writes {want!r}"
-        key = (r["MPN"], r["Manufacturer"]) if r["MPN"] != NO_MPN else ("row", i)
+        whole = sorted(line_refs[key_of(i, r)], key=_ref_key)
+        want = _export_description(row_of[whole[0]], whole, [values[x] for x in whole])
+        assert r["Description"] == want, f"{tag}: Description {r['Description']!r}, the export writes {want!r}"
+        key = key_of(i, r)
         lines.setdefault(key, [set(), []])[0].add(r["Line"])
         lines[key][1].extend(refs)
     order = sorted(lines.values(), key=lambda v: _ref_key(min(v[1], key=_ref_key)))

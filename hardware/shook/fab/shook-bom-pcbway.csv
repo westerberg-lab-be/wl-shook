@@ -18,7 +18,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 17,1,FB2,742792040,Wurth Elektronik,"Ferrite bead, 600R@100MHz",L_0805_2012Metric,SMD,No
 18,1,J1,S2B-PH-K-S(LF)(SN),JST,"Connector, NP-F pack (JST-PH)",JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal,THT,No
 19,1,J2,112404,Amphenol RF,"Connector, SHOOK_OUT (BNC)",BNC_TEConnectivity_1478204_Vertical,THT,No
-20,2,"JP1,JP2",61300311121,Würth,"Part, RANGE select (+-2g default, +-8g alt) / FS select (1.0g default, 0.25g alt)",PinHeader_1x03_P2.54mm_Vertical,THT,No
+20,2,"JP1,JP2",61300311121,Würth,"Jumper, RANGE select (+-2g default, +-8g alt) / FS select (1.0g default, 0.25g alt)",PinHeader_1x03_P2.54mm_Vertical,THT,No
 21,1,Q1,AO4407A,Alpha & Omega Semiconductor,"Transistor, AO4407A",SOIC-8_3.9x4.9mm_P1.27mm,SMD,No
 22,1,Q2,BSS138,onsemi,"Transistor, BSS138",SOT-23,SMD,No
 23,1,R1,RC0603FR-073M01L,YAGEO,"Resistor, 3.01M ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
@@ -52,7 +52,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 51,3,"R61,R64,R67",RC0603FR-071K33L,YAGEO,"Resistor, 1.33k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 52,1,R62,RC0603FR-07226KL,YAGEO,"Resistor, 226k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 53,1,R65,RC0603FR-07210KL,YAGEO,"Resistor, 210k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-54,1,RV1,3296W-1-502LF,Bourns,"Part, 5.00k",Potentiometer_Bourns_3296W_Vertical,THT,No
+54,1,RV1,3296W-1-502LF,Bourns,"Trimmer, 5.00k",Potentiometer_Bourns_3296W_Vertical,THT,No
 55,1,SW1,EG1218,E-Switch,"Switch, Power (SPDT)",SW_Slide_SPDT_E-Switch_EG1218,THT,No
 56,1,SW2,PTS645SM43-2 LFS,C&K,"Switch, TEST (momentary)",SW_PUSH_6mm,THT,No
 57,1,U1,LTC4412HVIS6#TRMPBF,Analog Devices (Linear Technology),"IC, LTC4412HV",TSOT-23-6,SMD,No

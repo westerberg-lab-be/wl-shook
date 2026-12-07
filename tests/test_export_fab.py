@@ -34,7 +34,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from hardware.gen import export_fab as ef  # noqa: E402
-from test_parts_map import NO_MPN_ROWS, WL_SYNC_KINDS  # noqa: E402
+from test_parts_map import NO_MPN_ROWS, EXPORT_KINDS  # noqa: E402
 
 SHOOK = ROOT / "hardware" / "shook"
 FAB = SHOOK / "fab"
@@ -343,9 +343,9 @@ def test_pcbway_bom_agrees_with_the_parts_map_and_the_board():
     """Each line is the map's: MPN, Manufacturer, Package (the footprint), Substitutes, its
     Line number (the map numbers lines the way the exporter does), and the Type the board's own
     footprint attribute gives. The Description is wl-sync's derivation, kind by designator
-    prefix then the Spec, else the Values joined -- the string the map's Description already
-    holds wherever one map row, or several with the same Spec, make the line."""
-    assert ef.KINDS == WL_SYNC_KINDS
+    prefix then the Spec, else the Values joined, and it is the map's Description, exactly, on
+    every row of the line (fix round 1: JP1 and JP2, one part, carry the merged line's)."""
+    assert ef.KINDS == EXPORT_KINDS
     m, fps = map_row_of(), board_footprints()
     values = {x: r["Value"] for r in the_map() for x in refs(r["Designators"])}
     for line in bom():
@@ -360,10 +360,10 @@ def test_pcbway_bom_agrees_with_the_parts_map_and_the_board():
             assert line["Type"] == r["Type"] == {"smd": "SMD", "through_hole": "THT"}[fps[x]["attr"]], x
         prefix = re.match(r"[A-Za-z]+", xs[0]).group(0)
         vals = list(dict.fromkeys(values[x] for x in xs))
-        assert line["Description"] == f"{WL_SYNC_KINDS.get(prefix, 'Part')}, " \
+        assert line["Description"] == f"{EXPORT_KINDS.get(prefix, 'Part')}, " \
                                       f"{first['Spec'] or ' / '.join(vals)}", xs
-        if first["Spec"] or len(vals) == 1:
-            assert line["Description"] == first["Description"], xs
+        for x in xs:
+            assert line["Description"] == m[x]["Description"], x
     mpns = [r["MPN"] for r in bom()]
     assert len(mpns) == len(set(mpns)), "one line per MPN"
 

@@ -24,10 +24,10 @@
 #   6. pcbway(): the map writes "NO MPN" where wl-sync leaves the cell empty (Task 5's map,
 #      counted by tests/test_parts_map.py); it is read as an empty MPN, so the line keeps
 #      wl-sync's "NO MPN in the sources" flag. Placement `pcbway` replaces `jlc`.
-#   7. KINDS is wl-sync's verbatim, though JP (jumper header), RV (trimmer) and TP fall to
-#      "Part": the map's Description is checked against this exact derivation
-#      (tests/test_parts_map.py WL_SYNC_KINDS), so extending it is a change to both, left for
-#      upstream.
+#   7. KINDS gains JP "Jumper" and RV "Trimmer" (fab-prep Task 6 fix round 1, controller
+#      ruling): wl-sync's table has neither, so JP1/JP2 and RV1 read "Part, ...". A BACK-PORT
+#      CANDIDATE for wl-sync. The map's Description is checked against this exact table
+#      (tests/test_parts_map.py EXPORT_KINDS mirrors it), so the two change together.
 """Fabrication and assembly outputs for the shook board, for PCBWay (fab-prep Task 6; ported
 from wl-sync's breakout exporter, see the header above).
 
@@ -298,7 +298,9 @@ def write_csv(path: Path, header: list[str], rows: list[list]) -> None:
 # ---- PCBWay ------------------------------------------------------------------------------
 KINDS = {"C": "Capacitor", "R": "Resistor", "L": "Inductor", "FB": "Ferrite bead",
          "D": "Diode", "F": "PTC resettable fuse", "U": "IC", "J": "Connector",
-         "SW": "Switch", "Q": "Transistor"}
+         "SW": "Switch", "Q": "Transistor",
+         # local (fab-prep Task 6 fix round 1), a back-port candidate: see the header, item 7
+         "JP": "Jumper", "RV": "Trimmer"}
 
 
 def footprint_types(board_text: str) -> dict[str, str]:
