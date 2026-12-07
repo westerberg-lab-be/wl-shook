@@ -1,0 +1,3975 @@
+{
+ "read": "2026-12-07",
+ "about": "Distributor evidence behind hardware/shook/fab/parts-map.csv, read 2026-12-07. Nothing here is measured. 'digikey': DigiKey Product Information API v4, the record of the BOM's own maker (lifecycle status, parameters; that API returned no stock quantities). 'digikey_page': the DigiKey product page read by hand the same day, for stock and lead time. 'newark'/'farnell': element14 Product Search API, exact MPN and the BOM's maker only, one entry per SKU (stock as reported). LCSC was not queried: jlcsearch answered HTTP 403 from 2026-12-07 on.",
+ "parts": {
+  "06035A301JAT2A": {
+   "digikey": {
+    "mpn": "06035A301JAT2A",
+    "manufacturer": "KYOCERA AVX",
+    "status": "Active",
+    "description": "CAP CER 300PF 50V NP0 0603",
+    "url": "https://www.digikey.com/en/products/detail/kyocera-avx/06035A301JAT2A/1599784",
+    "datasheet": "https://datasheets.kyocera-avx.com/C0GNP0-Dielectric.pdf",
+    "parameters": {
+     "Capacitance": "300 pF",
+     "Tolerance": "±5%",
+     "Voltage - Rated": "50V",
+     "Temperature Coefficient": "C0G, NP0",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Features": "-",
+     "Ratings": "-",
+     "Applications": "General Purpose",
+     "Failure Rate": "-",
+     "Mounting Type": "Surface Mount, MLCC",
+     "Package / Case": "0603 (1608 Metric)",
+     "Size / Dimension": "0.063\" L x 0.032\" W (1.60mm x 0.81mm)",
+     "Height - Seated (Max)": "-",
+     "Thickness (Max)": "0.035\" (0.90mm)",
+     "Lead Spacing": "-",
+     "Lead Style": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "94H7122",
+     "stock": 0,
+     "status": "NO_LONGER_STOCKED"
+    },
+    {
+     "sku": "08AK4842",
+     "stock": 7843,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "30AM7368",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "08AK4842RL",
+     "stock": 7843,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3922175",
+     "stock": 7843,
+     "status": "DIRECT_SHIP"
+    }
+   ]
+  },
+  "112404": {
+   "digikey": {
+    "mpn": "112404",
+    "manufacturer": "Amphenol RF",
+    "status": "Active",
+    "description": "CONN BNC RCPT STR 50 OHM PCB",
+    "url": "https://www.digikey.com/en/products/detail/amphenol-rf/112404/1011728",
+    "datasheet": "https://www.amphenolrf.com/en-us/assets/file/4065785585/",
+    "parameters": {
+     "Connector Style": "BNC",
+     "Connector Type": "Jack, Female Socket",
+     "Contact Termination": "Solder",
+     "Shield Termination": "Solder",
+     "Impedance": "50 Ohms",
+     "Mounting Type": "Through Hole",
+     "Mounting Feature": "-",
+     "Cable Group": "-",
+     "Fastening Type": "Bayonet Lock",
+     "Frequency - Max": "4 GHz",
+     "Number of Ports": "1",
+     "Features": "-",
+     "Housing Color": "Silver",
+     "Ingress Protection": "-",
+     "Center Contact Material": "Phosphor Bronze"
+    }
+   },
+   "newark": [
+    {
+     "sku": "99H4363",
+     "stock": 87,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "46AJ0462",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3757586",
+     "stock": 85,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "1N4148W-7-F": {
+   "digikey": {
+    "mpn": "1N4148W-7-F",
+    "manufacturer": "Diodes Incorporated",
+    "status": "Active",
+    "description": "DIODE STANDARD 100V 300MA SOD123",
+    "url": "https://www.digikey.com/en/products/detail/diodes-incorporated/1N4148W-7-F/814371",
+    "datasheet": "https://www.diodes.com/assets/Datasheets/BAV16W_1N4148W.pdf",
+    "parameters": {
+     "Technology": "Standard",
+     "Voltage - DC Reverse (Vr) (Max)": "100 V",
+     "Current - Average Rectified (Io)": "300mA",
+     "Voltage - Forward (Vf) (Max) @ If": "1.25 V @ 150 mA",
+     "Speed": "Fast Recovery =< 500ns, > 200mA (Io)",
+     "Reverse Recovery Time (trr)": "4 ns",
+     "Current - Reverse Leakage @ Vr": "1 µA @ 75 V",
+     "Capacitance @ Vr, F": "2pF @ 0V, 1MHz",
+     "Grade": "-",
+     "Qualification": "-",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "SOD-123",
+     "Supplier Device Package": "SOD-123",
+     "Operating Temperature - Junction": "-55°C ~ 150°C"
+    }
+   },
+   "newark": [
+    {
+     "sku": "52R3924",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "65W8784",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "65W8785",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "52R3924RL",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "65W8784RL",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "15AN6965",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "1776392",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "1776392RL",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2306363",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "4245057",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "0",
+    "lead_time": "40 Weeks"
+   }
+  },
+  "3296W-1-502LF": {
+   "digikey": {
+    "mpn": "3296W-1-502LF",
+    "manufacturer": "Bourns Inc.",
+    "status": "Active",
+    "description": "TRIMMER 5K OHM 0.5W PC PIN TOP",
+    "url": "https://www.digikey.com/en/products/detail/bourns-inc/3296W-1-502LF/1088058",
+    "datasheet": "https://www.bourns.com/docs/product-datasheets/3296.pdf",
+    "parameters": {
+     "Resistance": "5 kOhms",
+     "Power (Watts)": "0.5W, 1/2W",
+     "Tolerance": "±10%",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Number of Turns": "25.0",
+     "Adjustment Type": "Top Adjustment",
+     "Resistive Material": "Cermet",
+     "Mounting Type": "Through Hole",
+     "Termination Style": "PC Pins",
+     "Size / Dimension": "Rectangular - 0.375\" x 0.190\" Face (9.53mm x 4.83mm)"
+    }
+   },
+   "newark": [
+    {
+     "sku": "62J1471",
+     "stock": 6283,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "39K2060",
+     "stock": 26,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "9353291",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "61300311121": {
+   "digikey": {
+    "mpn": "61300311121",
+    "manufacturer": "Würth Elektronik",
+    "status": "Active",
+    "description": "CONN HEADER VERT 3POS 2.54MM",
+    "url": "https://www.digikey.com/en/products/detail/würth-elektronik/61300311121/4846825",
+    "datasheet": "https://www.we-online.com/components/products/datasheet/61300311121.pdf",
+    "parameters": {
+     "Connector Type": "Header",
+     "Contact Type": "Male Pin",
+     "Pitch - Mating": "0.100\" (2.54mm)",
+     "Number of Positions": "3",
+     "Number of Rows": "1",
+     "Row Spacing - Mating": "-",
+     "Number of Positions Loaded": "All",
+     "Style": "Board to Board or Cable",
+     "Shrouding": "Unshrouded",
+     "Mounting Type": "Through Hole",
+     "Termination": "Solder",
+     "Fastening Type": "Push-Pull",
+     "Contact Length - Mating": "0.236\" (6.00mm)",
+     "Contact Length - Post": "0.118\" (3.00mm)",
+     "Overall Contact Length": "0.454\" (11.54mm)",
+     "Insulation Height": "0.100\" (2.54mm)",
+     "Contact Shape": "Square",
+     "Contact Finish - Mating": "Gold",
+     "Contact Finish Thickness - Mating": "-",
+     "Contact Finish - Post": "-",
+     "Contact Material": "Copper Alloy",
+     "Insulation Material": "Polyamide (PA6T), Nylon 6T",
+     "Features": "-",
+     "Operating Temperature": "-40°C ~ 105°C",
+     "Ingress Protection": "-",
+     "Material Flammability Rating": "UL94 V-0",
+     "Insulation Color": "Black",
+     "Current Rating (Amps)": "3A",
+     "Voltage Rating": "250V"
+    }
+   },
+   "newark": [
+    {
+     "sku": "20X0950",
+     "stock": 94700,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "2356154",
+     "stock": 93300,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "742792040": {
+   "digikey": {
+    "mpn": "742792040",
+    "manufacturer": "Würth Elektronik",
+    "status": "Active",
+    "description": "FERRITE BEAD 600 OHM 0805 1LN",
+    "url": "https://www.digikey.com/en/products/detail/würth-elektronik/742792040/1639024",
+    "datasheet": "https://www.we-online.com/components/products/datasheet/742792040.pdf",
+    "parameters": {
+     "Filter Type": "Signal Line",
+     "Number of Lines": "1",
+     "Impedance @ Frequency": "600 Ohms @ 100 MHz",
+     "Current Rating (Max)": "2A",
+     "DC Resistance (DCR) (Max)": "150mOhm",
+     "Ratings": "-",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Package / Case": "0805 (2012 Metric)",
+     "Mounting Type": "Surface Mount",
+     "Height (Max)": "0.043\" (1.10mm)",
+     "Size / Dimension": "0.079\" L x 0.047\" W (2.00mm x 1.20mm)"
+    }
+   },
+   "newark": [
+    {
+     "sku": "08P2371",
+     "stock": 36233,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "24AC5592",
+     "stock": 44000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "08P2371RL",
+     "stock": 36233,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "2761567",
+     "stock": 44000,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "ADXL354CEZ": {
+   "digikey": {
+    "mpn": "ADXL354CEZ",
+    "manufacturer": "Analog Devices Inc.",
+    "status": "Active",
+    "description": "ACCELEROMETER 2-8G ANALOG 14CLCC",
+    "url": "https://www.digikey.com/en/products/detail/analog-devices-inc/ADXL354CEZ/6557313",
+    "datasheet": "https://www.analog.com/media/en/technical-documentation/data-sheets/adxl354_adxl355.pdf",
+    "parameters": {
+     "Type": "Analog",
+     "Axis": "X, Y, Z",
+     "Acceleration Range": "±2g, 8g",
+     "Sensitivity (LSB/g)": "-",
+     "Sensitivity (mV/g)": "400 (±2g) ~ 100 (±8g)",
+     "Bandwidth": "1.5kHz",
+     "Output Type": "Analog Voltage",
+     "Voltage - Supply": "2.25V ~ 3.6V",
+     "Features": "Standby Mode",
+     "Operating Temperature": "-40°C ~ 125°C",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "14-CLCC",
+     "Supplier Device Package": "14-CLCC (6x6)"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK9095",
+     "stock": 469,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4030113",
+     "stock": 469,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "ALD810025SCLI": {
+   "digikey": {
+    "mpn": "ALD810025SCLI",
+    "manufacturer": "Advanced Linear Devices Inc.",
+    "status": "Active",
+    "description": "MOSFET QUAD SAB 2.5V EE 16SOIC",
+    "url": "https://www.digikey.com/en/products/detail/advanced-linear-devices-inc/ALD810025SCLI/5222320",
+    "datasheet": "http://www.aldinc.com/pdf/ALD810025.pdf",
+    "parameters": {
+     "Transistor Type": "4 N-Channel",
+     "Applications": "Supercapacitor Auto Balancing",
+     "Voltage - Rated": "2.5V",
+     "Current Rating (Amps)": "80mA",
+     "Grade": "-",
+     "Qualification": "-",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "16-SOIC (0.154\", 3.90mm Width)",
+     "Supplier Device Package": "16-SOIC"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "not kept in stock",
+    "lead_time": "8 Weeks"
+   }
+  },
+  "AO4407A": {
+   "digikey": {
+    "mpn": "AO4407A",
+    "manufacturer": "Alpha & Omega Semiconductor Inc.",
+    "status": "Not For New Designs",
+    "description": "MOSFET P-CH 30V 12A 8SOIC",
+    "url": "https://www.digikey.com/en/products/detail/alpha-omega-semiconductor-inc/AO4407A/1855794",
+    "datasheet": "https://www.aosmd.com/products/mosfets/p-channel-mosfets-8v-60v/ao4407a",
+    "parameters": {
+     "FET Type": "P-Channel",
+     "Technology": "MOSFET (Metal Oxide)",
+     "Drain to Source Voltage (Vdss)": "30 V",
+     "Current - Continuous Drain (Id) @ 25°C": "12A (Ta)",
+     "Drive Voltage (Max Rds On, Min Rds On)": "6V, 20V",
+     "Rds On (Max) @ Id, Vgs": "11mOhm @ 12A, 20V",
+     "Vgs(th) (Max) @ Id": "3V @ 250µA",
+     "Gate Charge (Qg) (Max) @ Vgs": "39 nC @ 10 V",
+     "Vgs (Max)": "±25V",
+     "Input Capacitance (Ciss) (Max) @ Vds": "2600 pF @ 15 V",
+     "FET Feature": "-",
+     "Power Dissipation (Max)": "3.1W (Ta)",
+     "Operating Temperature": "-55°C ~ 150°C (TJ)",
+     "Grade": "-",
+     "Qualification": "-",
+     "Mounting Type": "Surface Mount",
+     "Supplier Device Package": "8-SOIC",
+     "Package / Case": "8-SOIC (0.154\", 3.90mm Width)"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "29836",
+    "lead_time": "not listed",
+    "note": "Not recommended for new design, minimums may apply. Similar-type substitutes listed: AOSP21307 (0), DMG4407SSS-13 (0), FDS6679AZ (7,077), STS10P3LLH6 (34), SI4425DDY-T1-GE3 (8,863)"
+   }
+  },
+  "APT3216SGC": {
+   "digikey": {
+    "mpn": "APT3216SGC",
+    "manufacturer": "Kingbright",
+    "status": "Active",
+    "description": "LED GREEN CLEAR CHIP SMD",
+    "url": "https://www.digikey.com/en/products/detail/kingbright/APT3216SGC/1747540",
+    "datasheet": "https://www.KingbrightUSA.com/images/catalog/SPEC/APT3216SGC.pdf",
+    "parameters": {
+     "Color": "Green",
+     "Configuration": "Standard",
+     "Lens Color": "Colorless",
+     "Lens Transparency": "Clear",
+     "Millicandela Rating": "12mcd",
+     "Lens Style": "Rectangle with Flat Top",
+     "Lens Size": "2.00mm x 1.60mm",
+     "Voltage - Forward (Vf) (Typ)": "2.2V",
+     "Current - Test": "20mA",
+     "Viewing Angle": "120°",
+     "Mounting Type": "Surface Mount",
+     "Wavelength - Dominant": "568nm",
+     "Wavelength - Peak": "565nm",
+     "Features": "-",
+     "Package / Case": "1206 (3216 Metric)",
+     "Supplier Device Package": "-",
+     "Size / Dimension": "3.20mm L x 1.60mm W",
+     "Height (Max)": "0.75mm"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "99874",
+    "lead_time": "7 Weeks"
+   }
+  },
+  "BAT54S-7-F": {
+   "digikey": {
+    "mpn": "BAT54S-7-F",
+    "manufacturer": "Diodes Incorporated",
+    "status": "Active",
+    "description": "DIODE ARR SCHOTT 30V 200MA SOT23",
+    "url": "https://www.digikey.com/en/products/detail/diodes-incorporated/BAT54S-7-F/717925",
+    "datasheet": "https://www.diodes.com/assets/Datasheets/BAT54_A_C_S.pdf",
+    "parameters": {
+     "Diode Configuration": "1 Pair Series Connection",
+     "Technology": "Schottky",
+     "Voltage - DC Reverse (Vr) (Max)": "30 V",
+     "Current - Average Rectified (Io) (per Diode)": "200mA (DC)",
+     "Voltage - Forward (Vf) (Max) @ If": "800 mV @ 100 mA",
+     "Speed": "Small Signal =< 200mA (Io), Any Speed",
+     "Reverse Recovery Time (trr)": "5 ns",
+     "Current - Reverse Leakage @ Vr": "2 µA @ 25 V",
+     "Operating Temperature - Junction": "-65°C ~ 150°C",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "TO-236-3, SC-59, SOT-23-3",
+     "Supplier Device Package": "SOT-23-3"
+    }
+   },
+   "newark": [
+    {
+     "sku": "12T1405",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "65W8469",
+     "stock": 0,
+     "status": "NO_LONGER_STOCKED"
+    },
+    {
+     "sku": "65W8468",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "12T1405RL",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "65W8468RL",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "2306015",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "1843723RL",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "1843723",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2306016",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "digikey_page": {
+    "stock": "0",
+    "lead_time": "44 Weeks"
+   }
+  },
+  "BAT54T1G": {
+   "digikey": {
+    "mpn": "BAT54T1G",
+    "manufacturer": "onsemi",
+    "status": "Active",
+    "description": "DIODE SCHOTTKY 30V 200MA SOD123",
+    "url": "https://www.digikey.com/en/products/detail/onsemi/BAT54T1G/918319",
+    "datasheet": "https://www.onsemi.com/pub/Collateral/BAT54T1-D.PDF",
+    "parameters": {
+     "Technology": "Schottky",
+     "Voltage - DC Reverse (Vr) (Max)": "30 V",
+     "Current - Average Rectified (Io)": "200mA",
+     "Voltage - Forward (Vf) (Max) @ If": "800 mV @ 100 mA",
+     "Speed": "Small Signal =< 200mA (Io), Any Speed",
+     "Reverse Recovery Time (trr)": "5 ns",
+     "Current - Reverse Leakage @ Vr": "2 µA @ 25 V",
+     "Capacitance @ Vr, F": "10pF @ 1V, 1MHz",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "SOD-123",
+     "Supplier Device Package": "SOD-123",
+     "Operating Temperature - Junction": "-55°C ~ 125°C"
+    }
+   },
+   "newark": [
+    {
+     "sku": "88H4554",
+     "stock": 2304,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "67R1284",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "72T0923",
+     "stock": 6967,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "31Y0426",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "88H4554RL",
+     "stock": 2304,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "72T0923RL",
+     "stock": 6967,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "1651157",
+     "stock": 6967,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "1651157RL",
+     "stock": 6967,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2440780",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "BLM18KG221SN1D": {
+   "digikey": {
+    "mpn": "BLM18KG221SN1D",
+    "manufacturer": "Murata Electronics",
+    "status": "Active",
+    "description": "FERRITE BEAD 220 OHM 0603 1LN",
+    "url": "https://www.digikey.com/en/products/detail/murata-electronics/BLM18KG221SN1D/1982763",
+    "datasheet": "https://pim.murata.com/asset/pim4/ferriteBeadInductortypefilter/ENFA0003_PDF_FERRITEBEADINDUCTORTYPEFILTER?lastModifiedDatetime=20250707190934",
+    "parameters": {
+     "Filter Type": "Power Line",
+     "Number of Lines": "1",
+     "Impedance @ Frequency": "220 Ohms @ 100 MHz",
+     "Current Rating (Max)": "2.2A",
+     "DC Resistance (DCR) (Max)": "50mOhm",
+     "Ratings": "-",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Mounting Type": "Surface Mount",
+     "Height (Max)": "0.037\" (0.95mm)",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)"
+    }
+   },
+   "newark": [
+    {
+     "sku": "55R1510",
+     "stock": 172513,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "55R1510RL",
+     "stock": 172513,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "1781090",
+     "stock": 143787,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "1781090RL",
+     "stock": 143787,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "5130690",
+     "stock": 4000,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "BSS138": {
+   "digikey": {
+    "mpn": "BSS138",
+    "manufacturer": "onsemi",
+    "status": "Active",
+    "description": "MOSFET N-CH 50V 220MA SOT23-3",
+    "url": "https://www.digikey.com/en/products/detail/onsemi/BSS138/244210",
+    "datasheet": "https://www.onsemi.com/pub/Collateral/BSS138-D.PDF",
+    "parameters": {
+     "FET Type": "N-Channel",
+     "Technology": "MOSFET (Metal Oxide)",
+     "Drain to Source Voltage (Vdss)": "50 V",
+     "Current - Continuous Drain (Id) @ 25°C": "220mA (Ta)",
+     "Drive Voltage (Max Rds On, Min Rds On)": "4.5V, 10V",
+     "Rds On (Max) @ Id, Vgs": "3Ohm @ 500mA, 10V",
+     "Vgs(th) (Max) @ Id": "1.6V @ 250µA",
+     "Gate Charge (Qg) (Max) @ Vgs": "2.4 nC @ 10 V",
+     "Vgs (Max)": "±20V",
+     "Input Capacitance (Ciss) (Max) @ Vds": "27 pF @ 25 V",
+     "FET Feature": "-",
+     "Power Dissipation (Max)": "350mW (Ta)",
+     "Operating Temperature": "-55°C ~ 155°C (TJ)",
+     "Grade": "-",
+     "Qualification": "-",
+     "Mounting Type": "Surface Mount",
+     "Supplier Device Package": "SOT-23-3",
+     "Package / Case": "TO-236-3, SC-59, SOT-23-3"
+    }
+   },
+   "newark": [
+    {
+     "sku": "67R2009",
+     "stock": 3000,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "58K8769",
+     "stock": 14069,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "2323154",
+     "stock": 1005000,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "9845330",
+     "stock": 164591,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "9845330RL",
+     "stock": 164591,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "CC0603KRX7R9BB103": {
+   "digikey": {
+    "mpn": "CC0603KRX7R9BB103",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "CAP CER 10000PF 50V X7R 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/CC0603KRX7R9BB103/302819",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/UPY-GPHC_X7R_6_3V-TO-250V",
+    "parameters": {
+     "Capacitance": "10000 pF",
+     "Tolerance": "±10%",
+     "Voltage - Rated": "50V",
+     "Temperature Coefficient": "X7R",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Features": "-",
+     "Ratings": "-",
+     "Applications": "General Purpose",
+     "Failure Rate": "-",
+     "Mounting Type": "Surface Mount, MLCC",
+     "Package / Case": "0603 (1608 Metric)",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "-",
+     "Thickness (Max)": "0.035\" (0.90mm)",
+     "Lead Spacing": "-",
+     "Lead Style": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "68R4787",
+     "stock": 8,
+     "status": "NO_LONGER_STOCKED"
+    },
+    {
+     "sku": "65R8250",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "46WX064",
+     "stock": 397157,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68X2358",
+     "stock": 393000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68R4787RL",
+     "stock": 8,
+     "status": "NO_LONGER_STOCKED"
+    },
+    {
+     "sku": "21AM5107",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "46WX064RL",
+     "stock": 397157,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "722236RL",
+     "stock": 394187,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "722236",
+     "stock": 394187,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2408505",
+     "stock": 393000,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "CC0603KRX7R9BB104": {
+   "digikey": {
+    "mpn": "CC0603KRX7R9BB104",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "CAP CER 0.1UF 50V X7R 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/CC0603KRX7R9BB104/2103082",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/UPY-GPHC_X7R_6_3V-TO-250V",
+    "parameters": {
+     "Capacitance": "0.1 µF",
+     "Tolerance": "±10%",
+     "Voltage - Rated": "50V",
+     "Temperature Coefficient": "X7R",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Features": "-",
+     "Ratings": "-",
+     "Applications": "General Purpose",
+     "Failure Rate": "-",
+     "Mounting Type": "Surface Mount, MLCC",
+     "Package / Case": "0603 (1608 Metric)",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "-",
+     "Thickness (Max)": "0.035\" (0.90mm)",
+     "Lead Spacing": "-",
+     "Lead Style": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "68R4788",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "65R8251",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "50M6494",
+     "stock": 823824,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68R4788RL",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "89AM6697",
+     "stock": 1944000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "50M6494RL",
+     "stock": 823824,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "1362556RL",
+     "stock": 858666,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "1362556",
+     "stock": 858666,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4834936",
+     "stock": 2980000,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "CL10B105KA8NNNC": {
+   "digikey": {
+    "mpn": "CL10B105KA8NNNC",
+    "manufacturer": "Samsung Electro-Mechanics",
+    "status": "Active",
+    "description": "CAP CER 1UF 25V X7R 0603",
+    "url": "https://www.digikey.com/en/products/detail/samsung-electro-mechanics/CL10B105KA8NNNC/3886842",
+    "datasheet": "//mm.digikey.com/Volume0/opasdata/d220001/medias/docus/3644/CL10B105KA8NNNC_spec.pdf",
+    "parameters": {
+     "Capacitance": "1 µF",
+     "Tolerance": "±10%",
+     "Voltage - Rated": "25V",
+     "Temperature Coefficient": "X7R",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Features": "-",
+     "Ratings": "-",
+     "Applications": "General Purpose",
+     "Failure Rate": "-",
+     "Mounting Type": "Surface Mount, MLCC",
+     "Package / Case": "0603 (1608 Metric)",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "-",
+     "Thickness (Max)": "0.035\" (0.90mm)",
+     "Lead Spacing": "-",
+     "Lead Style": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "82AC9329",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "82AC9330",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "42AH1682",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "82AC9329RL",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3010088",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3013415",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3013415RL",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "0",
+    "lead_time": "61 Weeks"
+   }
+  },
+  "CL31B106KAHNNNE": {
+   "digikey": {
+    "mpn": "CL31B106KAHNNNE",
+    "manufacturer": "Samsung Electro-Mechanics",
+    "status": "Active",
+    "description": "CAP CER 10UF 25V X7R 1206",
+    "url": "https://www.digikey.com/en/products/detail/samsung-electro-mechanics/CL31B106KAHNNNE/3887462",
+    "datasheet": "//mm.digikey.com/Volume0/opasdata/d220001/medias/docus/658/CL31B106KAHNNNE_Spec.pdf",
+    "parameters": {
+     "Capacitance": "10 µF",
+     "Tolerance": "±10%",
+     "Voltage - Rated": "25V",
+     "Temperature Coefficient": "X7R",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Features": "-",
+     "Ratings": "-",
+     "Applications": "General Purpose",
+     "Failure Rate": "-",
+     "Mounting Type": "Surface Mount, MLCC",
+     "Package / Case": "1206 (3216 Metric)",
+     "Size / Dimension": "0.126\" L x 0.063\" W (3.20mm x 1.60mm)",
+     "Height - Seated (Max)": "-",
+     "Thickness (Max)": "0.071\" (1.80mm)",
+     "Lead Spacing": "-",
+     "Lead Style": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "82AC9510",
+     "stock": 12000,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "42AH1733",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3013526RL",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3013526",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3010199",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "11",
+    "lead_time": "61 Weeks"
+   }
+  },
+  "DGH105Q2R7": {
+   "digikey": {
+    "mpn": "DGH105Q2R7",
+    "manufacturer": "Cornell Dubilier Knowles",
+    "status": "Active",
+    "description": "CAPACITOR 1F -10%, +30% 2.7V TH",
+    "url": "https://www.digikey.com/en/products/detail/cornell-dubilier-knowles/DGH105Q2R7/7387508",
+    "datasheet": "https://www.cde.com/resources/catalogs/DGH.pdf",
+    "parameters": {
+     "Capacitance": "1 F",
+     "Tolerance": "-10%, +30%",
+     "Voltage - Rated": "2.7 V",
+     "ESR (Equivalent Series Resistance)": "200mOhm @ 1kHz",
+     "Lifetime @ Temp.": "1500 Hrs @ 85°C",
+     "Grade": "-",
+     "Qualification": "-",
+     "Termination": "PC Pins",
+     "Mounting Type": "Through Hole",
+     "Package / Case": "Radial, Can",
+     "Lead Spacing": "0.138\" (3.50mm)",
+     "Size / Dimension": "0.315\" Dia (8.00mm)",
+     "Height - Seated (Max)": "0.610\" (15.50mm)",
+     "Operating Temperature": "-40°C ~ 85°C"
+    }
+   },
+   "newark": [
+    {
+     "sku": "16AC9317",
+     "stock": 17681,
+     "status": "NO_LONGER_STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3387459",
+     "stock": 1,
+     "status": "NO_LONGER_MANUFACTURED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "44440",
+    "lead_time": "26 Weeks",
+    "note": "factory stock 17,500"
+   }
+  },
+  "EG1218": {
+   "digikey": {
+    "mpn": "EG1218",
+    "manufacturer": "E-Switch",
+    "status": "Active",
+    "description": "SWITCH SLIDE SPDT 200MA 30V",
+    "url": "https://www.digikey.com/en/products/detail/e-switch/EG1218/101726",
+    "datasheet": "https://configured-product-images.s3.amazonaws.com/Datasheets/EG.pdf",
+    "parameters": {
+     "Circuit": "SPDT",
+     "Contact Timing": "Non-Shorting (BBM)",
+     "Switch Function": "On-On",
+     "Current Rating (Amps)": "200mA (DC)",
+     "Voltage Rating - DC": "30 V",
+     "Actuator Type": "Standard",
+     "Actuator Length": "2.00mm",
+     "Contact Material": "Copper Alloy",
+     "Contact Finish": "Silver",
+     "Mounting Type": "Through Hole",
+     "Termination Style": "PC Pin",
+     "Features": "-",
+     "Operating Temperature": "-20°C ~ 70°C"
+    }
+   },
+   "newark": [
+    {
+     "sku": "15N7301",
+     "stock": 27231,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": []
+  },
+  "GRM1885C1H102JA01D": {
+   "digikey": {
+    "mpn": "GRM1885C1H102JA01D",
+    "manufacturer": "Murata Electronics",
+    "status": "Active",
+    "description": "CAP CER 1000PF 50V C0G/NP0 0603",
+    "url": "https://www.digikey.com/en/products/detail/murata-electronics/GRM1885C1H102JA01D/586943",
+    "datasheet": "//mm.digikey.com/Volume0/opasdata/d220001/medias/docus/8942/Chip_Multilayer_CAT2021_MLCC.pdf",
+    "parameters": {
+     "Capacitance": "1000 pF",
+     "Tolerance": "±5%",
+     "Voltage - Rated": "50V",
+     "Temperature Coefficient": "C0G, NP0",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Features": "-",
+     "Ratings": "-",
+     "Applications": "General Purpose",
+     "Failure Rate": "-",
+     "Mounting Type": "Surface Mount, MLCC",
+     "Package / Case": "0603 (1608 Metric)",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "-",
+     "Thickness (Max)": "0.035\" (0.90mm)",
+     "Lead Spacing": "-",
+     "Lead Style": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "38K1678",
+     "stock": 57637,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "03AC2690",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "38K1678RL",
+     "stock": 57637,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "8819920RL",
+     "stock": 57440,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "8819920",
+     "stock": 57440,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2666455",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "GRM21BR71H105KA12L": {
+   "digikey": {
+    "mpn": "GRM21BR71H105KA12L",
+    "manufacturer": "Murata Electronics",
+    "status": "Obsolete",
+    "description": "CAP CER 1UF 50V X7R 0805",
+    "url": "https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H105KA12L/1244326",
+    "datasheet": "https://pim.murata.com/asset/pim4/ceramicCapacitorSMD/GRM21BR71H105KA12-01-EN_PDF_CERAMICCAPACITORSMD",
+    "parameters": {
+     "Capacitance": "1 µF",
+     "Tolerance": "±10%",
+     "Voltage - Rated": "50V",
+     "Temperature Coefficient": "X7R",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Features": "-",
+     "Ratings": "-",
+     "Applications": "General Purpose",
+     "Mounting Type": "Surface Mount, MLCC",
+     "Package / Case": "0805 (2012 Metric)",
+     "Size / Dimension": "0.079\" L x 0.049\" W (2.00mm x 1.25mm)",
+     "Height - Seated (Max)": "-",
+     "Thickness (Max)": "0.053\" (1.35mm)",
+     "Lead Spacing": "-",
+     "Lead Style": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "24R6342",
+     "stock": 0,
+     "status": "NO_LONGER_STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4740638RL",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2695964",
+     "stock": 3000,
+     "status": "NO_LONGER_MANUFACTURED"
+    },
+    {
+     "sku": "4740638",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "obsolete",
+    "lead_time": "n/a",
+    "note": "GRM21BR71H105KA12L is Obsolete and no longer manufactured. Direct substitutes listed: CC0805KKX7R9BB105 YAGEO (255,886), C0805C105K5RACTU KEMET (77,244), C2012X7R1H105K125AB TDK (0), 08055C105KAT2A KYOCERA AVX (67,487), UMK212B7105KG-T Taiyo Yuden (103,226), CL21B105KBFNFNE Samsung (385), CL21B105KBFNNNE Samsung (0)"
+   }
+  },
+  "LM339DR": {
+   "digikey": {
+    "mpn": "LM339DR",
+    "manufacturer": "Texas Instruments",
+    "status": "Active",
+    "description": "IC COMPARATOR 4CH 14-SOIC",
+    "url": "https://www.digikey.com/en/products/detail/texas-instruments/LM339DR/276657",
+    "datasheet": "https://www.ti.com/lit/ds/symlink/lm139.pdf?ts=1753716937461&ref_url=https%253A%252F%252Fwww.ti.com%252Fproduct%252FLM139",
+    "parameters": {
+     "Type": "Standard (General Purpose)",
+     "Number of Elements": "4",
+     "Output Type": "Open-Collector",
+     "Voltage - Supply, Single/Dual (±)": "2V ~ 30V, ±1V ~ 15V",
+     "Voltage - Input Offset (Max)": "5mV @ 30V",
+     "Current - Input Bias (Max)": "250nA",
+     "Current - Output (Typ)": "20mA",
+     "Current - Quiescent (Max)": "2.5mA",
+     "CMRR, PSRR (Typ)": "-",
+     "Propagation Delay (Max)": "-",
+     "Hysteresis": "-",
+     "Operating Temperature": "0°C ~ 70°C",
+     "Package / Case": "14-SOIC (0.154\", 3.90mm Width)",
+     "Mounting Type": "Surface Mount",
+     "Supplier Device Package": "14-SOIC"
+    }
+   },
+   "newark": [
+    {
+     "sku": "29AH1122",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "29AH1122RL",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3118454RL",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3118454",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "0",
+    "lead_time": "26 Weeks",
+    "note": "2,500 expected in stock on 01-Feb-2027"
+   }
+  },
+  "LP2951ACM/NOPB": {
+   "digikey": {
+    "mpn": "LP2951ACM/NOPB",
+    "manufacturer": "Texas Instruments",
+    "status": "Active",
+    "description": "IC REG LIN POS ADJ 100MA 8-SOIC",
+    "url": "https://www.digikey.com/en/products/detail/texas-instruments/LP2951ACM-NOPB/148223",
+    "datasheet": "https://www.ti.com/general/docs/suppproductinfo.tsp?distId=10&gotoUrl=https%3A%2F%2Fwww.ti.com%2Flit%2Fgpn%2Flp2950-n",
+    "parameters": {
+     "Output Configuration": "Positive",
+     "Output Type": "Adjustable (Fixed)",
+     "Number of Regulators": "1",
+     "Voltage - Input (Max)": "30V",
+     "Voltage - Output (Min/Fixed)": "1.235V (5V)",
+     "Voltage - Output (Max)": "29V",
+     "Voltage Dropout (Max)": "0.6V @ 100mA",
+     "Current - Output": "100mA",
+     "Current - Quiescent (Iq)": "120 µA",
+     "Current - Supply (Max)": "14 mA",
+     "PSRR": "-",
+     "Control Features": "Enable",
+     "Protection Features": "Over Current, Over Temperature, Short Circuit",
+     "Operating Temperature": "-40°C ~ 125°C (TJ)",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "8-SOIC (0.154\", 3.90mm Width)",
+     "Supplier Device Package": "8-SOIC"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "7137",
+    "lead_time": "26 Weeks"
+   }
+  },
+  "LTC1966CMS8#PBF": {
+   "digikey": {
+    "mpn": "LTC1966CMS8#PBF",
+    "manufacturer": "Analog Devices Inc.",
+    "status": "Active",
+    "description": "IC RMS TO DC CONVERTER 8MSOP",
+    "url": "https://www.digikey.com/en/products/detail/analog-devices-inc/LTC1966CMS8-PBF/807753",
+    "datasheet": "https://www.analog.com/media/en/technical-documentation/data-sheets/1966fb.pdf",
+    "parameters": {
+     "Current - Supply": "155 µA",
+     "Voltage - Supply": "2.7V ~ 5.5V",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "8-TSSOP, 8-MSOP (0.118\", 3.00mm Width)",
+     "Supplier Device Package": "8-MSOP"
+    }
+   },
+   "newark": [],
+   "farnell": [
+    {
+     "sku": "4023556",
+     "stock": 1256,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "3507",
+    "lead_time": "36 Weeks"
+   }
+  },
+  "LTC1966IMS8#PBF": {
+   "digikey": {
+    "mpn": "LTC1966IMS8#PBF",
+    "manufacturer": "Analog Devices Inc.",
+    "status": "Active",
+    "description": "IC RMS TO DC CONVERTER 8MSOP",
+    "url": "https://www.digikey.com/en/products/detail/analog-devices-inc/LTC1966IMS8-PBF/961758",
+    "datasheet": "https://www.analog.com/media/en/technical-documentation/data-sheets/1966fb.pdf",
+    "parameters": {
+     "Current - Supply": "155 µA",
+     "Voltage - Supply": "2.7V ~ 5.5V",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "8-TSSOP, 8-MSOP (0.118\", 3.00mm Width)",
+     "Supplier Device Package": "8-MSOP"
+    }
+   },
+   "newark": [
+    {
+     "sku": "51AK6349",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4023561",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "728",
+    "lead_time": "36 Weeks"
+   }
+  },
+  "LTC4412HVIS6#TRMPBF": {
+   "digikey": {
+    "mpn": "LTC4412HVIS6#TRMPBF",
+    "manufacturer": "Analog Devices Inc.",
+    "status": "Active",
+    "description": "IC OR CTRLR SRC SELECT TSOT23-6",
+    "url": "https://www.digikey.com/en/products/detail/analog-devices-inc/LTC4412HVIS6-TRMPBF/1620530",
+    "datasheet": "https://www.analog.com/media/en/technical-documentation/data-sheets/4412hvfs.pdf",
+    "parameters": {
+     "Type": "Source Selector Switch",
+     "FET Type": "P-Channel",
+     "Ratio - Input:Output": "2:1",
+     "Internal Switch(s)": "No",
+     "Delay Time - ON": "110 µs",
+     "Delay Time - OFF": "13 µs",
+     "Current - Output (Max)": "-",
+     "Current - Supply": "18 µA",
+     "Voltage - Supply": "2.5V ~ 36V",
+     "Applications": "Handheld, USB Powered Supplies",
+     "Operating Temperature": "-40°C ~ 125°C",
+     "Grade": "Automotive",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "SOT-23-6 Thin, TSOT-23-6",
+     "Supplier Device Package": "TSOT-23-6"
+    }
+   },
+   "newark": [
+    {
+     "sku": "50AK3690",
+     "stock": 475,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "50AK3690RL",
+     "stock": 475,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4025614",
+     "stock": 475,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4025614RL",
+     "stock": 475,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "MCP6004-I/SL": {
+   "digikey": {
+    "mpn": "MCP6004-I/SL",
+    "manufacturer": "Microchip Technology",
+    "status": "Active",
+    "description": "IC OP AMP 4CH 14-SOIC",
+    "url": "https://www.digikey.com/en/products/detail/microchip-technology/MCP6004-I-SL/523061",
+    "datasheet": "https://ww1.microchip.com/downloads/en/DeviceDoc/MCP6001-1R-1U-2-4-1-MHz-Low-Power-Op-Amp-DS20001733L.pdf",
+    "parameters": {
+     "Amplifier Type": "Standard (General Purpose)",
+     "Number of Circuits": "4",
+     "Output Type": "Rail-to-Rail",
+     "Slew Rate": "0.6V/µs",
+     "Gain Bandwidth Product": "1 MHz",
+     "Current - Input Bias": "1 pA",
+     "Voltage - Input Offset": "4.5 mV",
+     "Current - Supply": "100µA (x4 Channels)",
+     "Current - Output / Channel": "23 mA",
+     "Voltage - Supply Span (Min)": "1.8 V",
+     "Voltage - Supply Span (Max)": "6 V",
+     "Operating Temperature": "-40°C ~ 85°C (TA)",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "14-SOIC (0.154\", 3.90mm Width)",
+     "Supplier Device Package": "14-SOIC"
+    }
+   },
+   "newark": [
+    {
+     "sku": "72C4276",
+     "stock": 3947,
+     "status": "NO_LONGER_STOCKED"
+    },
+    {
+     "sku": "11N8003",
+     "stock": 14690,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "1605572",
+     "stock": 14687,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "MKS2C034701C00JSSD": {
+   "digikey": {
+    "mpn": "MKS2C034701C00JSSD",
+    "manufacturer": "WIMA",
+    "status": "Active",
+    "description": "CAP FILM 0.47UF 5% 63VDC RADIAL",
+    "url": "https://www.digikey.com/en/products/detail/wima/MKS2C034701C00JSSD/19251663",
+    "datasheet": "https://www.wima.de/wp-content/uploads/media/e_WIMA_MKS_2.pdf",
+    "parameters": {
+     "Capacitance": "0.47 µF",
+     "Tolerance": "±5%",
+     "Voltage Rating - AC": "40V",
+     "Voltage Rating - DC": "63V",
+     "Dielectric Material": "Polyester, Polyethylene Terephthalate (PET), Metallized",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Mounting Type": "Through Hole",
+     "Package / Case": "Radial",
+     "Size / Dimension": "0.283\" L x 0.138\" W (7.20mm x 3.50mm)",
+     "Height - Seated (Max)": "0.335\" (8.50mm)",
+     "Termination": "PC Pins",
+     "Lead Spacing": "0.197\" (5.00mm)",
+     "Applications": "Automotive",
+     "Ratings": "AEC-Q200",
+     "Features": "-"
+    }
+   },
+   "newark": [],
+   "farnell": [
+    {
+     "sku": "1890137",
+     "stock": 590,
+     "status": "NO_LONGER_STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "not kept in stock",
+    "lead_time": "26 Weeks",
+    "note": "202 shown against it in a substitutes list"
+   }
+  },
+  "MKS2C042201K00JSSD": {
+   "digikey": {
+    "mpn": "MKS2C042201K00JSSD",
+    "manufacturer": "WIMA",
+    "status": "Active",
+    "description": "CAP FILM 2.2UF 5% 63VDC RADIAL",
+    "url": "https://www.digikey.com/en/products/detail/wima/MKS2C042201K00JSSD/19250983",
+    "datasheet": "https://www.wima.de/wp-content/uploads/media/e_WIMA_MKS_2.pdf",
+    "parameters": {
+     "Capacitance": "2.2 µF",
+     "Tolerance": "±5%",
+     "Voltage Rating - AC": "40V",
+     "Voltage Rating - DC": "63V",
+     "Dielectric Material": "Polyester, Polyethylene Terephthalate (PET), Metallized",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Mounting Type": "Through Hole",
+     "Package / Case": "Radial",
+     "Size / Dimension": "0.283\" L x 0.283\" W (7.20mm x 7.20mm)",
+     "Height - Seated (Max)": "0.512\" (13.00mm)",
+     "Termination": "PC Pins",
+     "Lead Spacing": "0.197\" (5.00mm)",
+     "Applications": "Automotive",
+     "Ratings": "AEC-Q200",
+     "Features": "-"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "not kept in stock",
+    "lead_time": "26 Weeks",
+    "note": "price breaks start at 4,000"
+   }
+  },
+  "PCF0603R-909KBI": {
+   "digikey": null,
+   "newark": [
+    {
+     "sku": "12AN8077",
+     "stock": 9150,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4917569",
+     "stock": 9150,
+     "status": "STOCKED"
+    }
+   ],
+   "element14_attributes": {
+    "Resistance": "909 kohm",
+    "Resistance Tolerance": "± 0.1%",
+    "Temperature Coefficient": "± 25ppm/°C",
+    "Power Rating": "63 mW",
+    "Resistor Technology": "Thin Film",
+    "Resistor Case / Package": "0603 [1608 Metric]",
+    "Voltage Rating": "50 V",
+    "Operating Temperature Min": "-55 °C",
+    "Operating Temperature Max": "125 °C"
+   }
+  },
+  "PNP300JR-73-4R7": {
+   "digikey": {
+    "mpn": "PNP300JR-73-4R7",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 4.7 OHM 5% 3W AXIAL",
+    "url": "https://www.digikey.com/en/products/detail/yageo/PNP300JR-73-4R7/2058871",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/YAGEO-PNP_DATASHEET",
+    "parameters": {
+     "Resistance": "4.7 Ohms",
+     "Tolerance": "±5%",
+     "Power (Watts)": "3W",
+     "Composition": "Wirewound",
+     "Features": "Flame Retardant Coating, Safety",
+     "Temperature Coefficient": "-",
+     "Operating Temperature": "-40°C ~ 200°C",
+     "Package / Case": "Axial",
+     "Supplier Device Package": "Axial",
+     "Size / Dimension": "0.181\" Dia x 0.453\" L (4.60mm x 11.50mm)",
+     "Height - Seated (Max)": "-",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "21AM6833",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4725607",
+     "stock": 26000,
+     "status": "DIRECT_SHIP"
+    }
+   ]
+  },
+  "PTS645SM43-2 LFS": {
+   "digikey": {
+    "mpn": "PTS645SM43-2 LFS",
+    "manufacturer": "Littelfuse/C&K",
+    "status": "Active",
+    "description": "SWITCH TACTILE SPST-NO 0.05A 12V",
+    "url": "https://www.digikey.com/en/products/detail/littelfuse-c-k/PTS645SM43-2-LFS/3861374",
+    "datasheet": "https://www.littelfuse.com/assetdocs/littelfuse-c-k-tactile-pts645-series-datasheet?assetguid=d58fc8a8-f6e1-4527-ab68-27635e632e39",
+    "parameters": {
+     "Circuit": "SPST-NO",
+     "Switch Function": "Off-Mom",
+     "Contact Rating @ Voltage": "0.05A @ 12VDC",
+     "Actuator Type": "Standard",
+     "Mounting Type": "Through Hole",
+     "Actuator Height off PCB, Vertical": "4.30mm",
+     "Actuator Length, Right Angle": "-",
+     "Actuator Orientation": "Top Actuated",
+     "Termination Style": "PC Pin",
+     "Outline": "6.00mm x 6.00mm",
+     "Illumination": "Non-Illuminated",
+     "Illumination Type, Color": "-",
+     "Illumination Voltage (Nominal)": "-",
+     "Operating Force": "160gf",
+     "Ingress Protection": "-",
+     "Features": "-",
+     "Operating Temperature": "-40°C ~ 85°C"
+    }
+   },
+   "newark": [
+    {
+     "sku": "35AH5237",
+     "stock": 3203,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "39AH6890",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "35AH5237RL",
+     "stock": 3203,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3275865",
+     "stock": 3203,
+     "status": "DIRECT_SHIP"
+    }
+   ]
+  },
+  "R82DC3470DQ60J": {
+   "digikey": {
+    "mpn": "R82DC3470DQ60J",
+    "manufacturer": "KEMET",
+    "status": "Active",
+    "description": "CAP FILM 0.47UF 5% 63VDC RADIAL",
+    "url": "https://www.digikey.com/en/products/detail/kemet/R82DC3470DQ60J/1930800",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/KEM_F3101_R82",
+    "parameters": {
+     "Capacitance": "0.47 µF",
+     "Tolerance": "±5%",
+     "Voltage Rating - AC": "40V",
+     "Voltage Rating - DC": "63V",
+     "Dielectric Material": "Polyester, Polyethylene Terephthalate (PET), Metallized - Stacked",
+     "Operating Temperature": "-55°C ~ 105°C",
+     "Mounting Type": "Through Hole",
+     "Package / Case": "Radial",
+     "Size / Dimension": "0.283\" L x 0.138\" W (7.20mm x 3.50mm)",
+     "Height - Seated (Max)": "0.299\" (7.60mm)",
+     "Termination": "PC Pins",
+     "Lead Spacing": "0.197\" (5.00mm)",
+     "Applications": "Automotive",
+     "Ratings": "AEC-Q200",
+     "Features": "-"
+    }
+   },
+   "newark": {
+    "error": "HTTP Error 503: Service Unavailable"
+   },
+   "farnell": [
+    {
+     "sku": "2429337",
+     "stock": 126650,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4421545",
+     "stock": 2500,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "digikey_page": {
+    "stock": "6735",
+    "lead_time": "26 Weeks"
+   }
+  },
+  "RC0603FR-07100KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07100KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 100K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07100KL/726889",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "100 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "81AK2605",
+     "stock": 4971,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "98K7340",
+     "stock": 13401,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "75X0140",
+     "stock": 595000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "98K7340RL",
+     "stock": 13401,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "81AK2605RL",
+     "stock": 4971,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "2421851",
+     "stock": 810000,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "9238727RL",
+     "stock": 13031,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "9238727",
+     "stock": 13031,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-07100RL": {
+   "digikey": {
+    "mpn": "RC0603FR-07100RL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 100 OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07100RL/726888",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "100 Ohms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "68R0052",
+     "stock": 0,
+     "status": "NO_LONGER_STOCKED"
+    },
+    {
+     "sku": "75X0141",
+     "stock": 1804999,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "98K7334",
+     "stock": 253339,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "98K7334RL",
+     "stock": 253339,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68R0052RL",
+     "stock": 0,
+     "status": "NO_LONGER_STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "9238360",
+     "stock": 250593,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "9238360RL",
+     "stock": 250593,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2421848",
+     "stock": 1804999,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-0710KL": {
+   "digikey": {
+    "mpn": "RC0603FR-0710KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 10K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-0710KL/726880",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "10 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "68R0049",
+     "stock": 0,
+     "status": "NO_LONGER_STOCKED"
+    },
+    {
+     "sku": "98K7338",
+     "stock": 1811002,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68X3181",
+     "stock": 8095000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "98K7338RL",
+     "stock": 1811002,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "9238603",
+     "stock": 1195346,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "9238603RL",
+     "stock": 1195346,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2421850",
+     "stock": 8085000,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-0711KL": {
+   "digikey": {
+    "mpn": "RC0603FR-0711KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 11K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-0711KL/726897",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "11 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "51AM7177",
+     "stock": 1862,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "82AH8053",
+     "stock": 13847,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK7039",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "82AH8053RL",
+     "stock": 13847,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "51AM7177RL",
+     "stock": 1862,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3495727RL",
+     "stock": 13847,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3495727",
+     "stock": 13847,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151079",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-07140KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07140KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 140K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07140KL/726947",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "140 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK1868",
+     "stock": 1254,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "68AK7076",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7077",
+     "stock": 1813,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7077RL",
+     "stock": 1813,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1868RL",
+     "stock": 1254,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4151103",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950777RL",
+     "stock": 1743,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950777",
+     "stock": 1743,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-07158KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07158KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 158K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07158KL/726963",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "158 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK1878",
+     "stock": 8808,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "68AK7084",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "32AK1026",
+     "stock": 4900,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1878RL",
+     "stock": 8808,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "32AK1026RL",
+     "stock": 4900,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3950910RL",
+     "stock": 4900,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151113",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950910",
+     "stock": 4900,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-07169KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07169KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 169K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07169KL/726979",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "169 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK1890",
+     "stock": 585,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "32AK1029",
+     "stock": 2806,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK7097",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1890RL",
+     "stock": 585,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "32AK1029RL",
+     "stock": 2806,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4151121",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950857RL",
+     "stock": 2806,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950857",
+     "stock": 2806,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-07174KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07174KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 174K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07174KL/726985",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "174 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK1894",
+     "stock": 2380,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "32AK1033",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK7102",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "32AK1033RL",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1894RL",
+     "stock": 2380,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4151129",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3951158RL",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3951158",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-071K33L": {
+   "digikey": {
+    "mpn": "RC0603FR-071K33L",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 1.33K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-071K33L/726859",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "1.33 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK1786",
+     "stock": 3437,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "30AK7048",
+     "stock": 6,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK6999",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7048RL",
+     "stock": 6,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1786RL",
+     "stock": 3437,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4151162",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3951058RL",
+     "stock": 6,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4864018",
+     "stock": 1990000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "3951058",
+     "stock": 6,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-071KL": {
+   "digikey": {
+    "mpn": "RC0603FR-071KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 1K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-071KL/726843",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "1 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "66R1908",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "68R0042",
+     "stock": 0,
+     "status": "NO_LONGER_STOCKED"
+    },
+    {
+     "sku": "75X0136",
+     "stock": 3641180,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "75X0136RL",
+     "stock": 3641180,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "2421849RL",
+     "stock": 2504709,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2421849",
+     "stock": 2504709,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-071M5L": {
+   "digikey": {
+    "mpn": "RC0603FR-071M5L",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 1.5M OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-071M5L/726865",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "1.5 MOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK1811",
+     "stock": 2176,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "98K7362",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "48Y4535",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1811RL",
+     "stock": 2176,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "98K7362RL",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "2421862",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "9238867RL",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "9238867",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-071ML": {
+   "digikey": {
+    "mpn": "RC0603FR-071ML",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 1M OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-071ML/726844",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "1 MOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "81AK2601",
+     "stock": 3908,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "45Y6900",
+     "stock": 1725000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "81AK2601RL",
+     "stock": 3908,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "9238840",
+     "stock": 306648,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2421852",
+     "stock": 1725000,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4864019",
+     "stock": 500000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "9238840RL",
+     "stock": 306648,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-071RL": {
+   "digikey": {
+    "mpn": "RC0603FR-071RL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 1 OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-071RL/726842",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "1 Ohms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±200ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "81AK2604",
+     "stock": 3389,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "98K7346",
+     "stock": 137300,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "75X0138",
+     "stock": 485000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "81AK2604RL",
+     "stock": 3389,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "98K7346RL",
+     "stock": 137300,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "9238123",
+     "stock": 136800,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "9238123RL",
+     "stock": 136800,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2421854",
+     "stock": 485000,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-07200KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07200KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 200K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07200KL/727044",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "200 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "51AM7192",
+     "stock": 4394,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "82AH8095",
+     "stock": 242129,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK7150",
+     "stock": 50000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "82AH8095RL",
+     "stock": 242129,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "51AM7192RL",
+     "stock": 4394,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3495762RL",
+     "stock": 242079,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3495762",
+     "stock": 242079,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151191",
+     "stock": 50000,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-0720KL": {
+   "digikey": {
+    "mpn": "RC0603FR-0720KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 20K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-0720KL/727040",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "20 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "51AM7191",
+     "stock": 6210,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "82AH8092",
+     "stock": 149263,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK7147",
+     "stock": 190000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "82AH8092RL",
+     "stock": 149263,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "51AM7191RL",
+     "stock": 6210,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3495765RL",
+     "stock": 49229,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3495765",
+     "stock": 49229,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151195",
+     "stock": 180000,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-07210KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07210KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 210K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07210KL/727052",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "210 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK1945",
+     "stock": 2692,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "68AK7155",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7105",
+     "stock": 379,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1945RL",
+     "stock": 2692,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "30AK7105RL",
+     "stock": 379,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4151198",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950896RL",
+     "stock": 379,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950896",
+     "stock": 379,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-07226KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07226KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 226K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07226KL/727066",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "226 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK1952",
+     "stock": 2297,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "68AK7164",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7108",
+     "stock": 8100,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7108RL",
+     "stock": 8100,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1952RL",
+     "stock": 2297,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3951031",
+     "stock": 8100,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3951031RL",
+     "stock": 8100,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151207",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-07237KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07237KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 237K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07237KL/727074",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "237 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK1958",
+     "stock": 4320,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "68AK7170",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "32AK1037",
+     "stock": 5055,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "32AK1037RL",
+     "stock": 5055,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1958RL",
+     "stock": 4320,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4151213",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3951101RL",
+     "stock": 5055,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3951101",
+     "stock": 5055,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-0723K2L": {
+   "digikey": {
+    "mpn": "RC0603FR-0723K2L",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 23.2K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-0723K2L/727068",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "23.2 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK1954",
+     "stock": 755,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "30AK7110",
+     "stock": 14080,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK7166",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "21AM7116",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7110RL",
+     "stock": 14080,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1954RL",
+     "stock": 755,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3950842",
+     "stock": 14080,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950842RL",
+     "stock": 14080,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151216",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-07243KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07243KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 243K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07243KL/727084",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "243 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK1965",
+     "stock": 3902,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "68AK7179",
+     "stock": 5000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7114",
+     "stock": 59,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1965RL",
+     "stock": 3902,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "30AK7114RL",
+     "stock": 59,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3950922RL",
+     "stock": 59,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151220",
+     "stock": 5000,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950922",
+     "stock": 59,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-07249KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07249KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 249K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07249KL/727086",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "249 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "51AM7200",
+     "stock": 3903,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "30AK7116",
+     "stock": 1500,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK7181",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "51AM7200RL",
+     "stock": 4003,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "30AK7116RL",
+     "stock": 1500,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3950780RL",
+     "stock": 2950,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151222",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950780",
+     "stock": 2950,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-0734K8L": {
+   "digikey": {
+    "mpn": "RC0603FR-0734K8L",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 34.8K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-0734K8L/727169",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "34.8 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK2030",
+     "stock": 1838,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "68AK7244",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7137",
+     "stock": 1474,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7137RL",
+     "stock": 1474,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK2030RL",
+     "stock": 1838,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4151303",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950909RL",
+     "stock": 1474,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950909",
+     "stock": 1474,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-073K01L": {
+   "digikey": {
+    "mpn": "RC0603FR-073K01L",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 3.01K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-073K01L/727121",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "3.01 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "51AM7203",
+     "stock": 4650,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "21AM7120",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "82AH8119",
+     "stock": 32850,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK7204",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "51AM7203RL",
+     "stock": 4650,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "82AH8119RL",
+     "stock": 32850,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3495828RL",
+     "stock": 32850,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3495828",
+     "stock": 32850,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151329",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-073M01L": {
+   "digikey": {
+    "mpn": "RC0603FR-073M01L",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 3.01M OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-073M01L/727122",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "3.01 MOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK2003",
+     "stock": 2218,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "68AK7218",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7132",
+     "stock": 7118,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK2003RL",
+     "stock": 2218,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "30AK7132RL",
+     "stock": 7118,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3951600RL",
+     "stock": 2168,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3951600",
+     "stock": 2168,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151345",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-074M22L": {
+   "digikey": {
+    "mpn": "RC0603FR-074M22L",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 4.22M OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-074M22L/5918360",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "4.22 MOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [],
+   "farnell": [
+    {
+     "sku": "5181243",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "8919",
+    "lead_time": "24 Weeks"
+   }
+  },
+  "RC0603FR-07576KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07576KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 576K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07576KL/727311",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "576 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK2691",
+     "stock": 528,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "68AK7370",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7177",
+     "stock": 1670,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7177RL",
+     "stock": 1670,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK2691RL",
+     "stock": 528,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3951382",
+     "stock": 1670,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151437",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3951382RL",
+     "stock": 1670,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-0769K8L": {
+   "digikey": {
+    "mpn": "RC0603FR-0769K8L",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 69.8K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-0769K8L/727360",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "69.8 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "49AK2730",
+     "stock": 1008,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "68AK7411",
+     "stock": 10000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7198",
+     "stock": 14570,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "30AK7198RL",
+     "stock": 14570,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK2730RL",
+     "stock": 1008,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3950833RL",
+     "stock": 14570,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151489",
+     "stock": 10000,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950833",
+     "stock": 14570,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-078K06L": {
+   "digikey": {
+    "mpn": "RC0603FR-078K06L",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 8.06K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-078K06L/727389",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "8.06 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "51AM7250",
+     "stock": 906,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "82AH8216",
+     "stock": 7682,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK7439",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "51AM7250RL",
+     "stock": 906,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "82AH8216RL",
+     "stock": 7682,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3495920RL",
+     "stock": 7624,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3495920",
+     "stock": 7624,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151545",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "REF3030AIDBZR": {
+   "digikey": {
+    "mpn": "REF3030AIDBZR",
+    "manufacturer": "Texas Instruments",
+    "status": "Active",
+    "description": "IC VREF SERIES 0.2% SOT23-3",
+    "url": "https://www.digikey.com/en/products/detail/texas-instruments/REF3030AIDBZR/1573913",
+    "datasheet": "https://www.ti.com/lit/ds/symlink/ref30.pdf?ts=1743588330976&ref_url=https%253A%252F%252Fwww.ti.com%252Fproduct%252FREF30%252Fpart-details%252FREF3033AIDBZT%253FkeyMatch%253DREF3033AIDBZT%2526tisearch%253Duniversal_search%2526usecase%253DOPN",
+    "parameters": {
+     "Reference Type": "Series",
+     "Output Type": "Fixed",
+     "Voltage - Output (Min/Fixed)": "3V",
+     "Current - Output": "25 mA",
+     "Tolerance": "±0.2%",
+     "Temperature Coefficient": "75ppm/°C",
+     "Noise - 0.1Hz to 10Hz": "33µVp-p",
+     "Noise - 10Hz to 10kHz": "94µVrms",
+     "Voltage - Input": "3.05V ~ 5.5V",
+     "Current - Supply": "50µA",
+     "Operating Temperature": "-40°C ~ 125°C (TA)",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "TO-236-3, SC-59, SOT-23-3",
+     "Supplier Device Package": "SOT-23-3"
+    }
+   },
+   "newark": [
+    {
+     "sku": "17AH9277",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "17AH9277RL",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3009306RL",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3009306",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "36657",
+    "lead_time": "26 Weeks"
+   }
+  },
+  "REF3030EAIDBZR": {
+   "digikey": {
+    "mpn": "REF3030EAIDBZR",
+    "manufacturer": "Texas Instruments",
+    "status": "Active",
+    "description": "15 PPM/C DRIFT, 27UA IQ IN SOT-2",
+    "url": "https://www.digikey.com/en/products/detail/texas-instruments/REF3030EAIDBZR/29184741",
+    "datasheet": "https://www.ti.com/lit/ds/symlink/ref30.pdf?ts=1772614688020&ref_url=https%253A%252F%252Fwww.ti.com%252Fproduct%252FREF30%252Fpart-details%252FREF3030AIDBZR",
+    "parameters": {
+     "Reference Type": "Series",
+     "Output Type": "Fixed",
+     "Voltage - Output (Min/Fixed)": "3V",
+     "Current - Output": "25 mA",
+     "Tolerance": "±0.1%",
+     "Temperature Coefficient": "15ppm/°C",
+     "Noise - 0.1Hz to 10Hz": "16µVp-p",
+     "Noise - 10Hz to 10kHz": "51µVrms",
+     "Voltage - Input": "3.05V ~ 5.5V",
+     "Current - Supply": "37µA",
+     "Operating Temperature": "-40°C ~ 125°C (TA)",
+     "Grade": "-",
+     "Qualification": "-",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "TO-236-3, SC-59, SOT-23-3",
+     "Supplier Device Package": "SOT-23-3"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "2099",
+    "lead_time": "26 Weeks"
+   }
+  },
+  "RN73R1JTTD9093B25": {
+   "digikey": {
+    "mpn": "RN73R1JTTD9093B25",
+    "manufacturer": "KOA Speer Electronics, Inc.",
+    "status": "Active",
+    "description": "RES 909K OHM 0.1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/koa-speer-electronics-inc/RN73R1JTTD9093B25/10022420",
+    "datasheet": "https://www.koaspeer.com/pdfs/RN73R.pdf",
+    "parameters": {
+     "Resistance": "909 kOhms",
+     "Tolerance": "±0.1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thin Film",
+     "Features": "Automotive AEC-Q200, Moisture Resistant",
+     "Temperature Coefficient": "±25ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [],
+   "farnell": [
+    {
+     "sku": "4920901",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RT0603BRD07909KL": {
+   "digikey": {
+    "mpn": "RT0603BRD07909KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 909K OHM 0.1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RT0603BRD07909KL/17024707",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L",
+    "parameters": {
+     "Resistance": "909 kOhms",
+     "Tolerance": "±0.1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thin Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±25ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Ratings": "-",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "not kept in stock",
+    "lead_time": "23 Weeks"
+   }
+  },
+  "S2B-PH-K-S(LF)(SN)": {
+   "digikey": {
+    "mpn": "S2B-PH-K-S",
+    "manufacturer": "JST Sales America Inc.",
+    "status": "Active",
+    "description": "CONN HEADER R/A 2POS 2MM",
+    "url": "https://www.digikey.com/en/products/detail/jst-sales-america-inc/S2B-PH-K-S/926626",
+    "datasheet": "https://www.jst-mfg.com/product/pdf/eng/ePH.pdf",
+    "parameters": {
+     "Connector Type": "Header",
+     "Contact Type": "Male Pin",
+     "Pitch - Mating": "0.079\" (2.00mm)",
+     "Number of Positions": "2",
+     "Number of Rows": "1",
+     "Row Spacing - Mating": "-",
+     "Number of Positions Loaded": "All",
+     "Style": "Board to Cable/Wire",
+     "Shrouding": "Shrouded - 4 Wall",
+     "Mounting Type": "Through Hole, Right Angle",
+     "Termination": "Press-Fit, Solder",
+     "Fastening Type": "Detent Lock",
+     "Contact Length - Mating": "0.130\" (3.30mm)",
+     "Contact Length - Post": "0.134\" (3.40mm)",
+     "Overall Contact Length": "-",
+     "Insulation Height": "0.189\" (4.80mm)",
+     "Contact Shape": "Square",
+     "Contact Finish - Mating": "Tin",
+     "Contact Finish Thickness - Mating": "-",
+     "Contact Finish - Post": "Tin",
+     "Contact Material": "Brass",
+     "Insulation Material": "Polyamide (PA66), Nylon 6/6",
+     "Features": "-",
+     "Operating Temperature": "-25°C ~ 85°C",
+     "Ingress Protection": "-",
+     "Material Flammability Rating": "UL94 V-0",
+     "Insulation Color": "Natural",
+     "Current Rating (Amps)": "2A",
+     "Voltage Rating": "100V"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "571482",
+    "lead_time": "16 Weeks",
+    "note": "DigiKey lists the part as S2B-PH-K-S"
+   }
+  },
+  "SMAJ11A": {
+   "digikey": {
+    "mpn": "SMAJ11A",
+    "manufacturer": "Bourns Inc.",
+    "status": "Active",
+    "description": "TVS DIODE 11VWM 18.2VC DO214AC",
+    "url": "https://www.digikey.com/en/products/detail/bourns-inc/SMAJ11A/2254678",
+    "datasheet": "https://www.bourns.com/docs/Product-Datasheets/SMAJ.pdf",
+    "parameters": {
+     "Type": "Zener",
+     "Unidirectional Channels": "1",
+     "Voltage - Reverse Standoff (Typ)": "11V",
+     "Voltage - Breakdown (Min)": "12.2V",
+     "Voltage - Clamping (Max) @ Ipp": "18.2V",
+     "Current - Peak Pulse (10/1000µs)": "22A",
+     "Power - Peak Pulse": "400W",
+     "Power Line Protection": "No",
+     "Applications": "General Purpose",
+     "Capacitance @ Frequency": "-",
+     "Operating Temperature": "-55°C ~ 150°C (TJ)",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "DO-214AC, SMA",
+     "Supplier Device Package": "DO-214AC (SMA)"
+    }
+   },
+   "newark": [
+    {
+     "sku": "67R1521",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "67R0042",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "16156",
+    "lead_time": "22 Weeks",
+    "note": "Bourns Inc. record"
+   }
+  },
+  "TLV7032DGKR": {
+   "digikey": {
+    "mpn": "TLV7032DGKR",
+    "manufacturer": "Texas Instruments",
+    "status": "Active",
+    "description": "IC COMPARATOR 2CH 8-VSSOP",
+    "url": "https://www.digikey.com/en/products/detail/texas-instruments/TLV7032DGKR/10715597",
+    "datasheet": "https://www.ti.com/general/docs/suppproductinfo.tsp?distId=10&gotoUrl=https%3A%2F%2Fwww.ti.com%2Flit%2Fgpn%2Ftlv7032",
+    "parameters": {
+     "Type": "Standard (General Purpose)",
+     "Number of Elements": "2",
+     "Output Type": "Push-Pull, Rail-to-Rail",
+     "Voltage - Supply, Single/Dual (±)": "1.6V ~ 6.5V, ±0.8V ~ 3.25V",
+     "Voltage - Input Offset (Max)": "8mV @ 5V",
+     "Current - Input Bias (Max)": "2pA",
+     "Current - Output (Typ)": "29mA @ 5V",
+     "Current - Quiescent (Max)": "900nA",
+     "CMRR, PSRR (Typ)": "73dB CMRR, 77dB PSRR",
+     "Propagation Delay (Max)": "3µs (Typ)",
+     "Hysteresis": "17mV",
+     "Operating Temperature": "-40°C ~ 125°C (TA)",
+     "Package / Case": "8-TSSOP, 8-MSOP (0.118\", 3.00mm Width)",
+     "Mounting Type": "Surface Mount",
+     "Supplier Device Package": "8-VSSOP"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "0",
+    "lead_time": "26 Weeks",
+    "note": "2,500 estimated in stock on 07-Jun-2027"
+   }
+  },
+  "TLV7041DBVR": {
+   "digikey": {
+    "mpn": "TLV7041DBVR",
+    "manufacturer": "Texas Instruments",
+    "status": "Active",
+    "description": "IC COMPARATOR 1CH SOT-23-5",
+    "url": "https://www.digikey.com/en/products/detail/texas-instruments/TLV7041DBVR/10820152",
+    "datasheet": "https://www.ti.com/general/docs/suppproductinfo.tsp?distId=10&gotoUrl=https%3A%2F%2Fwww.ti.com%2Flit%2Fgpn%2Ftlv7041",
+    "parameters": {
+     "Type": "Standard (General Purpose)",
+     "Number of Elements": "1",
+     "Output Type": "Open-Drain, Rail-to-Rail",
+     "Voltage - Supply, Single/Dual (±)": "1.6V ~ 6.5V",
+     "Voltage - Input Offset (Max)": "8mV @ 5V",
+     "Current - Input Bias (Max)": "2pA",
+     "Current - Output (Typ)": "33mA @ 5V",
+     "Current - Quiescent (Max)": "900nA",
+     "CMRR, PSRR (Typ)": "73dB CMRR, 77dB PSRR",
+     "Propagation Delay (Max)": "3µs (Typ)",
+     "Hysteresis": "17mV",
+     "Operating Temperature": "-40°C ~ 125°C (TA)",
+     "Package / Case": "SC-74A, SOT-753",
+     "Mounting Type": "Surface Mount",
+     "Supplier Device Package": "SOT-23-5"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "4953",
+    "lead_time": "26 Weeks"
+   }
+  },
+  "TS12A12511DCNR": {
+   "digikey": {
+    "mpn": "TS12A12511DCNR",
+    "manufacturer": "Texas Instruments",
+    "status": "Active",
+    "description": "IC SWITCH SPDT X 1 5OHM SOT23-8",
+    "url": "https://www.digikey.com/en/products/detail/texas-instruments/TS12A12511DCNR/2328661",
+    "datasheet": "https://www.ti.com/general/docs/suppproductinfo.tsp?distId=10&gotoUrl=http%253A%252F%252Fwww.ti.com%252Flit%252Fgpn%252Fts12a12511",
+    "parameters": {
+     "Switch Circuit": "SPDT",
+     "Multiplexer/Demultiplexer Circuit": "2:1",
+     "Number of Circuits": "1",
+     "On-State Resistance (Max)": "5Ohm (Typ)",
+     "Channel-to-Channel Matching (ΔRon)": "1Ohm",
+     "Voltage - Supply, Single (V+)": "2.7V ~ 12V",
+     "Voltage - Supply, Dual (V±)": "±2.7V ~ 6V",
+     "Switch Time (Ton, Toff) (Max)": "95ns, 50ns",
+     "-3db Bandwidth": "93MHz",
+     "Charge Injection": "26pC",
+     "Channel Capacitance (CS(off), CD(off))": "14pF",
+     "Current - Leakage (IS(off)) (Max)": "1nA",
+     "Crosstalk": "-70dB @ 1MHz",
+     "Operating Temperature": "-40°C ~ 85°C (TA)",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "SOT-23-8",
+     "Supplier Device Package": "SOT-23-8"
+    }
+   },
+   "newark": [
+    {
+     "sku": "32AH7050",
+     "stock": 1051,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "32AH7050RL",
+     "stock": 1051,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3118260",
+     "stock": 1051,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3118260RL",
+     "stock": 1051,
+     "status": "STOCKED"
+    }
+   ]
+  }
+ }
+}
