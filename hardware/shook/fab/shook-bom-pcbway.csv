@@ -1,6 +1,6 @@
 Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 1,3,"C1,C8,C11",GRM21BR71H105KA12L,Murata,"Capacitor, 1 uF +/-10 % X7R, 50 V, 0805 MLCC, insulation resistance >= 500 ohm*F; this MPN or the approved alternate KEMET C0805C105K5RACTU only",C_0805_2012Metric,SMD,Yes
-2,4,"C2,C3,C4,C5",DGH105Q2R7,Cornell Dubilier (Knowles),"Capacitor, 1F",CP_Radial_D8.0mm_P3.50mm,THT,No
+2,4,"C2,C3,C4,C5",DGH105Q2R7,Cornell Dubilier (Knowles),"Capacitor, 1 F -10/+30 %, 2.7 V supercapacitor, radial 8.0 mm diameter, 3.5 mm lead spacing, DC ESR <= 0.4 ohm, leakage <= 8 uA",CP_Radial_D8.0mm_P3.50mm,THT,No
 3,4,"C6,C29,C33,C37",CC0603KRX7R9BB103,YAGEO,"Capacitor, 10 nF +/-10 % X7R, >=50 V, 0603 MLCC",C_0603_1608Metric,SMD,Yes
 4,1,C7,CL31B106KAHNNNE,Samsung Electro-Mechanics,"Capacitor, 10 uF +/-10 % X7R, >=25 V, 1206 MLCC",C_1206_3216Metric,SMD,Yes
 5,20,"C9,C12,C13,C14,C16,C26,C27,C30,C31,C34,C35,C38,C39,C40,C42,C44,C45,C46,C47,C51",CC0603KRX7R9BB104,YAGEO,"Capacitor, 0.1 uF +/-10 % X7R, >=50 V, 0603 MLCC",C_0603_1608Metric,SMD,Yes
@@ -13,7 +13,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 12,1,D2,BAT54T1G,onsemi,"Diode, BAT54T1G",D_SOD-123,SMD,No
 13,4,"D3,D4,D5,D7",1N4148W-7-F,Diodes Incorporated,"Diode, 1N4148W switching diode, SOD-123, IR <= 25 nA at 20 V, VF <= 1.0 V at 1 mA (the bound the hold window was re-run with); this MPN or the approved alternate Vishay 1N4148W-E3-08 only",D_SOD-123,SMD,Yes
 14,1,D6,BAT54S-7-F,Diodes Incorporated,"Diode, BAT54S dual series Schottky, SOT-23, pin 1 anode, pin 3 common, pin 2 cathode; this MPN or the approved alternate Vishay BAT54S-E3-08 only",SOT-23,SMD,Yes
-15,3,"D8,D9,D10",APT3216SGC,Kingbright,"Diode, APT3216SGC",LED_1206_3216Metric,SMD,No
+15,3,"D8,D9,D10",APT3216SGC,Kingbright,"Diode, green LED, 1206 (3216 metric), VF 2.2 V typ / 2.5 V max at 20 mA",LED_1206_3216Metric,SMD,No
 16,1,FB1,BLM18KG221SN1D,Murata,"Ferrite bead, 220R@100MHz",L_0603_1608Metric,SMD,No
 17,1,FB2,742792040,Wurth Elektronik,"Ferrite bead, 600R@100MHz",L_0805_2012Metric,SMD,No
 18,1,J1,S2B-PH-K-S(LF)(SN),JST,"Connector, NP-F pack (JST-PH)",JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal,THT,No
@@ -25,7 +25,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 24,4,"R2,R40,R41,R51",RC0603FR-071ML,YAGEO,"Resistor, 1.00M ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 25,15,"R3,R21,R22,R23,R24,R25,R26,R27,R33,R35,R42,R43,R60,R63,R66",RC0603FR-07100KL,YAGEO,"Resistor, 100k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 26,1,R4,RC0603FR-071M5L,YAGEO,"Resistor, 1.50M ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-27,1,R5,PNP300JR-73-4R7,YAGEO,"Resistor, 4.7",R_Axial_PNP300_L12.5mm_D5.1mm_P15.24mm_Horizontal,THT,No
+27,1,R5,PNP300JR-73-4R7,YAGEO,"Resistor, 4.7 ohm +/-5 %, 3 W axial wirewound, 15.24 mm lead pitch",R_Axial_PNP300_L12.5mm_D5.1mm_P15.24mm_Horizontal,THT,No
 28,1,R6,RC0603FR-0734K8L,YAGEO,"Resistor, 34.8k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 29,5,"R7,R10,R11,R32,R58",RC0603FR-0710KL,YAGEO,"Resistor, 10.0k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 30,1,R8,RC0603FR-071RL,YAGEO,"Resistor, 1.0 ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-200 ppm/C",R_0603_1608Metric,SMD,Yes
