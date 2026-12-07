@@ -635,7 +635,7 @@ def test_the_committed_board_passes_its_own_drc():
 @pytest.mark.committed_board
 @_needs_kicad_cli
 def test_the_committed_board_passes_the_dfm_check():
-    """The same, with the fab's published figures added (hardware/shook/fab/jlc-dfm.kicad_dru,
+    """The same, with the fab's published figures added (hardware/shook/fab/fab-dfm.kicad_dru,
     appended on a scratch copy with black mask's bridge set -- dfm_check.run_dfm(), the
     procedure that file's header gives): silk-to-pad, text height and stroke, hole and edge
     clearances, mask bridge."""

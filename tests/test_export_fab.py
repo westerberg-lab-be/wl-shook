@@ -50,7 +50,7 @@ KICAD = pytest.mark.skipif(shutil.which("kicad-cli") is None,
 
 #: Not written by the exporter: the hand-kept map, its evidence, the DFM rules (Task 2) and the
 #: README Task 7 writes.
-NOT_EXPORTED = {"parts-map.csv", "jlc-dfm.kicad_dru", "README.md"}
+NOT_EXPORTED = {"parts-map.csv", "fab-dfm.kicad_dru", "README.md"}
 
 #: PCBWay, "PCB Assembly File Requirements" (pcbway.com/assembly-file-requirements.html, read
 #: 2026-12-07): a turnkey BOM "may include" Line#, Quantity, Reference Designator, Manufacturers

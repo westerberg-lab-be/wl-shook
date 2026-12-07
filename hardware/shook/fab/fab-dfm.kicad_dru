@@ -1,12 +1,22 @@
 (version 1)
-# JLCPCB's published capability figures as KiCad DRC rules: a DFM CHECK, not part of the
+# The fab's published capability figures as KiCad DRC rules: a DFM CHECK, not part of the
 # board's own rule set. The board's own rules live in shook.kicad_pro (write_design_rules()
 # in hardware/gen/shook_router.py); this file is never put beside the committed board.
 #
-# Source: jlcpcb.com/capabilities/pcb-capabilities, read 2026-12-06 (multilayer, 1 oz, the
-# owner's build: 4 layers, 1.6 mm, 1 oz on all four, ENIG, black mask, white silk). Adapted
-# from wl-sync's hardware/breakout/fab/jlc-dfm.kicad_dru (read from that page 2026-12-05);
-# the figures below were re-read on 2026-12-06 and agree with wl-sync's reading. Quoted:
+# WHICH FIGURE GOVERNS. The board is ordered from PCBWay alone (owner, 2026-12-06: 5 boards, 1
+# assembled). PCBWay's STANDARD capability table governs where it states a figure; where it is
+# silent, the stricter of JLCPCB's published figure and PCBWay's Advanced "normal process"
+# column; the one exception is the component-hole annular ring (row 17 below). The rule and
+# every row it was applied to are set out under "PCBWAY" below; hardware/shook/fab/README.md
+# §4 is the same table against the board's own figures. Named jlc-dfm.kicad_dru until
+# fab-prep Task 7 (2026-12-07), when the order became PCBWay's alone; its rule names still say
+# whose figure each one holds.
+#
+# JLCPCB's figures, which fill PCBWay's gaps. Source: jlcpcb.com/capabilities/pcb-capabilities,
+# read 2026-12-06 (multilayer, 1 oz, the owner's build: 4 layers, 1.6 mm, 1 oz on all four,
+# ENIG, black mask, white silk). Adapted from wl-sync's hardware/breakout/fab/jlc-dfm.kicad_dru
+# (read from that page 2026-12-05); the figures below were re-read on 2026-12-06 and agree with
+# wl-sync's reading. Quoted:
 #   track/space, multilayer 1 oz      "0.09 / 0.09 mm (3.5 / 3.5 mil)"
 #   pad to track, 1 oz                "Min. 0.1 mm (stay well above if possible)"
 #   SMD pad to pad, different nets    "0.15mm"
@@ -30,8 +40,9 @@
 #
 # PCBWAY, AND WHICH FIGURE GOVERNS (fab-prep Task 3, 2026-12-06; precedence ruled by the
 # controller in Task 3's fix round 1). The owner has since chosen PCBWay only (5 boards, 1
-# assembled; JLCPCB dropped). The file keeps its name until Task 7 settles naming. Source for
-# every PCBWay figure: pcbway.com/capabilities.html, read 2026-12-06. The page has two tables,
+# assembled; JLCPCB dropped). Source for every PCBWay figure: pcbway.com/capabilities.html,
+# read 2026-12-06 and again 2026-12-07 (Task 7; the figures quoted here are unchanged; the
+# page carries no date of its own, only "(c) 2024"). The page has two tables,
 # "Standard PCB" and "Advanced PCB"; the Advanced one gives a "normal process" column and a
 # harder one. The precedence:
 #   1. PCBWay's STANDARD table governs where it states a figure.
@@ -85,7 +96,7 @@
 #      hardware/shook/fp-lib-table hardware/shook/sym-lib-table "$S"/shook/
 #   cp -R hardware/lib "$S"/lib     # fp-lib-table finds wl-shook.pretty at ${KIPRJMOD}/../lib;
 #                                   # without it DRC adds 3 lib_footprint_issues (U5, SW1, R5)
-#   cp hardware/shook/fab/jlc-dfm.kicad_dru "$S"/shook/shook.kicad_dru  # the board has no
+#   cp hardware/shook/fab/fab-dfm.kicad_dru "$S"/shook/shook.kicad_dru  # the board has no
 #                                                     # .kicad_dru of its own: this is all of it
 #   # black mask's 0.13 mm bridge, on the copy only:
 #   perl -0pi -e 's/^(\t\t\(pad_to_mask_clearance 0\)\n)/$1\t\t(solder_mask_min_width 0.13)\n/m' \

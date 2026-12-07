@@ -139,7 +139,7 @@ CENTER_OFF = INNER + PAD_LONG / 2   # 2.80
 BODY_HALF = 3.00
 #: Silkscreen line width and silk-to-pad gap for every footprint this file draws (fab-prep
 #: Task 3, 2026-12-06). JLCPCB, jlcpcb.com/capabilities/pcb-capabilities, read 2026-12-06
-#: (hardware/shook/fab/jlc-dfm.kicad_dru quotes it): silkscreen "Minimum Line Width >=0.15mm"
+#: (hardware/shook/fab/fab-dfm.kicad_dru quotes it): silkscreen "Minimum Line Width >=0.15mm"
 #: and "pad to silkscreen 0.15mm". The gap is that 0.15 plus 0.05 mm, measured from the pad's
 #: copper to the near EDGE of the line, not its centre.
 SILK_W = 0.15

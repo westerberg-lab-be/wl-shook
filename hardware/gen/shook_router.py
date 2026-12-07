@@ -736,7 +736,7 @@ def smd_pad_via_keepout(g: Grid, pads: list[Pad]) -> "np.ndarray":
     Why that radius and no more: the board's mask aperture is the pad itself
     (`pad_to_mask_clearance 0`), so a ring that stops at the pad edge leaves the 0.3 mm drill
     at least 0.15 mm inside the tent. That is above the 0.13 mm black-mask bridge
-    `hardware/shook/fab/jlc-dfm.kicad_dru` takes as the binding figure (PCBWay's own is
+    `hardware/shook/fab/fab-dfm.kicad_dru` takes as the binding figure (PCBWay's own is
     0.114), so the tent prints. Own-net copper needs no `CLEARANCE`; another net's is kept
     further off by `forbidden_via()` as always. Grid quantisation adds up to a cell more.
 

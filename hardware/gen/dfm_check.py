@@ -1,5 +1,5 @@
 """Run the fab DFM check on a copy of the board -- the procedure the header of
-hardware/shook/fab/jlc-dfm.kicad_dru gives, as code (fab-prep Task 3, 2026-12-06).
+hardware/shook/fab/fab-dfm.kicad_dru gives, as code (fab-prep Task 3, 2026-12-06).
 
 The rules are a CHECK, never the board's own: the board's rules live in shook.kicad_pro, and
 the rule file is never put beside the committed board. So: copy the board, its project, its
@@ -22,7 +22,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 BOARD_DIR = REPO / "hardware" / "shook"
-RULES = BOARD_DIR / "fab" / "jlc-dfm.kicad_dru"
+RULES = BOARD_DIR / "fab" / "fab-dfm.kicad_dru"
 #: Black solder mask's least bridge, mm: JLCPCB "0.13 mm (black, white)" at 1 oz; PCBWay's
 #: black is the looser 4.5 mil (0.114). See the rule file's header.
 MASK_BRIDGE_MM = 0.13

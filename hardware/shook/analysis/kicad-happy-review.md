@@ -147,7 +147,7 @@ that runs after routing and repair:
 - The new site must keep the via's ring out of every SMD pad (`smd_pad_via_keepout()`,
   `VIA_PAD/2`). With the aperture equal to the pad, that leaves the drill at least 0.15 mm
   inside the tent. This exceeds the 0.13 mm black-mask bridge that
-  `hardware/shook/fab/jlc-dfm.kicad_dru` takes as binding; PCBWay's own figure is 0.114 mm.
+  `hardware/shook/fab/fab-dfm.kicad_dru` takes as binding; PCBWay's own figure is 0.114 mm.
 
 **Result** (*derived*, measured on the regenerated board):
 

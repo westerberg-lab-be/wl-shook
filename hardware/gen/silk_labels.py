@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from kicad_pcb import _child_tag, _find_balanced, _split_children, place_point
 
 #: Clearance from a label's ink to any pad's copper or to another silkscreen item, mm:
-#: the fabs' pad-to-silkscreen 0.15 (JLCPCB, hardware/shook/fab/jlc-dfm.kicad_dru; PCBWay
+#: the fabs' pad-to-silkscreen 0.15 (JLCPCB, hardware/shook/fab/fab-dfm.kicad_dru; PCBWay
 #: publishes none) plus 0.05.
 LABEL_CLEARANCE = 0.20
 #: From a label's ink to a hole's wall, mm.

@@ -419,7 +419,7 @@ python3 -c "import sys; sys.path.insert(0,'hardware/gen'); \
 ```
 
 Then the zero-violation check, both runs (fab-prep Task 3): `python3 hardware/gen/dfm_check.py`
-runs the board's own DRC and the fab DFM check (`hardware/shook/fab/jlc-dfm.kicad_dru`, appended
+runs the board's own DRC and the fab DFM check (`hardware/shook/fab/fab-dfm.kicad_dru`, appended
 on a scratch copy) and prints the counts; `tests/test_placement.py::
 test_the_committed_board_passes_its_own_drc` and `::test_the_committed_board_passes_the_dfm_check`
 assert both clean bar the `H1`/`U5` captive-bolt pair.

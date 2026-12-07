@@ -285,7 +285,7 @@ STACKUP = four_layer_stackup(
 # 2026-12-06: "Minimum Character Height (Legend) 0.8mm" and "Minimum Character Width(Legend)
 # 0.15mm" ("Characters of less than 0.15mm wide will be too narrow to be identifiable").
 # JLCPCB's figures, kept as the DFM check's for everything PCBWay does not publish stricter
-# (hardware/shook/fab/jlc-dfm.kicad_dru): line width ">=0.15mm", pad to silkscreen 0.15.
+# (hardware/shook/fab/fab-dfm.kicad_dru): line width ">=0.15mm", pad to silkscreen 0.15.
 #
 # SILK_STROKE_MIN_MM raises every silkscreen stroke this board writes -- the references
 # (0.13 before) and the footprints' own outlines (0.12 in KiCad's stock libraries) -- to
