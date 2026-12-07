@@ -233,7 +233,9 @@ pass could not move it, the new capacitor column walling it in. `shook_router.py
 repair -- out of the sensor's fourteen pads (the keep-out Task 8 rejected was for every pad on
 the board). With it the board closes (four ordering attempts and one repair, `RMS_Z`), DRC
 and DFM show only the `H1`/`U5` pair with 0 unconnected, and 73 vias remain in SMD pads, none
-of them the sensor's (`VIAS_LEFT_IN_SMD_PADS`).
+of them the sensor's (`VIAS_LEFT_IN_SMD_PADS`); one, `C51.2`, is the `AGND` pad of VDDIO's new 0.1 µF -- one of the
+sensor's own decoupling joints, a fill-and-cap and post-reflow inspection item (`design-review.md`
+row 25).
 
 **Task 8b's text, corrected.** It said Figure 58 drew "one at each supply pin" and described
 VDDIO as only setting the logic-high of ST1, ST2 and STBY; see the corrections in the Task 8b

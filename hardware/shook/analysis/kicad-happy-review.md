@@ -196,7 +196,7 @@ regenerated board, `tests/test_routing.py::test_no_via_reaches_into_an_smd_pad`)
   placement (the sensor's capacitors, and `BIAS_Z`'s divider paired to close the route), and
   the count is chaotic in placement: 63 and 64 on the three Task 8b placements that did not
   close;
-- keeping every ground drop out of every pad was measured: about 56 remain, but `OUT_FILT`
+- keeping every ground drop out of every pad was tried in route runs (derived, not measured): about 56 remain, but `OUT_FILT`
   did not close (`GROUND_DROPS_KEEP_OUT_OF_PADS`, False, with its table);
 - the analyzer's own count is 55 (it was 46).
 
@@ -206,7 +206,8 @@ left a `+3V0REF` via in VSUPPLY's pad, `U5.11`, that the escape pass could not m
 search now keeps its vias out of the sensor's pads (`SEARCH_KEEPS_VIAS_OUT_OF_ESCAPE_FIRST`,
 `shook_router.py`), and the sensor's pads are clear again. 130 were moved. The set differs:
 `C16.2`, `C20.2`, `R50.2` left it, and `C51.2` (`AGND`, the new VDDIO 0.1 µF), `R16.1` and
-`U6.10` joined it.
+`U6.10` joined it. `C51.2` is one of the sensor's own decoupling joints: a fill-and-cap item with
+the rest, and a post-reflow inspection item in `design-review.md` row 25's bring-up items.
 
 The 73 are listed in `routing.md`, "Vias in SMD pads", and in the Task 8b and 8c reports.
 

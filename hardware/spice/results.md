@@ -58,15 +58,15 @@ pack seated at 16 s (a 15 s absence).
 | First insertion into an empty bank | pack current ≤ `npf_budget.inrush_peak_a()` 1.881 A | **1.709 A** from 2 µs after contact (body diode, LTC4412HV unpowered); normal power-on, `+5V5` in regulation 1.58 s after contact, no marker (`SWAP` stays 0 V) |
 | — the same insertion, first microsecond — not a test | — | **420 A** peak for ~0.7 µs: the 1 µF entry capacitor charging through 20 mΩ (Finding 2) |
 | Overlong swap (60 s), nominal and end-of-life bank (ruling C1) | `SHOOK_OUT` < 50 mV from 2 s after `+5V5` leaves regulation until re-seating | override trips **31.7 s / 19.2 s** after removal, **3.3 s / 2.1 s before** `+5V5` leaves 5.340 V (34.9 s / 21.3 s); `SHOOK_OUT` then **13.5 mV** at most to 60 s. Without the TLV7041: 124 mV (the test's guard) |
-| Switch OFF with a pack seated | `SHOOK_OUT` < 50 mV within 1 s | **1.4 ms**; no marker on the way down |
+| Switch OFF with a pack seated | `SHOOK_OUT` < 50 mV within 1 s | **1.5 ms** (1.52 ms; this row said 1.4 ms until 2026-12-07, which no run reproduced); no marker on the way down |
 | Plate contacts after removal, **`SW1` ON** (the swap scenario) | `PACK_RAW` < 0.5 V within 1 s | below 0.5 V at **399 ms**; settles at **0.391 V**, held up by the 4 µA back-feed bound (`npf_budget.PACK_F_BACKFEED_A`) through the 100 k bleed |
 | Plate contacts after removal, **`SW1` OFF**, bank charged *(row added 2026-12-06, final review)* | — | **Not simulated; open.** With the BSS138 off, the LTC4412HV is powered from `SENSE` (the bank) and its GND current returns only through the 100 k bleed into `PACK_F` and the 4.01 MΩ sense divider to `AGND`, so `PACK_RAW` may sit at a µA-limited voltage, ~0.4 V to several volts (derived). This model enables the controller only above 2.5 V across it, so it cannot settle the value. Bench item, original spec §8.2a |
 | LTC4412HV GATE − GND at switch-off (abs. max −0.3 V; ruling C4) | ≥ −0.3 V, with and without the assumed GND–GATE junction | **−0.038 V** (junction) / **−0.043 V** (no junction), the BAT54 clamp's steady state. Without the snubber: −0.40 V for 0.45 ms (junction) / −2.31 V for 6.7 ms (no junction) |
 | LTC4412HV GATE − GND, first insertion | — | −0.11 V lowest (`GND_SW` is held at `AGND` by the BSS138; the snubber does not act) |
 
 **Re-run 2026-12-07, fab-prep Task 8c** (simulated, not measured). The sheet gained the
-ADXL354's Figure 58 capacitors: 3 × 1 µF + 1 × 0.1 µF more on `+3V0REF` (and 1 µF on each of the
-sensor's own 1.8 V outputs, which no bench carries). The benches take every capacitor on their
+ADXL354's Figure 58 capacitors: 2 × 1 µF + 1 × 0.1 µF = 2.1 µF more on `+3V0REF`, 3.3 µF in all
+(and 1 µF on each of the sensor's own 1.8 V outputs, which no bench carries). The benches take every capacitor on their
 nets from the netlist, so `+3V0REF` now carries them. `run.py --results` on the netlists before
 and after, same models: `+3V0REF` ptp through the swap 0.443 → 0.429 mV, `+5V5` ptp 2.690 →
 2.707 mV, the JP2-alternative deviation 6.934 → 6.955 mV, the no-snubber gate excursion
@@ -76,7 +76,7 @@ read the after run. Three quoted figures had not matched the *before* run either
 this task; flagged in the Task 8c report): the rails row's `+5V5` 5.5293–5.5322 V / 2.9 mV and
 `+3V0REF` 0.46 mV (before run 5.5294–5.5321 V / 2.69 mV and 0.44 mV) are replaced above with
 the after run, since this change moves them; switch-OFF's 1.4 ms (before and after runs 1.53 /
-1.52 ms) is left as it was, since this change does not move it at that precision.
+1.52 ms) is corrected to 1.5 ms, the after run at that precision.
 
 Other numbers from the same runs: re-seating the 8.4 V pack onto the drained end-of-life bank
 draws 0.23 A (4.7 Ω plus 6.4 Ω end-of-life ESR). On the overlong runs (300 s, no re-seat),
