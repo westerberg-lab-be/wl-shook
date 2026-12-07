@@ -20,11 +20,12 @@ series with the part and run through ngspice's AC transfer function from that po
   MCP6004   28 nV/rtHz at 1 kHz (DS20001733L, eni) with a 1/f corner at 107 Hz, fitted to the
             data sheet's Figure 2-12 (~290 nV/rtHz at 1 Hz, ~95 at 10 Hz) and consistent with
             its 6.1 uVp-p over 0.1-10 Hz
-  REF3030   0.94 uV/rtHz white, from 94 uVrms over 10 Hz-10 kHz (SBVS032K, REF3030 row); the
-            data sheet gives nothing below 10 Hz, so no 1/f is added -- an understatement there.
-            U4 is the REF30E since fab-prep Task 5 fix round 1 (2026-12-07), whose REF3030E row
-            gives 51 uVrms over 10 Hz-10 kHz (SBVS032K p. 6); the REF30's 94 uVrms is kept as the
-            larger, so this bench overstates the reference's share. Not re-run.
+  REF3030E  0.51 uV/rtHz white, from 51 uVrms over 10 Hz-10 kHz (TI SBVS032K, revised December
+            2025, p. 6, Section 6.5, REF3030E row; re-read 2026-12-07). U4 is the REF30E since
+            fab-prep Task 5 fix round 1 (2026-12-07). Until fab-prep Task 7 this bench used the
+            REF30's 94 uVrms (p. 8, Section 6.6, REF3030 row) and overstated the reference's
+            share. The data sheet gives nothing below 10 Hz (its 24 uVpp over 0.1-10 Hz is a peak
+            figure), so no 1/f is added -- an understatement there.
 
 The resistors' thermal noise (and the diodes' shot noise) is ngspice's own `.noise`. The
 LTC1966's own noise is not included: the data sheet gives none this bench could use.
@@ -51,7 +52,7 @@ F_LO, F_HI, PTS = 0.01, 100e3, 40      # analysis span (Hz) and points per decad
 ADXL354_EN_G = 22.5e-6                  # g/rtHz
 ADXL354_BW_HZ = 1.9e3
 MCP6004_EN_1K, MCP6004_FC_HZ = 28e-9, 107.0
-REF3030_EN = 94e-6 / np.sqrt(10e3 - 10)
+REF3030_EN = 51e-6 / np.sqrt(10e3 - 10)    # the REF3030E (see the docstring)
 
 
 def en_mcp6004(f):

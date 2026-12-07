@@ -100,11 +100,11 @@ records motion.
 simulated, fab-prep Task 9; not measured). The RMS converter's input bandwidth of at least 1 kHz
 is a mandatory requirement (`hardware/part-selection.md` §3.1), so nothing filters the sensor's
 own noise away before the converter. The converter therefore reads that noise as motion:
-about 394 µV rms per axis at its input, or 1.2 mg. At rest the output then reads about
+about 393 µV rms per axis at its input, or 1.2 mg. At rest the output then reads about
 **+7.9 mV** above the pedestal at 1 g FS and about **+32 mV** at 0.25 g FS, where the
 post-converter gain is four times higher (`hardware/spice/results.md`, "Task 9, continued").
 Two assumptions carry that figure. The sensor's response above its 1.9 kHz bandwidth is taken
-as a single pole, and 256 µV rms of the 394 µV comes from above 2 kHz. The LTC1966 is also
+as a single pole, and 254 µV rms of the 393 µV comes from above 2 kHz (re-run 2026-12-07, fab-prep Task 7, with the fitted REF30E's noise; the +7.9 mV and +32 mV did not move). The LTC1966 is also
 assumed to track a noise input that small as it would a tone, which its data sheet does not
 characterize. The offset is part of the resting baseline that design decision 2 accepts. The
 design spec's acceptance test, "Noise floor at rest" (§8.2), measures it on the built unit. It

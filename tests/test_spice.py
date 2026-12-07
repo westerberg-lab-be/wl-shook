@@ -359,7 +359,7 @@ def test_monte_carlo_thresholds_stay_inside_the_worst_case_budget():
 
 def test_the_front_end_is_sensor_noise_limited_in_band():
     """hardware/spice/noise.py: over 2-10 Hz at the LTC1966 input, everything but the ADXL354
-    (resistors, the MCP6004 buffers, the REF3030) adds less than 10 % of the sensor's own."""
+    (resistors, the MCP6004 buffers, the REF3030E) adds less than 10 % of the sensor's own."""
     from hardware.spice import noise as N
     fe = N.front_end()
     f = fe["f"]

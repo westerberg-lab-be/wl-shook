@@ -207,8 +207,9 @@ with the REF30E's 0.1 % / 15 ppm/°C (SBVS032K pp. 6–7) in place of the REF30'
 the cue is **6.678 V** at 25 °C and **6.612 V** over 0–70 °C (6.716 / 6.677 V without input
 currents), and an end-of-life bank carries 10 mA from it for **11.63 s** and 5.94 mA for
 **20.27 s** (20.01 s at the 6.011 mA sum). Derived. The figures in the rest of this paragraph and
-the bench table below are the REF30-era ones, from 6.589 V, not re-run: the higher cue only
-lengthens them.* The coordinator's estimate of about 6.7 V is the 25 °C corner, or the 0–70 °C one
+the bench table below are the REF30-era ones, from 6.589 V; the higher cue only
+lengthens them. Fab-prep Task 7 (2026-12-07) re-ran the 15 s swap from 6.612 V: the table's
+first row.* The coordinator's estimate of about 6.7 V is the 25 °C corner, or the 0–70 °C one
 with `IN+` at IIB − IIO; it is not the worst case. From 6.589 V an end-of-life bank carries
 10 mA for **11.26 s** and the 5.94 mA data-sheet load for **19.65 s** (19.33 s at the new
 6.03 mA sum, which carries the divider's own +95 µA): **the cue is above the 6.516 V accepted
@@ -218,6 +219,7 @@ dropout correction (12.57 s with the old 117 mV). The 11.26 s pairs the 0–70 �
 
 | Swap from the worst-case cue, behavioural bench, ngspice (simulated) | Result |
 |---|---|
+| 15 s absence from **6.612 V** (the REF30E-era cue; re-run 2026-12-07, fab-prep Task 7), end-of-life bank, 10 mA | marker held **13.4 s**, then the override reads dead (`VBAT` 5.592 V, `SHOOK_OUT` 13.5 mV); `+5V5` 5.288 V lowest, below 5.340 V from **14.2 s**; `VBAT` 5.488 V lowest |
 | 15 s absence from **6.589 V**, end-of-life bank, 10 mA | marker held **13.1 s**, then the override reads dead (`VBAT` 5.592 V, `SHOOK_OUT` 13.5 mV); `+5V5` 5.267 V lowest, below 5.340 V from 13.9 s; `VBAT` 5.467 V lowest |
 | 15 s absence from the nominal **6.980 V**, same bank | `+5V5` 5.5294–5.5321 V (2.73 mV ptp), `+3V0REF` 432 µV ptp, `VBAT` 5.858 V lowest, marker held throughout |
 
@@ -278,23 +280,27 @@ three-channel swap bench's runaway time steps: with default steps it writes ~1,0
 **Noise (`hardware/spice/noise.py`; ngspice `.noise` for the resistors, the parts' data-sheet
 noise injected through the bench's own transfer functions).** The LTC1966 squares, so the chain
 is split there; its own noise is not modelled (the data sheet gives none usable).
+*Re-run 2026-12-07 (fab-prep Task 7) with the fitted reference, the REF3030E: 51 µVrms over
+10 Hz–10 kHz (TI SBVS032K, revised December 2025, p. 6, §6.5), where the bench had used the
+REF30's 94 µVrms (p. 8, §6.6). Only the reference's share moves; every total rounds as before
+but the wideband one, 394 → 393 µV, and the resting output, 257.78 → 257.75 mV.*
 
 | Point | Band | Simulated rms | Of which |
 |---|---|---|---|
-| LTC1966 input, `RMSIN_X − BIAS_X` (passband gain 334.6 mV/g) | 2–10 Hz | **18.5 µV** = 55 µg at the passband gain | ADXL354 18.49 µV; REF3030 0.96; MCP6004 HP_X buffer 0.49, VBIAS buffer 0.27; resistors 0.15. **Sensor-limited** |
-| same | 0.1 Hz–100 kHz | **394 µV** = 1.18 mg | ADXL354 392 µV (its 22.5 µg/√Hz to its 1.9 kHz bandwidth, one pole assumed); REF3030 38; MCP6004 9.3; resistors 3.8 |
+| LTC1966 input, `RMSIN_X − BIAS_X` (passband gain 334.6 mV/g) | 2–10 Hz | **18.5 µV** = 55 µg at the passband gain | ADXL354 18.49 µV; REF3030E 0.52 (0.96 with the REF30's figure); MCP6004 HP_X buffer 0.49, VBIAS buffer 0.27; resistors 0.15. **Sensor-limited** |
+| same | 0.1 Hz–100 kHz | **393 µV** = 1.17 mg (394 µV, 1.18 mg with the REF30's figure) | ADXL354 392 µV (its 22.5 µg/√Hz to its 1.9 kHz bandwidth, one pole assumed); REF3030E 21 (38 with the REF30's); MCP6004 9.3; resistors 3.8 |
 | `SHOOK_OUT`, from the three converter outputs on | 0.1–10 Hz | **10.8 µV** | U10D (SUMV) 8.1, U11A (COMB) 6.4, resistors 1.6, the rest ≤ 1.3 each |
 | same | 0.01 Hz–1 kHz | **13.6 µV** | U10D 10.2, U11A 8.1 |
 
 **A finding from the noise run (simulated; accepted by the controller 2026-12-07 with no
 circuit change).** The converter's input bandwidth of at least 1 kHz is mandatory
 (`hardware/part-selection.md` §3.1). Between the sensor and the converter there is only the
-16 kHz RF shunt, so the LTC1966 measures the sensor's whole noise band, out to its 1.9 kHz bandwidth and beyond: 394 µV rms per axis at rest, of which 294 µV lies between 10 Hz and 2 kHz.
+16 kHz RF shunt, so the LTC1966 measures the sensor's whole noise band, out to its 1.9 kHz bandwidth and beyond: 393 µV rms per axis at rest, of which 294 µV lies between 10 Hz and 2 kHz.
 Holding all three converter outputs there moves `SHOOK_OUT` at rest from 249.84 mV to
-**257.78 mV** (+7.9 mV) at the 1 g setting; JP2's 0.25 g setting multiplies the post-RMS gain by
+**257.75 mV** (+7.9 mV; 257.78 mV with the REF30's figure) at the 1 g setting; JP2's 0.25 g setting multiplies the post-RMS gain by
 four, so about **+32 mV** (derived). The interface note's pedestal is 0.250 V with a still
-sensor. The figure leans on the one-pole roll-off assumed above 1.9 kHz (256 µV of the 394 come
-from above 2 kHz) and on the LTC1966 tracking a 394 µV noise input as it would a tone, which its
+sensor. The figure leans on the one-pole roll-off assumed above 1.9 kHz (254 µV of the 393 come
+from above 2 kHz) and on the LTC1966 tracking a 393 µV noise input as it would a tone, which its
 data sheet does not characterize at that level. Design decision 2 accepts the baseline offset,
 and the design spec's §8.2 acceptance test "Noise floor at rest" measures it.
 `docs/interface-note.md` states it beside the pedestal.
