@@ -66,6 +66,13 @@ LAB_RULE_WORST = "X7R"
 #: Designs with 29,836 at DigiKey, enough for this order. Keyed by MPN, never by designator.
 KEPT_BY_RULING_3 = {"AO4407A": "Not For New Designs"}
 
+#: wl-sync hardware/gen/export_fab.py KINDS, verbatim. Its PCBWay writer derives each line's
+#: Description as f"{KINDS.get(prefix, 'Part')}, {spec or ' / '.join(values)}"; the map's own
+#: Description must be that string, so what the owner reads here is what PCBWay receives.
+WL_SYNC_KINDS = {"C": "Capacitor", "R": "Resistor", "L": "Inductor", "FB": "Ferrite bead",
+                 "D": "Diode", "F": "PTC resettable fuse", "U": "IC", "J": "Connector",
+                 "SW": "Switch", "Q": "Transistor"}
+
 #: npf_budget's insulation figure for the 1 uF X7R entry capacitor (PARTS entry_c, the OFF-drain
 #: and GND_SW snubber arithmetic): Murata's > 500 ohm*F. An alternate must state at least this.
 ENTRY_C_IR_OHM_F = 500.0
@@ -215,15 +222,25 @@ def test_every_placed_part_matches_exactly_one_row_and_every_row_is_used():
     assert len(assigned) == 157
 
 
+def _wl_sync_description(row, values):
+    """The Description wl-sync's pcbway() would write for this row's parts (`values`: their
+    Values in designator order)."""
+    prefix = re.match(r"[A-Za-z]+", row["Designators"]).group(0)
+    distinct = list(dict.fromkeys(values))
+    return f"{WL_SYNC_KINDS.get(prefix, 'Part')}, {row['Spec'] or ' / '.join(distinct)}"
+
+
 def test_designators_quantities_lines_and_types_agree_with_the_design():
-    """Line, Qty, Designators and Type are written into the map for the PCBWay turnkey BOM. They
-    are derived, so they are checked: Designators and Qty against the parts each row matches,
-    Type against the board's own footprint attributes, and Line the way wl-sync's pcbway()
-    numbers lines -- one per (MPN, Manufacturer), a row with no MPN on its own, ordered by first
-    designator, fitted rows only."""
-    by_row = {}
-    for ref, (_, rows) in _assign().items():
+    """Line, Qty, Designators, Type and Description are written into the map for the PCBWay
+    turnkey BOM. They are derived, so they are checked: Designators and Qty against the parts
+    each row matches, Type against the board's own footprint attributes, Description as
+    wl-sync's pcbway() derives it (kind from the designator prefix, then the Spec, else the
+    parts' Values), and Line the way pcbway() numbers lines -- one per (MPN, Manufacturer), a
+    row with no MPN on its own, ordered by first designator, fitted rows only."""
+    by_row, values = {}, {}
+    for ref, (part, rows) in _assign().items():
         by_row.setdefault((rows[0]["Value"], rows[0]["Footprint"]), []).append(ref)
+        values[ref] = part["value"]
     attrs = _board_attrs()
     lines = {}
     for i, r in enumerate(_map()):
@@ -237,6 +254,8 @@ def test_designators_quantities_lines_and_types_agree_with_the_design():
             continue
         assert "exclude_from_bom" not in attr, f"{tag}: the board leaves it off the BOM"
         assert r["Type"] == {"smd": "SMD", "through_hole": "THT"}[attr], tag
+        want = _wl_sync_description(r, [values[x] for x in refs])
+        assert r["Description"] == want, f"{tag}: Description {r['Description']!r}, wl-sync writes {want!r}"
         key = (r["MPN"], r["Manufacturer"]) if r["MPN"] != NO_MPN else ("row", i)
         lines.setdefault(key, [set(), []])[0].add(r["Line"])
         lines[key][1].extend(refs)
@@ -394,6 +413,30 @@ def test_mapped_parts_meet_or_beat_the_bom_ratings():
     assert not wrong, "\n  ".join([""] + wrong)
 
 
+def _alternate_spec_problems(row):
+    """Why a row's checked alternates would not reach PCBWay as approved, or would open the
+    door to more than them; [] when they are carried properly."""
+    out = []
+    alts = _alternates(row)
+    if not alts:
+        return out
+    if row["Substitutes"] != "Yes":
+        out.append("an alternate PCBWay is never told about (Substitutes is not Yes)")
+    if not row["Spec"].endswith(" only"):
+        out.append(f"Spec leaves substitution open: {row['Spec']!r}")
+    own = _part_data(row).get("Package / Case")
+    for mpn, mfr, status, _, pd in alts:
+        if mpn not in row["Spec"]:
+            out.append(f"Spec does not name {mpn}")
+        if status != "Active":
+            out.append(f"{mpn} is {status}")
+        if own and "Package / Case" in pd and pd["Package / Case"][0] != own[0]:
+            out.append(f"{mpn} package {pd['Package / Case'][0]!r}, primary {own[0]!r}")
+    if not (_stocked(row["Stock"]) or any(_stocked(a[3]) for a in alts)):
+        out.append("no part on the row, primary or alternate, is stocked anywhere it was read")
+    return out
+
+
 def test_substitutes_yes_only_on_generic_passives_or_checked_alternates():
     """wl-sync README section 1b: 'Yes' only for generic passives with a full Spec; never for a
     part chosen on a parameter that is not its value (a locked MPN, film, 0.1 %, the spec-bearing
@@ -401,19 +444,17 @@ def test_substitutes_yes_only_on_generic_passives_or_checked_alternates():
     has no alternate column, so a checked second source travels as Substitutes=Yes with a Spec
     that names it and closes the door to anything else ('... only'). Such a row must carry the
     alternate's record, the same package (DigiKey's Package / Case where both state it), and an
-    Active lifecycle; and every row with alternates is a Yes row."""
+    Active lifecycle; and every row with alternates is a Yes row.
+
+    An alternate need not itself be stocked (fix round 2, decided): Yes is a permission, not a
+    promise of supply, and R56's two alternates are the parts the owner named, kept so PCBWay may
+    use them if it can source them, though neither is stocked today. What Yes may not do is make
+    a row look sourced when it is not: some part on the row, primary or alternate, must be
+    stocked; a row with nothing stocked is an Open owner item instead (the procurement test)."""
     bom = _bom_rows()
     for ref, (part, (row,)) in _assign().items():
-        alts = _alternates(row)
-        if alts:
-            assert row["Substitutes"] == "Yes", f"{ref}: an alternate PCBWay is never told about"
-            assert row["Spec"].endswith(" only"), f"{ref}: Spec leaves substitution open: {row['Spec']!r}"
-            own = _part_data(row).get("Package / Case")
-            for mpn, mfr, status, _, pd in alts:
-                assert f"{mfr.split()[0]} {mpn}" in row["Spec"] or mpn in row["Spec"], (ref, mpn)
-                assert status == "Active", (ref, mpn, status)
-                if own and "Package / Case" in pd:
-                    assert pd["Package / Case"][0] == own[0], (ref, mpn, pd["Package / Case"], own)
+        if _alternates(row):
+            assert not _alternate_spec_problems(row), (ref, _alternate_spec_problems(row))
             continue
         if row["Substitutes"] != "Yes":
             continue
@@ -423,6 +464,13 @@ def test_substitutes_yes_only_on_generic_passives_or_checked_alternates():
         assert not line["Dielectric"].startswith("Film"), ref
         assert line["Tolerance"] in ("", "1%", "5%", "10%"), ref
         assert not any(line[c] for c in SPEC_KEYS if c not in ("Tolerance", "Voltage", "Dielectric")), ref
+
+
+def _dielectric_ok(stated, bom_dielectric):
+    """The lab's rule (controller ruling 4): a stated MLCC dielectric meets the BOM's where the
+    BOM states one, and X7R or better where it does not."""
+    want = bom_dielectric or LAB_RULE_WORST
+    return stated in DIELECTRIC_RANK and DIELECTRIC_RANK[stated] <= DIELECTRIC_RANK[want]
 
 
 def test_every_mlcc_row_states_a_dielectric_that_meets_the_bom_or_the_lab_rule():
@@ -440,8 +488,7 @@ def test_every_mlcc_row_states_a_dielectric_that_meets_the_bom_or_the_lab_rule()
         checked += 1
         d = row["Dielectric"]
         assert d in DIELECTRIC_RANK, f"{ref}: dielectric {d!r} not stated"
-        want = bom[ref]["Dielectric"] or LAB_RULE_WORST
-        assert DIELECTRIC_RANK[d] <= DIELECTRIC_RANK[want], f"{ref}: {d} for {want}"
+        assert _dielectric_ok(d, bom[ref]["Dielectric"]), f"{ref}: {d} for {bom[ref]['Dielectric'] or LAB_RULE_WORST}"
         if not bom[ref]["Dielectric"]:
             assert "lab rule, decoupling X7R or better" in row["Dielectric basis"], ref
         for mpn in [row["MPN"]] + [a[0] for a in _alternates(row)]:
@@ -504,8 +551,13 @@ def test_alternates_hold_the_budget_figures_their_primaries_carry(monkeypatch):
     (row,) = assigned[hold[0]][1]
     alts = _alternates(row)
     assert alts, "the hold diode has no checked alternate"
+    spec_vf = re.search(r"VF <= ([0-9.]+) V at 1 mA", row["Spec"])
+    assert spec_vf, f"the hold diode's Spec states no VF bound: {row['Spec']!r}"
+    spec_vf = float(spec_vf.group(1))
     for mpn, *_, pd in alts:
         vf, ir = _numbers(pd["VF"][0])[0], _numbers(pd["IR"][0])[0] * 1e-9
+        assert vf <= spec_vf, (mpn, vf, spec_vf)
+        vf = spec_vf          # the window is re-run at the bound the Spec states
         assert "20 V" in pd["IR"][0] and "nA" in pd["IR"][0], pd["IR"]
         monkeypatch.setattr(B, "HOLD_D_VF_MAX_V", max(vf, B.HOLD_D_VF_MAX_V))
         monkeypatch.setattr(B, "HOLD_D_IR_MAX_A", max(ir, B.HOLD_D_IR_MAX_A))
@@ -562,3 +614,57 @@ def test_procurement_problems_are_open_owner_items():
                 and _stocked(r["Stock"]))
         assert r["Open"] or not needs or covered or kept, (
             f"{tag}: {r['Status']}, stock {r['Stock']!r}, no Open entry and no stocked alternate")
+
+
+def test_the_comparators_refuse_known_bad_parts():
+    """Controls, committed (fix round 2): each check above is called directly on a part it must
+    refuse, so a comparator that has gone permissive fails here rather than passing every real
+    row in silence. Lines are found by their nets or by what the BOM states, never by
+    designator."""
+    bom = _bom_rows()
+    _ensure_netlist()
+    pads = parse_netlist(NETLIST)
+
+    # The rail-failure divider's high leg (VBAT -> VBAT_UV, 0.1 % on the BOM) given +/-1 % data.
+    (hi,) = [r for r, by in pads.items() if r.rstrip("0123456789") == "R"
+             and set(by.values()) == {"VBAT", "VBAT_UV"}]
+    assert bom[hi]["Tolerance"] == "0.1%", bom[hi]
+    one_pct = {"Resistance": (bom[hi]["Value"].replace("k", " kOhms"), "dk"),
+               "Tolerance": ("±1%", "dk")}
+    assert _rating_failures(hi, bom[hi], one_pct, "control"), "a 1 % part passed a 0.1 % line"
+    assert not _rating_failures(hi, bom[hi], {**one_pct, "Tolerance": ("±0.1%", "dk")}, "control")
+
+    # A C0G line given an X7R part; the same part with C0G passes.
+    c0g = next(r for r, line in bom.items() if line["Dielectric"] == "C0G")
+    cap = {"Capacitance": (bom[c0g]["Value"].replace("pF", " pF").replace("nF", " nF"), "dk"),
+           "Tolerance": ("±5%", "dk"), "Voltage - Rated": ("50V", "dk")}
+    assert _rating_failures(c0g, bom[c0g], {**cap, "Temperature Coefficient": ("X7R", "dk")}, "control")
+    assert not _rating_failures(c0g, bom[c0g], {**cap, "Temperature Coefficient": ("C0G, NP0", "dk")}, "control")
+
+    # A film line given a ceramic part.
+    film = next(r for r, line in bom.items() if line["Dielectric"].startswith("Film") and line["Voltage"])
+    ceramic = {"Capacitance": ("2.2 µF", "dk"), "Tolerance": ("±5%", "dk"),
+               "Voltage - Rated": ("100V", "dk"), "Temperature Coefficient": ("X7R", "dk")}
+    assert bom[film]["Value"] == "2.2uF", bom[film]
+    assert _rating_failures(film, bom[film], ceramic, "control"), "a ceramic part passed a film line"
+
+    # X5R ranks worse than the lab's floor and fails the rule where the BOM states nothing;
+    # X7R and C0G pass it; X7R fails a C0G line.
+    assert DIELECTRIC_RANK["X5R"] > DIELECTRIC_RANK[LAB_RULE_WORST]
+    assert not _dielectric_ok("X5R", "") and not _dielectric_ok("X7S", "")
+    assert _dielectric_ok("X7R", "") and _dielectric_ok("C0G", "")
+    assert not _dielectric_ok("X7R", "C0G")
+
+    # A Substitutes=Yes Spec without "only", and an alternate row left at No, are refused.
+    lm = next(r for r in _map() if r["MPN"] == "LM339DR")
+    assert not _alternate_spec_problems(lm)
+    assert _alternate_spec_problems({**lm, "Spec": lm["Spec"][: -len(" only")]})
+    assert _alternate_spec_problems({**lm, "Substitutes": "No"})
+    nothing = {**lm, "Stock": "DigiKey=0; Newark=0; Farnell=0",
+               "Alternate stock": "DigiKey=not kept in stock; Newark=not listed; Farnell=0"}
+    assert _alternate_spec_problems(nothing), "a row with nothing stocked passed as sourced"
+
+    # _stocked refuses a record with no stock and accepts one with some.
+    assert not _stocked("DigiKey=0; Newark=0; Farnell=0")
+    assert not _stocked("DigiKey=not kept in stock; Newark=not listed; Farnell=not listed")
+    assert _stocked("DigiKey=0; Newark=0; Farnell=3,000")

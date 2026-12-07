@@ -1290,7 +1290,8 @@ def _place_rail_fail(sch, refs):
     """The swap marker's off-switch for an exhausted holdover (npf_budget "Rail-failure
     override" has the derivation and the trip window). TLV7041 (open drain) on +5V5/AGND:
     IN+ = VBAT through 909k/1.05M (0.1 %), IN- = +3V0REF, OUT = MARK_V. While VBAT is above the
-    trip (5.52-5.65 V worst case, 5.60 V nominal) the output is off and the marker untouched;
+    trip (5.537-5.635 V worst case with the REF30E's figures, fab-prep Task 5 fix round 1;
+    5.597 V nominal) the output is off and the marker untouched;
     below it the output sinks and pulls MARK_V -- the marker level -- to AGND, so an exhausted
     holdover reads dead (~0 V) instead of "swapping". In normal operation MARK_V is not on the
     output at all (the SPDT's NO throw is open), so nothing here adds error to the normal

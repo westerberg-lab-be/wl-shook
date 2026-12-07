@@ -403,9 +403,12 @@ PART_HEIGHTS_MM = {
     "Capacitor_SMD:C_0603_1608Metric": (0.8, _STOCK),
     "Inductor_SMD:L_0603_1608Metric": (0.8, _STOCK),
     "Resistor_SMD:R_0603_1608Metric": (0.45, _STOCK),
-    # fab-prep Task 5 fix round 1: R56 (the rail-failure divider's low leg) moved to 0805.
+    # fab-prep Task 5 fix round 1: R56 (the rail-failure divider's low leg) moved to 0805; its
+    # part is chosen (YAGEO RT0805BRD071M05L, hardware/shook/fab/parts-map.csv), so the maker's
+    # height is used, kept as the larger of it and the stock model's 0.45 mm (fix round 2).
     "Resistor_SMD:R_0805_2012Metric": (
-        0.45, "KiCad 10.0.5 stock 3D model, bounding-box top (import_step, 2026-12-07)"),
+        0.60, "YAGEO RT series datasheet (Feb. 12, 2026 V.17) p.4 Table 1: RT0805 H 0.50 +/- 0.10 mm, "
+              "0.60 max; the KiCad 10.0.5 stock model reads 0.45 (import_step, 2026-12-07)"),
     "MountingHole:MountingHole_2.2mm_M2": (0.0, "a drilled hole, no body"),
     "TestPoint:TestPoint_Pad_D2.5mm": (0.0, "a bare SMD pad, no body"),
     "TestPoint:TestPoint_THTPad_1.5x1.5mm_Drill0.7mm": (0.0, "a bare THT pad, no body"),
