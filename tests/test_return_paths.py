@@ -421,9 +421,13 @@ def agnd_external_problems(d: Design) -> list[str]:
 def test_agnd_reaches_outside_only_through_the_designed_three():
     d = _design()
     assert agnd_external_problems(d) == []
-    # And the node is what the docstring says: AGND plus the jumpers' common pins and the
-    # power gate's drain -- nothing on an external part.
-    assert GROUND in ground_node(d)
+    # And the node is exactly this. `_bond_groups()` bonds a jumper's common pin to BOTH of
+    # its throws, so each 3-pin jumper brings in its common net and its other throw: the
+    # RANGE jumper adds ACC_RANGE and +3V0REF, the full-scale jumper GTRIM_FS_COM and
+    # GTRIM_FB. GND_SW is the OFF-clamp BSS138's channel. None is on an external part (the
+    # check above); if this set grows, read why before widening it.
+    assert ground_node(d) == {GROUND, "ACC_RANGE", "+3V0REF", "GTRIM_FB", "GTRIM_FS_COM",
+                              "GND_SW"}
 
 
 def test_agnd_control_a_second_test_point_on_ground(tmp_path):
@@ -470,7 +474,13 @@ def test_agnd_control_the_shield_tie_removed(tmp_path):
 def _conducting_groups(d: Design, ref: str) -> list[set[str]]:
     """Nets a part carries DC between, whatever its value or direction: every two-terminal
     passive but a capacitor, every diode and LED, every jumper and switch position, a FET's
-    channel. An IC is a stop: what crosses one is the designed function, not a wire."""
+    channel. An IC is a stop: what crosses one is the designed function, not a wire.
+
+    Limitation: the swap marker's TS12A12511 SPDT is an IC here too, so the walk stops at it,
+    although its closed channel (COM to NO or NC) conducts DC. That costs this check nothing
+    today only because the switch's COM is `BUF_IN`, the output buffer's INPUT, behind an
+    op-amp that is itself a stop; an analog switch on the BNC side of the buffer would hide a
+    path from this walk."""
     lib, part, _v = d.lib[ref]
     pads = d.pads[ref]
     if lib == "Device" and part.startswith("C"):
