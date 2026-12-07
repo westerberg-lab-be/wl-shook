@@ -36,8 +36,8 @@
 #      (tests/test_parts_map.py EXPORT_KINDS mirrors it), so the two change together.
 #   9. assembly(), has_back_parts() and fix_pdf_stamp(): a top assembly drawing,
 #      shook-assembly-top.pdf, for the designators the silkscreen hides (fab-prep Task 6 fix
-#      rounds 1 and 2): Edge.Cuts and F.Fab only, autoscaled and centred on the board's paper
-#      inside the drawing sheet's border and title block, with no drill marks. A bottom one only if a part sits on
+#      rounds 1-3): Edge.Cuts and F.Fab only, autoscaled and centred on the board's paper, with
+#      no drawing sheet and no drill marks. A bottom one only if a part sits on
 #      the back, which has_back_parts() reads from each footprint's own (layer ...) token. Its
 #      one write-time stamp is fixed like the others.
 #  10. main()'s summary line: wl-sync's names the JLCPCB BOM lines, the parts JLCPCB places and
@@ -57,9 +57,9 @@ default:
     gerber/shook.drl             Excellon, plated and unplated holes in one file
     shook-gerber.zip             gerber/ zipped, for PCBWay's upload
     shook-assembly-top.pdf       the top assembly drawing: the outline and F.Fab, every
-                                 part's reference, autoscaled on the board's A3 sheet with its
-                                 border and title block (and shook-assembly-bottom.pdf, only if
-                                 a part sits on the back: none does)
+                                 part's reference, autoscaled on the board's A3 sheet (and
+                                 shook-assembly-bottom.pdf, only if a part sits on the back:
+                                 none does)
     shook-pos.csv                KiCad's position file, every placed footprint (mm)
     shook-bom-pcbway.csv         PCBWay's turnkey BOM: Line#, Qty, Designator, MPN,
                                  Manufacturer, Description, Package, Type (SMD/THT),
@@ -109,16 +109,18 @@ The assembly drawing. PCBWay: "designators in pick&place file should match the d
 silkscreen layer or assembly drawing file" ("The Necessary Files & Info for Assembly Orders",
 pcbway.com/smt_ordering_guide.html, read 2026-12-07). The silkscreen hides the references it
 has no clear place for, so shook-assembly-top.pdf (kicad-cli pcb export pdf: Edge.Cuts and
-F.Fab, black and white, no property pop-ups, autoscaled and centred, with the drawing sheet's
-border and title block, and no drill marks, which would print over the references of the
-through-hole parts) names every part from its F.Fab reference text. F.SilkS is left out: it
-would print a second copy of each visible reference, and the Task 6 review found those
-colliding (C27/D3, C31/D5, JP2/U9). KiCad's autoscale puts the outline at 3.49x on A3, and the
-board's generator raises every F.Fab reference to at least 0.5 mm
-(gen_shook_pcb.FAB_REF_MIN_MM), so the smallest prints 1.75 mm tall. A bottom drawing is
-written only when a part sits on the back. The PDF's one write-time stamp, /CreationDate, is a
-fixed-width string in KiCad's PDF and is rewritten to STAMP's date at the same width, so the
-cross-reference offsets stay valid and the bytes repeat.
+F.Fab, black and white, no property pop-ups, autoscaled and centred on the board's A3 paper)
+names every part from its F.Fab reference text, and only the parts PCBWay assembles: the board
+generator gives the mounting holes and test pads no Fab reference
+(gen_shook_pcb.fab_references()). F.SilkS is left out: it would print a second copy of each
+visible reference, and the Task 6 review found those colliding (C27/D3, C31/D5, JP2/U9). So is
+the drawing sheet: autoscale does not keep its title block clear, and it covered the board's
+lower-right corner. So are the drill marks, which would print over the references of the
+through-hole parts. Autoscale puts the outline at 3.49x on A3, and the generator raises every
+Fab reference to at least 0.5 mm (gen_shook_pcb.FAB_REF_MIN_MM), so the smallest prints 1.75 mm
+tall. A bottom drawing is written only when a part sits on the back. The PDF's one write-time
+stamp, /CreationDate, is a fixed-width string in KiCad's PDF and is rewritten to STAMP's date
+at the same width, so the cross-reference offsets stay valid and the bytes repeat.
 
 The parts come from hardware/shook/fab/parts-map.csv (fab-prep Task 5), the hand-kept map from
 each part (Value and Footprint, each an fnmatch pattern, first row that matches) to its maker
@@ -343,8 +345,7 @@ def assembly(board: Path, out: Path, back: bool) -> None:
         layers = [layer if layer == "Edge.Cuts" else side + layer[1:] for layer in ASSEMBLY_LAYERS]
         kicad_cli("pcb", "export", "pdf", "--mode-single", "--output", str(out / name),
                   "--layers", ",".join(layers), "--black-and-white", "--no-property-popups",
-                  "--scale", "0", "--include-border-title", "--drill-shape-opt", "0", *extra,
-                  str(board))
+                  "--scale", "0", "--drill-shape-opt", "0", *extra, str(board))
         if not (out / name).exists():
             raise FabError(f"kicad-cli wrote no {name}")
         fix_pdf_stamp(out / name)

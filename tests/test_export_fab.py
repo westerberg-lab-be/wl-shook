@@ -447,7 +447,7 @@ def test_without_fab_the_drawing_misses_exactly_the_references_hidden_on_silk(tm
     pdf = tmp_path / "silk.pdf"
     subprocess.run(["kicad-cli", "pcb", "export", "pdf", "--mode-single", "--output", str(pdf),
                     "--layers", "Edge.Cuts,F.SilkS", "--black-and-white", "--no-property-popups",
-                    "--scale", "0", "--include-border-title", str(BOARD)],
+                    "--scale", "0", str(BOARD)],
                    capture_output=True, check=True)
     how, words = words_of(pdf, ["Edge.Cuts", "F.SilkS"])
     way = {x for r in bom() for x in refs(r["Designator"])}
@@ -518,36 +518,17 @@ def fab_references(fps: dict[str, dict]) -> dict[str, tuple[float, float, float]
 
 
 def drawing_frame(pdf: Path):
-    """(page size, the board outline, the title block, the scale) of an assembly drawing. The
-    outline is the one rectangle drawn in the board's own proportions; the title block is the
-    drawing sheet's rectangle in the lower-right corner of its inner frame."""
+    """(page size, the board outline, every other rectangle around it, the scale) of an
+    assembly drawing. The outline is the one rectangle drawn in the board's own proportions; a
+    drawing sheet's border or title block would be a rectangle enclosing it."""
     page, rects = pdf_page(pdf)
     w, h = OUTLINE
     outline = [r for r in rects if abs((r[2] - r[0]) / w - (r[3] - r[1]) / h) < 1e-3 * (r[2] - r[0]) / w]
     assert len(outline) == 1, outline
     outline = outline[0]
-    frames = sorted((r for r in rects if r[0] < outline[0] and r[1] < outline[1]
-                     and r[2] > outline[2] and r[3] > outline[3]), key=lambda r: r[2] - r[0])
-    assert frames, "no drawing-sheet frame: the drawing has no border"
-    inner = frames[0]
-    title = [r for r in rects if r != inner and abs(r[2] - inner[2]) < 0.01
-             and abs(r[1] - inner[1]) < 0.01 and r[2] - r[0] < inner[2] - inner[0]]
-    assert len(title) == 1, f"no title block: {title}"
-    return page, outline, title[0], (outline[2] - outline[0]) / w
-
-
-def under_the_title_block(at: dict[str, tuple[float, float, float]], outline, title,
-                          scale: float) -> list[str]:
-    """References whose text would fall on the title block: each is taken as a square around
-    its anchor, half as wide as 0.6 of its height per character -- wider than KiCad's stroke font
-    draws it -- placed on paper by the drawing's own outline and scale."""
-    out = []
-    for ref, (x, y, size) in at.items():
-        px, py = outline[0] + x * scale, outline[3] - y * scale
-        r = 0.6 * size * len(ref) * scale
-        if px + r > title[0] and px - r < title[2] and py + r > title[1] and py - r < title[3]:
-            out.append(ref)
-    return out
+    around = [r for r in rects if r[0] < outline[0] and r[1] < outline[1]
+              and r[2] > outline[2] and r[3] > outline[3]]
+    return page, outline, around, (outline[2] - outline[0]) / w
 
 
 #: The smallest reference the drawing may print, on its own paper (fix round 2, controller).
@@ -555,13 +536,14 @@ MIN_REFERENCE_MM = 1.5
 
 
 def test_the_assembly_drawing_is_scaled_so_every_reference_reads():
-    """Fix round 2: the drawing is autoscaled and centred on the board's paper (A3) inside the
-    drawing sheet's border and title block, so the smallest BOM reference on F.Fab prints at
-    least 1.5 mm tall. The scale is read from the PDF (the outline's width on paper over the
-    board's 96 mm), the text heights from the board; and no reference falls on the title block,
-    which KiCad's autoscale does not keep clear. Nor does any drill mark cover a reference."""
-    page, outline, title, scale = drawing_frame(FAB / "shook-assembly-top.pdf")
+    """Fix rounds 2 and 3: the drawing is autoscaled and centred on the board's paper (A3), with
+    no drawing sheet (fix round 3: KiCad's autoscale does not keep the title block clear of the
+    board, and it covered the lower-right corner), so the smallest BOM reference on F.Fab prints
+    at least 1.5 mm tall. The scale is read from the PDF (the outline's width on paper over the
+    board's 96 mm), the text heights from the board. No drill mark covers a reference."""
+    page, outline, around, scale = drawing_frame(FAB / "shook-assembly-top.pdf")
     assert (round(page[0]), round(page[1])) == (420, 297), "not the board's A3 paper"
+    assert around == [], f"a border or title block around the board: {around}"
     centre = ((outline[0] + outline[2]) / 2, (outline[1] + outline[3]) / 2)
     assert abs(centre[0] - page[0] / 2) < 0.5 and abs(centre[1] - page[1] / 2) < 0.5, centre
     fps = board_footprints()
@@ -571,20 +553,27 @@ def test_the_assembly_drawing_is_scaled_so_every_reference_reads():
     ref, (_, _, smallest) = min(at.items(), key=lambda kv: kv[1][2])
     assert smallest * scale >= MIN_REFERENCE_MM, (
         f"{ref}: {smallest} mm on the board, {smallest * scale:.2f} mm at scale {scale:.4f}")
-    assert under_the_title_block(at, outline, title, scale) == []
     # drill marks are the only fills KiCad would write here, and they print over the
     # references of the through-hole parts (JP1, JP2, RV1, SW1): the drawing carries none
     assert filled_paths(page_stream(FAB / "shook-assembly-top.pdf")) == 0
 
 
-def test_title_block_check_sees_a_reference_under_it():
-    """Control: a reference placed at the title block's centre is caught."""
-    page, outline, title, scale = drawing_frame(FAB / "shook-assembly-top.pdf")
-    cx = ((title[0] + title[2]) / 2 - outline[0]) / scale
-    cy = (outline[3] - (title[1] + title[3]) / 2) / scale
-    assert under_the_title_block({"R1": (cx, cy, 0.5), "R2": (10.0, 10.0, 0.5)},
-                                 outline, title, scale) == ["R1"]
-    # and the fill count sees a drill mark (KiCad's form: a closed curve, filled and stroked)
+def test_the_frame_check_sees_a_border_and_a_drill_mark():
+    """Controls: a rectangle around the outline is reported, as a drawing sheet's border would
+    be; and the fill count sees a drill mark (KiCad's form: a closed curve, filled and
+    stroked)."""
+    k = 72 / 25.4 / 0.0072                   # mm -> the page stream's units, as KiCad scales it
+    def rect(x0, y0, x1, y1):
+        return (f"{x0 * k:.3f} {y0 * k:.3f} m\n{x1 * k:.3f} {y0 * k:.3f} l\n"
+                f"{x1 * k:.3f} {y1 * k:.3f} l\n{x0 * k:.3f} {y1 * k:.3f} l\n"
+                f"{x0 * k:.3f} {y0 * k:.3f} l\nS\n")
+    stream = "0.0072 0 0 0.0072 0 0 cm\n" + rect(66, 50, 354, 248) + rect(10, 10, 410, 287)
+    with tempfile.TemporaryDirectory() as d:
+        pdf = Path(d) / "f.pdf"
+        pdf.write_bytes(b"%PDF-1.5\n/MediaBox [0 0 1190.52 841.896]\n1 0 obj << >>\nstream\n"
+                        + zlib.compress(stream.encode()) + b"\nendstream\n")
+        _, outline, around, scale = drawing_frame(pdf)
+    assert len(around) == 1 and abs(scale - 3.0) < 1e-3, (around, scale)
     assert filled_paths("q\n1 0 0 1 0 0 cm\n0 0 m 1 0 1 1 1 1 c b\nS\n") == 1
 
 
