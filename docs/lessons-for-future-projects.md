@@ -589,7 +589,7 @@ a preparation step", "another tool rewrites your format", "the CLI is a subset" 
 
 ---
 
-## 10a. Fab preparation: six things paid for on this board (2026-12-07)
+## 10a. Fab preparation: nine things paid for on this board (2026-12-07)
 
 Added in fab-prep Task 7. Each was found the expensive way, or nearly was.
 
@@ -643,6 +643,27 @@ Added in fab-prep Task 7. Each was found the expensive way, or nearly was.
   plugin and a command line, with plane and verification tools. This board's own router closed,
   so nothing here was changed; for a respin with a new placement, compare it against
   `shook_router.py` on the same placement before choosing either.
+
+Three more, paid for in Task 7's review (fix round 1, 2026-12-07):
+
+- **Measure clearances to the line, not to its bounding box, and say which copper.** The quote
+  notes first said the board's copper sat 0.83 mm from the edge and its courtyards 0.53 mm.
+  Both came from the `Edge.Cuts` outline's bounding box, which includes the 0.15 mm line
+  width; taken to the line itself the pads are at 0.755 mm and the courtyards at 0.455 mm.
+  And the nearest copper was neither: it is the inner `AGND` planes, at 0.5005 mm. The same
+  slip, the other way, put the least plated-hole-to-copper at 0.6435 mm, from tracks and vias
+  only; the inner planes bring it to 0.3755 mm. A fab's "copper" includes every copper
+  layer. Where KiCad's DRC can report the figure (a scratch copy with the rule tightened past
+  the board until it reports), take it from DRC, which sees zones on inner layers.
+- **Never pair figures from different temperature spans.** A holdover was quoted as 7.69 s by
+  pairing the swap cue's 0–70 °C worst case with the LDO dropout's 25 °C bound. Consistent at
+  25 °C it is 8.73 s; over 0–70 °C the data sheet tabulates only the −40 to 125 °C bound, so
+  the honest figure is ≥ 5.33 s. Every worst case is quoted at one span, named.
+- **A bench procedure must match the circuit the supply sits behind.** "Lower the supply until
+  …" does nothing to a rail behind an ideal diode and a 0.25 F bank: the diode blocks, and the
+  rail falls only as the load drains the bank (about 40 mV/s at 10 mA). The bring-up steps
+  were rewritten as drains with a stop condition. Also: shunts and a connector's mating half
+  are on no generated BOM; the bring-up page that assumes them must say where they come from.
 
 ---
 

@@ -51,7 +51,7 @@ third_party:
       pdftotext, optional. tests/test_export_fab.py reads the assembly
       drawing's text layer with it to check every assembled part's reference
       is on the drawing; without it the test reads kicad-cli's SVG export of
-      the same layers instead. Data-sheet citations were also read with it.
+      the same layers instead.
   - name: ltspice
     why: >-
       hardware/spice/real/ re-runs the hot-swap and the LTC1966 chain with Analog

@@ -358,6 +358,10 @@ buys nothing. This is safe *only* because `hardware/shook/fab/` does not exist y
 "Task 11 Steps 1–2 — fab outputs. Never started"), so no fabrication artifact has ever been
 generated from the stale values.
 
+> **2026-12-07 (fab-prep Task 7):** `hardware/shook/fab/` now exists, so this safety argument no
+> longer holds by absence; `docs/CHECKPOINT.md` ("Discharged: the Phase 3 entry criteria", the
+> note under "`fab/` still does not exist") gives the two tests that replace it.
+
 **Phase 3 entry criterion:** after the board is regenerated, every footprint's `Value` property
 must match its schematic symbol's `Value`, and a test asserting that agreement must exist — the
 absence of one is why this went unnoticed. **If fab outputs are generated before Phase 3 for any
