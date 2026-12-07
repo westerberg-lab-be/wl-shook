@@ -673,8 +673,13 @@ class Grid:
         return out
 
 
-def build_grid(pads: list[Pad], net_ids: dict[str, int], width, height) -> Grid:
+def build_grid(pads: list[Pad], net_ids: dict[str, int], width, height,
+               no_via_refs: frozenset = frozenset()) -> Grid:
+    """The routing grid for `pads`. `no_via_refs`: parts whose SMD pads no via may enter, in
+    every search -- signals, ground drops and repair alike (SEARCH_KEEPS_VIAS_OUT_OF_ESCAPE_FIRST;
+    the grid remembers them, so `_rebuild()` keeps them)."""
     g = Grid(width, height)
+    g.no_via_refs = frozenset(no_via_refs)
     # + W_POWER/2: the margin is a CLEARANCE requirement on copper, but `hard` blocks cell
     # CENTRES, and a track centred one margin in still puts its edge half a width closer.
     # DRC caught three VBUS_DET tracks sitting 0.40mm from the board edge against a 0.50mm
@@ -719,6 +724,8 @@ def build_grid(pads: list[Pad], net_ids: dict[str, int], width, height) -> Grid:
             continue
         layer = None if p.is_th else (F_CU if "F.Cu" in p.layers else B_CU)
         g.stamp_rect(layer, p.x, p.y, p.w, p.h, nid)
+    if g.no_via_refs:
+        g.via_keepout |= smd_pad_via_keepout(g, [p for p in pads if p.ref in g.no_via_refs])
     return g
 
 
@@ -1536,7 +1543,9 @@ def net_order(pads_by_net: dict[str, list[Pad]], priority: frozenset = frozenset
 def _route_once(pads, pads_by_net, net_codes, width, height, priority, verbose,
                 fanout=None, clear_pads_of: frozenset = frozenset()):
     net_ids = {n: i + 1 for i, n in enumerate(sorted(pads_by_net))}
-    grid = build_grid(pads, net_ids, width, height)
+    grid = build_grid(pads, net_ids, width, height,
+                      no_via_refs=clear_pads_of if SEARCH_KEEPS_VIAS_OUT_OF_ESCAPE_FIRST
+                      else frozenset())
     router = Router(grid, net_ids)
     # fab-prep Task 8b: the ground drops keep out of SMD pads -- see `drop_to_pour()`'s
     # `keepout` and GROUND_DROPS_KEEP_OUT_OF_PADS. Every SMD pad when that is set, else only
@@ -2204,7 +2213,7 @@ def _via_in_pad_lines(board_text: str) -> list[str]:
     lines = [
         "## Vias in SMD pads",
         "",
-        f"**{len(hits)} SMD pads still have a via reaching into them** (measured off this board;",
+        f"**{len(hits)} SMD pads still have a via reaching into them** (derived from this board;",
         f"`VIAS_LEFT_IN_SMD_PADS` = {VIAS_LEFT_IN_SMD_PADS} vias). The router uses a net's own pad",
         "as its cheapest via site, and the board tents its vias, but the mask aperture is the pad",
         "itself, so a via in a pad is an open barrel at reflow (kicad-happy VP-001, fab-prep",
@@ -2234,7 +2243,7 @@ def _narrowed_power_lines(board_text: str) -> list[str]:
     lines += [
         f"Where the {W_POWER} mm power width does not fit, the router lays {W_SIGNAL} mm",
         "rather than nothing (`Router.narrowed`), and so does the via-in-pad escape pass for a",
-        "dog-bone stub. Measured off this board, by net: segments, length, and the pads they",
+        "dog-bone stub. Derived from this board, by net: segments, length, and the pads they",
         "touch. The board's design load is about 10 mA (`npf_budget.design_load_a()`).",
         "",
         "| Net | Width | Segments | Length | Pads touched |",
@@ -2607,7 +2616,7 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "corner to the swap marker's comparator in `REGION_MARKER`, past the sensor shelf whose",
         "high-pass filter-internal nodes are the board's most sensitive. It is static, so it radiates nothing,",
         "but a high-impedance trace beside a high-impedance one couples both ways. Where it",
-        "actually went, measured off this board by `quiet_node_separation()`:",
+        "actually went, derived from this board by `quiet_node_separation()`:",
         "",
     ] + quiet_lines + [
         "",
@@ -2662,7 +2671,8 @@ def _rebuild(router: "Router", pads: list[Pad], width: float, height: float) -> 
     cell by cell is the difference between a repair pass finishing and not: the first version
     made ~55,000 `stamp_rect` calls per rebuild and a repair round timed out at ten minutes.
     """
-    g = build_grid(pads, router.net_ids, width, height)
+    g = build_grid(pads, router.net_ids, width, height,
+                   no_via_refs=getattr(router.g, "no_via_refs", frozenset()))
     router.g = g
     # Pads only, captured BEFORE any track copper is stamped. `blockers_on_ideal_path()` needs
     # to know what is immovable, and it cannot derive that by subtracting `routed` from
@@ -2807,18 +2817,27 @@ ESCAPE_REACH_MM = 3.0
 #: and NONE of the 73 is in the sensor's pads (Task 8's board had `U5.6`; the sensor's ground
 #: drops now keep out of its pads at drop time, and the pass clears its pads first). The count
 #: is chaotic in placement -- 63 and 64 on the three Task 8b placements that did not close --
-#: and the measured way to about 56 is GROUND_DROPS_KEEP_OUT_OF_PADS, which needs a placement
+#: and the way to about 56 found by route runs is GROUND_DROPS_KEEP_OUT_OF_PADS, which needs a placement
 #: that closes `OUT_FILT` under it. Two-sided as before: the test asserts exactly this.
+#:
+#: **fab-prep Task 8c (2026-12-07): 73 again, re-derived, not carried.** Five capacitors were
+#: added round the sensor (Figure 58's pairs) and the board re-routed from scratch. The first
+#: route left a `+3V0REF` via in VSUPPLY's own pad, `U5.11`, walled in by the new capacitor
+#: column; SEARCH_KEEPS_VIAS_OUT_OF_ESCAPE_FIRST now keeps every search out of the sensor's
+#: pads, and on that route the pass moved 130 and left 73 -- none in the sensor's pads, one
+#: (`C51.2`, AGND) in a new capacitor's. The set differs from Task 8b's (C16.2, C20.2, R50.2
+#: gone; C51.2, R16.1, U6.10 new); the count is the same.
 VIAS_LEFT_IN_SMD_PADS = 73
 
 
 #: Whether ground drops (`drop_to_pour()`) keep their via out of EVERY SMD pad, or only the
-#: sensor's (`ESCAPE_FIRST_FOOTPRINTS`). fab-prep Task 8b, 2026-12-07: **False, measured.**
+#: sensor's (`ESCAPE_FIRST_FOOTPRINTS`). fab-prep Task 8b, 2026-12-07: **False, from route runs.**
 #: The idea is sound -- the drops run before any signal, so a site beside the pad usually
 #: exists then, where the escape pass after the signals finds the pad walled in (19 of the 73
 #: vias it left on the closing Task 8b board are AGND drops) -- and it is not the keep-out
-#: Task 8 rejected (inside every search, signals included). Measured on the committed
-#: placement, same four ordering attempts:
+#: Task 8 rejected (inside every search, signals included). Derived from route runs on the
+#: committed placement, same four ordering attempts ("measured" before Task 8c: nothing here
+#: is a measurement of hardware):
 #:
 #:     every pad, no fallback          AGND (2 pads unreachable) and OUT_FILT open; 55 in pads
 #:     every pad, in-pad fallback      OUT_FILT open (attempts 8, 2, 1; repair 0);  56 in pads
@@ -2837,6 +2856,17 @@ GROUND_DROPS_KEEP_OUT_OF_PADS = False
 #: to take a starved fillet, and the sensor is the reason the box exists. Named by footprint,
 #: never by designator.
 ESCAPE_FIRST_FOOTPRINTS = ("wl-shook:ADXL354_LCC14",)
+
+#: Whether EVERY search -- signals, ground drops, repair -- keeps its vias out of the pads of
+#: the ESCAPE_FIRST_FOOTPRINTS parts (`build_grid()`'s `no_via_refs`), rather than leaving it
+#: to the escape pass after routing. fab-prep Task 8c, 2026-12-07: **True.** With Figure 58's
+#: pair at each of the sensor's four supply pins, `+3V0REF` has four capacitor pads round the
+#: sensor and the route took a via in VSUPPLY's own pad (`U5.11`) that the escape pass could
+#: not move (walled in by the six-capacitor column), on a board that otherwise closed. A
+#: keep-out in the search was rejected for EVERY pad in Task 8 (it does not close this
+#: placement; `escape_vias_from_smd_pads()`'s docstring); for the sensor's fourteen it costs
+#: the search one LCC's worth of via sites. The escape pass still runs for every other pad.
+SEARCH_KEEPS_VIAS_OUT_OF_ESCAPE_FIRST = True
 
 
 def refs_with_footprint(pcb_text: str, lib_ids) -> frozenset:

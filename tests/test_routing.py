@@ -1285,6 +1285,24 @@ def test_a_ground_drop_told_to_keep_out_of_its_pad_lands_beside_it():
     assert any(pad.contains(s[0], s[1]) or pad.contains(s[2], s[3]) for s in f), f
 
 
+def test_a_grid_told_to_keep_vias_out_of_a_parts_pads_does_so_in_every_search():
+    """fab-prep Task 8c: `build_grid()`'s `no_via_refs` (SEARCH_KEEPS_VIAS_OUT_OF_ESCAPE_FIRST).
+    On the same empty grid where an unconstrained ground drop lands in its pad (the test
+    above), a drop given NO keep-out of its own lands beside the pad when the grid names the
+    part; and the grid keeps naming it across `_rebuild()`, which repair and the escape pass
+    call. Control: a grid naming another part still lets the via into this pad."""
+    assert R.SEARCH_KEEPS_VIAS_OUT_OF_ESCAPE_FIRST, "the board routes with it on"
+    pad = _pad()
+    for refs, kept_out in ((frozenset({"C1"}), True), (frozenset({"U99"}), False)):
+        g = R.build_grid([pad], {"AGND": 3}, 12.0, 12.0, no_via_refs=refs)
+        router = R.Router(g, {"AGND": 3})
+        assert router.drop_to_pour("AGND", [pad], reach_mm=3.0)["failed"] == []
+        (vx, vy, _n), = router.vias
+        assert R._via_reaches_pad(pad, vx, vy) is not kept_out, (refs, vx, vy)
+        R._rebuild(router, [pad], 12.0, 12.0)
+        assert router.g.no_via_refs == refs
+
+
 def test_the_escape_pass_moves_a_ground_via_beside_its_pad():
     pad = _pad()
     router = R.Router(R.build_grid([pad], {"AGND": 3}, 12.0, 12.0), {"AGND": 3})

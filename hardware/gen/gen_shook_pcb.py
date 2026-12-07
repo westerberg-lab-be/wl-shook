@@ -104,6 +104,8 @@ generalised past it.
 """
 from __future__ import annotations
 
+import functools
+import itertools
 import math
 import re
 import sys
@@ -533,19 +535,24 @@ def part_heights_mm() -> dict[str, tuple[float, str]]:
 
 # ---------------------------------------------------------------------------
 # THE SENSOR'S OWN CAPACITORS, AND WHAT MAY STAND UNDER THE LID'S CLAMP PILLAR
-# (fab-prep Task 8b, 2026-12-07)
+# (fab-prep Tasks 8b and 8c, 2026-12-07)
 # ---------------------------------------------------------------------------
-# Until this task the band round the sensor held the sensor alone (floorplan.md, "What did not
+# Until Task 8b the band round the sensor held the sensor alone (floorplan.md, "What did not
 # change"): the lid's clamp pillar comes down into it, and nothing modelled what may stand
 # under the pillar, so nothing did. Its three 0.1 uF capacitors went to the sensor shelf with
 # the rest of the sheet, 19-33 mm from the pins they serve (kicad-happy DC-001, fab-prep
-# Task 8). The ADXL354 data sheet (Rev. B, pin table): V1P8DIG and V1P8ANA -- "This pin
-# requires a decoupling capacitor." Owner decision 2026-12-07, "Move them close": the
-# capacitors go beside the pins, under a per-part height model of the pillar and the boss.
+# Task 8). The ADXL354 data sheet (Rev. B, p. 10, Table 8, pins 8 and 10): V1P8DIG and
+# V1P8ANA -- "This pin requires a decoupling capacitor." Owner decision 2026-12-07, "Move them
+# close": the capacitors go beside the pins, under a per-part height model of the pillar and
+# the boss. Task 8c (owner, the same day): the sheet now carries the whole of Figure 58 (p. 22)
+# -- 0.1 uF in parallel with 1 uF at EACH of the four supply pins; Task 8b's text said the
+# figure drew "one at each supply pin", which misread it -- and each pair stands beside its own
+# pin. Data-sheet pages are the Rev. B PDF's, read 2026-12-06 from a local copy not kept in the
+# repo.
 
-#: The most a sensor supply pin may be from the nearest pad of a capacitor on its net, pad
-#: centre to pad centre, mm. THE LAB'S RULE, NOT ADI'S: the data sheet (Rev. B, pin table and
-#: Fig. 58) says the capacitors are required and draws them, and states no distance. Derived
+#: The most a sensor supply pin may be from the pad of a capacitor serving it, pad centre to
+#: pad centre, mm. THE LAB'S RULE, NOT ADI'S: the data sheet (Rev. B, p. 10, Table 8; p. 22,
+#: Figure 58) says the capacitors are required and draws them, and states no distance. Derived
 #: from the parts: the sensor's courtyard reaches 1.40 mm past its pad centres (4.20 - 2.80,
 #: ADXL354_LCC14), an 0603's pad centre sits 0.705 mm inside its own courtyard (1.48 - 0.775),
 #: and CLUSTER_GAP is 0.15 -- so 2.255 mm is the nearest a capacitor outside the sensor's
@@ -553,36 +560,40 @@ def part_heights_mm() -> dict[str, tuple[float, str]]:
 #: stagger two capacitors on pins 1.27 mm apart need, and not one more part's width: a
 #: capacitor one position further out lands 3.7 mm or more away. Same reasoning, and the same
 #: kind of figure, as tests/test_placement.py's LTC1966_SUPPORT_CAP_MAX_MM (4.0 mm round a
-#: smaller package).
+#: smaller package). Task 8b's VDDIO allowance (SENSOR_VDDIO_MAX_MM, 9.25 mm to VSUPPLY's
+#: capacitor across the package) is retired with Task 8c: VDDIO has its own pair.
 SENSOR_DECOUPLING_MAX_MM = 3.0
 
-#: The sensor pins its three capacitors serve, by data-sheet name (gen_wl_shook_lib.py's
-#: ADXL354 pin table, part-selection.md Sec.2.6). The sheet gives the sensor one capacitor per
-#: supply net (gen_shook_frontend.py, `sensor_c`): ACC_1V8A, ACC_1V8D and +3V0REF. +3V0REF has
-#: two supply pins on opposite sides of the package, VSUPPLY and VDDIO, 6.2 mm apart; its one
-#: capacitor goes to VSUPPLY, the input of both internal LDOs and so the pin that carries the
-#: sensor's current. VDDIO on the analog-output ADXL354 only sets the logic-high level of
-#: ST1, ST2 and STBY (data sheet, "VDDIO"), all three static here. Giving VDDIO its own
-#: capacitor is a circuit change and the owner's (fab-prep Task 8b report).
-SENSOR_DECOUPLED_PINS = ("VSUPPLY", "V1P8ANA", "V1P8DIG")
+#: The sensor's four supply pins, by data-sheet name, and the pair of capacitors ADI draws at
+#: each, nearest first. ADXL354 data sheet Rev. B, p. 22, Figure 58 "ADXL354 Application
+#: Circuit" (read 2026-12-06 from a local copy not kept in the repo; the drawing rendered and
+#: checked): 0.1 uF in parallel with 1 uF from each of VSUPPLY, V1P8ANA, V1P8DIG and VDDIO to
+#: ground. The figure draws no distance and no order; the 0.1 uF nearest the pin is ADI's and
+#: the industry's convention (the smaller capacitor has the lower mounting inductance and works
+#: highest in frequency), followed here and checked by tests/test_placement.py.
+SENSOR_SUPPLY_PINS = ("VSUPPLY", "V1P8ANA", "V1P8DIG", "VDDIO")
+FIGURE_58_PAIR = ("0.1uF", "1uF")
 
-#: VDDIO's allowance, mm, pin to the nearest +3V0REF capacitor pad: an ACCEPTED exception,
-#: controller ruling 2026-12-07 (fab-prep Task 8b), not a placement target. On this
-#: analog-output part VDDIO only sets the logic-high level of the static ST1, ST2 and STBY
-#: inputs and draws microamps (data sheet, "VDDIO"); it shares +3V0REF and its one capacitor
-#: with VSUPPLY across the package; a second capacitor is a circuit change nobody asked for.
-#: Derived, not measured: VSUPPLY's pin is 6.22 mm from VDDIO's (ADXL354_LCC14 pads 11 and 5),
-#: and the capacitor is within SENSOR_DECOUPLING_MAX_MM of VSUPPLY, so it is within 9.22 mm of
-#: VDDIO by the triangle inequality -- 9.25 rounded up. Keyed by PIN, not net: VDDIO and
-#: VSUPPLY are the same net. Task 7's fab-look carries "optional 0.1 uF at VDDIO on a later
-#: revision".
-SENSOR_VDDIO_MAX_MM = 9.25
+#: The allowance, mm, for the two capacitors at the ends of the column right of the sensor --
+#: the 1 uF of VSUPPLY and of V1P8DIG. DERIVED, not measured, from the parts: three supply pins
+#: on the sensor's right column (VSUPPLY, V1P8ANA, V1P8DIG) need six 0603s, and they stack at
+#: the 1.46 mm courtyard height plus CLUSTER_GAP 0.15 = 1.61 mm, which is 1.625 mm (13 steps)
+#: on the router's 0.125 mm grid (SENSOR_CAP_GRID_MM): 8.125 mm from the first to the sixth.
+#: The three pins span only 3.81 mm, so the two end capacitors sit (8.125 - 3.81) / 2 = 2.16 mm
+#: beyond the end pins along the column, and 2.30 mm out from them across it (the column's
+#: snapped x): 3.15 mm, and up to 3.20 mm once the column's start is on the grid. Not one of
+#: the six can be nearer the sensor without leaving the column (above or below the sensor's
+#: courtyard every position is 3.17 mm or more from these pins). 3.25 mm rounds 3.20 up. Every
+#: 0.1 uF, and the 1 uF of V1P8ANA and of VDDIO, keep SENSOR_DECOUPLING_MAX_MM.
+SENSOR_COLUMN_END_MAX_MM = 3.25
 
-#: Per-pin limit the decoupling test applies: every pin SENSOR_DECOUPLING_MAX_MM except the
-#: one accepted allowance above.
-SENSOR_PIN_DECOUPLING_MAX_MM = {
-    **{name: SENSOR_DECOUPLING_MAX_MM for name in SENSOR_DECOUPLED_PINS},
-    "VDDIO": SENSOR_VDDIO_MAX_MM,
+#: {(pin, capacitor value): the most its pad may be from the pin, mm}: the lab's rule, bar the
+#: two named column-end allowances.
+SENSOR_CAP_MAX_MM = {
+    **{(pin, value): SENSOR_DECOUPLING_MAX_MM
+       for pin in SENSOR_SUPPLY_PINS for value in FIGURE_58_PAIR},
+    ("VSUPPLY", "1uF"): SENSOR_COLUMN_END_MAX_MM,
+    ("V1P8DIG", "1uF"): SENSOR_COLUMN_END_MAX_MM,
 }
 
 
@@ -643,7 +654,7 @@ def has_through_hole_leads(lib: str, mod: str) -> bool:
 def sensor_band_conflicts(parts, band: SensorBand) -> list[str]:
     """What the lid's clamp pillar or the captive-bolt boss would meet. `parts` are
     (name, courtyard box (x0, y0, x1, y1), height above the board in mm, has through-hole
-    leads). The model, per part, in the enclosure's own geometry:
+    leads[, on the bottom face]). The model, per part, in the enclosure's own geometry:
 
     - the pillar's NECK reaches the board's top face, so no courtyard may come within
       neck_r + clearance of its axis, whatever the part's height;
@@ -653,14 +664,23 @@ def sensor_band_conflicts(parts, band: SensorBand) -> list[str]:
     - the BOSS is under the board's bottom face, so it meets nothing that sits on the top
       face; it meets a through-hole part's leads, so no part with them may have its
       courtyard within boss_r + clearance of the boss's axis.
+    - a part ON THE BOTTOM FACE (the optional fifth field, fab-prep Task 8c; this board has
+      none -- every placement is F.Cu) is the other way round: the pillar is above the board
+      and cannot meet it, and the boss meets it whatever it is, so no bottom-face courtyard
+      may come within boss_r + clearance of the boss's axis.
 
     A courtyard stands for the part's footprint in XY (conservative: it is larger than the
     body). The lid's own underside is INNER_H_MM up, above every part here (enclosure tests).
     """
     out = []
     px, py = band.pillar_xy
-    for name, box, height, tht in parts:
+    for name, box, height, tht, *side in parts:
         if box is None:
+            continue
+        if side and side[0]:
+            if rect_circle_gap(box, *band.boss_xy) < band.boss_r + band.clearance:
+                out.append(f"{name}: on the board's bottom face over the captive-bolt boss "
+                           f"(radius {band.boss_r} + {band.clearance} mm round {band.boss_xy})")
             continue
         gap = rect_circle_gap(box, px, py)
         if gap < band.neck_r + band.clearance:
@@ -675,13 +695,15 @@ def sensor_band_conflicts(parts, band: SensorBand) -> list[str]:
     return out
 
 
-def self_check_sensor_band(b: Board, footprints: dict, sensor_ref: str, hole_ref: str) -> None:
+def self_check_sensor_band(b: Board, footprints: dict, sensor_ref: str, hole_ref: str,
+                           bottom: frozenset = frozenset()) -> None:
     """Every placed part against sensor_band_conflicts(), heights from PART_HEIGHTS_MM. The
-    sensor and the bolt hole under it are what the pillar and boss are built round."""
+    sensor and the bolt hole under it are what the pillar and boss are built round. `bottom`
+    names the parts placed on B.Cu (main() passes it from its own place() calls)."""
     band = enclosure_sensor_geometry()
     heights = part_heights_mm()
     parts = [(ref, real_bbox(b, footprints, ref), heights[footprints[ref]][0],
-              has_through_hole_leads(*footprints[ref].split(":", 1)))
+              has_through_hole_leads(*footprints[ref].split(":", 1)), ref in bottom)
              for ref in sorted(b.ref_positions) if ref not in (sensor_ref, hole_ref)]
     bad = sensor_band_conflicts(parts, band)
     assert not bad, "parts the clamp pillar or the sensor boss would meet:\n  " + "\n  ".join(bad)
@@ -696,72 +718,141 @@ def self_check_sensor_band(b: Board, footprints: dict, sensor_ref: str, hole_ref
 SENSOR_CAP_GRID_MM = 0.125
 
 
-def sensor_decoupling_layout(footprints: dict, nets: dict, sensor: str, caps: list[str],
-                             at: tuple[float, float]) -> list[tuple[str, float, float, int]]:
-    """(ref, x, y, rot) for the sensor's capacitors, each beside the pin it serves
-    (SENSOR_DECOUPLED_PINS), for the sensor placed at `at`, rotation 0.
+def _slot_positions(items, g: float, gap: float):
+    """Grid positions along a column or row for `items`, in order: each item is
+    (half its courtyard along the line, d(position mm) -> its pad's distance to its pin mm,
+    target position mm). Neighbours keep `gap` between courtyards; every position is a multiple
+    of `g`. Exact in two passes over the grid near each target (+/- 4 mm): the least possible
+    worst distance first, then -- holding to it -- the least total. Returns (positions mm,
+    distances mm)."""
+    win = math.ceil(4.0 / g)
+    cands = [list(range(round(t / g) - win, round(t / g) + win + 1)) for _h, _d, t in items]
+    dist = [{n: d(n * g) for n in c} for (_h, d, _t), c in zip(items, cands)]
+    pitch = [math.ceil((a[0] + b[0] + gap) / g - 1e-9) for a, b in zip(items, items[1:])]
 
-    Each capacitor is resolved by NET: the one in `caps` with a pad on the pin's net. It goes
-    straight out from the pin, its courtyard CLUSTER_GAP off the sensor's, turned so its pad on
-    that net is the one facing the pin (its other pad is AGND). Capacitors serving pins closer
-    than their own courtyard height are spread apart about their pins' midpoint, symmetrically,
-    to CLUSTER_GAP between courtyards. Every offset is derived from the library footprints.
-    Pins on the sensor's left or right column only: the three it serves are."""
+    def best(cost, cap):
+        """{n: (cost so far, previous n)} for the last item, positions with distance <= cap."""
+        layer = {n: (cost(None, dist[0][n]), None) for n in cands[0] if dist[0][n] <= cap}
+        layers = [layer]
+        for i in range(1, len(items)):
+            nxt = {}
+            for n in cands[i]:
+                if dist[i][n] > cap:
+                    continue
+                prev = [(v[0], m) for m, v in layers[-1].items() if m <= n - pitch[i - 1]]
+                if prev:
+                    c, m = min(prev)
+                    nxt[n] = (cost(c, dist[i][n]), m)
+            layers.append(nxt)
+        return layers
+
+    worst = best(lambda c, d: d if c is None else max(c, d), math.inf)
+    assert worst[-1], "no arrangement of the sensor's capacitors fits the grid window"
+    limit = min(v[0] for v in worst[-1].values()) + 1e-9
+    total = best(lambda c, d: d if c is None else c + d, limit)
+    n = min(total[-1], key=lambda k: (total[-1][k][0], k))
+    picks = [n]
+    for layer in reversed(total[1:]):
+        n = layer[n][1]
+        picks.append(n)
+    picks.reverse()
+    return [k * g for k in picks], [dist[i][k] for i, k in enumerate(picks)]
+
+
+def sensor_decoupling_layout(footprints: dict, nets: dict, values: dict, sensor: str,
+                             serves: dict[str, str], at: tuple[float, float]
+                             ) -> list[tuple[str, float, float, int]]:
+    """(ref, x, y, rot) for the sensor's capacitors, each beside the supply pin it serves, for
+    the sensor placed at `at`, rotation 0. `serves` is {capacitor: data-sheet pin name}, the
+    schematic generator's own record (gen_shook_frontend.py, refs["sensor_c_pin"]) -- the
+    netlist cannot say it, because VSUPPLY and VDDIO are the same net. Each pin must have
+    exactly Figure 58's pair (FIGURE_58_PAIR) between its net and AGND.
+
+    Capacitors for pins on the sensor's left or right column stand in one column of 0603s
+    beside it, their courtyards CLUSTER_GAP off the sensor's; for pins on its top or bottom
+    row, in one row above or below it. Each is turned so its pad on the pin's net is the one
+    nearer the pin (its other pad is AGND). Along the column or row they keep CLUSTER_GAP
+    between courtyards, on the router's grid (SENSOR_CAP_GRID_MM), at the positions
+    _slot_positions() finds; across it, rounded AWAY from the sensor, never into its gap. Each
+    pin's two may stand in either order along the line; every order is tried, and the one kept
+    puts each 0.1 uF nearer its pin than its 1 uF (ADI's convention), then has the least worst
+    distance, then the least total. Every offset comes from the library footprints."""
     pin_no = {name: num for num, name, _t in ADXL354_LEFT + ADXL354_RIGHT}
     slib, smod = footprints[sensor].split(":", 1)
-    sx0, _sy0, sx1, _sy1 = local_courtyard(slib, smod)
+    scrt = local_courtyard(slib, smod)
     spads = footprint_pads(slib, smod)
-    plan = []   # (pin y, side, ref, cap pad local x, cap half-width, half-height)
-    used = set()
-    for name in SENSOR_DECOUPLED_PINS:
+    g = SENSOR_CAP_GRID_MM
+    assert sorted(set(serves.values())) == sorted(SENSOR_SUPPLY_PINS), serves
+    groups: dict = {}   # (on a column?, side) -> [(pin name, pin board xy, caps nearest-first)]
+    for name in SENSOR_SUPPLY_PINS:
         num = pin_no[name]
         net = nets[sensor][num]
         (pin,) = spads[num]
-        mine = [c for c in caps if net in nets[c].values()]
-        assert len(mine) == 1, f"expected one capacitor on {net} ({name}), found {mine}"
-        cap = mine[0]
-        assert cap not in used, f"{cap} would serve two pins"
-        used.add(cap)
-        (cpad_num,) = [n for n, nn in nets[cap].items() if nn == net]
-        clib, cmod = footprints[cap].split(":", 1)
-        (cpad,) = footprint_pads(clib, cmod)[cpad_num]
-        cx0, cy0, cx1, cy1 = local_courtyard(clib, cmod)
-        assert abs(cx0 + cx1) < 1e-9 and abs(cy0 + cy1) < 1e-9, f"{cap}: courtyard off-centre"
-        assert abs(pin[0]) > abs(pin[1]), f"{name} is not on the sensor's left or right column"
-        side = 1 if pin[0] > 0 else -1
-        plan.append([pin[1], side, cap, cpad[0], cx1, cy1])
-    assert used == set(caps), f"capacitors serving no pin: {set(caps) - used}"
-    # Spread: for each side, sorted by pin y, push neighbours apart to pitch = h1 + h2 + gap.
-    for side in (-1, 1):
-        rows = sorted((r for r in plan if r[1] == side), key=lambda r: r[0])
-        for _ in range(len(rows) * len(rows)):
-            moved = False
-            for a, c in zip(rows, rows[1:]):
-                need = a[5] + c[5] + CLUSTER_GAP - (c[0] - a[0])
-                if need > 1e-9:
-                    a[0] -= need / 2
-                    c[0] += need / 2
-                    moved = True
-            if not moved:
-                break
+        caps = sorted((c for c, p in serves.items() if p == name),
+                      key=lambda c: FIGURE_58_PAIR.index(values[c]))
+        assert [values[c] for c in caps] == list(FIGURE_58_PAIR), (
+            f"{name}: capacitors {caps} are not Figure 58's pair {FIGURE_58_PAIR}")
+        for c in caps:
+            assert sorted(nets[c].values()) == sorted([net, "AGND"]), (
+                f"{c} serves {name} but is on {sorted(nets[c].values())}, not {net}/AGND")
+        column = abs(pin[0]) > abs(pin[1])
+        side = 1 if (pin[0] if column else pin[1]) > 0 else -1
+        groups.setdefault((column, side), []).append(
+            (name, (at[0] + pin[0], at[1] + pin[1]), caps))
     out = []
-    g = SENSOR_CAP_GRID_MM
-    for y, side, cap, cpad_x, half_w, _half_h in plan:
-        edge = sx1 if side > 0 else sx0
-        x = at[0] + edge + side * (CLUSTER_GAP + half_w)
-        # On the router's grid: x rounded AWAY from the sensor (never into its gap), y to the
-        # nearest line. The spacing is re-checked below rather than assumed.
-        x = (math.ceil(x / g - 1e-9) if side > 0 else math.floor(x / g + 1e-9)) * g
-        y = round((at[1] + y) / g) * g
-        # the pad on the pin's net must face the pin: toward -x on the right column
-        rot = 0 if (cpad_x < 0) == (side > 0) else 180
-        out.append((cap, round(x, 3), round(y, 3), rot, side, _half_h))
-    for a in out:
-        for c in out:
-            if a is not c and a[4] == c[4]:
-                assert abs(a[2] - c[2]) >= a[5] + c[5] + CLUSTER_GAP - 1e-9, (
-                    f"{a[0]} and {c[0]}: snapping to the grid closed their gap")
-    return [o[:4] for o in out]
+    for (column, side), pins in sorted(groups.items()):
+        a_ax, c_ax = (1, 0) if column else (0, 1)   # along-axis index, across-axis index
+        pins.sort(key=lambda p: p[1][a_ax])
+        geo = {}
+        for _name, _xy, caps in pins:
+            for c in caps:
+                clib, cmod = footprints[c].split(":", 1)
+                cx0, cy0, cx1, cy1 = local_courtyard(clib, cmod)
+                assert abs(cx0 + cx1) < 1e-9 and abs(cy0 + cy1) < 1e-9, f"{c}: courtyard off-centre"
+                (cpad_num,) = [n for n, nn in nets[c].items() if nn != "AGND"]
+                (cpad,) = footprint_pads(clib, cmod)[cpad_num]
+                assert cpad[1] == 0 and cpad[0] != 0, f"{c}: pads are not along its own x"
+                # 0603s lie along x either way; in a column their height runs along it
+                geo[c] = dict(along=cy1 if column else cx1, across=cx1 if column else cy1,
+                              pad=abs(cpad[0]), pad_x=cpad[0])
+        edge = scrt[2] if side > 0 else scrt[0]
+        if not column:
+            edge = scrt[3] if side > 0 else scrt[1]
+        across = at[c_ax] + edge + side * (CLUSTER_GAP + max(v["across"] for v in geo.values()))
+        across = (math.ceil(across / g - 1e-9) if side > 0 else math.floor(across / g + 1e-9)) * g
+
+        def pad_distance(c, pin_xy, u):
+            """Pin to the cap's net pad for the cap centred at `u` along the line."""
+            if column:   # net pad faces the sensor, across
+                pad = (across - side * geo[c]["pad"], u)
+                return math.dist(pad, pin_xy)
+            off = abs(u - pin_xy[0])   # in a row: the nearer of its two pads
+            return math.hypot(abs(off - geo[c]["pad"]), across - pin_xy[1])
+
+        options = []
+        for flips in itertools.product((False, True), repeat=len(pins)):
+            order = []   # (cap, pin xy, 0.1 uF?)
+            for (_name, xy, caps), flip in zip(pins, flips):
+                pair = [(caps[0], xy, True), (caps[1], xy, False)]
+                order += pair[::-1] if flip else pair
+            items = [(geo[c]["along"], functools.partial(pad_distance, c, xy), xy[a_ax])
+                     for c, xy, _n in order]
+            pos, dist = _slot_positions(items, g, CLUSTER_GAP)
+            got = {c: (u, d) for (c, _xy, _n), u, d in zip(order, pos, dist)}
+            wrong = sum(got[caps[0]][1] >= got[caps[1]][1] for _nm, _xy, caps in pins)
+            options.append(((wrong, round(max(dist), 6), round(sum(dist), 6), flips), got,
+                            order))
+        _key, got, order = min(options, key=lambda o: o[0])
+        for c, xy, _near in order:
+            u = got[c][0]
+            if column:
+                x, y = across, u
+                rot = 0 if (geo[c]["pad_x"] < 0) == (side > 0) else 180
+            else:
+                x, y = u, across
+                rot = 0 if (geo[c]["pad_x"] < 0) == (u > xy[0]) else 180
+            out.append((c, round(x, 3), round(y, 3), rot))
+    return out
 
 
 def bnc_nut_keepout(axis_xy: tuple[float, float]) -> tuple[float, float, float, float]:
@@ -1439,22 +1530,25 @@ def main() -> int:
     lay(u_sensor, *ACC_XY_MM)  # U5 -- MUST be exactly here; this is the other half of
     # the coincidence tests/test_geometry.py checks on the geometry-module side alone.
 
-    # The sensor's own capacitors, beside the pins they serve (fab-prep Task 8b; see
-    # SENSOR_DECOUPLING_MAX_MM and sensor_band_conflicts()). Placed before the shelf, which no
-    # longer carries them.
-    for cref, cx, cy, crot in sensor_decoupling_layout(footprints, nets, u_sensor,
-                                                       fr["sensor_c"], ACC_XY_MM):
+    # The sensor's own capacitors, beside the pins they serve (fab-prep Task 8b; Figure 58's
+    # pair at each of its four supply pins since Task 8c -- see SENSOR_CAP_MAX_MM and
+    # sensor_band_conflicts()). Placed before the shelf, which does not carry them.
+    serves = fr["sensor_c_pin"]
+    assert sorted(serves) == sorted(fr["sensor_c"] + fr["sensor_c_fig58"]), serves
+    for cref, cx, cy, crot in sensor_decoupling_layout(footprints, nets, values, u_sensor,
+                                                       serves, ACC_XY_MM):
         lay(cref, cx, cy, rot=crot)
-    for name in SENSOR_DECOUPLED_PINS:
-        pin_no = {n: num for num, n, _t in ADXL354_LEFT + ADXL354_RIGHT}[name]
-        net = nets[u_sensor][pin_no]
-        pin_xy = b.pad_pos(u_sensor, pin_no)
-        d = min(math.dist(pin_xy, b.pad_pos(c, cp)) for c in fr["sensor_c"]
-                for cp, cn in nets[c].items() if cn == net)
-        print(f"sensor {name} ({net}): capacitor pad {d:.2f} mm from the pin")
-        assert d <= SENSOR_DECOUPLING_MAX_MM, (
-            f"the sensor's {name} is {d:.2f} mm from its capacitor, over "
-            f"SENSOR_DECOUPLING_MAX_MM = {SENSOR_DECOUPLING_MAX_MM}")
+    pin_no = {n: num for num, n, _t in ADXL354_LEFT + ADXL354_RIGHT}
+    for c, name in sorted(serves.items(), key=lambda kv: (kv[1], values[kv[0]])):
+        net = nets[u_sensor][pin_no[name]]
+        (cp,) = [p for p, n in nets[c].items() if n == net]
+        d = math.dist(b.pad_pos(u_sensor, pin_no[name]), b.pad_pos(c, cp))
+        limit = SENSOR_CAP_MAX_MM[(name, values[c])]
+        print(f"sensor {name} ({net}): {values[c]} {c} pad {d:.2f} mm from the pin "
+              f"(limit {limit})")
+        assert d <= limit + 1e-9, (
+            f"the sensor's {name} is {d:.2f} mm from its {values[c]} {c}, over {limit} mm "
+            "(SENSOR_CAP_MAX_MM)")
 
     # The shelf keeps the three capacitors' old slots, EMPTY: a Cluster with no members is
     # packed like the part it stands for and lays nothing. So every other part on the sheet
@@ -1891,7 +1985,9 @@ def main() -> int:
 
     self_check(b, footprints, u_sensor, hole_refs)
     self_check_bnc_nut_keepout(b, footprints, role_refs["detector"]["j_bnc"])
-    self_check_sensor_band(b, footprints, u_sensor, hole_refs[0])
+    self_check_sensor_band(b, footprints, u_sensor, hole_refs[0],
+                           bottom=frozenset(a[2] for a, kw in place_calls
+                                            if kw.get("layer", "F.Cu") == "B.Cu"))
 
     # Read the file back and re-measure the one distance this whole task's coupling
     # depends on -- see module docstring and gen_mule_pcb.py's own precedent ("measures

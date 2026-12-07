@@ -724,9 +724,6 @@ def test_the_hidden_references_are_exactly_the_known_thirteen():
 # (fab-prep Task 8b, 2026-12-07; owner decision "Move them close")
 # ---------------------------------------------------------------------------
 from hardware.gen.gen_shook_pcb import (  # noqa: E402
-    SENSOR_DECOUPLING_MAX_MM,
-    SENSOR_PIN_DECOUPLING_MAX_MM,
-    SENSOR_VDDIO_MAX_MM,
     enclosure_sensor_geometry,
     part_heights_mm,
     sensor_band_conflicts,
@@ -748,36 +745,121 @@ def _sensor_pins_by_name() -> tuple[str, dict[str, str]]:
     return sensor, names
 
 
-def _nearest_capacitor_pad(pin_name: str) -> tuple[str, float]:
-    """(capacitor pad, distance in mm) -- the nearest pad of any capacitor on the same net as
-    the sensor's `pin_name`, pad centre to pad centre (derived from the committed board)."""
+def _figure_58_found(text: str) -> dict[tuple[str, str], tuple[str, float] | None]:
+    """{(supply pin name, capacitor value): (capacitor reference, distance mm) or None} on the
+    board `text`: for each of the sensor's four supply pins and each value Figure 58 draws
+    there, the nearest capacitor of that value between the pin's net and AGND, pad centre to
+    pad centre (derived from the board's own geometry). Resolved by pin NAME, net and value,
+    never by designator."""
+    from hardware.gen import gen_shook_pcb as G
     sensor, names = _sensor_pins_by_name()
-    pads = _pads()
-    (pin,) = [p for p in pads if p.ref == sensor and p.num == names[pin_name]]
-    caps = {r for r, lib, *_rest in _placed_footprints(BOARD.read_text())
-            if lib.startswith("Capacitor_")}
-    on_net = [p for p in pads if p.ref in caps and p.net == pin.net]
-    assert on_net, f"no capacitor on {pin.net}, the net of the sensor's {pin_name}"
-    d, where = min((math.dist((p.x, p.y), (pin.x, pin.y)), f"{p.ref}.{p.num}") for p in on_net)
-    return where, d
+    pads = read_pads(text)
+    values = {r: v for r, lib, _x, _y, _rot, v in _placed_footprints(text)
+              if lib.startswith("Capacitor_")}
+    nets: dict[str, set] = {}
+    for p in pads:
+        if p.ref in values:
+            nets.setdefault(p.ref, set()).add(p.net)
+    found = {}
+    for pin_name in G.SENSOR_SUPPLY_PINS:
+        (pin,) = [p for p in pads if p.ref == sensor and p.num == names[pin_name]]
+        for value in G.FIGURE_58_PAIR:
+            hits = [(math.dist((p.x, p.y), (pin.x, pin.y)), p.ref) for p in pads
+                    if values.get(p.ref) == value and p.net == pin.net
+                    and nets[p.ref] == {pin.net, "AGND"}]
+            found[(pin_name, value)] = (min(hits)[1], min(hits)[0]) if hits else None
+    return found
+
+
+def _figure_58_problems(text: str) -> list[str]:
+    """Everything on the board `text` that falls short of ADXL354 Rev. B Figure 58 (p. 22) as
+    placed here: each supply pin's 0.1 uF and 1 uF present, each within its limit
+    (`SENSOR_CAP_MAX_MM`), the 0.1 uF the nearer of the two, and no capacitor serving two
+    pins -- VSUPPLY and VDDIO are the same net, so the nearest-by-net search could otherwise
+    count one pair twice."""
+    from hardware.gen import gen_shook_pcb as G
+    found = _figure_58_found(text)
+    out = []
+    for (pin_name, value), hit in sorted(found.items()):
+        limit = G.SENSOR_CAP_MAX_MM[(pin_name, value)]
+        if hit is None:
+            out.append(f"{pin_name}: no {value} capacitor to AGND on its net")
+        elif hit[1] > limit + 1e-9:
+            out.append(f"{pin_name}: its {value} ({hit[0]}) is {hit[1]:.2f} mm away, "
+                       f"limit {limit} mm")
+    for pin_name in G.SENSOR_SUPPLY_PINS:
+        near, far = (found[(pin_name, v)] for v in G.FIGURE_58_PAIR)
+        if near and far and near[1] >= far[1]:
+            out.append(f"{pin_name}: its {G.FIGURE_58_PAIR[0]} ({near[0]}, {near[1]:.2f} mm) is "
+                       f"not nearer than its {G.FIGURE_58_PAIR[1]} ({far[0]}, {far[1]:.2f} mm)")
+    refs = [hit[0] for hit in found.values() if hit]
+    shared = sorted({r for r in refs if refs.count(r) > 1})
+    if shared:
+        out.append(f"capacitors counted for two pins: {shared}")
+    return out
+
+
+def _with_footprint_moved(text: str, ref: str, x: float, y: float) -> str:
+    """The board `text` with `ref`'s footprint origin moved to (x, y) -- its pads move with
+    it, since read_pads() places them from the footprint's own `(at ...)`."""
+    i = 0
+    while (i := text.find("\t(footprint ", i)) != -1:
+        block = _find_balanced(text, i + 1)
+        if re.search(r'\(property "Reference" "%s"' % re.escape(ref), block):
+            at = re.search(r"\(at [-\d.]+ [-\d.]+", block)
+            moved = block[:at.start()] + f"(at {x} {y}" + block[at.end():]
+            return text[:i + 1] + moved + text[i + 1 + len(block):]
+        i += 1
+    raise AssertionError(f"no footprint {ref} on the board")
 
 
 @pytest.mark.committed_board
-@pytest.mark.parametrize("pin_name", ["VSUPPLY", "V1P8ANA", "V1P8DIG", "VDDIO"])
-def test_each_sensor_supply_pin_has_its_capacitor_beside_it(pin_name):
-    """kicad-happy DC-001 (fab-prep Task 8): the ADXL354's supplies were 19-21 mm from their
-    capacitor and its two internal-LDO outputs 26-33 mm of track from theirs, because the
-    sensor band held the sensor alone. The data sheet (Rev. B, pin table, pins 8 and 10):
-    "This pin requires a decoupling capacitor." It states no distance; the limit is the lab's
-    (`SENSOR_DECOUPLING_MAX_MM`, with its reason). Resolved by pin NAME and net, never by
-    designator. VDDIO has a documented allowance (`SENSOR_VDDIO_MAX_MM`, controller ruling
-    2026-12-07); the other three are held to `SENSOR_DECOUPLING_MAX_MM`."""
-    limit = SENSOR_PIN_DECOUPLING_MAX_MM[pin_name]
-    assert limit == (SENSOR_VDDIO_MAX_MM if pin_name == "VDDIO" else SENSOR_DECOUPLING_MAX_MM)
-    where, d = _nearest_capacitor_pad(pin_name)
-    assert d <= limit, (
-        f"the sensor's {pin_name} is {d:.2f} mm from the nearest capacitor on its net "
-        f"({where}); the limit is {limit} mm")
+def test_each_sensor_supply_pin_has_figure_58s_pair_beside_it():
+    """ADXL354 data sheet Rev. B, p. 22, Figure 58 (read 2026-12-06 from a local copy not kept
+    in the repo): 0.1 uF in parallel with 1 uF from each of VSUPPLY, V1P8ANA, V1P8DIG and VDDIO
+    to ground. Owner decision 2026-12-07 (fab-prep Task 8c): match it exactly. Until then the
+    board carried one 0.1 uF per supply net and none at VDDIO (kicad-happy DC-001; Task 8b's
+    "one at each supply pin" misread the figure). Each capacitor beside its own pin, the
+    0.1 uF nearest (`_figure_58_problems()`)."""
+    problems = _figure_58_problems(BOARD.read_text())
+    assert not problems, "short of Figure 58:\n  " + "\n  ".join(problems)
+
+
+@pytest.mark.committed_board
+def test_the_figure_58_check_sees_a_capacitor_moved_away_or_missing():
+    """Controls for the check above, on the committed board with one thing broken each: a
+    capacitor the check found is moved 30 mm away, or its value is changed. Each must be
+    reported, by pin -- a check that passes these would pass a board with no decoupling."""
+    from hardware.gen import gen_shook_pcb as G
+    text = BOARD.read_text()
+    found = _figure_58_found(text)
+    for pin_name in G.SENSOR_SUPPLY_PINS:
+        for value in G.FIGURE_58_PAIR:
+            ref, _d = found[(pin_name, value)]
+            problems = _figure_58_problems(_with_footprint_moved(text, ref, 60.0, 30.0))
+            assert any(p.startswith(f"{pin_name}:") or "two pins" in p for p in problems), (
+                f"moving {pin_name}'s {value} ({ref}) 30 mm away was not reported: {problems}")
+    ref, _d = found[("V1P8ANA", "1uF")]
+    renamed = re.sub(r'(\(property "Reference" "%s"(?:(?!\(footprint ).)*?\(property "Value" ")1uF"'
+                     % re.escape(ref), r'\g<1>0.1uF"', text, count=1, flags=re.S)
+    assert renamed != text, "the value-change control changed nothing"
+    assert "V1P8ANA: no 1uF capacitor to AGND on its net" in _figure_58_problems(renamed)
+
+
+def test_the_sensor_capacitor_limits_are_the_rule_bar_two_named_allowances():
+    """Every Figure 58 capacitor is held to SENSOR_DECOUPLING_MAX_MM except the two at the ends
+    of the column right of the sensor (SENSOR_COLUMN_END_MAX_MM, derived in its comment). The
+    VDDIO allowance of Task 8b (9.25 mm, to VSUPPLY's capacitor across the package) is retired:
+    VDDIO now has its own pair."""
+    from hardware.gen import gen_shook_pcb as G
+    allowances = {k: v for k, v in G.SENSOR_CAP_MAX_MM.items() if v != G.SENSOR_DECOUPLING_MAX_MM}
+    assert allowances == {("VSUPPLY", "1uF"): G.SENSOR_COLUMN_END_MAX_MM,
+                          ("V1P8DIG", "1uF"): G.SENSOR_COLUMN_END_MAX_MM}
+    assert set(G.SENSOR_CAP_MAX_MM) == {(p, v) for p in G.SENSOR_SUPPLY_PINS
+                                        for v in G.FIGURE_58_PAIR}
+    assert G.SENSOR_DECOUPLING_MAX_MM < G.SENSOR_COLUMN_END_MAX_MM < 3.5
+    for retired in ("SENSOR_VDDIO_MAX_MM", "SENSOR_PIN_DECOUPLING_MAX_MM"):
+        assert not hasattr(G, retired), f"{retired} is retired with Task 8c"
 
 
 @pytest.mark.committed_board
@@ -843,6 +925,43 @@ def test_the_sensor_band_model_flags_what_it_is_for():
     assert "boss" in flags("THT over the boss", header, bx + band.boss_r - 1.0, by + 1.0)
     # and well clear of both, nothing
     assert flags("far", film, bx + 20.0, by + 20.0) == ""
+    # ON THE BOTTOM FACE (fab-prep Task 8c, review minor 6): the boss meets any part there, the
+    # pillar none. An 0603 over the boss, flagged although it has no leads ...
+    def flags_bottom(*part):
+        return " | ".join(sensor_band_conflicts([(*_band_part(*part), True)], band))
+
+    assert "bottom face" in flags_bottom("SMD under the board", c0603, bx + band.boss_r - 1.0,
+                                         by + 1.0)
+    # ... and the tall film cap that the fat stage flags on top (its courtyard clear of the boss,
+    # asserted above): on the bottom face the pillar cannot reach it.
+    assert flags_bottom("tall, under the board", film, px - 2.0, py - 3.0 - 2.5) == ""
+
+
+def _bottom_face_refs(text: str) -> set[str]:
+    """References of every footprint placed on the bottom face (`(layer "B.Cu")` as the
+    footprint's own layer, its first child). This board has none; the band check reads it
+    rather than assuming it."""
+    out = set()
+    i = 0
+    while (i := text.find("\t(footprint ", i)) != -1:
+        block = _find_balanced(text, i + 1)
+        i += 1
+        if re.match(r'\(footprint "[^"]+"\s*\(layer "B\.Cu"\)', block):
+            out.add(re.search(r'\(property "Reference" "([^"]+)"', block).group(1))
+    return out
+
+
+def test_the_bottom_face_reader_sees_a_bottom_face_part():
+    """Control for _bottom_face_refs(): the committed board's first footprint, moved to B.Cu
+    in a copy, is seen; the committed board itself has none."""
+    text = BOARD.read_text()
+    assert _bottom_face_refs(text) == set()
+    i = text.index("\t(footprint ")
+    block = _find_balanced(text, i + 1)
+    ref = re.search(r'\(property "Reference" "([^"]+)"', block).group(1)
+    flipped = text[:i + 1] + block.replace('(layer "F.Cu")', '(layer "B.Cu")', 1) \
+        + text[i + 1 + len(block):]
+    assert _bottom_face_refs(flipped) == {ref}
 
 
 @pytest.mark.committed_board
@@ -856,11 +975,14 @@ def test_every_part_clears_the_clamp_pillar_and_the_sensor_boss():
     band = enclosure_sensor_geometry()
     heights = part_heights_mm()
     th = {p.ref for p in _pads() if p.is_th and not p.npth}
+    text = BOARD.read_text()
+    bottom = _bottom_face_refs(text)
     parts = []
-    for ref, libmod, x, y, rot, _v in _placed_footprints(BOARD.read_text()):
+    for ref, libmod, x, y, rot, _v in _placed_footprints(text):
         if libmod == _SENSOR_FP or (libmod == _BOLT_HOLE_FP and (x, y) == band.boss_xy):
             continue
-        parts.append((ref, _placed_courtyard(libmod, x, y, rot), heights[libmod][0], ref in th))
+        parts.append((ref, _placed_courtyard(libmod, x, y, rot), heights[libmod][0], ref in th,
+                      ref in bottom))
     near = [p for p in parts if p[1] is not None
             and math.dist(((p[1][0] + p[1][2]) / 2, (p[1][1] + p[1][3]) / 2), band.boss_xy)
             < band.boss_r + 3.0]
