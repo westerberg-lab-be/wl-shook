@@ -142,6 +142,25 @@ PCB_PATH = OUT / "shook.kicad_pcb"
 
 W, H = BOARD_OUTLINE_MM
 
+#: The board's drill/place (aux axis) origin: the outline's LOWER-LEFT corner, (0, H) in board
+#: coordinates (y down). fab-prep Task 6 fix round 1 (controller ruling, 2026-12-07): PCBWay's
+#: centroid frame starts there -- "Even the reverse side of the board uses the lower left corner
+#: as the origin's reference point" (help center, "How to create a Centroid File ...", last
+#: updated 26/02/2024) and, for KiCad, "place the origin at the bottom left corner of the PCB
+#: board frame" ("Generate Position File Centroid File in Kicad", last updated 16/07/2024); both
+#: read 2026-12-07. export_fab.py plots the Gerbers, the drill file and the position file from
+#: it and refuses a board whose origin is elsewhere. A setup line only: nothing placed or routed
+#: depends on it.
+PLACE_ORIGIN_MM = (0.0, H)
+
+
+def set_place_origin(board_text: str, xy: tuple[float, float]) -> str:
+    """The board text with `(aux_axis_origin x y)` in its (setup ...), after the tenting line
+    kicad_pcb.Board.render() writes (kicad_pcb.py is vendored, so the line is added here)."""
+    anchor = "\t\t(tenting front back)\n"
+    assert board_text.count(anchor) == 1 and "aux_axis_origin" not in board_text
+    return board_text.replace(anchor, f"{anchor}\t\t(aux_axis_origin {xy[0]:g} {xy[1]:g})\n")
+
 # ===========================================================================
 # The stack-up (fab-prep Task 2, 2026-12-06). The owner's decisions (fab-prep design,
 # docs/superpowers/specs/2026-12-06-wl-shook-fab-prep-design.md): JLCPCB and PCBWay quoted,
@@ -1996,7 +2015,7 @@ def main() -> int:
     for line, tx, ty in caption_lines():
         b2.silk_text(line, tx, ty, size=CAPTION_SIZE, layer="B.SilkS", justify="left top")
 
-    board_text = b2.render()
+    board_text = set_place_origin(b2.render(), PLACE_ORIGIN_MM)
 
     OUT.mkdir(parents=True, exist_ok=True)
     PCB_PATH.write_text(board_text)
