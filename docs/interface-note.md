@@ -217,11 +217,16 @@ ON, **between trials, while at least the lowest gauge bar still lights** (press 
 lowest bar is the swap cue: the on-board holdover is sized to carry the device for 15 s from
 that threshold with no pack seated, so the signal chain keeps its state and there is no
 power-on settling transient after the swap. (15 s is at the threshold's nominal 6.98 V. At its
-worst-case low, 6.59 V over 0–70 °C, an end-of-life bank holds 15 s only if the real load is
-below the 10 mA design floor, as the datasheet maxima say it is: derived, about 11.3 s at
-10 mA and 19.3 s at the datasheet-maximum load. The 11.3 s rests on the LP2951's *typical*
-dropout; at its +250 mV bound it is about 7.3 s. The owner accepted this on 2026-12-07, to be
-checked on unit 1 by a timed 15 s swap from the low-battery cue. A quick swap is the margin.) **Port-less packs only,
+worst-case low, 6.612 V over 0–70 °C (6.678 V at 25 °C), an end-of-life bank holds 15 s only
+if the real load is below the 10 mA design floor, as the datasheet maxima say it is: derived,
+11.63 s at 10 mA and 20.01 s at the datasheet-maximum load, the 6.01 mA sum of the parts'
+data-sheet maxima (`hardware/gen/npf_budget.py`: `gauge1_cue_min_v()`, `holdover_eol_s()`,
+`LOAD_MA`). The 11.63 s rests on the LP2951's *typical* dropout. At its data-sheet bound,
+taken one temperature span at a time, it is 8.73 s with everything at 25 °C, and at least
+5.33 s over 0–70 °C (the only bound the data sheet gives for that span is the −40 to 125 °C
+one, so this is conservative). The owner accepted the holdover on 2026-12-07, against the
+11.26 s derived then with the REF30 reference, to be checked on unit 1 by a timed 15 s swap
+from the low-battery cue. A quick swap is the margin.) **Port-less packs only,
 and no cable in a seated pack's port** (added 2026-12-06; "Grounding with an NP-F pack," above;
 owner's ruling, 2026-12-06). Every swap appears in the NI record at 0.125 V (see
 "What the pedestal is for," above) with no action from anyone. Waiting until no bar lights

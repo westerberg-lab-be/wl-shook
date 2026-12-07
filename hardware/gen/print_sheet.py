@@ -6,8 +6,8 @@ paper before ordering (fab-prep Task 7).
 Writes hardware/shook/first-article/shook-print-1to1-top.pdf: the outline (Edge.Cuts), the
 top copper (F.Cu, holes drawn at their real size), the paste (F.Paste), the courtyards
 (F.CrtYd) and the fabrication layer's outlines and references (F.Fab), black and white, at
-1:1 (SCALE below), centred on the board's own A3 sheet, with no drawing sheet. Print it at 100 % ("actual size",
-never "fit to page") and measure the outline with a ruler before trusting it: it must read
+1:1 (SCALE below), centred on the board's own A3 sheet, with no drawing sheet. Print it at
+100 % on A3 landscape (or centre the page), "actual size", never "fit to page", and measure the outline with a ruler before trusting it: it must read
 96 x 66 mm. Then stand each through-hole and mechanical part (the BNC, the switches, the film
 capacitors, the supercapacitors, the pack connector, the trimmer, the jumpers, the
 wirewound resistor) on its pads and courtyard. hardware/shook/bring-up.md says when.

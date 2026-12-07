@@ -215,7 +215,7 @@ with `IN+` at IIB − IIO; it is not the worst case. From 6.589 V an end-of-life
 6.03 mA sum, which carries the divider's own +95 µA): **the cue is above the 6.516 V accepted
 on 2026-12-06, the 10 mA holdover 0.14 s short of the 11.4 s accepted then**, all of it from the
 dropout correction (12.57 s with the old 117 mV). The 11.26 s pairs the 0–70 °C cue with the 25 °C *typical* dropout. SNVS764R Fig. 6-11 adds about 10 % to the dropout by 70 °C, roughly −0.3 s (10.95 s, derived), and the bound below covers that. IIB max is read as a bound on each pin; read as a bound on the pair's average, the cue would be about 10 mV lower, 6.578 V. The owner accepted 11.26 s on 2026-12-07, to be checked on unit 1. The worst-case dropout is not covered: the
-100 mA maxima bound it up to 250 mV higher at 25 °C, which would leave 7.3 s.
+100 mA maxima bound it up to 250 mV higher at 25 °C, which would leave 7.3 s (superseded: 8.73 s (25 °C) / ≥ 5.33 s (0–70 °C), Task 7).
 
 | Swap from the worst-case cue, behavioural bench, ngspice (simulated) | Result |
 |---|---|
@@ -224,7 +224,7 @@ dropout correction (12.57 s with the old 117 mV). The 11.26 s pairs the 0–70 �
 | 15 s absence from the nominal **6.980 V**, same bank | `+5V5` 5.5294–5.5321 V (2.73 mV ptp), `+3V0REF` 432 µV ptp, `VBAT` 5.858 V lowest, marker held throughout |
 
 The bench's `+5V5` is the nominal unit's 5.533 V, not the budget's worst-case 5.609 V, which is
-why it holds longer than the 11.26 s derived.
+why it holds longer than the 11.26 s derived (11.63 s from 6.612 V).
 
 **How it runs.** `hardware/spice/real/benches.py` takes the bench `run.py` generates for the same
 scenario and swaps named parts for the makers' models: ADI's LTC4412 and LTC1966 (LTspice only;

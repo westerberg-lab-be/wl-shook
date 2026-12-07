@@ -164,7 +164,8 @@ runs give the same bytes; `tests/test_export_fab.py` holds every file current wi
 | `sources/` | the stack-up record (§3) and the parts evidence of 2026-12-07. Not uploaded |
 
 The first-article print sheet (`../first-article/shook-print-1to1-top.pdf`) is the top copper,
-paste, courtyards and fab layer at 1:1, centred on A3. Print it at 100 % and measure the
+paste, courtyards and fab layer at 1:1, centred on A3. Print it at 100 % on A3 landscape (or
+centre the page), and measure the
 outline: it must read 96 × 66 mm (`tests/test_print_sheet.py` reads it back at 96.000 ×
 66.000 from the PDF).
 
@@ -325,8 +326,9 @@ cathode bracket is on the silk, only its reference is not.
   smaller than 50mmx100mm, or when your PCB is of any shapes". 96 × 66 mm is above 50 mm on
   both sides but under 100 mm on one, so the FAQ does not settle it: **ask**.
 - **Rails.** Assembly FAQ Q14: "If the clearance between the board's edge and copper features
-  is less than 3.5mm (138mil), Break-away rails (Break-away tabs) must be added at the two
-  longer paralleled edges of the boards" (read 2026-12-07). Derived from the board, taken to
+  is less than 3.5mm (138mil), or your boards need to be panelized for some reason, Break-away
+  rails (Break-away tabs) must be added at the two longer paralleled edges of the boards to
+  ensure that the boards can be assembled by the machine" (read 2026-12-07). Derived from the board, taken to
   the `Edge.Cuts` line itself: the nearest copper features are the `AGND` planes at
   **0.5005 mm**; the nearest pads are at **0.755 mm** (D8–D10, the gauge LEDs), and courtyards
   come to **0.455 mm** (D8–D10, J1). So
