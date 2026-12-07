@@ -64,14 +64,14 @@ current-capacity figure sourced from a fab or from IPC-2221.
 
 | | |
 |---|---|
-| Track segments | 2174 |
+| Track segments | 2167 |
 | Total track length | 4119 mm |
 | Vias | 507 |
 | Zones | 2 |
 | &nbsp;&nbsp;on `B.Cu` | 1961 mm (48%) |
 | &nbsp;&nbsp;on `F.Cu` | 2158 mm (52%) |
 | &nbsp;&nbsp;at 0.2 mm | 3244 mm |
-| &nbsp;&nbsp;at 0.4 mm | 874 mm |
+| &nbsp;&nbsp;at 0.4 mm | 875 mm |
 
 **The by-layer rows can only ever be `F.Cu` and `B.Cu`, and that is correct.** `In1.Cu`
 and `In2.Cu` are **poured, not routed** — solid ground planes the router never searches

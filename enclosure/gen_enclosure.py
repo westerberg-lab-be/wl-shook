@@ -403,6 +403,9 @@ PART_HEIGHTS_MM = {
     "Capacitor_SMD:C_0603_1608Metric": (0.8, _STOCK),
     "Inductor_SMD:L_0603_1608Metric": (0.8, _STOCK),
     "Resistor_SMD:R_0603_1608Metric": (0.45, _STOCK),
+    # fab-prep Task 5 fix round 1: R56 (the rail-failure divider's low leg) moved to 0805.
+    "Resistor_SMD:R_0805_2012Metric": (
+        0.45, "KiCad 10.0.5 stock 3D model, bounding-box top (import_step, 2026-12-07)"),
     "MountingHole:MountingHole_2.2mm_M2": (0.0, "a drilled hole, no body"),
     "TestPoint:TestPoint_Pad_D2.5mm": (0.0, "a bare SMD pad, no body"),
     "TestPoint:TestPoint_THTPad_1.5x1.5mm_Drill0.7mm": (0.0, "a bare THT pad, no body"),

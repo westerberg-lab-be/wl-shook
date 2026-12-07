@@ -1277,6 +1277,13 @@ def _place_swap_marker(sch, refs, x: float, y: float):
 # ---------------------------------------------------------------------------
 X_U_UV, Y_UV = GRID(1100), GRID(360)
 FOOTPRINT_SOT23_5 = B.PARTS["rail_fail_comparator"].footprint
+#: The divider's low leg (VBAT_UV -> AGND, RAIL_FAIL_R_LO) is 0805, not 0603. Owner decision
+#: 2026-12-07 (fab-prep Task 5 fix round 1): no 1.05M 0.1 % 25 ppm/C resistor is stocked or
+#: catalogued in 0603 at DigiKey, Newark or Farnell (read 2026-12-07), while the 0805 grade
+#: exists (YAGEO RT0805BRD071M05L, KOA RN73R2ATTD1054B25, Stackpole RNCF0805BTE1M05; see
+#: hardware/shook/fab/parts-map.csv and its evidence file). Value, tolerance and TCR are
+#: unchanged; only the land pattern grows. The high leg (909k) stays 0603, where it is stocked.
+FOOTPRINT_R_RAIL_LO = "Resistor_SMD:R_0805_2012Metric"
 
 
 def _place_rail_fail(sch, refs):
@@ -1305,7 +1312,7 @@ def _place_rail_fail(sch, refs):
     r_hi = two_pin(sch, "Device", "R", "R", _ohms(B.RAIL_FAIL_R_HI), X_U_UV - SAT_DX, Y_UV - SAT_DY,
                    "VBAT", "VBAT_UV", footprint=FOOTPRINT_R, extra_props=tol)
     r_lo = two_pin(sch, "Device", "R", "R", _ohms(B.RAIL_FAIL_R_LO), X_U_UV - SAT_DX, Y_UV,
-                   "VBAT_UV", "AGND", footprint=FOOTPRINT_R, extra_props=tol)
+                   "VBAT_UV", "AGND", footprint=FOOTPRINT_R_RAIL_LO, extra_props=tol)
     c_byp = two_pin(sch, "Device", "C", "C", "0.1uF", X_U_UV + SAT_DX, Y_UV, "+5V5", "AGND",
                     footprint=FOOTPRINT_C_SMALL)
     refs["u_rail_fail"] = u
