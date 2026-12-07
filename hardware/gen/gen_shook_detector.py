@@ -752,9 +752,14 @@ def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprin
 # task-9-report.md, and in hardware/shook/design-review.md rather than asserted as an
 # equally-sourced fact: if this needs a different (or explicitly stated) percentage, it is
 # a one-line change, isolated to this dict.
+#
+# Fab-prep Task 7 final review (2026-12-07): the Dielectric text now names the fitted part, as
+# HOLD_C_PROPS (the swap marker's hold capacitor) already does. Since fab-prep Task 5b the
+# averaging capacitors are TDK B32529D0225J000 (PET, 5 %, FOOTPRINT_C_AVE; parts-map.csv), not
+# a WIMA MKS2-class part. The dict is still attached by function: _place_rms_axis()'s c_ave.
 FILM_DIELECTRIC = {
-    "Dielectric": "Film (WIMA MKS2-class polyester/PP or equivalent, 5% -- see Task 9 "
-    "note on this dict) -- NOT ceramic, see sheet note AVERAGING CAPACITOR BANK",
+    "Dielectric": "Film (PET, TDK B32529) -- NOT ceramic, see sheet note AVERAGING "
+    "CAPACITOR BANK",
     "Tolerance": "5%",
 }
 
