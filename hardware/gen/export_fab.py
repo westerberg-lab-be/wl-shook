@@ -16,8 +16,14 @@
 #   3. Gerber and drill settings are PCBWay's KiCad 9.0 guide's, not JLCPCB's KiCad 8 guide's
 #      (the docstring lists them and every difference). Kept from wl-sync on purpose: the
 #      no-refill rule and the fixed stamps.
-#   4. check_place_origin(): PCBWay's guide plots from the drill/place origin but drills from
-#      the absolute one; the exporter refuses a board on which the two differ.
+#   4. The drill/place origin (fab-prep Task 6 fix round 1, controller ruling): the board sets
+#      it at its lower-left corner (gen_shook_pcb.py), PCBWay's centroid frame, and every file
+#      is plotted from it -- the drill file too (`--drill-origin plot`, where PCBWay's
+#      screenshot shows Absolute), or it would not line up. check_place_origin() refuses a
+#      board whose origin is anywhere else.
+#   8. assembly(): a top assembly drawing, shook-assembly-top.pdf (Edge.Cuts, F.Fab, F.SilkS),
+#      for the designators the silkscreen hides (fab-prep Task 6 fix round 1); a bottom one
+#      only if a part sits on the back. Its one write-time stamp is fixed like the others.
 #   5. read_map(): the placement class `pcbway` stands where wl-sync's `jlc` stands (the parts
 #      map's own class, fab-prep Task 5); `jlc` is refused. A PENDING marker in MPN or Status
 #      is refused.
@@ -40,6 +46,9 @@ default:
                                  silkscreens, both masks, Edge.Cuts; and the job file
     gerber/shook.drl             Excellon, plated and unplated holes in one file
     shook-gerber.zip             gerber/ zipped, for PCBWay's upload
+    shook-assembly-top.pdf       the top assembly drawing: outline, F.Fab with every part's
+                                 reference, F.SilkS (and shook-assembly-bottom.pdf, only if a
+                                 part sits on the back: none does)
     shook-pos.csv                KiCad's position file, every placed footprint (mm)
     shook-bom-pcbway.csv         PCBWay's turnkey BOM: Line#, Qty, Designator, MPN,
                                  Manufacturer, Description, Package, Type (SMD/THT),
@@ -58,8 +67,8 @@ Its settings are in its screenshots only:
     coordinate format 4.6, mm; extended X2 off; netlist attributes on; aperture macros on.
   - Drill: Excellon; mirror Y off; minimal header off; "PTH and NPTH in single file" on (the
     box the screenshot outlines in red); alternate drill mode for oval holes off (the board
-    has no oval hole, so this changes nothing); origin absolute; millimetres; decimal zeros;
-    map off.
+    has no oval hole, so this changes nothing); millimetres; decimal zeros; map off. The
+    screenshot's origin is Absolute; here it is the drill/place origin, as below.
   - Placement: CSV, millimetres, every footprint (neither "only SMD" nor "exclude through
     hole"), drill/place file origin on. The guide writes front and back to two files; this
     board places nothing on the back, and the position file here is one file of both sides,
@@ -73,9 +82,26 @@ One departure from PCBWay's guide, on purpose and kept from wl-sync: the guide t
 zone fills before plotting". The board's fills are the routing driver's; a refill rewrites them,
 so this never refills and plots the fills as committed.
 
-And one check PCBWay's settings call for: the Gerbers and the position file are plotted from
-the drill/place origin and the drill file from the absolute origin, which agree only while the
-board's aux origin is the absolute one. check_place_origin() refuses a board where it is not.
+The origin. PCBWay puts the centroid's origin at the board's lower-left corner: "The board's
+origin is defined as the (0, 0) value" and "Even the reverse side of the board uses the lower
+left corner as the origin's reference point" (help center, "How to create a Centroid File
+...", last updated 26/02/2024), and for KiCad, "place the origin at the bottom left corner of
+the PCB board frame" (help center, "Generate Position File Centroid File in Kicad", last updated
+16/07/2024); both read 2026-12-07. The board's drill/place origin is set there by its generator
+(gen_shook_pcb.py, fab-prep Task 6 fix round 1), and the Gerbers, the position file and -- unlike
+the guide's screenshot, which drills from Absolute -- the drill file are all plotted from it, so
+every file shares one frame: x to the right and y up from the lower-left corner, the board
+spanning (0, 0) to (96, 66). check_place_origin() refuses a board whose origin is not the lower-
+left corner of its Edge.Cuts outline.
+
+The assembly drawing. PCBWay: "designators in pick&place file should match the designators in
+silkscreen layer or assembly drawing file" ("The Necessary Files & Info for Assembly Orders",
+pcbway.com/smt_ordering_guide.html, read 2026-12-07). The silkscreen hides the references it has
+no clear place for, so shook-assembly-top.pdf (kicad-cli pcb export pdf: Edge.Cuts, F.Fab and
+F.SilkS, black and white, no property pop-ups) names every part from its F.Fab reference text. A
+bottom drawing is written only when a part sits on the back. The PDF's one write-time stamp,
+/CreationDate, is a fixed-width string in KiCad's PDF and is rewritten to STAMP's date at the same
+width, so the cross-reference offsets stay valid and the bytes repeat.
 
 The parts come from hardware/shook/fab/parts-map.csv (fab-prep Task 5), the hand-kept map from
 each part (Value and Footprint, each an fnmatch pattern, first row that matches) to its maker
@@ -140,17 +166,21 @@ LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu", "F.Paste", "B.Paste", "F.Silkscree
 # what kicad-cli names each layer's file, with KiCad's own extension (PCBWay: Protel off)
 GERBERS = {layer: layer.replace(".", "_") + ".gbr" for layer in LAYERS}
 DRILL_FILES = [f"{NAME}.drl"]    # PTH and NPTH in one file, as PCBWay's guide asks
+ASSEMBLY_LAYERS = ["Edge.Cuts", "F.Fab", "F.SilkS"]
 STAMP = "2000-01-01T00:00:00"    # what every write-time stamp is rewritten to
 NO_MPN = "NO MPN"                # the parts map's marker for a part no source could fill
 
 GERBER_FILES = [f"{NAME}-{g}" for g in GERBERS.values()] + [f"{NAME}-job.gbrjob"]
 TOP_FILES = [f"{NAME}-gerber.zip", f"{NAME}-pos.csv", f"{NAME}-bom-pcbway.csv",
-             f"{NAME}-cpl-pcbway.csv"]
+             f"{NAME}-cpl-pcbway.csv", f"{NAME}-assembly-top.pdf"]
+BOTTOM_DRAWING = f"{NAME}-assembly-bottom.pdf"
 
 
-def expected_files() -> list[str]:
-    """Every file this writes, relative to the output directory."""
-    return sorted([f"gerber/{f}" for f in GERBER_FILES + DRILL_FILES] + TOP_FILES)
+def expected_files(back: bool = False) -> list[str]:
+    """Every file this writes, relative to the output directory; `back` when a part sits on
+    the back, which adds the bottom assembly drawing."""
+    return sorted([f"gerber/{f}" for f in GERBER_FILES + DRILL_FILES] + TOP_FILES
+                  + ([BOTTOM_DRAWING] if back else []))
 
 
 class FabError(Exception):
@@ -173,6 +203,10 @@ _STAMPS = [
     (re.compile(r"(; DRILL file .* date )\S+"), r"\g<1>" + STAMP),
     (re.compile(r'("CreationDate":\s*")[^"]*(")'), r"\g<1>" + STAMP + r"\g<2>"),
 ]
+# KiCad's PDF: "/CreationDate (D:2026:12:07:18:00:32)", fixed width, so the same-width rewrite
+# leaves every cross-reference offset where it was.
+_PDF_STAMP = re.compile(rb"(/CreationDate \(D:)\d{4}:\d\d:\d\d:\d\d:\d\d:\d\d(\))")
+PDF_STAMP = STAMP.replace("-", ":").replace("T", ":").encode()
 
 
 def fix_stamps(path: Path) -> None:
@@ -180,6 +214,14 @@ def fix_stamps(path: Path) -> None:
     for pat, rep in _STAMPS:
         text = pat.sub(rep, text)
     path.write_text(text)
+
+
+def fix_pdf_stamp(path: Path) -> None:
+    data = path.read_bytes()
+    fixed, n = _PDF_STAMP.subn(rb"\g<1>" + PDF_STAMP + rb"\g<2>", data)
+    if n != 1 or len(fixed) != len(data):
+        raise FabError(f"{path.name}: expected one fixed-width /CreationDate, found {n}")
+    path.write_bytes(fixed)
 
 
 # ---- the place origin ------------------------------------------------------------------
@@ -190,13 +232,31 @@ def place_origin(board_text: str) -> tuple[float, float]:
     return (float(m.group(1)), float(m.group(2))) if m else (0.0, 0.0)
 
 
+def lower_left(board_text: str) -> tuple[float, float]:
+    """The lower-left corner of the Edge.Cuts outline, in board coordinates (y down): the
+    smallest x and the largest y of every board-level Edge.Cuts graphic's points."""
+    pts = []
+    for body in re.findall(r"^\t\(gr_\w+(.*?)^\t\)", board_text, re.M | re.S):
+        if '(layer "Edge.Cuts")' in body:
+            pts += [(float(x), float(y)) for x, y in
+                    re.findall(r"\((?:start|end|xy|mid|center) (\S+) (\S+?)\)", body)]
+    if not pts:
+        raise FabError("the board has no Edge.Cuts outline")
+    return (min(p[0] for p in pts), max(p[1] for p in pts))
+
+
 def check_place_origin(board_text: str) -> None:
-    """PCBWay's settings plot the Gerbers and the position file from the drill/place origin and
-    the drill file from the absolute origin; refuse a board on which the two would differ."""
-    o = place_origin(board_text)
-    if o != (0.0, 0.0):
-        raise FabError(f"the board's drill/place origin is {o}, not the absolute origin: the "
-                       "drill file would not line up with the Gerbers")
+    """Every file is plotted from the drill/place origin, which must be the outline's lower-left
+    corner: PCBWay's centroid frame (see the module docstring)."""
+    o, want = place_origin(board_text), lower_left(board_text)
+    if o != want:
+        raise FabError(f"the board's drill/place origin is {o}, not the outline's lower-left "
+                       f"corner {want}: PCBWay's centroid frame starts there")
+
+
+def has_back_parts(board_text: str) -> bool:
+    """True when any footprint sits on the back."""
+    return bool(re.search(r'^\t\(footprint "[^"]*"\n\t\t\(layer "B\.Cu"\)', board_text, re.M))
 
 
 # ---- the steps -------------------------------------------------------------------------
@@ -212,7 +272,7 @@ def gerbers(board: Path, out: Path) -> None:
 
 def drills(board: Path, out: Path) -> None:
     kicad_cli("pcb", "export", "drill", "--output", str(out) + "/", "--format", "excellon",
-              "--drill-origin", "absolute", "--excellon-zeros-format", "decimal",
+              "--drill-origin", "plot", "--excellon-zeros-format", "decimal",
               "--excellon-oval-format", "route", "--excellon-units", "mm", str(board))
     for f in DRILL_FILES:
         if not (out / f).exists():
@@ -228,6 +288,22 @@ def zip_gerbers(gdir: Path, dest: Path) -> None:
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
             z.writestr(info, (gdir / f).read_bytes())
+
+
+def assembly(board: Path, out: Path, back: bool) -> None:
+    """The assembly drawings (see the module docstring): the top always, the bottom only when a
+    part sits on the back (mirrored, so it reads as seen from the back)."""
+    sides = [("F", f"{NAME}-assembly-top.pdf", [])]
+    if back:
+        sides.append(("B", BOTTOM_DRAWING, ["--mirror"]))
+    for side, name, extra in sides:
+        layers = [layer if layer == "Edge.Cuts" else side + layer[1:] for layer in ASSEMBLY_LAYERS]
+        kicad_cli("pcb", "export", "pdf", "--mode-single", "--output", str(out / name),
+                  "--layers", ",".join(layers), "--black-and-white", "--no-property-popups",
+                  *extra, str(board))
+        if not (out / name).exists():
+            raise FabError(f"kicad-cli wrote no {name}")
+        fix_pdf_stamp(out / name)
 
 
 def positions(board: Path, dest: Path) -> list[dict]:
@@ -403,6 +479,10 @@ def export(board: Path = BOARD, sch: Path = SCHEMATIC, out: Path = OUT,
     if extra:
         raise FabError(f"unexpected files from kicad-cli: {extra}")
     zip_gerbers(gdir, out / f"{NAME}-gerber.zip")
+    back = has_back_parts(board_text)
+    for stale in (out / f"{NAME}-assembly-top.pdf", out / BOTTOM_DRAWING):
+        stale.unlink(missing_ok=True)
+    assembly(board, out, back)
     pos = positions(board, out / f"{NAME}-pos.csv")
     parts, pmap = schematic_parts(sch), read_map(parts_map)
     return pcbway(parts, pmap, pos, footprint_types(board_text), out)
@@ -420,7 +500,7 @@ def main(argv: list[str] | None = None) -> int:
     except FabError as e:
         print(f"FAILED: {e}")
         return 1
-    print(f"wrote {len(expected_files())} files into {a.out}: PCBWay {s['pcbway_lines']} "
+    print(f"wrote {len(expected_files(has_back_parts(a.board.read_text())))} files into {a.out}: PCBWay {s['pcbway_lines']} "
           f"lines, {s['pcbway_parts']} parts ({s['pcbway_smd']} SMD on the centroid); "
           f"NO MPN: {len(s['pcbway_no_mpn'])} ({','.join(s['pcbway_no_mpn']) or 'none'}); "
           f"off the turnkey order: {','.join(s['pcbway_off']) or 'none'}")
