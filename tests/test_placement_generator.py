@@ -517,3 +517,31 @@ def test_a_label_goes_round_a_pad_and_is_hidden_when_boxed_in():
     geo = sl.Geometry({"R1": a, "W": part("W", (6.0, 6.0, 16.0, 15.0))}, walls, [], [], [],
                       (0.0, 0.0, 30.0, 30.0))
     assert sl.place_labels(geo, 0.8, 0.15, order=["R1"])["R1"] is None
+
+
+def test_fab_references_are_raised_to_the_drawings_minimum():
+    """fab-prep Task 6 fix round 2: every `${REFERENCE}` on a Fab layer smaller than
+    FAB_REF_MIN_MM is raised to it, stroke in proportion; larger ones, silk and other text are
+    left alone, and a second pass changes nothing; pcbnew's layout and the generator's own are
+    both read. Then the committed board: no Fab reference below the minimum."""
+    def ref(layer, size, thickness, value="${REFERENCE}"):
+        return (f'\t\t(fp_text user "{value}"\n\t\t\t(at 0 0 0)\n\t\t\t(layer "{layer}")\n'
+                f'\t\t\t(effects\n\t\t\t\t(font\n\t\t\t\t\t(size {size} {size})\n'
+                f'\t\t\t\t\t(thickness {thickness})\n\t\t\t\t)\n\t\t\t)\n\t\t)\n')
+    text = ('\t(footprint "L:R"\n' + ref("F.Fab", 0.4, 0.06) + ref("F.Fab", 1, 0.15)
+            + ref("F.SilkS", 0.4, 0.06) + ref("F.Fab", 0.4, 0.06, "${VALUE}") + "\t)\n")
+    got = gen.enlarge_fab_references(text, gen.FAB_REF_MIN_MM)
+    assert gen.FAB_REF_MIN_MM == 0.5
+    assert got == text.replace("(size 0.4 0.4)\n\t\t\t\t\t(thickness 0.06)",
+                               "(size 0.5 0.5)\n\t\t\t\t\t(thickness 0.075)", 1)
+    assert gen.enlarge_fab_references(got, gen.FAB_REF_MIN_MM) == got
+    # the generator's own layout, before pcbnew re-saves the board: read the same way
+    flat = ('(footprint "L:R" (fp_text user "${REFERENCE}" (at 0 0 0) (layer "F.Fab") '
+            '(effects (font (size 0.4 0.4) (thickness 0.06)))) (layer "F.Cu"))')
+    assert gen.enlarge_fab_references(flat, gen.FAB_REF_MIN_MM) == flat.replace(
+        "(size 0.4 0.4) (thickness 0.06)", "(size 0.5 0.5) (thickness 0.075)")
+    board = (REPO_ROOT / "hardware" / "shook" / "shook.kicad_pcb").read_text()
+    sizes = [float(s) for s in re.findall(
+        r'\(fp_text user "\$\{REFERENCE\}"\n\t+\(at [^)]*\)\n\t+\(layer "F\.Fab"\)\n'
+        r'(?:\t+[^\n]*\n){1,3}?\t+\(size (\S+) ', board)]
+    assert sizes and min(sizes) >= gen.FAB_REF_MIN_MM

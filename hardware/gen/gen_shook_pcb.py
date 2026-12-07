@@ -161,6 +161,47 @@ def set_place_origin(board_text: str, xy: tuple[float, float]) -> str:
     assert board_text.count(anchor) == 1 and "aux_axis_origin" not in board_text
     return board_text.replace(anchor, f"{anchor}\t\t(aux_axis_origin {xy[0]:g} {xy[1]:g})\n")
 
+
+#: The smallest `${REFERENCE}` text on a Fab layer, mm. fab-prep Task 6 fix round 2 (controller
+#: ruling, 2026-12-07): the top assembly drawing (export_fab.py) is autoscaled onto the board's A3
+#: paper and must print every reference at least 1.5 mm tall. KiCad 10.0.5's autoscale puts this
+#: 96 mm outline at 3.4944x (read from the plotted PDF), so the stock 0.4 mm F.Fab reference of
+#: the 0603/0805 library footprints prints 1.40 mm; 0.5 mm prints 1.75 mm and still fits inside
+#: an 0603 body's 1.6 mm F.Fab outline. Fab layers only: copper, silk and the placement are
+#: untouched.
+FAB_REF_MIN_MM = 0.5
+
+
+def enlarge_fab_references(board_text: str, size: float) -> str:
+    """The board text with every footprint's `${REFERENCE}` text on F.Fab or B.Fab that is
+    smaller than `size` raised to it, its stroke scaled in proportion (the stock 0.15 ratio).
+    The library footprints are copied into the board unchanged by kicad_pcb.py (vendored), so the
+    text is raised here, as set_place_origin() adds its line. Each text is read to its closing
+    parenthesis, whatever the layout: the generator writes one and pcbnew (fill_zones.py)
+    saves another."""
+    token = re.compile(r'"(?:[^"\\]|\\.)*"|[()]')
+    num = r"(-?\d+(?:\.\d+)?)"
+    font = re.compile(rf"\(size\s+{num}\s+{num}\)(\s+)\(thickness\s+{num}\)")
+    out, i = [], 0
+    for m in re.finditer(r'\(fp_text\s+user\s+"\$\{REFERENCE\}"', board_text):
+        if m.start() < i:
+            continue
+        depth = 0
+        for tok in token.finditer(board_text, m.start()):
+            depth += {"(": 1, ")": -1}.get(tok.group(0), 0)
+            if depth == 0:
+                break
+        end = tok.end()
+        text = board_text[m.start():end]
+        f = font.search(text)
+        if re.search(r'\(layer\s+"[FB]\.Fab"\)', text) and f and float(f.group(1)) < size:
+            h, w, t = float(f.group(1)), float(f.group(2)), float(f.group(4))
+            text = (text[:f.start()] + f"(size {size:g} {w * size / h:g}){f.group(3)}"
+                    f"(thickness {round(t * size / h, 4):g})" + text[f.end():])
+        out.append(board_text[i:m.start()] + text)
+        i = end
+    return "".join(out) + board_text[i:]
+
 # ===========================================================================
 # The stack-up (fab-prep Task 2, 2026-12-06). The owner's decisions (fab-prep design,
 # docs/superpowers/specs/2026-12-06-wl-shook-fab-prep-design.md): JLCPCB and PCBWay quoted,
@@ -2015,7 +2056,8 @@ def main() -> int:
     for line, tx, ty in caption_lines():
         b2.silk_text(line, tx, ty, size=CAPTION_SIZE, layer="B.SilkS", justify="left top")
 
-    board_text = set_place_origin(b2.render(), PLACE_ORIGIN_MM)
+    board_text = enlarge_fab_references(set_place_origin(b2.render(), PLACE_ORIGIN_MM),
+                                        FAB_REF_MIN_MM)
 
     OUT.mkdir(parents=True, exist_ok=True)
     PCB_PATH.write_text(board_text)
