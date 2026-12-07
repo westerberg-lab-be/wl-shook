@@ -212,6 +212,61 @@ X_TP1, Y_TP1 = GRID(40), GRID(165)               # ACC_TEMP test point
 # same already-crowded, off-page zone, confirmed by rendering). They sit in their own row
 # below the sensor instead, clear of every pin label.
 X_SENSOR_C0, Y_SENSOR_C = GRID(40), GRID(70)
+# Figure 58's added capacitors (fab-prep Task 8c): each 1 uF one row below its own pin's
+# 0.1 uF, and VDDIO's pair in a third row under the V1P8 columns -- the free space between the
+# capacitor row and JP1 (Y_JP1), clear of JP1's own column.
+Y_SENSOR_C_BULK = Y_SENSOR_C + SAT_DY
+Y_SENSOR_C_VDDIO = Y_SENSOR_C + 2 * SAT_DY
+
+# ---------------------------------------------------------------------------
+# FIGURE 58'S CAPACITORS (fab-prep Task 8c; owner decision 2026-12-07, "do what ever makes the
+# best board"): ADXL354 data sheet Rev. B, p. 22, Figure 58 "ADXL354 Application Circuit"
+# (read 2026-12-06 from a local copy not kept in the repo; the drawing rendered and checked)
+# draws 0.1 uF in parallel with 1 uF from each of VSUPPLY, V1P8ANA, V1P8DIG and VDDIO to ground.
+# This sheet had one 0.1 uF per supply NET -- nothing at VDDIO, which shares +3V0REF with
+# VSUPPLY -- and no 1 uF anywhere. Added: a 1 uF at each of the four pins and a 0.1 uF at VDDIO.
+# ---------------------------------------------------------------------------
+
+#: The five references, minted AFTER the BOM lock and above every sheet's own numbering
+#: (C47, indicators, was the board's highest). Numbered in this sheet's order, they would have
+#: taken C26-C30 and pushed every capacitor on the detector and indicators sheets up by five --
+#: about twenty renamed parts for a change that adds five. So they are named here, and the two
+#: sheets that seed their numbering off this one (gen_shook_detector.py, gen_shook_indicators.py)
+#: read find_max_refs_before_task_8c(), which leaves these five out. build() asserts no sibling
+#: sheet uses them; gen_shook_pcb.py's main() asserts no reference is placed twice.
+#:   C48  VSUPPLY  1 uF     C49  V1P8DIG  1 uF     C50  V1P8ANA  1 uF
+#:   C51  VDDIO    0.1 uF   C52  VDDIO    1 uF
+FIGURE_58_ADDED_REFS = ("C48", "C49", "C50", "C51", "C52")
+
+#: The four 1 uF capacitors' rating, chosen on DC bias at the rail they sit on (1.8 V on the
+#: internal LDO outputs, 3.0 V on +3V0REF) and on height under the lid's clamp pillar. Samsung
+#: Electro-Mechanics product pages, product.samsungsem.com/mlcc/<part>.do, read 2026-12-07 --
+#: specification table and the page's own DC-bias curve (typical, 25 C, 1 kHz), interpolated:
+#:   CL10B105KA8NNN  1.0 uF +/-10 % 25 V X7R 0603, 0.80 +/- 0.10 mm   -1.8 % @ 1.8 V  -7.1 % @ 3.0 V
+#:   CL10A105KA8NNN  the same in X5R                                  -8.8 %          -23.2 %
+#:   CL05A105KA5NQN  1.0 uF 25 V X5R 0402                             -9.8 %          -23.6 %
+#: X7R 0603 keeps 0.93 uF at 3.0 V where either X5R keeps about 0.77 uF, and X7R holds over the
+#: wider temperature range (-55..+125 C, against X5R's +85 C). The 0402 would sit closer (its
+#: courtyard is 0.54 mm shorter) and buys nothing back for the derating. Height: 0.90 mm at
+#: most, under the 2.25 mm the clamp pillar's fat stage allows (gen_shook_pcb.py,
+#: sensor_band_conflicts()). 25 V is the rating whose curve was read; a lower-voltage X7R
+#: substitute must show the same derating at 3.0 V. The MPN is pinned because the BOM groups on
+#: Value, Footprint and MPN: without one these four would merge with C10/C15's MPN-less 1 uF
+#: 0603 row and lend it this rating. Murata's pages were under maintenance on 2026-12-07 and TDK's
+#: refused the fetch, so Samsung's is the one curve read.
+SENSOR_BULK_C = {
+    "Tolerance": "10%", "Voltage": "25V", "Dielectric": "X7R",
+    "MPN": "CL10B105KA8NNNC", "Manufacturer": "Samsung Electro-Mechanics",
+}
+
+
+def find_max_refs_before_task_8c(sch_text: str) -> dict[str, int]:
+    """find_max_refs() of frontend.kicad_sch with FIGURE_58_ADDED_REFS left out: what the
+    sibling sheets generated after this one seed their reference counters from, so the five
+    post-lock references move nothing (see FIGURE_58_ADDED_REFS)."""
+    for ref in FIGURE_58_ADDED_REFS:
+        sch_text = sch_text.replace(f'(property "Reference" "{ref}"', '(property "Reference" "_"')
+    return find_max_refs(sch_text)
 
 X_VBIAS, Y_VBIAS = GRID(140), GRID(35)           # bias divider + opamp unit 4 (buffer)
 X_OPAMP_PWR, Y_OPAMP_PWR = GRID(140), GRID(130)  # opamp unit 5 (V+/V-) + its own bypass cap
@@ -239,7 +294,8 @@ X_NOTE, Y_NOTE0 = GRID(420), GRID(20)
 NOTE_DY = GRID(3.81)
 
 
-def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint="", extra_props=None):
+def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint="", extra_props=None,
+            ref=None):
     """Place a 2-pin part between two labeled nets -- local copy of the same helper
     gen_shook_power.py/gen_breakout_power.py each carry (kicad_sch.py is this project's
     shared machinery, not something to import a helper out of).
@@ -252,10 +308,17 @@ def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprin
     `extra_props["Tolerance"]` overrides this (no call site on this sheet does). Film
     capacitor tolerance (5%) is carried separately, via FILM_DIELECTRIC below, since
     it applies to Device:C, not Device:R.
+
+    `ref`, when given, is used as-is instead of the next counter value: only for
+    FIGURE_58_ADDED_REFS (fab-prep Task 8c), the parts added after the BOM lock.
     """
     if libname == "Device" and symname == "R":
         extra_props = {"Tolerance": "1%", **(extra_props or {})}
-    ref = sch.next_ref(ref_prefix)
+    if ref is None:
+        ref = sch.next_ref(ref_prefix)
+    else:
+        assert ref in FIGURE_58_ADDED_REFS, f"{ref}: an explicit reference must be a post-lock one"
+        assert ref not in sch.footprints, f"{ref} is already placed on this sheet"
     pins = sch.place(libname, symname, ref, value, x, y, footprint=footprint, extra_props=extra_props)
     x1, y1 = pin_pos(x, y, pins["1"])
     sch.label(net1, x1, y1)
@@ -281,11 +344,15 @@ def _place_sensor(sch, refs):
 
     V1P8DIG/V1P8ANA are the part's own internal-LDO outputs (etype power_out -- Task 3's own
     reasoned choice for this design's mode, since VSUPPLY is tied to +3V0REF here, not to
-    VSS, so the internal LDOs are active). Standard MEMS-accelerometer practice decouples
-    each with its own local bypass cap even though nothing downstream uses either rail;
-    0.1uF ceramic is used here as a well-established generic default, NOT a value read off
-    ADI's own application circuit this session -- flagged in task-5-report.md rather than
-    presented as sourced.
+    VSS, so the internal LDOs are active). The data sheet's pin table (Rev. B, p. 10, Table 8,
+    pins 8 and 10): "This pin requires a decoupling capacitor." Task 5 placed one 0.1 uF per
+    supply net here as a generic default; fab-prep Task 8c (2026-12-07) read Figure 58 (p. 22)
+    -- 0.1 uF in parallel with 1 uF at each of VSUPPLY, V1P8ANA, V1P8DIG and VDDIO -- and
+    _place_figure_58_capacitors() adds the rest. The three 0.1 uF below keep their references.
+
+    refs["sensor_c_pin"] records which supply pin each of the sensor's capacitors serves, by
+    data-sheet pin name: the board generator places each beside that pin. It cannot be read
+    off the netlist alone, because VSUPPLY and VDDIO are the same net.
     """
     u_ref = sch.next_ref("U")
     u_pins = sch.place(
@@ -313,6 +380,38 @@ def _place_sensor(sch, refs):
     c_1v8d = two_pin(sch, "Device", "C", "C", "0.1uF", X_SENSOR_C0 + SAT_DX, Y_SENSOR_C, "ACC_1V8D", "AGND", footprint=FOOTPRINT_C_SMALL)
     c_1v8a = two_pin(sch, "Device", "C", "C", "0.1uF", X_SENSOR_C0 + 2 * SAT_DX, Y_SENSOR_C, "ACC_1V8A", "AGND", footprint=FOOTPRINT_C_SMALL)
     refs["sensor_c"] = [c_vsupply, c_1v8d, c_1v8a]
+    refs["sensor_c_pin"] = {c_vsupply: "VSUPPLY", c_1v8d: "V1P8DIG", c_1v8a: "V1P8ANA"}
+
+
+def _place_figure_58_capacitors(sch, refs):
+    """Figure 58's capacitors this sheet lacked (see FIGURE_58_ADDED_REFS): a 1 uF beside each
+    supply pin's 0.1 uF, and VDDIO's own 0.1 uF and 1 uF. Placed LAST on the sheet, with
+    explicit post-lock references, so no existing designator anywhere moves. Each 1 uF is the
+    SENSOR_BULK_C part; VDDIO's 0.1 uF is the same unrated 0603 as the other three."""
+    bulk = dict(SENSOR_BULK_C)
+    pin_of = refs["sensor_c_pin"]
+    col = {pin: x for x, pin in zip(
+        (X_SENSOR_C0, X_SENSOR_C0 + SAT_DX, X_SENSOR_C0 + 2 * SAT_DX),
+        ("VSUPPLY", "V1P8DIG", "V1P8ANA"))}
+    net = {"VSUPPLY": "+3V0REF", "V1P8DIG": "ACC_1V8D", "V1P8ANA": "ACC_1V8A", "VDDIO": "+3V0REF"}
+    plan = [  # (reference, pin, value, x, y, extra properties)
+        ("C48", "VSUPPLY", "1uF", col["VSUPPLY"], Y_SENSOR_C_BULK, bulk),
+        ("C49", "V1P8DIG", "1uF", col["V1P8DIG"], Y_SENSOR_C_BULK, bulk),
+        ("C50", "V1P8ANA", "1uF", col["V1P8ANA"], Y_SENSOR_C_BULK, bulk),
+        ("C51", "VDDIO", "0.1uF", col["V1P8DIG"], Y_SENSOR_C_VDDIO, None),
+        ("C52", "VDDIO", "1uF", col["V1P8ANA"], Y_SENSOR_C_VDDIO, bulk),
+    ]
+    assert tuple(p[0] for p in plan) == FIGURE_58_ADDED_REFS
+    added = []
+    for ref, pin, value, x, y, props in plan:
+        two_pin(sch, "Device", "C", "C", value, x, y, net[pin], "AGND",
+                footprint=FOOTPRINT_C_SMALL, extra_props=props, ref=ref)
+        pin_of[ref] = pin
+        added.append(ref)
+    refs["sensor_c_fig58"] = added
+    # Figure 58's whole pair at each pin.
+    for pin in ("VSUPPLY", "V1P8ANA", "V1P8DIG", "VDDIO"):
+        assert sorted(sch.values[r] for r, p in pin_of.items() if p == pin) == ["0.1uF", "1uF"], pin
 
 
 def _place_range_jumper(sch, refs):
@@ -584,6 +683,14 @@ def _place_annotations(sch):
         "point along with it, adding a second drift term on top of the one spec",
         "decision 2 already accepts.",
     ]
+    lines_decoupling = [
+        "DECOUPLING (fab-prep Task 8c, owner 2026-12-07): 0.1uF in parallel with 1uF",
+        "from each of VSUPPLY, V1P8ANA, V1P8DIG and VDDIO to ground -- ADXL354 data",
+        "sheet Rev. B, p. 22, Figure 58. The 1uF parts are X7R 25V 0603 (CL10B105KA8NNNC):",
+        "-7.1% at 3.0V on its maker's DC-bias curve, where an X5R loses ~23%. On the",
+        "board each 0.1uF sits nearest its pin. C48-C52 are numbered past every sheet",
+        "so that no existing designator moved.",
+    ]
     lines_temp = [
         "ACC_TEMP (TP1) exists solely so a bench measurement (spec Sec.8.3, Task 14",
         "Step 4) can characterise baseline drift against temperature. The project",
@@ -638,7 +745,7 @@ def _place_annotations(sch):
     ]
     y = Y_NOTE0
     for block in (
-        lines_quote, lines_supply, lines_temp, lines_range, lines_filter,
+        lines_quote, lines_supply, lines_decoupling, lines_temp, lines_range, lines_filter,
         lines_solder, lines_match, lines_vbias,
     ):
         for line in block:
@@ -675,6 +782,14 @@ def build() -> tuple[Sch, dict]:
     _place_axis_filter(sch, refs, "X", 1, opamp_ref, "ACC_X", "HP_X", X_FILT_X, Y_FILT_X)
     _place_axis_filter(sch, refs, "Y", 2, opamp_ref, "ACC_Y", "HP_Y", X_FILT_Y, Y_FILT_Y)
     _place_axis_filter(sch, refs, "Z", 3, opamp_ref, "ACC_Z", "HP_Z", X_FILT_Z, Y_FILT_Z)
+    _place_figure_58_capacitors(sch, refs)  # last: post-lock references (fab-prep Task 8c)
+    # No sibling sheet may already hold a post-lock reference (the indicators sheet, last in the
+    # chain, would mint C48 next if a part were added there).
+    for sib in (POWER_SCH, OUT / "detector.kicad_sch", OUT / "indicators.kicad_sch"):
+        if sib.exists():
+            clash = [r for r in FIGURE_58_ADDED_REFS
+                     if f'(property "Reference" "{r}"' in sib.read_text()]
+            assert not clash, f"{sib.name} already uses {clash}"
 
     _place_annotations(sch)
 

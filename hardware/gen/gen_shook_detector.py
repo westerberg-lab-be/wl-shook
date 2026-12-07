@@ -459,6 +459,7 @@ function instead of a library table.
 """
 from pathlib import Path
 
+from gen_shook_frontend import FIGURE_58_ADDED_REFS, find_max_refs_before_task_8c
 from kicad_sch import (
     Sch,
     find_max_refs,
@@ -1599,7 +1600,11 @@ def build() -> tuple[Sch, dict]:
 
     power_text = POWER_SCH.read_text()
     frontend_text = FRONTEND_SCH.read_text()
-    ref_start = _merge_max_refs(find_max_refs(power_text), find_max_refs(frontend_text))
+    # find_max_refs_before_task_8c(): the frontend's five post-lock references (C48-C52, fab-prep
+    # Task 8c) sit above every sheet's numbering and must not move this sheet's. The one
+    # cross-generator import: what it reads is a fact about the frontend sheet.
+    ref_start = _merge_max_refs(find_max_refs(power_text),
+                                find_max_refs_before_task_8c(frontend_text))
 
     sch = Sch(project="shook", instance_path_prefix=instance_path, ref_start=ref_start)
     refs: dict = {}
@@ -1632,6 +1637,8 @@ def build() -> tuple[Sch, dict]:
     # nothing-drives-it contract net. The swap marker's own nets: PACK_ABSENT and SWAP are
     # TLV7032 outputs; PACK_REF, HOLD_TH, HOLD, MARK_V and BUF_IN are resistor/switch
     # (passive) nodes feeding inputs, which ERC accepts as driven.
+    clash = set(sch.footprints) & set(FIGURE_58_ADDED_REFS)
+    assert not clash, f"{sorted(clash)} are the frontend's post-lock references (fab-prep Task 8c)"
     return sch, refs
 
 

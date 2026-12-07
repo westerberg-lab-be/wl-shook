@@ -211,8 +211,10 @@ def test_parser_actually_sees_the_board():
     # clamp Schottky (Task 2 fix round 1) makes 132; the swap marker's 14 parts (plan Task 4:
     # 2 ICs, 1 diode, 1 film cap, 8 R, 2 C) make 146. Task 5's controller rulings add the
     # rail-failure override (TLV7041, its 909k/1.05M divider, its bypass cap) and the GND_SW
-    # snubber (100 ohm, 1 uF): 152.
-    assert len(parts) == 152, f"expected exactly 152 placed components, parsed {len(parts)}"
+    # snubber (100 ohm, 1 uF): 152. Fab-prep Task 8c (owner, 2026-12-07) adds ADXL354 Rev. B
+    # Figure 58's missing capacitors at the sensor -- a 1 uF at each of its four supply pins
+    # and a 0.1 uF at VDDIO: 157.
+    assert len(parts) == 157, f"expected exactly 157 placed components, parsed {len(parts)}"
     assert any(p["ref"] == "U5" for p in parts), "U5 (ADXL354) not found -- parser is wrong"
 
 
@@ -290,6 +292,39 @@ def _bom_rows() -> dict[str, dict[str, str]]:
                 else:
                     out[item.strip()] = row
     return out
+
+
+def test_the_sensors_1uf_capacitors_carry_their_rating_to_the_bom():
+    """fab-prep Task 8c: the four 1 uF capacitors ADXL354 Rev. B Figure 58 (p. 22) draws at the
+    sensor's supply pins are chosen on DC bias, not on their value -- X7R 25 V 0603, one named
+    part (gen_shook_frontend.SENSOR_BULK_C, with the cited derating). A 1 uF X5R 0603 loses
+    about a quarter of its capacitance at the 3.0 V rail. The ratings and the part number must
+    reach the BOM row a purchaser reads, and the row must hold those four alone: grouped on
+    Value, Footprint and MPN, an MPN-less 1 uF 0603 elsewhere (the reference's output cap) stays
+    on its own row. Resolved by net: every 1 uF between a sensor supply net and AGND on the
+    frontend sheet."""
+    from hardware.gen import gen_shook_frontend as F
+    from test_netlist import _sheet_refs
+    _ensure_netlist()
+    pads = parse_netlist(NETLIST)
+    placed = {p["ref"]: p for p in parse_placed_parts()}
+    rows = _bom_rows()
+    frontend = _sheet_refs("/frontend/")
+    supply = {"+3V0REF", "ACC_1V8A", "ACC_1V8D"}
+    bulk = sorted(r for r in frontend if r.startswith("C") and placed[r]["value"] == "1uF"
+                  and set(pads[r].values()) - {"AGND"} <= supply and "AGND" in pads[r].values())
+    assert len(bulk) == 4, f"the sensor's 1 uF capacitors: {bulk}"
+    want = {"Tolerance": F.SENSOR_BULK_C["Tolerance"], "Voltage": F.SENSOR_BULK_C["Voltage"],
+            "Dielectric": F.SENSOR_BULK_C["Dielectric"], "Footprint": F.FOOTPRINT_C_SMALL,
+            "MPN": F.SENSOR_BULK_C["MPN"], "Manufacturer": F.SENSOR_BULK_C["Manufacturer"]}
+    assert want["Dielectric"] == "X7R" and _quantity(want["Voltage"]) >= 6.3
+    for ref in bulk:
+        assert ref in rows, f"{ref} is not in {BOM_CSV.name} -- regenerate it (hardware/README.md)"
+        got = {k: rows[ref][k] for k in want}
+        assert got == want, f"{ref}'s BOM row: {got}, expected {want}"
+    (row_refs,) = {rows[r]["Reference"] for r in bulk}
+    assert sorted(r for r, row in rows.items() if row["Reference"] == row_refs) == bulk, (
+        f"the sensor's 1 uF row ({row_refs}) holds other parts too")
 
 
 def test_parts_chosen_on_a_hidden_parameter_carry_it_to_the_bom():

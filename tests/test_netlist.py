@@ -239,6 +239,46 @@ def test_accelerometer_runs_from_the_precision_reference_not_the_rail():
         )
 
 
+def test_each_sensor_supply_pin_carries_figure_58s_capacitor_pair():
+    """ADXL354 data sheet Rev. B, p. 22, Figure 58 "ADXL354 Application Circuit" (read
+    2026-12-06 from a local copy not kept in the repo): 0.1 uF in parallel with 1 uF from each
+    of VSUPPLY, V1P8ANA, V1P8DIG and VDDIO to ground. Owner decision 2026-12-07 (fab-prep
+    Task 8c): match it exactly. Until then each supply NET carried one 0.1 uF.
+
+    V1P8ANA and V1P8DIG are the internal LDOs' outputs, nets of their own, so each carries
+    exactly the pair. VSUPPLY and VDDIO share +3V0REF with the reference's other loads; there
+    the frontend sheet's own +3V0REF capacitors are the two pairs plus one 0.1 uF per MCP6004
+    package on the sheet (its supply bypass). Which pair stands at which pin is geometry:
+    tests/test_placement.py::test_each_sensor_supply_pin_has_figure_58s_pair_beside_it.
+    Parts by value, pin name and net, never by designator."""
+    _ensure_netlist()
+    values = parse_component_values(NETLIST)
+    pads = parse_netlist(NETLIST)
+    pinfn = _pin_functions()
+    (adxl,) = [r for r, v in values.items() if v == "ADXL354C"]
+
+    def net_of(name: str) -> str:
+        (net,) = _pad_named(pads, pinfn, adxl, name)
+        return net
+
+    def caps_to_agnd(net: str, among=None) -> list[str]:
+        return sorted(values[r] for r in _refs_on_net(pads, net, "C")
+                      if (among is None or r in among) and _other_pad(pads, r, net) == "AGND")
+
+    for name in ("V1P8ANA", "V1P8DIG"):
+        assert caps_to_agnd(net_of(name)) == ["0.1uF", "1uF"], (
+            f"{name} ({net_of(name)}) carries {caps_to_agnd(net_of(name))}, Figure 58 draws "
+            "0.1 uF in parallel with 1 uF")
+    assert net_of("VSUPPLY") == net_of("VDDIO") == "+3V0REF"
+    frontend = _sheet_refs("/frontend/")
+    opamps = [r for r in frontend if values[r].startswith("MCP6004")]
+    assert len(opamps) == 1, f"MCP6004 packages on the frontend sheet: {opamps}"
+    expected = sorted(["0.1uF"] * (2 + len(opamps)) + ["1uF"] * 2)
+    assert caps_to_agnd("+3V0REF", frontend) == expected, (
+        f"the frontend's +3V0REF capacitors are {caps_to_agnd('+3V0REF', frontend)}; Figure 58's "
+        f"pairs at VSUPPLY and VDDIO plus the op-amp's bypass are {expected}")
+
+
 def test_temperature_test_point_exists():
     # Spec 8.3's drift characterisation is the whole reason decision 2 is safe to defer.
     assert "ACC_TEMP" in nets()
