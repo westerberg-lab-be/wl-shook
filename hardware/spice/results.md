@@ -167,3 +167,50 @@ Bench assumptions not in the netlist: pack internal resistance 20 mΩ (no Sony f
 deliberately low, which overstates inrush); receiver load 1 MΩ on the BNC (not specified in this
 repository); RV1 set for Rg_a = 10.0 kΩ (the 1.0 g design nominal, G' = 11); JP2 bridged 1–2
 unless stated; no lead or contact inductance.
+
+## Real-part models (fab-prep Task 9, 2026-12-07): stopped at a finding
+
+**Simulated, not measured.** Task 9 re-runs the benches above with the makers' own models. It
+**stopped before finishing** (no noise analysis, no Monte Carlo, the LTC1966 bench not run) on
+a finding in the swap cue's worst case, recorded below for a controller ruling. What ran is
+recorded here.
+
+**The finding (derived from the netlist and the data sheets; checked in ngspice; not a circuit
+change).** Three LM339 inverting inputs (U15 pins 4, 6 and 10) sit on `VBAT_SENSE`, and each
+sources up to 250 nA (25 °C) / 400 nA (0–70 °C) into its 87.5 kΩ Thevenin (TI SLCS006Z §6.10,
+p. 10). `npf_budget.gauge1_cue_min_v()` counts one. The same arithmetic in ngspice reproduces
+its **6.647 V / 6.516 V** with one input and gives **6.302 V / 5.963 V** with the netlist's
+three. From 5.963 V an end-of-life bank carries 10 mA for 2.7 s and the 5.94 mA
+data-sheet-maximum load for 5.3 s (`npf_budget.holdover_eol_s`), against the 11.4 s and
+≥ 19.9 s the owner accepted on 2026-12-06; the behavioural swap bench from a 5.963 V cue loses
+the marker 3.6 s after removal (the TLV7041 override) and `+5V5` leaves regulation at 5.7 s. A
+second, smaller one: SNVS764R p. 11, Figure 6-12 gives the LP2951's *typical* dropout at 10 mA
+as ~200 mV (25 °C), above the 117 mV `npf_budget.lp2951_dropout_v()` uses as its worst case
+(a linear interpolation between the 100 µA and 100 mA maxima). The nominal 15 s swap still
+holds with 200 mV (simulated: `+5V5` ≥ 5.529 V throughout); `V_min_LDO` and the rail-failure
+trip window move.
+
+**How it runs.** `hardware/spice/real/benches.py` takes the bench `run.py` generates for the same
+scenario and swaps named parts for the makers' models: ADI's LTC4412 and LTC1966 (LTspice only;
+the LTC4412's is encrypted) run in **LTspice 26.0.2.1**, headless on macOS through the app's own
+CrossOver wine (`hardware/spice/real/ltspice.py`); TI's TLV7031 and TLV7041 PSpice models run in
+**ngspice-47** (`set ngbehavior=ps`). Every other part keeps its behavioural model. Where each
+model comes from, its version and its sha256: `hardware/spice/vendor/models.toml`. None is kept
+in the repository; REF3030 (TINA-TI, encrypted), TS12A12511 (no model), MCP6004 (Microchip
+refused the download) and ADXL354 (none exists) stay behavioural. TI's LP2951 transient model
+loads but is not used: it fixes dropout at 380 mV and has no line regulation.
+
+| Bench | Model | Behavioural (this page) | Real-part model |
+|---|---|---|---|
+| The LTspice conversion itself (nothing swapped), 15 s swap | LTspice 26.0.2.1, behavioural models | ngspice: marker 33.7 ms, release 2.044 s, `+5V5` ptp 2.71 mV, `+3V0REF` ptp 429 µV | marker 34.0 ms, release 2.044 s, `+5V5` ptp 2.68 mV, `+3V0REF` ptp 375 µV. The ptp figures are set by the step at removal and re-seating; the two solvers place their time points differently there |
+| §8.4(a)/(b), 15 s swap | ADI LTC4412 (`LTC4412.sub`, LTspice 26.0.2.1) | marker 33.7 ms, release 2.044 s, `VBAT` min 5.8654 V, `PACK_RAW` < 0.5 V at 399 ms | marker 34.1 ms, release 2.044 s, `VBAT` min 5.8657 V, `+5V5` ptp 2.66 mV, `+3V0REF` ptp 379 µV, `PACK_RAW` < 0.5 V at 399 ms. No difference beyond the solver's |
+| `SW1` OFF with a pack seated: LTC4412 GATE − GND | ADI LTC4412 | −0.038 V (assumed junction) / −0.043 V (none) | **≥ 0.000 V** over the 124 ms simulated: the model's own GATE follows its GND. The run then stalled ("tolerance relaxed") once the controller's GND had risen to within 1.6 V of its supply, below its operating range, and was stopped. `SHOOK_OUT` < 50 mV after 1.50 ms |
+| In-band gain, 0.25 g at 2 Hz, 0.1 µF vs 1 µF (cross-simulator check, behavioural LTC1966) | LTspice 26.0.2.1 | ngspice: 636.7 vs 639.8 mV above rest, −0.49 % | 637.0 vs 639.7 mV, −0.42 %; 10 Hz 1146.3 mV (ngspice 1146.2) |
+| LTC1966 chain | ADI LTC1966 (`LTC1966.lib`) | — | **Not run.** Its internal 160 pF / 1 kΩ node holds LTspice to sub-microsecond steps; a 12 s bench wrote 424 MB in its first minute and was stopped. Its differential input resistance is 100 MΩ (`RS3`), not the data sheet's 8 MΩ typical, so it could not have tested Finding 3's input recovery as built |
+| §8.4(b), 15 s swap | TI TLV7031 for each TLV7032 channel, TI TLV7041 (ngspice, relaxed tolerances†) | same bench at the same tolerances: `PACK_ABSENT` 33.8 ms, release 2.044 s, level 124.006 mV, one `SWAP` edge | `PACK_ABSENT` **34.8 ms**, release 2.044 s, level 124.006 mV flat, one `SWAP` edge. The comparator's inputs cross at the same moment (33.67 / 33.70 ms); TI's output takes 1.08 ms to reach 2.5 V into the hold diode and 2.2 µF, the behavioural 0.17 ms |
+| Rails in the same run | TI comparators | `+5V5` ptp 2.88 mV, `+3V0REF` ptp 444 µV | `+5V5` ptp **31.7 mV**, `+3V0REF` ptp **1.57 mV**, both for ~0.2 ms at the moment `PACK_ABSENT` rises. **A model artefact:** TI's output stage has no current limit and charges the hold capacitor at **120 mA** peak; the data sheet's short-circuit current is 29 mA sourcing (SLVSE13J §5.9), and the behavioural LP2951 (no loop dynamics) answers 120 mA with a 30 mV dip. The behavioural comparator draws 27 mA there |
+
+† TI's comparator models switch by `IF()` expressions and stop ngspice ("timestep too small")
+at run.py's tolerances the moment a comparator flips. They complete at `reltol=1e-3
+abstol=1e-9 vntol=1e-6`, and every comparison with them is against the behavioural bench at
+the same tolerances.

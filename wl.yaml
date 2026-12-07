@@ -26,7 +26,15 @@ third_party:
     why: >-
       tests/test_spice.py simulates the NP-F hot-swap and the swap marker
       (spec §8.4) by running the benches hardware/spice/run.py generates; the
-      module skips when ngspice is not installed.
+      module skips when ngspice is not installed. hardware/spice/real/ also runs
+      TI's comparator PSpice models in it (`set ngbehavior=ps`).
+  - name: ltspice
+    why: >-
+      hardware/spice/real/ re-runs the hot-swap and the LTC1966 chain with Analog
+      Devices' own LTC4412 and LTC1966 models, which ship only inside LTspice (the
+      LTC4412's is encrypted for LTspice). On macOS it runs headless through the
+      app's bundled CrossOver wine (hardware/spice/real/ltspice.py); nothing else
+      in the repository needs it.
 
 learnings:
   - at: docs/lessons-for-future-projects.md

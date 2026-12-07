@@ -1,0 +1,154 @@
+# Manufacturer SPICE models used by hardware/spice/real/ (fab-prep Task 9, 2026-12-07).
+#
+# SIMULATED, NOT MEASURED: these are the makers' own models, not measurements.
+#
+# None of the files is kept in this repository. Each header reads "(C) Copyright ... All rights
+# reserved" and none grants a right to redistribute; TI's models are offered "as an aid for
+# customers of Texas Instruments", ADI's ship inside LTspice under its licence. So this file
+# records where each came from, its version and its sha256, and the benches find it at run time:
+#
+#   * ADI (LTspice):  the LTspice library of the installed application,
+#                     <bottle>/drive_c/users/crossover/AppData/Local/LTspice/lib/sub/<file>
+#                     (hardware/spice/real/models.py, ltspice_lib_dir());
+#   * TI:             hardware/spice/vendor/downloads/<lit>/ (git-ignored), filled by
+#                     `python3 hardware/spice/real/models.py --fetch`, which downloads each
+#                     `url`, checks `zip_sha256` (a re-packed zip is reported, not trusted) and
+#                     the extracted file's `sha256`.
+#
+# `ngspice` / `ltspice` say whether the model loads there, as found on 2026-12-07.
+
+[[model]]
+part = "LTC4412HV"
+maker = "Analog Devices (Linear Technology)"
+file = "LTC4412.sub"
+subckt = "LTC4412"
+where = "ltspice-lib"
+version = "as shipped with LTspice 26.0.2.1 (file dated 2025-09-04)"
+sha256 = "99f84b81e4e6b2beb5ce38e7b73477e08304e0e1135ab85f0879e66ae3cf3e32"
+encrypted = true
+ngspice = "no: LTspice-encrypted binary"
+ltspice = "yes"
+note = """The LTC4412HV symbol in LTspice (sym/PowerProducts/LTC4412HV.asy) netlists to the
+LTC4412 subcircuit (its Value2): ADI ships one model for both parts. Pins: Vin GND CTL STAT Gate
+Sense."""
+
+[[model]]
+part = "LTC1966"
+maker = "Analog Devices (Linear Technology)"
+file = "LTC1966.lib"
+subckt = "LTC1966"
+where = "ltspice-lib"
+version = "Copyright Linear Technology Corp. 2016, as shipped with LTspice 26.0.2.1"
+sha256 = "90efde16128b1e674e8074a87aa0bbf4ee5e814293f4b02ebda1350ec88c4f44"
+encrypted = false
+ngspice = "no: LTspice-only syntax (Rpar=, uplim/dnlim, diode Ron/Vfwd/ilimit, G vto/dir)"
+ltspice = "yes"
+note = """Pins: GND In1 In2 Vss Vout OutRtn Vdd (no ENABLE pin). A behavioural macro-model: its
+differential input resistance is RS3 = 100 Mohm, not the data sheet's 8 Mohm typical average
+input impedance (results.md, real-part section)."""
+
+[[model]]
+part = "TLV7032 (each channel)"
+maker = "Texas Instruments"
+lit = "SLVMDG0"
+url = "https://www.ti.com/lit/zip/SLVMDG0"
+product_page = "https://www.ti.com/product/TLV7032"
+title = "TLV7031 PSpice Model (Rev. A)"
+file = "tlv7031.lib"
+subckt = "TLV7031"
+where = "download"
+version = "Model Version 1.0, dated 05/24/2022, PSpice 17.4.0"
+zip_sha256 = "e596c2ebc5d439b383d45d4f70329f91b44feed3dde2b66f10becb8754217b76"
+sha256 = "ac312efa51955862a0a1b9f66b8bcabbeca1ad385ef6dbe816d6eef1ce5350a2"
+retrieved = "2026-12-07"
+encrypted = false
+ngspice = "yes, with `set ngbehavior=ps` and its internal subcircuits renamed per file"
+ltspice = "not tried (ngspice runs it)"
+note = """TI lists no TLV7032 model; the TLV7032 product page offers the single-channel TLV7031
+model, which this bench uses for each channel. Pins: IN+ IN- V+ V- OUT. Its hysteresis source is
+7 mV (V_VHYST) and its offset 0.1 mV."""
+
+[[model]]
+part = "TLV7041"
+maker = "Texas Instruments"
+lit = "SLVMDD6"
+url = "https://www.ti.com/lit/zip/SLVMDD6"
+product_page = "https://www.ti.com/product/TLV7041"
+title = "PSpice Model for TLV7041"
+file = "tlv7041.lib"
+subckt = "TLV7041"
+where = "download"
+version = "Model Version 1.0 (2.0: improving convergence), dated 08/04/2020, PSpice 17.2.0; datasheet SLVSE13F"
+zip_sha256 = "01d39e9c6ca27392d15393d6f9cd8eb5d55ccca97e8991555ad169005f98d520"
+sha256 = "44ba6170ac7b04243340a0c6ae0c57672ed7c3a2a159e82dcc429c27c008bd9a"
+retrieved = "2026-12-07"
+encrypted = false
+ngspice = "yes, with `set ngbehavior=ps` and its internal subcircuits renamed per file"
+ltspice = "not tried (ngspice runs it)"
+note = """SLVMDH0 ("PSpice Model for TLV704x") holds a byte-identical tlv7041.lib. Pins:
+IN+ IN- OUT V+ V-."""
+
+[[model]]
+part = "LP2951"
+maker = "Texas Instruments"
+lit = "SNVMAO3"
+url = "https://www.ti.com/lit/zip/SNVMAO3"
+product_page = "https://www.ti.com/product/LP2951"
+title = "LP2951 Unencrypted PSpice Transient Model"
+file = "LP2951.lib"
+subckt = "LP2951"
+where = "download"
+version = "Final 1.00, dated 05/30/2012, WEBENCH; datasheet SLVS582H"
+zip_sha256 = "cbe3368a22d5ef18a3faee224cbfc8c0219030d3cbba73014f17f8050f345984"
+sha256 = "3cbab6e1a5c84df1e96c7128bb30919fe45d02181780a39345c33b5c6fcc6bc9"
+retrieved = "2026-12-07"
+encrypted = false
+ngspice = "loads; not used in a bench (see note)"
+ltspice = "not tried"
+note = """A WEBENCH transient model: output = 1.235 V x divider, limited to VIN - 0.380 V, i.e. a
+constant 380 mV dropout (the data sheet's 100 mA typical) at every load; no line regulation, no
+ground current. It cannot reproduce the two effects the benches depend on (line regulation,
+dropout at 10 mA), so the benches keep the behavioural LP2951 (results.md, real-part section).
+SNVM037 (LP2951 PSpice Transient Model, Rev. A) is the same model encrypted for PSpice."""
+
+[[model]]
+part = "REF3030"
+maker = "Texas Instruments"
+lit = "SBVM732"
+url = "https://www.ti.com/lit/zip/SBVM732"
+product_page = "https://www.ti.com/product/REF30 (redirected from /product/REF3030)"
+title = "REF3030 TINA-TI Spice Model"
+file = "REF3030.lib"
+subckt = ""
+where = "download"
+version = "unknown: the file is encrypted"
+zip_sha256 = "21f07124527d73451b22ecb3c3aa8492cab173bdb61c5a30003a02c8799ab263"
+sha256 = "731ff7f0b42a515551be2888cccfb3fbc03eeae2fe174d78e76b97465124a6a3"
+retrieved = "2026-12-07"
+encrypted = true
+ngspice = "no: TINA-TI encrypted library (header '<Encrypted Library>')"
+ltspice = "no: TINA-TI encrypted"
+note = """https://www.ti.com/product/REF30E lists no simulation model at all (2026-12-07). Neither
+the REF30 nor the REF30E can therefore be simulated from a maker's model; the REF3030 stays
+behavioural."""
+
+[[model]]
+part = "TS12A12511"
+maker = "Texas Instruments"
+where = "none"
+product_page = "https://www.ti.com/product/TS12A12511"
+note = "The product page lists no simulation model (2026-12-07). Stays behavioural."
+
+[[model]]
+part = "MCP6004"
+maker = "Microchip"
+where = "none"
+product_page = "https://www.microchip.com/en-us/product/MCP6004"
+note = """Not a TI part. www.microchip.com and ww1.microchip.com answered HTTP 403 to every
+automated request (2026-12-07), so no model was fetched. Stays behavioural."""
+
+[[model]]
+part = "ADXL354"
+maker = "Analog Devices"
+where = "none"
+note = "No SPICE model exists; stays an ideal source (task brief)."

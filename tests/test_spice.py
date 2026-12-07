@@ -205,3 +205,61 @@ def test_without_the_snubber_switching_off_breaks_the_gate_absolute_maximum():
 def test_plate_contacts_go_dead_once_the_pack_is_off():
     r = _swap()
     assert np.max(window(r, REMOVE + 1.0, REMOVE + ABSENT)["PACK_RAW"]) < 0.5
+
+
+# ---------------------------------------------------------------------------------------------
+# Real-part models (fab-prep Task 9): hardware/spice/real/. Each test skips, saying why, when
+# LTspice or the maker's model is not present (hardware/spice/vendor/models.toml says where each
+# comes from; `python3 hardware/spice/real/models.py --fetch` downloads TI's).
+# ---------------------------------------------------------------------------------------------
+from hardware.spice.real import benches as RB  # noqa: E402
+
+
+def _need(real):
+    ok, why = RB.needs(real)
+    if not ok:
+        pytest.skip(why)
+
+
+def _swap_metrics(r):
+    w = window(r, REMOVE, REMOVE + ABSENT)
+    t_mark = first_crossing(r["time"], _is_marker(r["SHOOK_OUT"]), after=REMOVE)
+    t_rel = first_crossing(r["time"], ~_is_marker(r["SHOOK_OUT"]), after=REMOVE + ABSENT)
+    return w, t_mark, t_rel
+
+
+def test_the_ltspice_conversion_reproduces_the_behavioural_swap():
+    """The LTspice copy of the behavioural bench (nothing swapped) gives the ngspice marker
+    timing, so a difference in the real-model run is the model's, not the conversion's."""
+    _need(("ltc4412",))
+    kw = dict(pack_out_at_s=REMOVE, pack_in_at_s=REMOVE + ABSENT, v_out_pack=V_OUT_PACK,
+              v_in_pack=V_IN_PACK)
+    _, m_ng, r_ng = _swap_metrics(_swap())
+    _, m_lt, r_lt = _swap_metrics(RB.simulate("power_path", sim="ltspice", **kw))
+    assert abs(m_lt - m_ng) < 0.002 and abs(r_lt - r_ng) < 0.010
+
+
+def test_the_real_ltc4412_carries_a_fifteen_second_swap():
+    """ADI's LTC4412 model (LTspice) in place of the behavioural one: §8.4(a) and (b) hold."""
+    _need(("ltc4412",))
+    r = RB.simulate("power_path", real=("ltc4412",), pack_out_at_s=REMOVE,
+                    pack_in_at_s=REMOVE + ABSENT, v_out_pack=V_OUT_PACK, v_in_pack=V_IN_PACK)
+    w, t_mark, t_rel = _swap_metrics(r)
+    assert np.ptp(w["+5V5"]) < 0.010 and np.ptp(w["+3V0REF"]) < 0.001
+    assert B.V5V5_MIN <= w["+5V5"].min()
+    assert t_mark - REMOVE <= 0.100 and HOLD_MIN_S <= t_rel - (REMOVE + ABSENT) <= HOLD_MAX_S
+    assert np.max(window(r, REMOVE + 1.0, REMOVE + ABSENT)["PACK_RAW"]) < 0.5
+
+
+def test_ti_comparator_models_give_the_same_marker():
+    """TI's TLV7031 (each TLV7032 channel) and TLV7041 PSpice models (ngspice): onset, level,
+    hold and a single SWAP edge. Not the rails: TI's output stage has no current limit and
+    charges the hold capacitor at ~120 mA (data sheet ISC 29 mA typ), which the behavioural
+    LP2951 answers with a 30 mV dip (hardware/spice/results.md)."""
+    _need(("tlv",))
+    r = RB.simulate("power_path", real=("tlv",), pack_out_at_s=REMOVE,
+                    pack_in_at_s=REMOVE + ABSENT, v_out_pack=V_OUT_PACK, v_in_pack=V_IN_PACK)
+    _, t_mark, t_rel = _swap_metrics(r)
+    assert t_mark - REMOVE <= 0.100 and HOLD_MIN_S <= t_rel - (REMOVE + ABSENT) <= HOLD_MAX_S
+    assert _is_marker(window(r, REMOVE + 0.100, REMOVE + ABSENT)["SHOOK_OUT"]).all()
+    assert np.count_nonzero(np.diff((r["SWAP"] > 2.5).astype(int)) == 1) == 1
