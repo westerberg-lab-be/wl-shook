@@ -303,8 +303,10 @@ LOAD_MA: dict[str, float] = {
     # VSUPPLY: 150 uA TYP -- no maximum is published. Carried at the typical, the only figure
     # the datasheet gives (and the 10 mA floor, not this sum, sets the design load).
     "ADXL354CEZ": 0.150,
-    # REF30 SBVS032K §6.6 (REF30, the MPN the netlist carries): IQ 59 uA max -40..125 C.
-    "REF3030AIDBZR": 0.059,
+    # REF30E (controller ruling 1, fab-prep Task 5 fix round 1, 2026-12-07: U4 is
+    # REF3030EAIDBZR): SBVS032K p. 7, REF30xxE Electrical Characteristics, Power supply,
+    # IQ 27 uA typ / 37 uA max over -40..125 C. Was the REF30's 59 uA max.
+    "REF3030EAIDBZR": 0.037,
     # Ground current at the design load, interpolated linearly between SLVS582L §5.5's two
     # tabulated Legacy-die maxima over temperature -- 140 uA @ IL 100 uA, 14 mA @ IL 100 mA --
     # at 10 mA (not tabulated at 10 mA; the linear interpolation is the larger of the two
@@ -416,7 +418,7 @@ def bank_series_v_rated() -> float:
 #
 # GAUGE1 goes dark when VBAT_SENSE falls to its +3V0REF tap. Its realized threshold (6.98 V) is a
 # nominal; the cue can fire lower. Error sources, each at its datasheet bound:
-#   - REF3030: 0.2 % initial; 0.55 % over 0-70 C with its 50 ppm/C drift (REF30_* above);
+#   - REF3030E: 0.1 % initial; 0.205 % over 0-70 C with its 15 ppm/C drift (REF30_* below);
 #   - every gauge resistor 1 % (gen_shook_indicators.py: one 1 % grade for every fixed
 #     resistor), set in the direction that lowers the trip; TCR is not included;
 #   - LM339DR (TI SLCS006Z, May 2025, §6.10 "Electrical Characteristics for LMx39 and LMx39A",
@@ -527,20 +529,24 @@ def mark_v() -> float:
 #     5.340 V floor (V5V5_MIN + dropout + SW1). Trip at or above it and the override
 #     always acts BEFORE +5V5 leaves regulation, at any load -- the 2 s allowance is not spent.
 #     Fab-prep Task 9b: with the typical dropout (200 mV at 10 mA, not 117 mV) the floor is
-#     5.5405 V and the lowest trip 5.517 V, so the earliest unit's override can trail the rail;
-#     rail_fail_late_s() bounds by how long (1.27 s), inside C1's 2 s;
+#     5.5405 V and the lowest trip 5.537 V (5.517 V with the REF30's figures, before fab-prep
+#     Task 5 fix round 1), so the earliest unit's override can trail the rail;
+#     rail_fail_late_s() bounds by how long (0.99 s; was 1.27 s), inside C1's 2 s;
 #   - below v_min_ldo(): the bank is sized so VBAT stays above it for 15 s from the swap cue at
 #     end of life, so a trip below it never blanks the marker during a legitimate swap.
-# Tolerances: REF30 initial 0.2 % and its 0..70 C box drift 50 ppm/C (SBVS032K comparison
-# table; the board's narrowest-rated active part, LTC1966C, is a 0..70 C part); 0.1 % resistors
+# Tolerances: REF30E (U4 is REF3030EAIDBZR, controller ruling 1, 2026-12-07) initial 0.1 %
+# (SBVS032K p. 6, REF3030E row: 2.997-3.003 V) and its 0..70 C box drift 15 ppm/C max (p. 7,
+# Temperature drift, REF30xxE; 20 ppm/C over -40..85 C, 15 ppm/C over -40..125 C) -- the 0..70 C
+# span because the board's narrowest-rated active part, LTC1966C, is a 0..70 C part (controller
+# ruling 2, 2026-12-07: the C grade is fitted). Were the REF30's 0.2 % and 50 ppm/C; 0.1 % resistors
 # at 25 ppm/C over 25 +/- 45 C; comparator VIO +/-8 mV, internal hysteresis 0..CMP_VHYS_MAX_V
 # centred on VIO (falling threshold = IN- + VIO - VHYS/2).
 RAIL_FAIL_R_HI = 909e3     # VBAT -> VBAT_UV (E96; 909k and 1.05M are used nowhere else at 1 %,
 RAIL_FAIL_R_LO = 1.05e6    # VBAT_UV -> AGND  so the 0.1 % pair gets its own BOM lines)
 RAIL_FAIL_R_TOL = 0.001
 RAIL_FAIL_R_TCR = 25e-6
-REF30_INITIAL = 0.002
-REF30_DRIFT_PPM_C = 50e-6
+REF30_INITIAL = 0.001          # SBVS032K p. 6, REF3030E: +/-0.1 %
+REF30_DRIFT_PPM_C = 15e-6      # SBVS032K p. 7, REF30xxE: 15 ppm/C max, 0..70 C (box method)
 T_AMB_RANGE_C = (0.0, 70.0)
 
 

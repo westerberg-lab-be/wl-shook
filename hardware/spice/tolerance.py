@@ -6,8 +6,9 @@ SIMULATED, NOT MEASURED.
 
 One ngspice deck holds `n` copies of each threshold network. Every resistor is the netlist's
 own (found by the nets it joins) with its value drawn uniformly inside the netlist's own
-`Tolerance` field; +3V0REF is drawn per copy inside the REF3030's 0.2 % initial accuracy plus
-its 0-70 C drift box (50 ppm/C x 70 C = 0.35 %, both from npf_budget). Comparator offsets,
+`Tolerance` field; +3V0REF is drawn per copy inside the REF3030E's 0.1 % initial accuracy plus
+its 0-70 C drift box (15 ppm/C x 70 C = 0.105 %, both from npf_budget; the REF30's 0.2 % and
+50 ppm/C until fab-prep Task 5 fix round 1). Comparator offsets,
 hysteresis and input currents are drawn inside the datasheet bounds npf_budget carries. Each
 network is linear in its swept input, so a two-point `.dc` finds each copy's threshold exactly.
 

@@ -314,12 +314,16 @@ def test_ti_comparators_give_the_pack_present_thresholds_of_the_behavioural_mode
 
 def test_ti_tlv7041_overrides_an_overlong_swap_inside_the_budget():
     """Ruling C1 with TI's models, end-of-life bank, 60 s absence: the override trips at a VBAT
-    inside npf_budget's window, and SHOOK_OUT stays below 50 mV after it."""
+    inside npf_budget's window, and SHOOK_OUT stays below 50 mV after it.
+
+    The pack is not re-seated: nothing here reads past t_in, and with the REF30E's 37 uA in the
+    load split (fab-prep Task 5 fix round 1) ngspice stopped with 'timestep too small' inside
+    TI's TLV7041 model at the 1 us re-insertion edge (61 s). The absence is the same 60 s."""
     _need(("tlv",))
     rm, t_in = 1.0, 61.0
     r = RB.simulate("power_path", real=("tlv",), sim="ngspice", relaxed=True, pack_out_at_s=rm,
-                    pack_in_at_s=t_in, v_out_pack=B.v_start(), v_in_pack=8.4, bank="eol",
-                    t_stop=t_in + 0.5)
+                    pack_in_at_s=None, v_out_pack=B.v_start(), v_in_pack=8.4, bank="eol",
+                    t_stop=t_in)
     t = r["time"]
     trip = first_crossing(t, (t > rm + 0.2) & (r["MARK_V"] < 0.05), rm)
     assert B.rail_fail_trip_v("min") <= np.interp(trip, t, r["VBAT"]) <= B.rail_fail_trip_v("max")

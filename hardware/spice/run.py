@@ -406,7 +406,7 @@ def _pack_schedule(sc: dict) -> tuple[bool, list[tuple[float, bool]]]:
 def _power_path(d: Design, sc: dict) -> tuple:
     _check_against_budget(d)
     tlv, sw, ldo_ref = d.one("TLV7032DGKR"), d.one("TS12A12511DCNR"), d.one("LP2951ACM/NOPB")
-    ref30 = d.one("REF3030AIDBZR")
+    ref30 = d.one("REF3030EAIDBZR")
     uv = d.one(B.PARTS["rail_fail_comparator"].mpn)
     ideal, fet, gate = d.one(B.PARTS["ideal_diode"].mpn), d.one(B.PARTS["ideal_diode_fet"].mpn), d.one(B.PARTS["power_gate"].mpn)
     sw1, pack_j = d.one(B.PARTS["sw1"].mpn), d.one(B.PARTS["pack_conn"].mpn)
@@ -440,7 +440,7 @@ def _power_path(d: Design, sc: dict) -> tuple:
     ldo = (f"X{lp['ref']} {safe(lp['vin'])} {safe(lp['vout'])} LP2951 PARAMS: VSET={lp['VSET']:.6g} "
            f"KLINE={lp['KLINE']:.6g} VLREF={lp['VLREF']:.6g} KHF={lp['KHF']:.6g} FHF={lp['FHF']:.6g} "
            f"VSAT={lp['VSAT']:.6g} IGND={lp['IGND']:.6g}")
-    i_sink = (B.design_load_a() - lp["IGND"] - B.LOAD_MA["REF3030AIDBZR"] * 1e-3
+    i_sink = (B.design_load_a() - lp["IGND"] - B.LOAD_MA["REF3030EAIDBZR"] * 1e-3
               - B.LOAD_MA["LTC4412HVIS6#TRMPBF"] * 1e-3)
     p5 = safe(d.fn(ref30, "IN"))
     actives = [

@@ -15,6 +15,13 @@ designator; the two checks that need one particular part find it by the nets it 
 Every distributor figure is a read on the date in the evidence file
 (`hardware/shook/fab/sources/parts-evidence-2026-12-07.json`), and every datasheet figure carries
 its document and page. Nothing is measured.
+
+Fix round 1 (2026-12-07) added two things. Checked second sources (controller ruling 3): a row
+may carry alternates (Alternate MPN / Manufacturer / status / stock / data, several separated by
+' | '), each held to the BOM line's ratings like the primary, named in the Spec, and released to
+PCBWay only through Substitutes=Yes, the one channel wl-sync's PCBWay export has. And the chosen
+dielectric (ruling 4): every MLCC row states its dielectric, and where the BOM states none the
+lab's rule applies -- decoupling is X7R or better.
 """
 import csv
 import json
@@ -38,18 +45,30 @@ BOARD = SCH_DIR / "shook.kicad_pcb"
 
 COLUMNS = ["Value", "Footprint", "Placement", "MPN", "Manufacturer", "Description", "Package",
            "Type", "Substitutes", "Spec", "PCBWay", "Line", "Qty", "Designators", "LCSC Part #",
-           "Part data", "Status", "Stock", "Source", "Checked", "Open", "Note"]
+           "Part data", "Status", "Stock", "Source", "Checked", "Open", "Note", "Dielectric",
+           "Dielectric basis", "Alternate MPN", "Alternate Manufacturer", "Alternate status",
+           "Alternate stock", "Alternate data"]
 PLACEMENTS = {"pcbway", "hand-fit", "dnp", "no-part"}
 
 #: A commodity line no reachable source could fill (controller ruling 3). Counted, never
-#: guessed: R56's 1.05M 0.1 % 0603 exists nowhere in stock or in a catalogue (task-5-report.md).
+#: guessed. It was 1 (R56, 1.05M 0.1 % in 0603, which exists nowhere); the owner moved R56 to
+#: 0805 on 2026-12-07, where the grade is catalogued and stocked, so it is 0.
 NO_MPN = "NO MPN"
-NO_MPN_ROWS = 1
+NO_MPN_ROWS = 0
 
-#: U4, REF30 or REF30E, is the owner's call (controller ruling 4). Its MPN cell holds this marker
-#: naming both order codes; one row, no more.
-PENDING = "PENDING OWNER: "
-PENDING_ROWS = 1
+#: Dielectric grades from best to worst for the lab's rule (fix round 1, controller ruling 4):
+#: decoupling is X7R or better. C0G/NP0 is class 1; X8R and X7R hold +/-15 % (to 150 / 125 C);
+#: X7S, X6S and X5R are worse in range or swing and fail the rule.
+DIELECTRIC_RANK = {"C0G": 0, "NP0": 0, "X8R": 1, "X7R": 2, "X7S": 3, "X6S": 4, "X5R": 5, "Y5V": 6}
+LAB_RULE_WORST = "X7R"
+
+#: Parts kept though not Active, by controller ruling 3 (2026-12-07): AO4407A is Not For New
+#: Designs with 29,836 at DigiKey, enough for this order. Keyed by MPN, never by designator.
+KEPT_BY_RULING_3 = {"AO4407A": "Not For New Designs"}
+
+#: npf_budget's insulation figure for the 1 uF X7R entry capacitor (PARTS entry_c, the OFF-drain
+#: and GND_SW snubber arithmetic): Murata's > 500 ohm*F. An alternate must state at least this.
+ENTRY_C_IR_OHM_F = 500.0
 
 #: BOM rating column -> (Part data keys that answer it, how the part must compare).
 SPEC_KEYS = {
@@ -78,8 +97,22 @@ def _evidence():
 
 
 def _real(row):
-    """True for a row naming one orderable part (not blank, not NO MPN, not pending)."""
-    return bool(row["MPN"]) and row["MPN"] != NO_MPN and not row["MPN"].startswith(PENDING)
+    """True for a row naming one orderable part (not blank, not NO MPN)."""
+    return bool(row["MPN"]) and row["MPN"] != NO_MPN
+
+
+def _alternates(row):
+    """[(mpn, manufacturer, status, stock cell, {key: (value, tag)})] for the row's alternates."""
+    if not row["Alternate MPN"]:
+        return []
+    cols = [row[c].split(" | ") for c in ("Alternate MPN", "Alternate Manufacturer",
+                                          "Alternate status", "Alternate stock", "Alternate data")]
+    assert len({len(c) for c in cols}) == 1, f"{row['Value']}: alternate columns disagree in count"
+    return [(m, mf, st, sk, _items(d, row["Value"])) for m, mf, st, sk, d in zip(*cols)]
+
+
+def _stocked(stock_cell):
+    return any(int(x.replace(",", "")) for x in re.findall(r"=([0-9][0-9,]*)", stock_cell))
 
 
 def _assign():
@@ -107,17 +140,29 @@ def _board_attrs():
     return out
 
 
-def _part_data(row):
+def _items(text, tag):
     """{key: (value, source tag)} from 'key=value [tag]; ...'. The tag is the LAST bracket of
     an item, so a value may itself hold brackets ('0603 [1608 Metric]')."""
     out = {}
-    if not row["Part data"]:
+    if not text:
         return out
-    for item in row["Part data"].split("; "):
+    for item in text.split("; "):
         m = re.fullmatch(r"(.+?)=(.*) \[([^\]]*)\]", item)
-        assert m, f"{row['Value']}: Part data item without key=value [source]: {item!r}"
+        assert m, f"{tag}: part data item without key=value [source]: {item!r}"
         out[m.group(1)] = (m.group(2), m.group(3))
     return out
+
+
+def _part_data(row):
+    return _items(row["Part data"], row["Value"])
+
+
+def _source_ok(src):
+    """A non-distributor figure names where it came from: a datasheet with its page, the
+    repository file that already cites it, a maker web page with its read date, or a
+    derivation (which says so)."""
+    return bool(re.match(r"ds \S.* p\.\s?\d", src) or "cited in" in src
+                or re.match(r"web \S.*read \d{4}-\d\d-\d\d", src) or src.startswith("derived "))
 
 
 def _num(text):
@@ -214,25 +259,20 @@ def test_placement_classes_follow_their_rules():
     assert not [r for r in _map() if r["Placement"] == "dnp"]
 
 
-def test_the_bom_part_is_kept_and_only_u4_waits_on_the_owner():
-    """A BOM line that names an MPN keeps it, with its Manufacturer as written. The single
-    exception is the pending REF30/REF30E row, whose marker must still name the BOM's MPN."""
+def test_the_bom_part_is_kept():
+    """A BOM line that names an MPN keeps it, with its Manufacturer as written. There is no
+    exception any more: U4's REF30/REF30E question was settled by controller ruling 1
+    (2026-12-07), and the BOM now names REF3030EAIDBZR as Value and MPN alike."""
     bom = _bom_rows()
-    pending = set()
     for ref, (part, (row,)) in _assign().items():
         line = bom[ref]
-        if row["MPN"].startswith(PENDING):
-            pending.add((row["Value"], row["Footprint"]))
-            assert line["MPN"] in row["MPN"][len(PENDING):].split(" | "), ref
-            assert row["Manufacturer"] == line["Manufacturer"], ref
-        elif line["MPN"]:
+        if line["MPN"]:
             assert (row["MPN"], row["Manufacturer"]) == (line["MPN"], line["Manufacturer"]), (
                 f"{ref}: map names {row['MPN']} ({row['Manufacturer']}), BOM {line['MPN']}"
                 f" ({line['Manufacturer']})")
         elif row["Placement"] != "no-part":
             assert row["MPN"], f"{ref}: a fitted part with a blank MPN -- write {NO_MPN!r}"
-    assert len(pending) == PENDING_ROWS
-    assert sum(r["MPN"].startswith(PENDING) for r in _map()) == PENDING_ROWS
+    assert not [r for r in _map() if "PENDING" in r["MPN"] or r["Status"] == "pending"]
 
 
 def test_no_mpn_rows_are_counted_and_open():
@@ -246,42 +286,94 @@ def test_no_mpn_rows_are_counted_and_open():
 
 
 def test_part_data_and_stock_agree_with_the_evidence_record():
-    """Every [dk] figure is the DigiKey parameter of the BOM maker's record and every [e14]
-    figure the element14 attribute, both as stored in the evidence file; Status is the DigiKey
-    lifecycle status; the Stock cell is recomputed from the same file. A [ds ...] figure names its
-    document and page instead."""
+    """Every [dk] figure is the DigiKey parameter of the maker's record and every [e14] figure
+    the element14 attribute, both as stored in the evidence file; Status is the DigiKey lifecycle
+    status; the Stock cell is recomputed from the same file. Any other figure names its source
+    (_source_ok). Alternates are held to the same, against their own records."""
     ev = _evidence()
     parts = ev["parts"]
-    for r in _map():
-        tag = f"{r['Value']} ({r['Footprint']})"
-        assert r["Checked"] == ev["read"], tag
-        assert r["Source"], f"{tag}: no evidence source"
-        assert r["LCSC Part #"] == "" or re.fullmatch(r"C\d+", r["LCSC Part #"]), tag
-        if r["MPN"].startswith(PENDING):
-            for mpn in r["MPN"][len(PENDING):].split(" | "):
-                assert parts[mpn]["digikey"]["status"] == "Active", mpn
-            continue
-        if not _real(r):
-            continue
-        e = parts[r["MPN"]]
+
+    def e14(hits):
+        if isinstance(hits, dict):
+            return "no answer"
+        return f"{max(h['stock'] or 0 for h in hits):,}" if hits else "not listed"
+
+    def stock(e):
+        dkp = e.get("digikey_page", {}).get("stock", "not read")
+        dkp = f"{int(dkp):,}" if dkp.isdigit() else dkp
+        return f"DigiKey={dkp}; Newark={e14(e['newark'])}; Farnell={e14(e['farnell'])}"
+
+    def figures(tag, e, pd):
         dk = e["digikey"]
-        assert r["Status"] == (dk["status"] if dk else "no DigiKey record; Farnell "
-                               + e["farnell"][0]["status"]), tag
-        for key, (value, src) in _part_data(r).items():
+        for key, (value, src) in pd.items():
             if src == "dk":
                 assert dk["parameters"][key] == value, f"{tag}: {key}"
             elif src == "e14":
                 assert e["element14_attributes"][key] == value, f"{tag}: {key}"
             else:
-                assert re.match(r"ds \S.* p\.\s?\d", src) or "cited in" in src, f"{tag}: {src}"
+                assert _source_ok(src), f"{tag}: {src}"
 
-        def e14(hits):
-            if isinstance(hits, dict):
-                return "no answer"
-            return f"{max(h['stock'] or 0 for h in hits):,}" if hits else "not listed"
-        dkp = e.get("digikey_page", {}).get("stock", "not read")
-        dkp = f"{int(dkp):,}" if dkp.isdigit() else dkp
-        assert r["Stock"] == f"DigiKey={dkp}; Newark={e14(e['newark'])}; Farnell={e14(e['farnell'])}", tag
+    for r in _map():
+        tag = f"{r['Value']} ({r['Footprint']})"
+        assert r["Checked"] == ev["read"], tag
+        assert r["Source"], f"{tag}: no evidence source"
+        assert r["LCSC Part #"] == "" or re.fullmatch(r"C\d+", r["LCSC Part #"]), tag
+        if not _real(r):
+            assert not r["Alternate MPN"], tag
+            continue
+        e = parts[r["MPN"]]
+        dk = e["digikey"]
+        assert r["Status"] == (dk["status"] if dk else "no DigiKey record; Farnell "
+                               + e["farnell"][0]["status"]), tag
+        figures(tag, e, _part_data(r))
+        assert r["Stock"] == stock(e), tag
+        for mpn, mfr, status, cell, pd in _alternates(r):
+            a = parts[mpn]
+            assert a["digikey"] and a["digikey"]["mpn"] == mpn, f"{tag}: {mpn} has no DigiKey record"
+            assert status == a["digikey"]["status"], f"{tag}: {mpn}"
+            assert cell == stock(a), f"{tag}: {mpn}"
+            figures(f"{tag} alternate {mpn}", a, pd)
+
+
+def _rating_failures(ref, line, pd, what):
+    """Where `pd` (a Part data dict) fails the BOM line's value or a rating it states."""
+    wrong = []
+    prefix = ref.rstrip("0123456789")
+    if prefix in ("R", "C", "FB", "RV"):
+        vk = [k for k in VALUE_KEYS if k in pd]
+        if not vk:
+            return [f"{ref} {what}: no value in the part data"]
+        got, want = _num(pd[vk[0]][0]), _quantity(line["Value"])
+        if abs(got - want) > 1e-9 * want:
+            wrong.append(f"{ref} {what}: value {pd[vk[0]][0]} for {line['Value']}")
+    for col, keys in SPEC_KEYS.items():
+        if not line[col]:
+            continue
+        have = [k for k in keys if k in pd]
+        if not have:
+            wrong.append(f"{ref} {what}: BOM states {col}={line[col]} and the part data does not answer it")
+            continue
+        val = pd[have[0]][0]
+        if col == "Tolerance":
+            lo, hi = _tol(val)
+            blo, bhi = _tol(line[col])
+            ok = lo >= blo and hi <= bhi
+        elif col == "Dielectric":
+            if line[col].startswith("Film"):
+                ok = (("Polyester" in val or "Polypropylene" in val) and "Ceramic" not in val
+                      and ("PET" in val if "PET" in line[col] else True))
+            else:
+                ok = line[col] in val.split(", ")
+        elif col == "Z_min":
+            ztol = _tol(pd["Impedance Tolerance"][0])[0] / 100
+            ok = _num(val) * (1 + ztol) >= _quantity(line[col]) - 1e-9
+        elif col in ("DCR_max", "ESR_max", "I_leak_max", "V_clamp_max"):
+            ok = _num(val) <= _quantity(line[col]) + 1e-12
+        else:
+            ok = _num(val) >= _quantity(line[col]) - 1e-12
+        if not ok:
+            wrong.append(f"{ref} {what}: {col} {val!r} does not meet the BOM's {line[col]!r}")
+    return wrong
 
 
 def test_mapped_parts_meet_or_beat_the_bom_ratings():
@@ -290,56 +382,39 @@ def test_mapped_parts_meet_or_beat_the_bom_ratings():
     V_clamp_max, Z_min -- and carries the same value. A rating the BOM states and the Part data
     does not answer fails: a silent skip is how a substitution on the headline alone gets in.
     Film lines map only to film parts; C0G and 0.1 % stay at their grade (the tolerance and
-    dielectric comparisons below)."""
+    dielectric comparisons below). Every checked alternate is held to the same line."""
     bom = _bom_rows()
     wrong = []
     for ref, (part, (row,)) in sorted(_assign().items(), key=lambda kv: _ref_key(kv[0])):
         if not _real(row):
             continue
-        line, pd = bom[ref], _part_data(row)
-        prefix = ref.rstrip("0123456789")
-        if prefix in ("R", "C", "FB", "RV"):
-            vk = [k for k in VALUE_KEYS if k in pd]
-            assert vk, f"{ref}: no value in the Part data"
-            got, want = _num(pd[vk[0]][0]), _quantity(line["Value"])
-            if abs(got - want) > 1e-9 * want:
-                wrong.append(f"{ref}: value {pd[vk[0]][0]} for {line['Value']}")
-        for col, keys in SPEC_KEYS.items():
-            if not line[col]:
-                continue
-            have = [k for k in keys if k in pd]
-            if not have:
-                wrong.append(f"{ref}: BOM states {col}={line[col]} and the Part data does not answer it")
-                continue
-            val = pd[have[0]][0]
-            if col == "Tolerance":
-                lo, hi = _tol(val)
-                blo, bhi = _tol(line[col])
-                ok = lo >= blo and hi <= bhi
-            elif col == "Dielectric":
-                if line[col].startswith("Film"):
-                    ok = (("Polyester" in val or "Polypropylene" in val) and "Ceramic" not in val
-                          and ("PET" in val if "PET" in line[col] else True))
-                else:
-                    ok = line[col] in val.split(", ")
-            elif col == "Z_min":
-                ztol = _tol(pd["Impedance Tolerance"][0])[0] / 100
-                ok = _num(val) * (1 + ztol) >= _quantity(line[col]) - 1e-9
-            elif col in ("DCR_max", "ESR_max", "I_leak_max", "V_clamp_max"):
-                ok = _num(val) <= _quantity(line[col]) + 1e-12
-            else:
-                ok = _num(val) >= _quantity(line[col]) - 1e-12
-            if not ok:
-                wrong.append(f"{ref}: {col} {val!r} does not meet the BOM's {line[col]!r}")
+        wrong += _rating_failures(ref, bom[ref], _part_data(row), row["MPN"])
+        for mpn, *_, pd in _alternates(row):
+            wrong += _rating_failures(ref, bom[ref], pd, f"alternate {mpn}")
     assert not wrong, "\n  ".join([""] + wrong)
 
 
-def test_substitutes_yes_only_on_generic_passives():
+def test_substitutes_yes_only_on_generic_passives_or_checked_alternates():
     """wl-sync README section 1b: 'Yes' only for generic passives with a full Spec; never for a
     part chosen on a parameter that is not its value (a locked MPN, film, 0.1 %, the spec-bearing
-    columns), ICs, diodes, connectors."""
+    columns), ICs, diodes, connectors. Fix round 1 (controller ruling 3): wl-sync's PCBWay export
+    has no alternate column, so a checked second source travels as Substitutes=Yes with a Spec
+    that names it and closes the door to anything else ('... only'). Such a row must carry the
+    alternate's record, the same package (DigiKey's Package / Case where both state it), and an
+    Active lifecycle; and every row with alternates is a Yes row."""
     bom = _bom_rows()
     for ref, (part, (row,)) in _assign().items():
+        alts = _alternates(row)
+        if alts:
+            assert row["Substitutes"] == "Yes", f"{ref}: an alternate PCBWay is never told about"
+            assert row["Spec"].endswith(" only"), f"{ref}: Spec leaves substitution open: {row['Spec']!r}"
+            own = _part_data(row).get("Package / Case")
+            for mpn, mfr, status, _, pd in alts:
+                assert f"{mfr.split()[0]} {mpn}" in row["Spec"] or mpn in row["Spec"], (ref, mpn)
+                assert status == "Active", (ref, mpn, status)
+                if own and "Package / Case" in pd:
+                    assert pd["Package / Case"][0] == own[0], (ref, mpn, pd["Package / Case"], own)
+            continue
         if row["Substitutes"] != "Yes":
             continue
         line = bom[ref]
@@ -350,10 +425,41 @@ def test_substitutes_yes_only_on_generic_passives():
         assert not any(line[c] for c in SPEC_KEYS if c not in ("Tolerance", "Voltage", "Dielectric")), ref
 
 
+def test_every_mlcc_row_states_a_dielectric_that_meets_the_bom_or_the_lab_rule():
+    """Controller ruling 4 (2026-12-07): the X7R-to-X5R gap. Where the BOM states no dielectric
+    (the 0.1 uF bypass line among others), the map states the one chosen, and it must meet the
+    lab's rule: decoupling is X7R or better. Where the BOM states one, the map meets or beats it
+    (C0G stays C0G). The stated dielectric must be the primary's DigiKey Temperature Coefficient
+    and every alternate's, and a Substitutes=Yes Spec must carry it so PCBWay sees it."""
+    ev = _evidence()["parts"]
+    bom = _bom_rows()
+    checked = 0
+    for ref, (part, (row,)) in _assign().items():
+        if not re.match(r"C_(0402|0603|0805|1206|1210)_", row["Footprint"]):
+            continue
+        checked += 1
+        d = row["Dielectric"]
+        assert d in DIELECTRIC_RANK, f"{ref}: dielectric {d!r} not stated"
+        want = bom[ref]["Dielectric"] or LAB_RULE_WORST
+        assert DIELECTRIC_RANK[d] <= DIELECTRIC_RANK[want], f"{ref}: {d} for {want}"
+        if not bom[ref]["Dielectric"]:
+            assert "lab rule, decoupling X7R or better" in row["Dielectric basis"], ref
+        for mpn in [row["MPN"]] + [a[0] for a in _alternates(row)]:
+            tc = ev[mpn]["digikey"]["parameters"]["Temperature Coefficient"]
+            assert d in tc.split(", "), f"{ref}: {mpn} is {tc}, the map says {d}"
+        if row["Substitutes"] == "Yes":
+            assert re.search(rf"\b{d}\b", row["Spec"]), f"{ref}: Spec {row['Spec']!r} omits {d}"
+    assert checked > 0
+    for r in _map():
+        if not re.match(r"C_(0402|0603|0805|1206|1210)_", r["Footprint"]):
+            assert not r["Dielectric"] and not r["Dielectric basis"], r["Value"]
+
+
 def test_the_rail_failure_divider_meets_its_budget_or_is_open():
     """npf_budget's rail-failure trip assumes 0.1 % resistors at 25 ppm/C (RAIL_FAIL_R_TOL,
     RAIL_FAIL_R_TCR). Both resistors on VBAT_UV are found by net and must meet those figures,
-    or carry NO MPN with an open owner item -- never a 1 % part slipped in quietly."""
+    alternates included, or carry NO MPN with an open owner item -- never a 1 % part slipped in
+    quietly."""
     _ensure_netlist()
     pads = parse_netlist(NETLIST)
     assigned = _assign()
@@ -365,22 +471,94 @@ def test_the_rail_failure_divider_meets_its_budget_or_is_open():
         if row["MPN"] == NO_MPN:
             assert row["Open"].startswith("OWNER"), ref
             continue
-        pd = _part_data(row)
-        tol = _tol(pd.get("Tolerance", pd.get("Resistance Tolerance"))[0])[1] / 100
-        tcr = float(re.search(r"[0-9]*\.?[0-9]+", pd["Temperature Coefficient"][0]).group()) * 1e-6
-        assert tol <= B.RAIL_FAIL_R_TOL and tcr <= B.RAIL_FAIL_R_TCR, (ref, tol, tcr)
+        for what, pd in [(row["MPN"], _part_data(row))] + [(a[0], a[4]) for a in _alternates(row)]:
+            tol = _tol(pd.get("Tolerance", pd.get("Resistance Tolerance"))[0])[1] / 100
+            tcr = float(re.search(r"[0-9]*\.?[0-9]+", pd["Temperature Coefficient"][0]).group()) * 1e-6
+            assert tol <= B.RAIL_FAIL_R_TOL and tcr <= B.RAIL_FAIL_R_TCR, (ref, what, tol, tcr)
+
+
+def _numbers(text):
+    return [float(x) for x in re.findall(r"-?[0-9]*\.?[0-9]+", text)]
+
+
+def test_alternates_hold_the_budget_figures_their_primaries_carry(monkeypatch):
+    """Controller ruling 3: an alternate is checked against what the design leans on, not only
+    against the BOM's columns. Each figure is read from the map's own Alternate data, so a
+    weaker alternate fails here. Parts are found by the nets they bridge or the budget entry
+    that names them, never by designator.
+      - hold-timer diode (PACK_ABSENT -> HOLD): npf_budget's hold window, re-run with the
+        alternate's VF bound and IR maximum;
+      - LM339: VIO, IIB, IIO no worse than LM339_*_MAX at 25 C and 0-70 C, and the same pinout;
+      - BAT54S: the same series configuration and pins;
+      - 1 uF entry capacitor: insulation >= ENTRY_C_IR_OHM_F;
+      - sensor-supply 1 uF: DC-bias loss at 3.0 V no worse than the BOM part's;
+      - ALD810025: operating range covers npf_budget's T_AMB_RANGE_C."""
+    _ensure_netlist()
+    pads = parse_netlist(NETLIST)
+    assigned = _assign()
+    rows = {r["MPN"]: r for r in _map()}
+
+    hold = [r for r, by in pads.items() if r.rstrip("0123456789") == "D"
+            and set(by.values()) == {"PACK_ABSENT", "HOLD"}]
+    assert len(hold) == 1, hold
+    (row,) = assigned[hold[0]][1]
+    alts = _alternates(row)
+    assert alts, "the hold diode has no checked alternate"
+    for mpn, *_, pd in alts:
+        vf, ir = _numbers(pd["VF"][0])[0], _numbers(pd["IR"][0])[0] * 1e-9
+        assert "20 V" in pd["IR"][0] and "nA" in pd["IR"][0], pd["IR"]
+        monkeypatch.setattr(B, "HOLD_D_VF_MAX_V", max(vf, B.HOLD_D_VF_MAX_V))
+        monkeypatch.setattr(B, "HOLD_D_IR_MAX_A", max(ir, B.HOLD_D_IR_MAX_A))
+        assert B.t_hold_s("min") >= 1.5 and B.t_hold_s("max") <= 3.0, mpn
+        assert abs(B.t_hold_s("nom") - 2.0) <= 0.2, mpn
+        for absence in (1.0, 1.5, 2.0, 5.0):
+            assert B.t_hold_s("min", absence_s=absence) >= 1.5, (mpn, absence)
+        monkeypatch.undo()
+
+    lm = rows["LM339DR"]
+    own = _part_data(lm)
+    for mpn, *_, pd in _alternates(lm):
+        for key, limits in (("VIO", B.LM339_VIO_MAX_V), ("IIB", B.LM339_IIB_MAX_A), ("IIO", B.LM339_IIO_MAX_A)):
+            scale = 1e-3 if "mV" in pd[key][0] else 1e-9
+            got = [x * scale for x in _numbers(pd[key][0].split(",")[0])]
+            assert got[0] <= limits["25C"] + 1e-12 and got[1] <= limits["0-70C"] + 1e-12, (mpn, key, got)
+        assert pd["Pinout"][0] == own["Pinout"][0], mpn
+
+    bat = rows["BAT54S-7-F"]
+    for mpn, *_, pd in _alternates(bat):
+        assert pd["Configuration"][0] == _part_data(bat)["Configuration"][0], mpn
+
+    entry = rows[B.PARTS["entry_c"].mpn]
+    for mpn, *_, pd in _alternates(entry):
+        ir = pd["Insulation Resistance"][0]
+        assert ir.startswith(">=") and _numbers(ir[2:])[0] >= ENTRY_C_IR_OHM_F and "ohm*F" in ir, (mpn, ir)
+
+    sensor = rows["CL10B105KA8NNNC"]
+    base = _numbers(_part_data(sensor)["DC bias at 3.0 V"][0])[0]
+    for mpn, *_, pd in _alternates(sensor):
+        assert _numbers(pd["DC bias at 3.0 V"][0])[0] >= base, (mpn, pd["DC bias at 3.0 V"])
+
+    ald = rows[B.PARTS["bank_balance"].mpn]
+    for mpn, *_, pd in _alternates(ald):
+        lo, hi = _numbers(pd["Operating temperature"][0].replace(" to ", " "))[:2]
+        assert lo <= B.T_AMB_RANGE_C[0] and hi >= B.T_AMB_RANGE_C[1], (mpn, lo, hi)
 
 
 def test_procurement_problems_are_open_owner_items():
-    """A row that is not Active, has no MPN, waits on the owner, or shows no stock anywhere it
-    was read carries an Open entry for the owner; and every Open entry is addressed to one."""
+    """A row that is not Active, has no MPN, or shows no stock anywhere it was read carries an
+    Open entry for the owner -- unless a checked alternate covers it: an Active alternate with
+    stock (controller ruling 3), or a part ruling 3 kept by name (KEPT_BY_RULING_3, with the
+    ruling in its Note). Every Open entry is addressed to the owner."""
     for r in _map():
         tag = f"{r['Value']} ({r['Footprint']})"
         if r["Open"]:
             assert r["Open"].startswith("OWNER"), tag
         if r["Placement"] == "no-part":
             continue
-        figures = [int(x.replace(",", "")) for x in re.findall(r"=([0-9][0-9,]*)", r["Stock"])]
         needs = (r["Status"] not in ("Active", "no DigiKey record; Farnell STOCKED")
-                 or not _real(r) or not any(figures))
-        assert r["Open"] or not needs, f"{tag}: {r['Status']}, stock {r['Stock']!r}, no Open entry"
+                 or not _real(r) or not _stocked(r["Stock"]))
+        covered = any(st == "Active" and _stocked(sk) for _, _, st, sk, _ in _alternates(r))
+        kept = (KEPT_BY_RULING_3.get(r["MPN"]) == r["Status"] and "ruling 3" in r["Note"]
+                and _stocked(r["Stock"]))
+        assert r["Open"] or not needs or covered or kept, (
+            f"{tag}: {r['Status']}, stock {r['Stock']!r}, no Open entry and no stocked alternate")

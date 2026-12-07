@@ -66,7 +66,7 @@
 "U1","LTC4412HV","","","","","","","","","","","Package_TO_SOT_SMD:TSOT-23-6","LTC4412HVIS6#TRMPBF","Analog Devices (Linear Technology)","1"
 "U2","ALD810025","","","","","","","","","","","Package_SO:SOIC-16_3.9x9.9mm_P1.27mm","ALD810025SCLI","Advanced Linear Devices","1"
 "U3","LP2951ACM/NOPB","","","","","","","","","","","Package_SO:SOIC-8_3.9x4.9mm_P1.27mm","LP2951ACM/NOPB","Texas Instruments","1"
-"U4","REF3030EAIDBZR","","","","","","","","","","","Package_TO_SOT_SMD:SOT-23","REF3030AIDBZR","Texas Instruments","1"
+"U4","REF3030EAIDBZR","","","","","","","","","","","Package_TO_SOT_SMD:SOT-23","REF3030EAIDBZR","Texas Instruments","1"
 "U5","ADXL354C","","","","","","","","","","","wl-shook:ADXL354_LCC14","ADXL354CEZ","Analog Devices","1"
 "U6,U10,U11","MCP6004-I/SL","","","","","","","","","","","Package_SO:SOIC-14_3.9x8.7mm_P1.27mm","MCP6004-I/SL","Microchip","3"
 "U7-U9","LTC1966","","","","","","","","","","","Package_SO:MSOP-8_3x3mm_P0.65mm","LTC1966CMS8#PBF","Analog Devices","3"

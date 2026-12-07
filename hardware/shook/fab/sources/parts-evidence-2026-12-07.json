@@ -1,6 +1,6 @@
 {
  "read": "2026-12-07",
- "about": "Distributor evidence behind hardware/shook/fab/parts-map.csv, read 2026-12-07. Nothing here is measured. 'digikey': DigiKey Product Information API v4, the record of the BOM's own maker (lifecycle status, parameters; that API returned no stock quantities). 'digikey_page': the DigiKey product page read by hand the same day, for stock and lead time. 'newark'/'farnell': element14 Product Search API, exact MPN and the BOM's maker only, one entry per SKU (stock as reported). LCSC was not queried: jlcsearch answered HTTP 403 from 2026-12-07 on.",
+ "about": "Distributor evidence behind hardware/shook/fab/parts-map.csv, read 2026-12-07. Nothing here is measured. 'digikey': DigiKey Product Information API v4, the record of the BOM's own maker (lifecycle status, parameters; that API returned no stock quantities). 'digikey_page': the DigiKey product page read by hand the same day, for stock and lead time. 'newark'/'farnell': element14 Product Search API, exact MPN and the BOM's maker only, one entry per SKU (stock as reported). LCSC was not queried: jlcsearch answered HTTP 403 from 2026-12-07 on. Fix round 1 (same day) added the checked alternates (controller ruling 3), the R56 0805 parts and the film candidates; their records are built the same way, the maker key being the alternate's.",
  "parts": {
   "06035A301JAT2A": {
    "digikey": {
@@ -189,6 +189,88 @@
     "lead_time": "40 Weeks"
    }
   },
+  "1N4148W-E3-08": {
+   "digikey": {
+    "mpn": "1N4148W-E3-08",
+    "manufacturer": "Vishay General Semiconductor - Diodes Division",
+    "status": "Active",
+    "description": "DIODE STANDARD 75V 150MA SOD123",
+    "url": "https://www.digikey.com/en/products/detail/vishay-general-semiconductor-diodes-division/1N4148W-E3-08/3104162",
+    "datasheet": "https://www.vishay.com/docs/86356/1n4148w.pdf",
+    "parameters": {
+     "Technology": "Standard",
+     "Voltage - DC Reverse (Vr) (Max)": "75 V",
+     "Current - Average Rectified (Io)": "150mA",
+     "Voltage - Forward (Vf) (Max) @ If": "1.2 V @ 100 mA",
+     "Speed": "Small Signal =< 200mA (Io), Any Speed",
+     "Reverse Recovery Time (trr)": "4 ns",
+     "Current - Reverse Leakage @ Vr": "100 µA @ 100 V",
+     "Capacitance @ Vr, F": "4pF @ 0V, 1MHz",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "SOD-123",
+     "Supplier Device Package": "SOD-123",
+     "Operating Temperature - Junction": "150°C (Max)"
+    }
+   },
+   "newark": [
+    {
+     "sku": "09X6121",
+     "stock": 7999,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "09X6122",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "87X9768",
+     "stock": 8702,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "38AH3733",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "99AJ4902",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "87X9768RL",
+     "stock": 8702,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "09X6121RL",
+     "stock": 7999,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "2433353",
+     "stock": 8552,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3880942",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2433353RL",
+     "stock": 8552,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "21611",
+    "lead_time": "70 Weeks"
+   }
+  },
   "3296W-1-502LF": {
    "digikey": {
     "mpn": "3296W-1-502LF",
@@ -371,6 +453,33 @@
     }
    ]
   },
+  "ALD810025SCL": {
+   "digikey": {
+    "mpn": "ALD810025SCL",
+    "manufacturer": "Advanced Linear Devices Inc.",
+    "status": "Active",
+    "description": "MOSFET QUAD SAB 2.5V 16SOIC",
+    "url": "https://www.digikey.com/en/products/detail/advanced-linear-devices-inc/ALD810025SCL/4490094",
+    "datasheet": "http://www.aldinc.com/pdf/ALD810025.pdf",
+    "parameters": {
+     "Transistor Type": "4 N-Channel",
+     "Applications": "Supercapacitor Auto Balancing",
+     "Voltage - Rated": "2.5V",
+     "Current Rating (Amps)": "80mA",
+     "Grade": "-",
+     "Qualification": "-",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "16-SOIC (0.154\", 3.90mm Width)",
+     "Supplier Device Package": "16-SOIC"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "92",
+    "lead_time": "8 Weeks"
+   }
+  },
   "ALD810025SCLI": {
    "digikey": {
     "mpn": "ALD810025SCLI",
@@ -471,6 +580,47 @@
     "lead_time": "7 Weeks"
    }
   },
+  "B32529D0225J000": {
+   "digikey": {
+    "mpn": "B32529D0225J000",
+    "manufacturer": "TDK",
+    "status": "Active",
+    "description": "CAP FILM 2.2UF 5% 63VDC RADIAL",
+    "url": "https://www.digikey.com/en/products/detail/tdk/B32529D0225J000/592705",
+    "datasheet": "https://product.tdk.com/en/system/files/dam/doc/product/capacitor/film/mkt/data_sheet/20/20/db/fc_2009/b32520_529.pdf",
+    "parameters": {
+     "Capacitance": "2.2 µF",
+     "Tolerance": "±5%",
+     "Voltage Rating - AC": "40V",
+     "Voltage Rating - DC": "63V",
+     "Dielectric Material": "Polyester, Polyethylene Terephthalate (PET), Metallized - Stacked",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Mounting Type": "Through Hole",
+     "Package / Case": "Radial",
+     "Size / Dimension": "0.307\" L x 0.307\" W (7.80mm x 7.80mm)",
+     "Height - Seated (Max)": "0.512\" (13.00mm)",
+     "Termination": "PC Pins",
+     "Lead Spacing": "0.197\" (5.00mm)",
+     "Applications": "Automotive; EMI, RFI Suppression",
+     "Ratings": "AEC-Q200",
+     "Features": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "41Y9932",
+     "stock": 2460,
+     "status": "STOCKED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "2468911",
+     "stock": 2460,
+     "status": "STOCKED"
+    }
+   ]
+  },
   "BAT54S-7-F": {
    "digikey": {
     "mpn": "BAT54S-7-F",
@@ -546,6 +696,70 @@
    "digikey_page": {
     "stock": "0",
     "lead_time": "44 Weeks"
+   }
+  },
+  "BAT54S-E3-08": {
+   "digikey": {
+    "mpn": "BAT54S-E3-08",
+    "manufacturer": "Vishay General Semiconductor - Diodes Division",
+    "status": "Active",
+    "description": "DIODE ARR SCHOTT 30V 200MA SOT23",
+    "url": "https://www.digikey.com/en/products/detail/vishay-general-semiconductor-diodes-division/BAT54S-E3-08/3104180",
+    "datasheet": "https://www.vishay.com/docs/86410/bat54_bat54a_bat54c_bat54s.pdf",
+    "parameters": {
+     "Diode Configuration": "1 Pair Series Connection",
+     "Technology": "Schottky",
+     "Voltage - DC Reverse (Vr) (Max)": "30 V",
+     "Current - Average Rectified (Io) (per Diode)": "200mA (DC)",
+     "Voltage - Forward (Vf) (Max) @ If": "800 mV @ 100 mA",
+     "Speed": "Small Signal =< 200mA (Io), Any Speed",
+     "Reverse Recovery Time (trr)": "5 ns",
+     "Current - Reverse Leakage @ Vr": "2 µA @ 25 V",
+     "Operating Temperature - Junction": "125°C (Max)",
+     "Grade": "-",
+     "Qualification": "-",
+     "Mounting Type": "Surface Mount",
+     "Package / Case": "TO-236-3, SC-59, SOT-23-3",
+     "Supplier Device Package": "SOT-23-3"
+    }
+   },
+   "newark": [
+    {
+     "sku": "06X4380",
+     "stock": 0,
+     "status": "NO_LONGER_STOCKED"
+    },
+    {
+     "sku": "12X6450",
+     "stock": 12000,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "33X4074",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "33X4074RL",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "1612328",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "1612328RL",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "338768",
+    "lead_time": "43 Weeks"
    }
   },
   "BAT54T1G": {
@@ -731,6 +945,87 @@
      "status": "STOCKED"
     }
    ]
+  },
+  "C0805C105K5RACTU": {
+   "digikey": {
+    "mpn": "C0805C105K5RACTU",
+    "manufacturer": "KEMET",
+    "status": "Active",
+    "description": "CAP CER 1UF 50V X7R 0805",
+    "url": "https://www.digikey.com/en/products/detail/kemet/C0805C105K5RACTU/3317615",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/KEM_C1002_X7R_SMD",
+    "parameters": {
+     "Capacitance": "1 µF",
+     "Tolerance": "±10%",
+     "Voltage - Rated": "50V",
+     "Temperature Coefficient": "X7R",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Features": "-",
+     "Ratings": "-",
+     "Applications": "Bypass, Decoupling",
+     "Failure Rate": "-",
+     "Mounting Type": "Surface Mount, MLCC",
+     "Package / Case": "0805 (2012 Metric)",
+     "Size / Dimension": "0.079\" L x 0.049\" W (2.00mm x 1.25mm)",
+     "Height - Seated (Max)": "-",
+     "Thickness (Max)": "0.055\" (1.40mm)",
+     "Lead Spacing": "-",
+     "Lead Style": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "07W3955",
+     "stock": 130216,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "16AC3951",
+     "stock": 2947,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "07W9091",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "05AC8016",
+     "stock": 37108,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "16AC3951RL",
+     "stock": 2947,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "07W3955RL",
+     "stock": 130216,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "2118131",
+     "stock": 130116,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2118131RL",
+     "stock": 130116,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2665656",
+     "stock": 37108,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "77244",
+    "lead_time": "21 Weeks"
+   }
   },
   "CC0603KRX7R9BB103": {
    "digikey": {
@@ -959,6 +1254,67 @@
    ],
    "digikey_page": {
     "stock": "0",
+    "lead_time": "61 Weeks"
+   }
+  },
+  "CL10B105KA8VPNC": {
+   "digikey": {
+    "mpn": "CL10B105KA8VPNC",
+    "manufacturer": "Samsung Electro-Mechanics",
+    "status": "Active",
+    "description": "CAP CER 1UF 25V X7R 0603",
+    "url": "https://www.digikey.com/en/products/detail/samsung-electro-mechanics/CL10B105KA8VPNC/5961101",
+    "datasheet": "//mm.digikey.com/Volume0/opasdata/d220001/medias/docus/41/CL10B105KA8VPNC_Spec.pdf",
+    "parameters": {
+     "Capacitance": "1 µF",
+     "Tolerance": "±10%",
+     "Voltage - Rated": "25V",
+     "Temperature Coefficient": "X7R",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Features": "General Purpose",
+     "Ratings": "AEC-Q200",
+     "Applications": "Automotive",
+     "Failure Rate": "-",
+     "Mounting Type": "Surface Mount, MLCC, Epoxy",
+     "Package / Case": "0603 (1608 Metric)",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "-",
+     "Thickness (Max)": "0.035\" (0.90mm)",
+     "Lead Spacing": "-",
+     "Lead Style": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "70AH5901",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "26AM6031",
+     "stock": 228000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "13AM4435",
+     "stock": 8706,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4539132",
+     "stock": 8706,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4690164",
+     "stock": 228000,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "34429",
     "lead_time": "61 Weeks"
    }
   },
@@ -1275,6 +1631,76 @@
     "note": "2,500 expected in stock on 01-Feb-2027"
    }
   },
+  "LM339DR2G": {
+   "digikey": {
+    "mpn": "LM339DR2G",
+    "manufacturer": "onsemi",
+    "status": "Active",
+    "description": "IC COMPARATOR 4CH 14-SOIC",
+    "url": "https://www.digikey.com/en/products/detail/onsemi/LM339DR2G/918516",
+    "datasheet": "https://www.onsemi.com/pdf/datasheet/lm339-d.pdf",
+    "parameters": {
+     "Type": "Standard (General Purpose)",
+     "Number of Elements": "4",
+     "Output Type": "CMOS, Open-Collector, TTL",
+     "Voltage - Supply, Single/Dual (±)": "3V ~ 36V, ±1.5V ~ 18V",
+     "Voltage - Input Offset (Max)": "5mV @ 5V",
+     "Current - Input Bias (Max)": "250nA",
+     "Current - Output (Typ)": "16mA @ 5V",
+     "Current - Quiescent (Max)": "2.5mA",
+     "CMRR, PSRR (Typ)": "-",
+     "Propagation Delay (Max)": "-",
+     "Hysteresis": "-",
+     "Operating Temperature": "0°C ~ 70°C",
+     "Package / Case": "14-SOIC (0.154\", 3.90mm Width)",
+     "Mounting Type": "Surface Mount",
+     "Supplier Device Package": "14-SOIC"
+    }
+   },
+   "newark": [
+    {
+     "sku": "17H1559",
+     "stock": 1275,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "29X6010",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "74AC1144",
+     "stock": 24069,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "17H1559RL",
+     "stock": 1275,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "74AC1144RL",
+     "stock": 24069,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "1651910",
+     "stock": 24069,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "1651910RL",
+     "stock": 24069,
+     "status": "STOCKED"
+    }
+   ],
+   "digikey_page": {
+    "stock": "97757",
+    "lead_time": "10 Weeks"
+   }
+  },
   "LP2951ACM/NOPB": {
    "digikey": {
     "mpn": "LP2951ACM/NOPB",
@@ -1511,6 +1937,40 @@
     "note": "202 shown against it in a substitutes list"
    }
   },
+  "MKS2C042201K00JA00": {
+   "digikey": {
+    "mpn": "MKS2C042201K00JA00",
+    "manufacturer": "WIMA",
+    "status": "Active",
+    "description": "CAP FILM 2.2UF 5% 63VDC RADIAL",
+    "url": "https://www.digikey.com/en/products/detail/wima/MKS2C042201K00JA00/19132895",
+    "datasheet": "https://www.wima.de/wp-content/uploads/media/e_WIMA_MKS_2.pdf",
+    "parameters": {
+     "Capacitance": "2.2 µF",
+     "Tolerance": "±5%",
+     "Voltage Rating - AC": "40V",
+     "Voltage Rating - DC": "63V",
+     "Dielectric Material": "Polyester, Polyethylene Terephthalate (PET), Metallized",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Mounting Type": "Through Hole",
+     "Package / Case": "Radial",
+     "Size / Dimension": "0.283\" L x 0.283\" W (7.20mm x 7.20mm)",
+     "Height - Seated (Max)": "0.512\" (13.00mm)",
+     "Termination": "PC Pins",
+     "Lead Spacing": "0.197\" (5.00mm)",
+     "Applications": "Automotive",
+     "Ratings": "AEC-Q200",
+     "Features": "-"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "not normally stocked",
+    "lead_time": "26 Weeks",
+    "note": "JSC9, JF00, JI00 and JN00 (other packings of the same 63 V, 5 % part) read the same: Active, not stocked, 26 weeks"
+   }
+  },
   "MKS2C042201K00JSSD": {
    "digikey": {
     "mpn": "MKS2C042201K00JSSD",
@@ -1544,6 +2004,85 @@
     "lead_time": "26 Weeks",
     "note": "price breaks start at 4,000"
    }
+  },
+  "MMK5225J63J06L4BULK": {
+   "digikey": {
+    "mpn": "MMK5225J63J06L4BULK",
+    "manufacturer": "KEMET",
+    "status": "Active",
+    "description": "2.2F6 5%V",
+    "url": "https://www.digikey.com/en/products/detail/kemet/MMK5225J63J06L4BULK/27654615",
+    "datasheet": "https://search.kemet.com/component-documentation/download/specsheet/MMK5225J63J06L4BULK",
+    "parameters": {
+     "Capacitance": "2.2 µF",
+     "Tolerance": "±5%",
+     "Voltage Rating - AC": "40V",
+     "Voltage Rating - DC": "63V",
+     "Dielectric Material": "Polyester, Metallized",
+     "Operating Temperature": "-55°C ~ 100°C",
+     "Mounting Type": "Through Hole",
+     "Package / Case": "Radial",
+     "Size / Dimension": "0.512\" L x 0.283\" W (13.00mm x 7.20mm)",
+     "Height - Seated (Max)": "0.512\" (13.00mm)",
+     "Termination": "PC Pins",
+     "Lead Spacing": "0.197\" (5.00mm)",
+     "Applications": "General Purpose",
+     "Ratings": "-",
+     "Features": "-"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "not kept in stock",
+    "lead_time": "29 Weeks"
+   }
+  },
+  "MMK5225K63J06L4BULK": {
+   "digikey": {
+    "mpn": "MMK5225K63J06L4BULK",
+    "manufacturer": "KEMET",
+    "status": "Obsolete",
+    "description": "CAP FILM 2.2UF 10% 63VDC RADIAL",
+    "url": "https://www.digikey.com/en/products/detail/kemet/MMK5225K63J06L4BULK/2571316",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/F3294_MMK",
+    "parameters": {
+     "Capacitance": "2.2 µF",
+     "Tolerance": "±10%",
+     "Voltage Rating - AC": "40V",
+     "Voltage Rating - DC": "63V",
+     "Dielectric Material": "Polyester, Metallized",
+     "Operating Temperature": "-55°C ~ 100°C",
+     "Mounting Type": "Through Hole",
+     "Package / Case": "Radial",
+     "Size / Dimension": "0.283\" L x 0.283\" W (7.20mm x 7.20mm)",
+     "Height - Seated (Max)": "0.512\" (13.00mm)",
+     "Termination": "PC Pins",
+     "Lead Spacing": "0.197\" (5.00mm)",
+     "Applications": "General Purpose",
+     "Ratings": "-",
+     "Features": "-"
+    }
+   },
+   "newark": [
+    {
+     "sku": "46AM2796",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "68X3114",
+     "stock": 49,
+     "status": "NO_LONGER_MANUFACTURED"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "2429330",
+     "stock": 48,
+     "status": "NO_LONGER_MANUFACTURED"
+    }
+   ]
   },
   "PCF0603R-909KBI": {
    "digikey": null,
@@ -3727,6 +4266,68 @@
     }
    ]
   },
+  "RN73R2ATTD1054B25": {
+   "digikey": {
+    "mpn": "RN73R2ATTD1054B25",
+    "manufacturer": "KOA Speer Electronics, Inc.",
+    "status": "Active",
+    "description": "RES 1.05M OHM 0.1% 1/8W 0805",
+    "url": "https://www.digikey.com/en/products/detail/koa-speer-electronics-inc/RN73R2ATTD1054B25/10023385",
+    "datasheet": "https://www.koaspeer.com/pdfs/RN73R.pdf",
+    "parameters": {
+     "Resistance": "1.05 MOhms",
+     "Tolerance": "±0.1%",
+     "Power (Watts)": "0.125W, 1/8W",
+     "Composition": "Thin Film",
+     "Features": "Automotive AEC-Q200, Moisture Resistant",
+     "Temperature Coefficient": "±25ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0805 (2012 Metric)",
+     "Supplier Device Package": "0805",
+     "Size / Dimension": "0.079\" L x 0.049\" W (2.00mm x 1.25mm)",
+     "Height - Seated (Max)": "0.024\" (0.60mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "not kept in stock",
+    "lead_time": "10 Weeks"
+   }
+  },
+  "RNCF0805BTE1M05": {
+   "digikey": {
+    "mpn": "RNCF0805BTE1M05",
+    "manufacturer": "Stackpole Electronics Inc",
+    "status": "Active",
+    "description": "RES 1.05M OHM 0.1% 1/10W 0805",
+    "url": "https://www.digikey.com/en/products/detail/stackpole-electronics-inc/RNCF0805BTE1M05/6240117",
+    "datasheet": "https://www.seielect.com/catalog/SEI-RNCF.pdf",
+    "parameters": {
+     "Resistance": "1.05 MOhms",
+     "Tolerance": "±0.1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thin Film",
+     "Features": "Automotive AEC-Q200",
+     "Temperature Coefficient": "±25ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0805 (2012 Metric)",
+     "Supplier Device Package": "0805",
+     "Size / Dimension": "0.079\" L x 0.049\" W (2.00mm x 1.25mm)",
+     "Height - Seated (Max)": "0.026\" (0.65mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "0",
+    "lead_time": "17 Weeks"
+   }
+  },
   "RT0603BRD07909KL": {
    "digikey": {
     "mpn": "RT0603BRD07909KL",
@@ -3756,6 +4357,38 @@
    "farnell": [],
    "digikey_page": {
     "stock": "not kept in stock",
+    "lead_time": "23 Weeks"
+   }
+  },
+  "RT0805BRD071M05L": {
+   "digikey": {
+    "mpn": "RT0805BRD071M05L",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 1.05 MOHM 0.1% 1/8W 0805",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RT0805BRD071M05L/17018722",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RT_1-TO-0-01_ROHS_L",
+    "parameters": {
+     "Resistance": "1.05 MOhms",
+     "Tolerance": "±0.1%",
+     "Power (Watts)": "0.125W, 1/8W",
+     "Composition": "Thin Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±25ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0805 (2012 Metric)",
+     "Supplier Device Package": "0805",
+     "Ratings": "-",
+     "Size / Dimension": "0.079\" L x 0.049\" W (2.00mm x 1.25mm)",
+     "Height - Seated (Max)": "0.024\" (0.60mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    }
+   },
+   "newark": [],
+   "farnell": [],
+   "digikey_page": {
+    "stock": "7093",
     "lead_time": "23 Weeks"
    }
   },

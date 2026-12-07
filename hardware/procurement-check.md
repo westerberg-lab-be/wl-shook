@@ -241,10 +241,10 @@ same is true of a procurement document.
 | `U1` | BQ21040DBVR | **`BQ21040DBVR`** | TI | SOT-23-6, tape & reel. **Confirm the charge-voltage option** — the BQ2104x family is suffixed by regulation voltage; this design assumes a standard 4.2 V Li-ion cell. **DigiKey itself shows 0 units in stock on 2026-08-17 — LCSC carries 12,723; recheck DigiKey before ordering, or source from LCSC** | 0 @ DigiKey; 12,723 @ LCSC | $0.99 (DigiKey) / $0.32 (LCSC) | | 2026-08-17 (API) |
 | `U2` | LM2660 | **`LM2660M/NOPB`** | TI | SOIC-8. `LM2660MX/NOPB` is the same part on tape & reel | 1,222 | $2.24 | | 2026-08-17 (API) |
 | `U3` | LP2951ACM/NOPB | **`LP2951ACM/NOPB`** | TI | SOIC-8. Already a real order code. **The Legacy-vs-New die question is not resolvable from this number** — see `gen_shook_power.py`'s `R_esr` comment; the ESR resistor is fitted unconditionally because of it | 3,967 | $1.60 | | 2026-08-17 (API) |
-| `U4` | REF3030EAIDBZR | **`REF3030AIDBZR`** *or* the REF30E equivalent — **reconcile before ordering, do not order this line as-is** | TI | SOT-23-3, 3.000 V. TI ships **two families**: `REF30` (`REF3030AIDBZR`, confirmed orderable) and the newer `REF30E`. The BOM's `REF3030EAIDBZR` reads as the REF30E part. Both are 3.0 V SOT-23-3 and either would work; they are *different order codes* and the BOM should name one. **See "Open decisions" near the end of this file** | 5,586 (`REF3030AIDBZR` only — `REF3030EAIDBZR` not queried) | $1.29 (`REF3030AIDBZR`) | | 2026-08-17 (API) |
+| `U4` | REF3030EAIDBZR | **`REF3030EAIDBZR`** — *resolved 2026-12-07 (controller ruling 1): the REF30E; see "Open decisions". The note that follows is the 2026-08-17 record* | TI | SOT-23-3, 3.000 V. TI ships **two families**: `REF30` (`REF3030AIDBZR`, confirmed orderable) and the newer `REF30E`. The BOM's `REF3030EAIDBZR` reads as the REF30E part. Both are 3.0 V SOT-23-3 and either would work; they are *different order codes* and the BOM should name one. **See "Open decisions" near the end of this file** | 5,586 (`REF3030AIDBZR` only — `REF3030EAIDBZR` not queried) | $1.29 (`REF3030AIDBZR`) | | 2026-08-17 (API) |
 | `U5` | ADXL354C | **`ADXL354CEZ`** | Analog Devices | 14-terminal LCC (E-14-1), ±2 g/±8 g. From the datasheet's own ordering guide, read directly. `-RL`/`-RL7` are reel options. **`ADXL354BEZ` is the ±2 g/±4 g part — not this design** | 127 | $64.40 | | 2026-08-17 (API) |
 | `U6`,`U10`,`U11` | MCP6004-I/SL | **`MCP6004-I/SL`** | Microchip | SOIC-14, industrial (−40…+85 °C). `-E/SL` is the extended-temp grade | 4,834 | $0.44 | | 2026-08-17 (API) |
-| `U7`–`U9` | LTC1966 | **`LTC1966CMS8#PBF`** (comm.) or **`LTC1966IMS8#PBF`** (ind.) | Analog Devices (Linear) | **`MS8` is the MSOP-8 suffix — this is the package `design-review.md` §3 flags as not literally "SOIC or TSSOP".** Signing that review is confirming this package is acceptable. Do not substitute a leadless variant. **Grade is an open decision — see "Open decisions" near the end of this file** | 3,812 (`LTC1966CMS8#PBF` only) | $10.43 | | 2026-08-17 (API) |
+| `U7`–`U9` | LTC1966 | **`LTC1966CMS8#PBF`** (comm.) or **`LTC1966IMS8#PBF`** (ind.) | Analog Devices (Linear) | **`MS8` is the MSOP-8 suffix — this is the package `design-review.md` §3 flags as not literally "SOIC or TSSOP".** Signing that review is confirming this package is acceptable. Do not substitute a leadless variant. **Grade resolved 2026-12-07: the C grade (controller ruling 2). Was an open decision — see "Open decisions" near the end of this file** | 3,812 (`LTC1966CMS8#PBF` only) | $10.43 | | 2026-08-17 (API) |
 | `U12` | LM339DR | **`LM339DR`** | TI | SOIC-14, tape & reel. `LM339N` is DIP — wrong package | 32,349 | $0.29 | | 2026-08-17 (API) |
 | `Q1` | AO3401A | **`AO3401A`** | Alpha & Omega | SOT-23 P-channel. The charge-inhibit interlock FET | 207,072 | $0.52 | | 2026-08-17 (API) |
 | `Q2` | MMBT3904-7-F | **`MMBT3904-7-F`** | Diodes Inc | SOT-23 NPN | 329,862 | $0.16 | | 2026-08-17 (API) |
@@ -405,38 +405,40 @@ budgeting an order.
 
 ## Open decisions for the design-review signatory
 
-Both of these are recorded as **questions with data attached, not as recommendations.** Neither
-should be silently resolved by whoever next touches this file or the schematic.
+Both were recorded as **questions with data attached, not as recommendations**, and both were
+resolved by controller rulings on 2026-12-07 (fab-prep Task 5 fix round 1), with the reasons below.
 
-### `U4` — do not order this line as the BOM currently stands
+### `U4` — RESOLVED 2026-12-07: the REF30E, `REF3030EAIDBZR`
 
-The semiconductors table above already flags it: `Value` reads `REF3030EAIDBZR` (TI's newer
-REF30E family); `MPN` reads `REF3030AIDBZR` (TI's REF30 family, confirmed orderable — 5,586 in
-stock, $1.29, 2026-08-17 API). **Both are real TI order codes. They are not the same part.** This
-is categorically different from every other Value/MPN pair on this board that still disagrees on
-paper — `J1`'s `Value` is a role description ("Battery cell (JST-PH)"), `RV1`'s is an electrical
-value ("5.00k") — neither of those could be mistaken for an order code. `U4`'s `Value` *is* one: a
-syntactically valid, real, sibling-family TI part number sitting right next to the one actually
-confirmed orderable. A reader of `shook-bom.csv` alone sees only the raw discrepancy, with no
-signal that it is a deliberate, unresolved flag rather than a typo.
+**Resolved by controller ruling 1 (fab-prep Task 5 fix round 1, 2026-12-07).** `U4` is TI's
+REF30E, ordered as `REF3030EAIDBZR`, the SOT-23 (DBZ) orderable; `Value` and `MPN` now agree
+(`gen_shook_power.py`, `_place_reference`). The reasons, from TI SBVS032K:
 
-**Do not order `U4` from this BOM as it stands.**
+- the REF30E's recommended input runs from VOUT + 0.2 V to 5.75 V (§6.3, p. 4); the REF30's
+  stops at 5.5 V, and `+5V5` reaches 5.609 V;
+- it is the family `_place_reference`'s docstring already described (±0.1 % initial, p. 6;
+  15 ppm/°C over 0–70 °C, p. 7), so the stale-accuracy hazard this section warned of is closed by
+  choosing the part the claim was written for, not by rewriting the claim;
+- it states an output-capacitor range (0.1–22 µF, ESR 10–500 mΩ, p. 7), which `design-review.md`
+  row 25 checks; the ESR side stays a bring-up check there.
 
-When this is resolved, `Value` should converge to match whichever MPN is actually ordered — the
-convention this board already established for `U1`, `U12`, `Q2` and `D6` (BAT54S-7-F, the output
-clamp pair — named `D5` when this convention was first stated; see finding 5 for the designator
-shift), all of which had `Value` become the confirmed order code once one was chosen. Do not
-leave a permanent mismatch standing.
+`npf_budget.py` now carries the REF30E's figures (initial 0.1 %, drift 15 ppm/°C, IQ 37 µA max)
+in place of the REF30's (0.2 %, 50 ppm/°C, 59 µA); the trip, cue and holdover figures that moved
+are listed in `.superpowers/sdd/2026-12-06-wl-shook-fab-prep/task-5-report.md`, "Fix round 1".
+Same DBZ pinout for both families (p. 3: IN 1, OUT 2, GND 3), so the symbol and footprint stand.
+Stock on 2026-12-07: DigiKey 2,099, 26-week lead (`hardware/shook/fab/parts-map.csv`).
 
-If `REF30`/`REF3030AIDBZR` (the "A" grade) is the one chosen, there is a second thing to close at
-the same time, not after: `gen_shook_power.py`'s `_place_reference` docstring (line 768) states
-the REF30E grade's own accuracy and drift figures — ±0.1 % initial accuracy, 15–20 ppm/°C drift —
-and those numbers have never been re-verified against the "A" grade's own datasheet. A stale
-accuracy claim attached to a part that is not the one shipping is a subtler, longer-lived hazard
-than the Value/MPN mismatch itself, because the mismatch is visible on sight and the stale claim is
-not — and **nothing in this project's test suite currently checks it.**
+The record of the question as it stood (2026-08-17) is in git history before this commit.
 
-### `U7`–`U9` — commercial vs. industrial grade, three needed
+### `U7`–`U9` — RESOLVED 2026-12-07: the commercial (C) grade
+
+**Resolved by controller ruling 2 (fab-prep Task 5 fix round 1, 2026-12-07): `LTC1966CMS8#PBF`,
+the C grade, specified over 0–70 °C.** That range is the board's temperature span:
+`npf_budget.py` takes 0–70 °C (`T_AMB_RANGE_C`) from it for the reference drift, the rail-failure
+trip and the swap cue. Stock on 2026-12-07: C grade DigiKey 3,507, Farnell 1,256; I grade DigiKey
+728, Farnell 0 (both Active, 36 weeks; `hardware/shook/fab/parts-map.csv`). The 2026-08-17 table
+below is kept as it was.
+
 
 | MPN | Grade | Stock | Price (qty-1) |
 |---|---|---|---|

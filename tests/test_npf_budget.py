@@ -170,7 +170,8 @@ def test_the_rail_failure_trip_sits_between_the_regulation_floor_and_the_swap_cu
 
     Fab-prep Task 9b: with Fig. 6-12's typical dropout (200 mV at 10 mA, not the 117 mV the
     R*I interpolation gave) the earliest unit's +5V5 can leave its 5.340 V floor at VBAT
-    5.5405 V, 23 mV above the lowest trip (5.517 V). The override then acts after the rail
+    5.5405 V, 4 mV above the lowest trip (5.537 V with the REF30E's figures, fab-prep Task 5
+    fix round 1; 23 mV above 5.517 V with the REF30's). The override then acts after the rail
     leaves regulation, not before; rail_fail_late_s() is how long after, at the slowest droop
     (a new bank at +30 %), searched over 0.1-100 mA. That -- not trip > floor -- is what C1
     requires."""

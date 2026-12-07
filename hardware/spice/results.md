@@ -97,10 +97,12 @@ part (Finding 1).
    through 909 k / 1.05 M (0.1 %) with `+3V0REF`. Below the trip it sinks `MARK_V` (the marker
    level) to `AGND`. That is 13.5 mV here: the 23.2 k / 1.00 k divider against the 117 Ω the
    model gives the output, which is the worst sink the datasheet allows (VOL 350 mV max at 3 mA).
-   `npf_budget` places the worst-case trip (5.517–5.654 V) below `V_min_LDO` (5.8095 V), so
+   `npf_budget` places the worst-case trip (5.537–5.635 V with the REF30E's figures since fab-prep
+   Task 5 fix round 1; 5.517–5.654 V with the REF30's) below `V_min_LDO` (5.8095 V), so
    the override never fires in a 15 s swap. With the LP2951's typical 200 mV dropout (fab-prep
    Task 9b; it was a 117 mV figure) the earliest unit's `+5V5` can leave 5.340 V at `VBAT`
-   5.5405 V, above the lowest trip: the override can then act up to **1.27 s after** the rail
+   5.5405 V, above the lowest trip: the override can then act up to **0.99 s after** (1.27 s
+   with the REF30's figures) the rail
    leaves regulation (`npf_budget.rail_fail_late_s()`, a new +30 % bank, 0.1–100 mA), inside
    ruling C1's 2 s. Before Task 9b it was placed above that floor (5.457 V) and acted first. The LP2951's `ERROR` output was rejected because its threshold is too late: 6 % typ
    / 7.7 % max below nominal (SLVS582L §5.5, note 4) is `+5V5` ≈ 5.20 V / 4.91 V, a further
@@ -200,7 +202,13 @@ netlist) and carries the LP2951's Figure 6-12 *typical* dropout, 200 mV at 10 mA
 the larger, so GAUGE1's own `IN+` at zero current (the data sheet gives no minimum) with `IN−` at
 IIO is the low corner, and the other two `IN−` sit at IIB max. Worst-case cue: **6.671 V** at
 25 °C, **6.589 V** over 0–70 °C (`gauge1_cue_min_v(3, span)`; without input currents 6.709 /
-6.654 V). The coordinator's estimate of about 6.7 V is the 25 °C corner, or the 0–70 °C one
+6.654 V). *Fab-prep Task 5 fix round 1 (2026-12-07; `U4` is the REF30E, controller ruling 1):
+with the REF30E's 0.1 % / 15 ppm/°C (SBVS032K pp. 6–7) in place of the REF30's 0.2 % / 50 ppm/°C
+the cue is **6.678 V** at 25 °C and **6.612 V** over 0–70 °C (6.716 / 6.677 V without input
+currents), and an end-of-life bank carries 10 mA from it for **11.63 s** and 5.94 mA for
+**20.27 s** (20.01 s at the 6.011 mA sum). Derived. The figures in the rest of this paragraph and
+the bench table below are the REF30-era ones, from 6.589 V, not re-run: the higher cue only
+lengthens them.* The coordinator's estimate of about 6.7 V is the 25 °C corner, or the 0–70 °C one
 with `IN+` at IIB − IIO; it is not the worst case. From 6.589 V an end-of-life bank carries
 10 mA for **11.26 s** and the 5.94 mA data-sheet load for **19.65 s** (19.33 s at the new
 6.03 mA sum, which carries the divider's own +95 µA): **the cue is above the 6.516 V accepted
@@ -252,7 +260,7 @@ that skips, saying why, when LTspice, ngspice or a model is absent.
 | First insertion into an empty bank (LTspice, ADI LTC4412) | peak 1.709 A from 2 µs (bound 1.881 A); 419.7 A in the first µs (the input capacitors through the contact); FET on (Vgs < −2 V) at 0.296 s; `+5V5` ≥ 5.340 V at 1.621 s; `VBAT` 7.242 V at 3 s | **1.709 A**; 400.1 A first µs; FET on at 0.297 s; `+5V5` at **1.623 s**; 7.237 V at 3 s; no marker | The peak flows through `Q1`'s body diode while the controller is still unpowered, so agreement there says little about ADI's model; what it tests is the later gate turn-on (0.297 vs 0.296 s) and power-up, which agree within a few mV and ms |
 | `SW1` OFF with a pack seated, GATE − GND (ruling C4) | −0.038 V (junction) / −0.043 V | **−0.0001 V** at 1.124 s over the full 1.5 s; `SHOOK_OUT` < 50 mV from 1.47 ms | ADI's model clamps GATE to its own GND internally; the behavioural model's assumed junction lets the BAT54 set −38 mV. It finishes with `.options method=gear cshunt=1e-15 gmin=1e-10` (84 s) |
 | `PACK_PRESENT` thresholds, PACK_F ramp (ngspice, TI TLV7031)‡ | falling 4.9563 V, rising 5.5087 V | falling **4.9580 V**, rising **5.5072 V** (`+5V5` 5.533 V) | TI's model offsets; budget nominal 4.9747 / 5.4900 V at that `+5V5` (the budget carries the hysteresis at its typical) |
-| Overlong (60 s) swap, end-of-life bank, TI TLV7041 | override at 19.05 s, `VBAT` 5.5918 V; `+5V5` < 5.340 V at 19.83 s; `SHOOK_OUT` ≤ 13.5 mV after | **19.06 s**, `VBAT` **5.5908 V**; `+5V5` leaves at 19.82 s; `SHOOK_OUT` ≤ **18.5 mV** | TI's output low level into the marker switch; budget window 5.5172–5.6540 V, nominal 5.5971 V |
+| Overlong (60 s) swap, end-of-life bank, TI TLV7041 | override at 19.05 s, `VBAT` 5.5918 V; `+5V5` < 5.340 V at 19.83 s; `SHOOK_OUT` ≤ 13.5 mV after | **19.06 s**, `VBAT` **5.5908 V**; `+5V5` leaves at 19.82 s; `SHOOK_OUT` ≤ **18.5 mV**. Re-run 2026-12-07 (fab-prep Task 5 fix round 1, the REF30E's 37 µA in the load split; pack not re-seated at 61 s, where ngspice stopped on the re-insertion edge): **19.02 s**, `VBAT` 5.5908 V, `+5V5` leaves at 19.78 s, `SHOOK_OUT` ≤ 18.5 mV | TI's output low level into the marker switch; budget window 5.5172–5.6540 V (5.5365–5.6347 V with the REF30E), nominal 5.5971 V |
 | LTC1966, X channel, 0.25 g at 2 Hz (`HP_X` 45.29 mV peak; LTspice, `maxstep` 0.1 ms) | 31.582 mV, **−1.38 %** of the true RMS; ripple 6.68 mV p-p | 31.479 mV, **−1.70 %**; ripple 12.99 mV p-p | ADI's model is an implicit RMS (x²/y); the behavioural model averages x² and then takes the root, which halves the ripple. Both read low at 2 Hz: the coupling capacitor accounts for −0.49 % of the behavioural figure (two rows down) and almost none of ADI's; the rest is each converter's averaging of a 2 Hz input |
 | Same, 10 Hz (80.90 mV peak) | 56.860 mV, −0.60 %; ripple 2.42 mV p-p | 56.928 mV, **−0.48 %**; ripple 4.87 mV p-p | as above |
 | Coupling 0.1 µF vs 1 µF, 2 Hz | −0.49 % | −0.006 % | ADI's model has 100 MΩ across its inputs (`RS3`), so its coupling corner is 0.016 Hz; the data sheet's 8 MΩ typical (the behavioural model) puts it at 0.2 Hz. **The behavioural figure is the one to trust here** |
@@ -292,15 +300,17 @@ and the design spec's §8.2 acceptance test "Noise floor at rest" measures it.
 `docs/interface-note.md` states it beside the pedestal.
 
 **Monte Carlo (`hardware/spice/tolerance.py`; 1000 copies, seed 1; uniform draws inside each
-bound, which is a choice: the data sheets give bounds, not distributions).**
+bound, which is a choice: the data sheets give bounds, not distributions).** Re-run 2026-12-07
+(fab-prep Task 5 fix round 1) with the REF30E's reference figures; the shared random stream means
+every row moved slightly, not only the two that use the reference.
 
 | Threshold | min | median | max | npf_budget worst case |
 |---|---|---|---|---|
-| GAUGE1 cue (`VBAT`, V) | 6.7537 | 7.0523 | 7.3237 | 6.5885 low (all three inputs, 0–70 °C) |
-| Rail-fail trip (`VBAT`, V) | 5.5449 | — | 5.6317 | 5.5172 – 5.6540 |
-| Marker level (V) | 0.11798 | — | 0.13036 | 0.125 ± 0.025 contract |
-| `PACK_PRESENT` rising (PACK_F, V) | 5.3501 | — | 5.6375 | nominal 5.4971; all below the 6.0 V flattest pack |
-| `PACK_PRESENT` falling (PACK_F, V) | 4.8045 | — | 5.1082 | nominal 4.9747 |
+| GAUGE1 cue (`VBAT`, V) | 6.7499 | 7.0506 | 7.3285 | 6.6118 low (all three inputs, 0–70 °C) |
+| Rail-fail trip (`VBAT`, V) | 5.5546 | — | 5.6156 | 5.5365 – 5.6347 |
+| Marker level (V) | 0.11796 | — | 0.13008 | 0.125 ± 0.025 contract |
+| `PACK_PRESENT` rising (PACK_F, V) | 5.3528 | — | 5.6369 | nominal 5.4971; all below the 6.0 V flattest pack |
+| `PACK_PRESENT` falling (PACK_F, V) | 4.8166 | — | 5.1195 | nominal 4.9747 |
 | `HOLD_TH` / `+5V5` | 0.19625 | — | 0.20246 | 0.19619 – 0.20257 |
 
 GAUGE1's cue, the rail-fail trip and `HOLD_TH` / `+5V5` have worst-case bounds in npf_budget,

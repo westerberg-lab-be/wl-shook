@@ -1402,11 +1402,12 @@ def test_the_swap_cue_counts_every_comparator_input_on_vbat_sense():
     """Fab-prep Task 9b. GAUGE1's worst-case cue carries the input current of every comparator
     input on VBAT_SENSE, counted here from the netlist (it was one; the netlist has three: each
     gauge channel's IN-). With 69.8k/10.0k the corners are pinned (derived from datasheet
-    bounds, not measured): 6.671 V at 25 C, 6.589 V over 0-70 C -- above the 6.516 V the owner
-    accepted on 2026-12-06. From 6.589 V an end-of-life bank carries 10 mA for 11.26 s: SHORT
-    of the 11.4 s accepted then, because that figure used the 117 mV LP2951 dropout and the
-    corrected 200 mV typical (Task 9b) raises v_min_ldo() by 83 mV. Reported, not designed
-    around. At the datasheet-maximum load (sum of LOAD_MA) it is still >= 15 s."""
+    bounds, not measured): 6.678 V at 25 C, 6.612 V over 0-70 C -- above the 6.516 V the owner
+    accepted on 2026-12-06. From 6.612 V an end-of-life bank carries 10 mA for 11.63 s.
+    Fab-prep Task 5 fix round 1 (U4 is the REF30E, ruling 1, 2026-12-07) moved these from
+    6.671 / 6.589 V and 11.26 s: the REF30E's 0.1 % / 15 ppm/C replace the REF30's 0.2 % /
+    50 ppm/C. 11.26 s was the figure the owner accepted on 2026-12-07; 11.63 s is longer.
+    At the datasheet-maximum load (sum of LOAD_MA) it is still >= 15 s."""
     _ensure_netlist()
     pads, fields, pinfn = parse_netlist(NETLIST), parse_component_fields(NETLIST), _pin_functions()
     libs = _symbol_libs(NETLIST)
@@ -1416,11 +1417,11 @@ def test_the_swap_cue_counts_every_comparator_input_on_vbat_sense():
     assert n == 3, f"comparator inputs on VBAT_SENSE: {inputs}"
     cue_25 = npf_budget.gauge1_cue_min_v(n, "25C")
     cue = npf_budget.gauge1_cue_min_v(n, "0-70C")
-    assert cue_25 == pytest.approx(6.6712, abs=0.0005)
-    assert cue == pytest.approx(6.5885, abs=0.0005)
+    assert cue_25 == pytest.approx(6.6779, abs=0.0005)
+    assert cue == pytest.approx(6.6118, abs=0.0005)
     assert cue > 6.516
-    assert npf_budget.holdover_eol_s(cue, 0.010) == pytest.approx(11.26, abs=0.02)
-    assert npf_budget.holdover_eol_s(cue, 0.00594) == pytest.approx(19.65, abs=0.02)
+    assert npf_budget.holdover_eol_s(cue, 0.010) == pytest.approx(11.63, abs=0.02)
+    assert npf_budget.holdover_eol_s(cue, 0.00594) == pytest.approx(20.27, abs=0.02)
     i_ds = sum(npf_budget.LOAD_MA.values()) * 1e-3
     assert npf_budget.holdover_eol_s(cue, i_ds) >= npf_budget.T_HOLD_SWAP_S
     assert npf_budget.holdover_eol_s(npf_budget.v_start(), npf_budget.design_load_a()) >= npf_budget.T_HOLD_SWAP_S

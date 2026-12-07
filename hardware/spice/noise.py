@@ -21,7 +21,10 @@ series with the part and run through ngspice's AC transfer function from that po
             data sheet's Figure 2-12 (~290 nV/rtHz at 1 Hz, ~95 at 10 Hz) and consistent with
             its 6.1 uVp-p over 0.1-10 Hz
   REF3030   0.94 uV/rtHz white, from 94 uVrms over 10 Hz-10 kHz (SBVS032K, REF3030 row); the
-            data sheet gives nothing below 10 Hz, so no 1/f is added -- an understatement there
+            data sheet gives nothing below 10 Hz, so no 1/f is added -- an understatement there.
+            U4 is the REF30E since fab-prep Task 5 fix round 1 (2026-12-07), whose REF3030E row
+            gives 51 uVrms over 10 Hz-10 kHz (SBVS032K p. 6); the REF30's 94 uVrms is kept as the
+            larger, so this bench overstates the reference's share. Not re-run.
 
 The resistors' thermal noise (and the diodes' shot noise) is ngspice's own `.noise`. The
 LTC1966's own noise is not included: the data sheet gives none this bench could use.

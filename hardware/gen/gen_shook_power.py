@@ -514,15 +514,15 @@ def _place_reference(sch, refs):
     u_ref = sch.next_ref("U")
     u_pins = sch.place(
         "Reference_Voltage", "REF3030", u_ref, "REF3030EAIDBZR", X_U_REF, Y_U_REF, footprint=FOOTPRINT_SOT23_3,
-        # OPEN QUESTION (task-6-report.md): Value here still reads "REF3030EAIDBZR" (the
-        # REF30E family) while the MPN below is "REF3030AIDBZR" (the REF30 part confirmed
-        # Active with stock). Both are 3.0V SOT-23-3 but different order codes -- this task
-        # records the brief's given MPN verbatim without silently overwriting Value to match
-        # it, since doing so would also be asserting (unverified here) that the REF30E-grade
-        # accuracy/drift numbers this function's own docstring cites still hold for the "A"
-        # grade. Deliberately left as a visible Value/MPN mismatch for the design review to
-        # resolve, not resolved by this edit.
-        extra_props={"MPN": "REF3030AIDBZR", "Manufacturer": "Texas Instruments"},
+        # REF30E, Value and MPN alike: controller ruling 1, fab-prep Task 5 fix round 1
+        # (2026-12-07), closing the Value/MPN mismatch task-6-report.md left open. The REF30E is
+        # the family this docstring's accuracy and drift describe and the one whose recommended
+        # VIN (VOUT + 0.2 V to 5.75 V, SBVS032K p. 4) covers +5V5's 5.609 V high; the REF30's
+        # stops at 5.5 V. REF3030EAIDBZR is TI's SOT-23 (DBZ) orderable (SBVS032K packaging
+        # addendum: Active), on the same DBZ pinout as the REF30 (p. 3: IN 1, OUT 2, GND 3), so
+        # the symbol and footprint stand. npf_budget carries its figures (initial 0.1 %, p. 6;
+        # 15 ppm/C over 0..70 C and IQ 37 uA max, p. 7).
+        extra_props={"MPN": "REF3030EAIDBZR", "Manufacturer": "Texas Instruments"},
     )
     u_map = {"1": "+5V5", "2": "+3V0REF", "3": "AGND"}  # IN, OUT, GND
     for num, net in u_map.items():
