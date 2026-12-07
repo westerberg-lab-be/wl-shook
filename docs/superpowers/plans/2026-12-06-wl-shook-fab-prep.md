@@ -7,6 +7,8 @@
 > **Added 2026-12-07 (owner): Task 8b** — Task 8's analyzers found the ADXL354's supply and LDO capacitors 19–33 mm from its pins, and 69 vias left inside SMD pads. The owner chose to move the capacitors beside the sensor, and to clear as many in-pad vias as the layout allows, ordering the rest filled and capped. Execution order is now 1, 2, 3, 4, 8, 8b, 9, 5, 6, 7.
 >
 > **Added 2026-12-07 (owner): Task 8c**, a circuit change the owner approved. The ADXL354 data sheet (Rev. B, Figure 58, p. 22) draws 0.1 µF in parallel with 1 µF at each of the four supply pins; this board had 0.1 µF only. The owner chose to match Figure 58 exactly ("do what ever makes the best board, regardless of design time"). The Global Constraint "No circuit change" is lifted for this task alone, and only for these parts. Execution order is now 1, 2, 3, 4, 8, 8b, 8c, 9, 5, 6, 7.
+>
+> **Added 2026-12-07 (owner): Task 9b**, a circuit change the owner approved. Task 9's real-part benches found three LM339 inputs on `VBAT_SENSE` where the budget counted one. That moves the worst-case swap cue from 6.516 V to 5.963 V, and the end-of-life holdover from 11.4 s to 2.7 s at 10 mA. The owner chose a divider 10× lower in impedance with the same ratio. Task 9b runs inside Task 9: Task 9 stops at its finding, Task 9b lands, and then Task 9's remaining benches run on the new netlist.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -141,6 +143,32 @@
   - Placement goes where the back is free of THT pads and holes: the mounting holes are at (24, 18), (24, 52), (78, 18), (78, 52) in board mm, y down.
   - Render the back (`kicad-cli pcb render --side bottom`) and state the render's path in the report.
 - [ ] **Step 4: Regenerate** (byte-identical; DRC test from Task 3 still passes). Run the full suite. Commit.
+
+### Task 9b: The battery-sense divider, ten times stiffer
+
+**Runs inside Task 9.** Owner decision, 2026-12-07: "10× lower divider". **A circuit change, approved by the owner, for the `VBAT_SENSE` divider's two values only.**
+
+**Files:**
+- Modify: the power or indicator sheet generator that draws `VBAT_SENSE`'s divider, plus the generated schematic, netlist, BOM and board
+- Modify: `hardware/gen/npf_budget.py` (the bias-current and dropout models), `hardware/spice/results.md`, `docs/interface-note.md` and `hardware/shook/design-review.md` wherever the cue or holdover figures appear
+- Test: the budget tests and the netlist and BOM tests
+
+- [ ] **Step 1: Correct the budget, then write the failing tests.**
+  - `gauge1_cue_min_v()` counts the bias current of every comparator input on `VBAT_SENSE`, found from the netlist, never typed in by hand.
+  - `lp2951_dropout_v()` takes its value at 10 mA from SNVS764R Figure 6-12, read as a typical value and labelled as one. The worst-case margin above it is stated.
+  - Tests pin the corrected corners.
+- [ ] **Step 2: Change the values.**
+  - The divider keeps its ratio, with values 10× lower (698 k / 100 k becomes 69.8 k / 10 k, or the E96 pair nearest that ratio). The tolerance class stays the same.
+  - Derive the battery drain the change adds, and its cost in holdover if the divider loads the bank during a swap.
+  - Check every other net or part that relies on the divider's impedance.
+- [ ] **Step 3: Regenerate.**
+  - Run the schematic and the full board pipeline.
+  - ERC must show 0. DRC must show zero violations under Task 3's test, with 0 unconnected, and two runs must be byte-identical.
+- [ ] **Step 4: Re-derive and re-simulate.**
+  - Re-derive the swap cue at 25 °C and over 0–70 °C, and the end-of-life holdover at 10 mA and at 5.94 mA.
+  - Re-run the 15 s swap bench from the worst-case cue.
+  - Update the interface note, design-review (the holdover row) and results.md. Every figure is labelled.
+  - Run the full suite, then commit.
 
 ### Task 5: The parts map — every line a maker part, and who places it
 
