@@ -349,6 +349,23 @@ def fp_property_val(x: float, y: float, value: str, size: float = 1.0) -> str:
     )
 
 
+def fp_fab_ref(x: float, y: float, size: float = 1.0) -> str:
+    """The `${REFERENCE}` text on F.Fab, in the form every stock KiCad footprint carries it
+    (Package_SO.pretty/SOIC-8_3.9x4.9mm_P1.27mm.kicad_mod; Capacitor_THT.pretty/
+    C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2.kicad_mod, KiCad 10.0.5). Added fab-prep
+    Task 6 fix round 1: the top assembly drawing (hardware/shook/fab/shook-assembly-top.pdf)
+    names every part from F.Fab, and these four project footprints were the board's only
+    placed footprints without it. F.Fab only: no copper, silk or courtyard moves."""
+    return (
+        f'\t(fp_text user "${{REFERENCE}}"\n'
+        f"\t\t(at {_fmt(x)} {_fmt(y)} 0)\n"
+        f'\t\t(layer "F.Fab")\n'
+        f"\t\t(effects\n\t\t\t(font\n\t\t\t\t(size {_fmt(size)} {_fmt(size)})\n"
+        f"\t\t\t\t(thickness 0.15)\n\t\t\t)\n\t\t)\n"
+        f"\t)"
+    )
+
+
 def fp_model(path: str) -> str:
     """A `(model ...)` reference, in the exact shape and field order KiCad 10 writes -- checked
     against a real stock footprint (Package_SO.pretty/SOIC-8_3.9x4.9mm_P1.27mm.kicad_mod), the
@@ -441,6 +458,7 @@ def build_adxl354_lcc14() -> str:
 
     els.append(fp_property_ref(0, -(crtyd + 1.0)))
     els.append(fp_property_val(0, crtyd + 1.0, "ADXL354_LCC14"))
+    els.append(fp_fab_ref(0, 0))
 
     return assemble(
         "ADXL354_LCC14",
@@ -544,6 +562,7 @@ def build_eg1218() -> str:
     els.append(fp_rect(bx0 - m, -by - m, bx1 + m, by + m, "F.CrtYd", 0.05))
     els.append(fp_property_ref(cx, -by - 1.5))
     els.append(fp_property_val(cx, by + 1.5, "SW_Slide_SPDT_E-Switch_EG1218"))
+    els.append(fp_fab_ref(cx, 0))
     return assemble(
         "SW_Slide_SPDT_E-Switch_EG1218",
         "E-Switch EG1218 SPDT slide switch, 3 x phi0.90mm holes on 2.50mm pitch, body "
@@ -609,6 +628,7 @@ def build_pnp300() -> str:
     els.append(fp_rect(x0, -y, x1, y, "F.CrtYd", 0.05))
     els.append(fp_property_ref(cx, -y - 1.0))
     els.append(fp_property_val(cx, y + 1.0, "R_Axial_PNP300_L12.5mm_D5.1mm_P15.24mm_Horizontal"))
+    els.append(fp_fab_ref(cx, 0))
     return assemble(
         "R_Axial_PNP300_L12.5mm_D5.1mm_P15.24mm_Horizontal",
         "YAGEO PNP300 3W axial resistor, horizontal, pitch 15.24mm; body and courtyard sized "
@@ -661,6 +681,7 @@ def build_b32529() -> str:
     els.append(fp_rect(bx0 - m, -by - m, bx1 + m, by + m, "F.CrtYd", 0.05))
     els.append(fp_property_ref(cx, -by - m - 1.0))
     els.append(fp_property_val(cx, by + m + 1.0, B32529_NAME))
+    els.append(fp_fab_ref(cx, 0))
     return assemble(
         B32529_NAME,
         "TDK B32529 film capacitor, radial, pin pitch 5.00mm, body 7.8 x 7.8 x 13.0mm max "

@@ -2237,6 +2237,17 @@
 			(layer "F.Fab")
 			(uuid "e94af928-8e43-5fc0-8ba6-ed45ad492f32")
 		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(uuid "0ad36914-342e-5937-a043-94f2ffc1a5a5")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 		(pad "1" smd rect
 			(at -2.8 -1.905)
 			(size 1.8 0.68)
@@ -12725,6 +12736,17 @@
 			(layer "F.Fab")
 			(uuid "48c98620-ebd5-564c-a522-34e0713f2e69")
 		)
+		(fp_text user "${REFERENCE}"
+			(at 2.5 0 0)
+			(layer "F.Fab")
+			(uuid "13cffb3e-5654-5b40-bf6b-6e1e446e03cd")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 		(pad "1" thru_hole circle
 			(at 0 0)
 			(size 1.6 1.6)
@@ -17784,6 +17806,17 @@
 			(fill no)
 			(layer "F.Fab")
 			(uuid "6fc81e9a-9540-539c-b25a-2ce98614d3f9")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 2.5 0 0)
+			(layer "F.Fab")
+			(uuid "ebb74b87-4cd3-5a50-a5a0-ed3a43a7ee5c")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
 		)
 		(pad "1" thru_hole circle
 			(at 0 0)
@@ -25271,6 +25304,17 @@
 			(layer "F.Fab")
 			(uuid "c78653f5-ce05-5b8c-aa4d-76a936c0ea6d")
 		)
+		(fp_text user "${REFERENCE}"
+			(at 2.5 0 0)
+			(layer "F.Fab")
+			(uuid "1ccb45c4-a990-55c1-bf33-b38f070e33f3")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 		(pad "1" thru_hole circle
 			(at 0 0)
 			(size 1.6 1.6)
@@ -25634,6 +25678,17 @@
 			(fill no)
 			(layer "F.Fab")
 			(uuid "411475eb-0636-5d47-998a-dc7bbe980b3c")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 2.5 0 0)
+			(layer "F.Fab")
+			(uuid "c4a44098-fbc7-50b8-9240-d3f726b3f7eb")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
 		)
 		(pad "1" thru_hole rect
 			(at 0 0)
@@ -29720,6 +29775,17 @@
 			(layer "F.Fab")
 			(uuid "357c90a4-ab27-57a1-9ab9-f1cb14a500e9")
 		)
+		(fp_text user "${REFERENCE}"
+			(at 7.62 0 0)
+			(layer "F.Fab")
+			(uuid "f7516ea2-b09a-5317-9132-f4a67a96e471")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
 		(pad "1" thru_hole rect
 			(at 0 0)
 			(size 2.4 2.4)
@@ -31629,6 +31695,17 @@
 			(fill no)
 			(layer "F.Fab")
 			(uuid "1367c950-7429-57e1-b117-f7025b1162a9")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 2.5 0 0)
+			(layer "F.Fab")
+			(uuid "46ab0aa9-4540-5f07-82a0-d9521c9386c5")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
 		)
 		(pad "1" thru_hole circle
 			(at 0 0)
