@@ -20,14 +20,22 @@ carry the bring-up items that design-review rows 20 and 25 handed to this page.
 
 - Have the print sheet (`first-article/shook-print-1to1-top.pdf`) and the assembly drawing
   (`fab/shook-assembly-top.pdf`) to hand. Designators below are the board's.
-- Jumpers as shipped: **JP1 on 1–2** (the sensor's ±2 g range) and **JP2 on 1–2** (1.0 g full
-  scale). RV1 is set at calibration (spec §8.1), not here.
+- **Shunts, and J1's lead, are not on the BOM.** Unless PCBWay was asked to fit them
+  (`fab/README.md` §1), the board arrives with JP1 and JP2 bare, and neither has a usable
+  setting bare (`non-bom-items.csv`). Have two 2.54 mm shunts, a JST PHR-2 housing, two
+  SPH-002T-P0.5S crimps and the JST PH crimp tool (`fab-look.md` §1). RV1 is set at
+  calibration (spec §8.1), not here.
 - **The bank holds charge with the supply off.** It sits upstream of SW1, so with SW1 OFF and
   the supply disconnected it stays charged: ½CV² = 8.8 J at 8.4 V (derived, design-review
   row 20), and about 5 A into a short through its 1.6 Ω ESR. Meter `VHOLD` to `AGND` before
   touching anything near JP1, JP2 or the bank, as `enclosure/README.md`'s service order says.
-- The supply connects at **J1: pin 1 is `PACK_RAW` (+), pin 2 is `AGND` (−)**. Most bench
-  supplies and scopes are earthed; that is fine until step 11, which is about exactly that.
+- **Make the bench lead.** Crimp two SPH-002T-P0.5S terminals onto a pair of wires with the
+  JST tool and seat them in a PHR-2 housing. Mark the wire in position 1 **+** (red) and the one
+  in position 2 **−** (black): J1 pin 1 is `PACK_RAW`, pin 2 is `AGND` (derived from the board).
+  Check the lead with an ohmmeter, end to end and between the wires, before it goes near the
+  board; the housing is keyed, so once it is right it cannot go in reversed. The bench supply
+  connects to the board **only through this lead at J1**. Most bench supplies and scopes are
+  earthed; that is fine until step 11, which is about exactly that.
 
 ## 0. Unpowered
 
@@ -46,6 +54,15 @@ carry the bring-up items that design-review rows 20 and 25 handed to this page.
 `SHOOK_OUT`. `VHOLD` reads low and climbs while the meter charges the bank; that is normal.
 
 **Stop** on a short (a few ohms or less, not climbing) on any of them.
+
+**Set the jumpers**, unpowered, if PCBWay did not fit the shunts:
+
+| Jumper | Shunt on | Selects | Basis |
+|---|---|---|---|
+| **JP1** | **pins 1–2** | the ADXL354's RANGE pin to `AGND`: **±2 g**, the design's default. (Pins 2–3 tie RANGE to `+3V0REF`: ±8 g, the spec's escape hatch) | derived from the board: JP1 pin 1 `AGND`, pin 2 `ACC_RANGE`, pin 3 `+3V0REF`; `gen_shook_frontend.py` |
+| **JP2** | **pins 1–2** | **1.0 g full scale**, the default. (Pins 2–3: 0.25 g full scale) | derived from the board: JP2 pin 1 `GTRIM_FB`, pin 2 `GTRIM_FS_COM`, pin 3 `AGND`; `gen_shook_detector.py` |
+
+Steps 8, 9 and 12 read both JP2 settings, moving its shunt to 2–3 and back. Move a shunt only with the bank checked as above.
 
 ## 1. Entry protection, SW1 OFF
 
@@ -104,24 +121,49 @@ This is the bring-up item from design-review row 20 (1). The holdover budget car
 LP2951's **typical** dropout. The data sheet gives no maximum at 10 mA, only a bound from its
 100 mA maxima.
 
-1. Load `+5V5` so that the supply current is **10 mA** in total (a resistor from `+5V5` to
-   `AGND` makes up the difference to what step 3 measured).
-2. Lower the supply slowly until `+5V5` has fallen **100 mV** below its own reading in step 3.
-   That is the data sheet's definition of dropout, which the model also uses.
-3. Record `VBAT − +5V5` there.
+Turning the supply down does not lower `VBAT`. Behind the ideal diode, once the supply falls
+below the bank, Q1 blocks and the bank carries the load alone: `VBAT` falls only as the load
+drains it, at I / C, about **40 mV/s** at 10 mA on a nominal 0.25 F bank, slower on a fresh
+bank above nominal (derived). So the measurement is taken while the bank drains:
+
+1. Supply at 8.4 V, SW1 ON. Load `+5V5` so that the supply current is **10 mA** in total (a
+   resistor from `+5V5` to `AGND` makes up the difference to what step 3 measured).
+2. Put a logging meter, or a scope at a slow timebase, on `VBAT` and `+5V5` together.
+3. **Disconnect the lead at J1.** The marker appears (step 9 covers it); ignore it here. The
+   bank now carries the 10 mA, and `VBAT` falls from about 8.4 V to the dropout region,
+   near 5.7 V, in roughly 70 s (derived: 2.7 V at 40 mV/s).
+4. Read `VBAT − +5V5` at the moment `+5V5` has fallen **100 mV** below its own reading in step 3.
+   That is the data sheet's definition of dropout, which the model also uses. The rail-fail
+   override (step 10) trips near here too; it acts on the output, not on the LDO.
 
 | Expect | Figure | Basis |
 |---|---|---|
 | Typical | **200 mV** | cited: TI SNVS764R, Figure 6-12, 25 °C, read off the graph to about ±10 mV (`npf_budget`) |
 | Bound at 25 °C | up to **+250 mV** above it, so ≤ 450 mV | derived: `lp2951_dropout_margin_v('25C')`, from the 100 mA maximum |
 
-**What it changes.** From the worst-case swap cue (6.612 V), an end-of-life bank carries 10 mA
-for **11.63 s** at the typical dropout, **7.69 s** at the 25 °C bound and **5.33 s** at the
-−40 to 125 °C bound (+400 mV) (derived 2026-12-07, `holdover_eol_s()`). Record the measured
-dropout in `design-review.md` row 20; anything above 200 mV shortens the holdover, and the
-owner decides what that means.
+**What it changes.** An end-of-life bank carrying 10 mA from the swap cue lasts (derived
+2026-12-07 from `npf_budget`: `gauge1_cue_min_v()`, `holdover_eol_s()`,
+`lp2951_dropout_margin_v()`):
 
-**Stop:** none; this is a measurement. Restore the supply to 8.4 V before step 5.
+- **11.63 s** at the typical dropout, from the 0–70 °C worst-case cue, 6.612 V;
+- **8.73 s** with everything at 25 °C: the 25 °C cue, 6.678 V, and the 25 °C dropout bound;
+- **≥ 5.33 s** over 0–70 °C: the 6.612 V cue with the −40 to 125 °C bound (+400 mV). SNVS764R
+  §6.6 tabulates the dropout only at 25 °C and over −40 to 125 °C, so this is the only bound
+  that covers 0–70 °C, and it is conservative.
+
+Record the measured dropout in `design-review.md` row 20; anything above 200 mV shortens the
+holdover, and the owner decides what that means.
+
+**Stop**, and reconnect the lead at J1 with the supply at 8.4 V:
+
+- as soon as the reading is taken; the bank need not drain further;
+- **and report before going on**, if the reading is above **450 mV**, the 25 °C bound: `+5V5`
+  reaches the 100 mV mark while `VBAT` is still above it by more than that (on a nominal unit,
+  `VBAT` above about 5.88 V when `+5V5` reaches 5.433 V);
+- **early**, if `VBAT` falls much faster than about 40 mV/s: the load is not what step 1 set,
+  or the bank is short of capacitance.
+
+Reconnect before step 5, and let the bank recharge to 8.4 V (step 2's timing).
 
 ## 5. The reference, `+3V0REF`
 
@@ -219,9 +261,15 @@ down, where a pack that leaves does neither.
 The override must pull the output dead before the rails leave regulation in an overlong
 absence.
 
-1. Supply connected, SW1 ON. Lower the supply slowly.
-2. Record the `VBAT` at which `SHOOK_OUT` drops below 50 mV, and the `VBAT` at which `+5V5`
-   leaves 5.340 V.
+As in step 4, turning the supply down does not lower `VBAT`; draining the bank does. This is
+also the real case: an absence too long for the bank.
+
+1. Supply at 8.4 V, SW1 ON, the 10 mA load of step 4 on `+5V5` (without it the drain takes
+   longer, at about 24 mV/s on the board's own 6.01 mA data-sheet sum; derived).
+2. Log `VBAT`, `+5V5` and `SHOOK_OUT` together. **Disconnect the lead at J1.** The marker
+   appears; then, as the bank drains, the override pulls the output dead.
+3. Record the `VBAT` at which `SHOOK_OUT` drops below 50 mV, and the `VBAT` at which `+5V5`
+   leaves 5.340 V. Then reconnect at 8.4 V.
 
 | Expect | Figure | Basis |
 |---|---|---|
@@ -268,10 +316,19 @@ The owner accepted the end-of-life holdover on condition that unit 1 checks it (
 11.26 s, check on unit 1", 2026-12-07; the figure is 11.63 s since the REF30E). This is spec
 §8.2a item 1, with what a fresh bank can and cannot show added.
 
-1. **Find this unit's cue.** With the bench supply, lower `VBAT` in 10 mV steps, pressing SW2
-   (TEST) at each. GAUGE1 is the last bar to stay lit; record the lowest `VBAT` at which it
-   still lights. That is this unit's swap cue (design-review row 20: "run the pack down until
-   GAUGE1 goes dark").
+1. **Find this unit's cue.** The supply sets `VBAT` only from above: while the supply is
+   higher than the bank, Q1 conducts and `VBAT` follows it, a little lower (the ideal diode's
+   20 mV, R5's drop, SW1's); when the supply is turned below the bank, Q1 blocks and `VBAT`
+   comes down only as the load drains the bank, about 40 mV/s at 10 mA (derived). So:
+   - Turn the supply down to about **7.5 V**, so that `VBAT` sits above the top of the expected
+     spread, and wait for `VBAT` to stop falling (under a minute from 8.4 V at 10 mA, longer
+     at the board's own current).
+   - Then step the supply down **10 mV** at a time. After each step wait until `VBAT` has
+     stopped moving (a second or so: 10 mV at the drain rate), read `VBAT` itself, not the
+     supply's setting, and press SW2 (TEST).
+   - GAUGE1 is the last bar to stay lit; record the lowest `VBAT` at which it still lights.
+     That is this unit's swap cue (design-review row 20: "run the pack down until GAUGE1 goes
+     dark").
    - Expect it at or above **6.612 V**, the worst case over 0–70 °C (derived); the nominal is
      **6.980 V** (derived), and the Monte Carlo spread is 6.750–7.329 V (simulated, 1000
      copies).

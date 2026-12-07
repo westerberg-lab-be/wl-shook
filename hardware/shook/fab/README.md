@@ -24,13 +24,13 @@ where it has one; the rest say what to ask for.
 
 | Setting | Value | Why, and the source |
 |---|---|---|
-| Board type | Single pieces, **with rails** (or "Panel by Supplier" with rails) | §5.2: copper sits 0.83 mm from the edge, so PCBWay asks for rails on the two long edges |
+| Board type | Single pieces, **with rails** (or "Panel by Supplier" with rails) | §5.2: copper features sit 0.5005 mm from the edge (the planes; pads 0.755 mm), under PCBWay's 3.5 mm, so PCBWay asks for rails on the two long edges |
 | Layers | 4 | |
 | Dimensions | **96 × 66 mm** | derived from the board outline (`Edge.Cuts`) |
 | Material | FR-4 | |
 | Thickness | 1.6 mm | |
 | Outer / inner copper | 1 oz / 1 oz | the form's inner copper starts at 1 oz |
-| Min track / spacing | 4/4 mil | the board's least track is 0.20 mm and its least clearance 0.15 mm (§4); 4/4 mil is the standard process |
+| Min track / spacing | **5/5 mil** | the finest of the form's choices (3/3, 4/4, 5/5, 6/6, "8/8mil ↑") the board meets: its least track is 0.20 mm (7.9 mil) and its least clearance **0.1505 mm (5.9 mil)**, with 512 clearances under 6 mil's 0.1524 mm (derived, §4; DRC on a scratch copy at 0.1524 mm), so 6/6 is not met. PCBWay publishes no price per setting; its tolerances page "strongly suggest[s] to design spacing above 6mil(0.15mm) to save cost" (pcbway.com/pcb_prototype/PCB_Manufacturing_tolerances.html, "© 2024", read 2026-12-07), so a finer setting can cost more, and 5/5 is the cheapest setting this board meets |
 | Min hole size | 0.3 mm | the board's least hole is the 0.3 mm via (§4) |
 | Solder mask | **Black** | |
 | Silkscreen | **White** | |
@@ -46,6 +46,16 @@ where it has one; the rest say what to ask for.
 Uploads: `shook-gerber.zip` (Gerbers and the one drill file), `shook-bom-pcbway.csv` (the
 BOM), `shook-cpl-pcbway.csv` (the centroid) and `shook-assembly-top.pdf` (the assembly
 drawing, §5.1).
+
+**Order note, the owner's choice: the two jumper shunts.** JP1 and JP2 are 3-pin headers, and
+neither has a usable setting without a shunt on it (`../non-bom-items.csv`). The shunts are not
+placed symbols, so they are on no BOM PCBWay receives (§1.4). If the owner wants the assembled
+board to arrive ready to power, add to the order notes: *"Please supply and fit two 2.54 mm
+shunts (Würth 60900213421 or equivalent) on the assembled board: JP1 on pins 1–2, JP2 on pins
+1–2."* Those are the design's defaults (`hardware/gen/gen_shook_frontend.py`,
+`gen_shook_detector.py`; the symbol draws pins 1–2 bridged): **JP1 1–2** ties the ADXL354's
+RANGE pin to `AGND`, **±2 g**; **JP2 1–2** sets **1.0 g full scale**. Otherwise the owner fits
+them from the separate buy (§1.4), and `../bring-up.md` sets them before power.
 
 ### 1.1 Vias in pads: filled and capped, board-wide
 
@@ -94,7 +104,8 @@ for hand assembly.
 2026-12-07). For consigned and kitted parts PCBWay asks for at least 50 pieces, and 30 over the
 quantity used, of each 0603–2225, SOT, SOD and MELF part; and "1-5" spares of expensive parts.
 For turnkey it buys the extra itself. Either way the parts cost of one board is well above one
-board's worth; PCBWay can ship the unused parts back with the boards.
+board's worth. The same answer says "Unused and excessive parts supplied by you or purchased
+by us will not be returned by default": ask for them with the boards if they are wanted.
 
 ### 1.3 The drill origin departs from PCBWay's screenshot, on purpose
 
@@ -109,6 +120,22 @@ file is plotted from the place origin too (`--drill-origin plot`), and every fil
 frame. `export_fab.py` refuses a board whose origin is anywhere else
 (`check_place_origin()`), and `tests/test_export_fab.py` checks the holes against the board in
 that frame. **Say so in the order notes**, so that PCBWay's CAM does not "correct" it.
+
+### 1.4 What PCBWay's BOM does not carry
+
+`../non-bom-items.csv` lists four items that are no placed symbol, so they reach no generated
+BOM. For **5 boards** (quantities from its "Qty per board" column; derived):
+
+| Item | Per board | For 5 boards | Note |
+|---|---|---|---|
+| 2.54 mm open shunt, Würth **60900213421** | 2 | **10** (one strip) | One on JP1, one on JP2. Würth ships them on a breakable strip; order a strip. Harwin M7566-05 is the CSV's alternate |
+| J1 mating housing, JST **PHR-2** | 1 | **5** | The battery-cable side of J1 (S2B-PH-K-S). Also the bench lead for bring-up |
+| J1 crimp terminal, JST **SPH-002T-P0.5S** | 2 | **10**, plus spares for practice | One per PHR-2 position |
+| **JST PH crimp tool** | | **1** | The CSV: "hand-crimping with generic pliers risks an intermittent battery connection" |
+| Solder-paste stencil | 1 | **moot for the assembled board** | PCBWay makes its own for assembly: its assembly FAQ Q10 prices "the cost of PCBA which include the tooling, laser cut steel stencil, and labor" (pcbway.com/assembly-faq.html, read 2026-12-07). Order one only if the four bare boards are to be pasted by hand |
+
+The CSV's stock and price cells are empty for all but the shunt, which means unchecked, not
+fine. Check them on the day of the order.
 
 ## 2. The files, and how to make them again
 
@@ -205,7 +232,7 @@ asserts that.
 | Unplated holes | 0.50 mm least | JLCPCB (PCBWay's drill row names no NPTH figure) | **2.2 mm** ×4 (M2 bolts) |
 | Hole tolerance | PTH ±0.08 mm, NPTH ±0.05 mm | PCBWay Standard | (for the bolts: 2.2 mm holes for M2) |
 | Via hole to copper | 0.20 mm | JLCPCB (stricter than PCBWay Advanced row 13's 0.178) | **0.3005 mm** least |
-| Plated hole to copper | 0.30 mm | JLCPCB inner-layer figure | **0.6435 mm** least (RV1 pad 3 to a via) |
+| Plated hole to copper | 0.30 mm | JLCPCB inner-layer figure | **0.3755 mm** least, J1 pad 1's hole to the inner `AGND` planes (DRC on a scratch copy); to tracks and pads, **0.560 mm** least (SW1 pad 3's hole to a `VHOLD` track; next J1 pad 1 to an `HP_Z` track, 0.600 mm) |
 | Unplated hole to copper | 0.20 mm | JLCPCB | **0.30 mm** least (an `OUT_PROT` track to H3) |
 | Via hole to via hole | 0.28 mm | PCBWay Advanced row 10, ≥ 11 mil (stricter than JLCPCB's 0.2) | **0.3374 mm** least |
 | Pad hole to hole | 0.45 mm | JLCPCB (stricter than PCBWay Advanced row 10's 0.406) | **0.6905 mm** least (H3 to a `MARK_V` via) |
@@ -297,9 +324,12 @@ cathode bracket is on the silk, only its reference is not.
 - **Panelization.** Assembly FAQ Q13: "Panelization is needed when your PCB dimension is
   smaller than 50mmx100mm, or when your PCB is of any shapes". 96 × 66 mm is above 50 mm on
   both sides but under 100 mm on one, so the FAQ does not settle it: **ask**.
-- **Rails.** Assembly FAQ Q14: rails "must be added at the two longer paralleled edges" when
-  components sit closer than 3.5 mm to the edge. Derived from the board: pads come to
-  **0.83 mm** of the edge (D8–D10, the gauge LEDs) and courtyards to 0.53 mm (D8–D10, J1). So
+- **Rails.** Assembly FAQ Q14: "If the clearance between the board's edge and copper features
+  is less than 3.5mm (138mil), Break-away rails (Break-away tabs) must be added at the two
+  longer paralleled edges of the boards" (read 2026-12-07). Derived from the board, taken to
+  the `Edge.Cuts` line itself: the nearest copper features are the `AGND` planes at
+  **0.5005 mm**; the nearest pads are at **0.755 mm** (D8–D10, the gauge LEDs), and courtyards
+  come to **0.455 mm** (D8–D10, J1). So
   **ask PCBWay to add rails on the two 96 mm edges**, or to supply the board as "Panel by
   Supplier" with rails. The rails and the tabs are PCBWay's to design ("Panel Requirements for
   Assembly": panels 50 × 50 to 330 × 530 mm, tab width at least 2 mm).

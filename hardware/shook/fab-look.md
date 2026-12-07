@@ -35,6 +35,21 @@ again on the day of the order.
 
 No BOM line is missing an MPN, and no part is left to hand-fit: PCBWay places all 155.
 
+**Buy separately: what no BOM carries** (`non-bom-items.csv`; quantities for 5 boards,
+derived from its per-board column; `fab/README.md` §1.4):
+
+- **10 shunts**, 2.54 mm, Würth 60900213421 (one strip): JP1 and JP2 each need one, and
+  neither has a usable setting without it. Or ask PCBWay to supply and fit two on the
+  assembled board, JP1 on 1–2 (±2 g) and JP2 on 1–2 (1.0 g full scale): the owner's choice,
+  worded for the order notes in `fab/README.md` §1.
+- **5 JST PHR-2 housings and 10 SPH-002T-P0.5S crimps** (plus spares to practise on), J1's
+  mating half, for the battery cable and for the bench lead `bring-up.md` uses.
+- **A JST PH crimp tool.** Generic pliers risk an intermittent battery connection (the CSV).
+- **No stencil** for the assembled board: PCBWay's assembly price includes its own (assembly
+  FAQ Q10). Order one only to paste the four bare boards by hand.
+
+The CSV has stock and price for the shunt only (2026-08-17); the rest are unchecked.
+
 ## 2. The board
 
 **Before ordering**
@@ -52,8 +67,10 @@ No BOM line is missing an MPN, and no part is left to hand-fit: PCBWay places al
 - **27 same-net track pairs closer than JLCPCB's 0.25 mm**, the least 0.05 mm, on 12 nets
   (derived, approximate scan; PCBWay states no figure). They are router doglegs. No electrical
   fault is possible; listed, not changed (`fab/README.md` §4.2).
-- **No fiducials, and copper 0.83 mm from the edge** (derived): ask PCBWay for rails on the
-  two 96 mm edges, with fiducials on them (`fab/README.md` §5.2).
+- **No fiducials, and copper features within 3.5 mm of the edge** (derived, taken to the
+  `Edge.Cuts` line): the `AGND` planes at 0.5005 mm, pads at 0.755 mm (D8–D10), courtyards at
+  0.455 mm (D8–D10, J1). Ask PCBWay for rails on the two 96 mm edges, with fiducials on them
+  (`fab/README.md` §5.2).
 - **The drill file is plotted from the place origin**, where PCBWay's screenshot shows
   Absolute, so that the holes line up with the Gerbers. Say so in the order notes
   (`fab/README.md` §1.3).
@@ -80,10 +97,12 @@ No BOM line is missing an MPN, and no part is left to hand-fit: PCBWay places al
 - **Holdover from the low-battery cue, at end of life.** From the worst-case cue (**6.612 V**,
   0–70 °C, with the REF30E) an end-of-life bank carries 10 mA for **11.63 s** at the LP2951's
   typical dropout (derived; it was 11.26 s with the REF30, which the owner accepted on
-  2026-12-07, "check on unit 1"). At the dropout's bound the figure falls: **7.69 s** with the
-  25 °C bound (+250 mV) and **5.33 s** with the −40 to 125 °C bound (+400 mV) (derived
-  2026-12-07 from `npf_budget`'s `holdover_eol_s()` and `lp2951_dropout_margin_v()`; the
-  ~7.3 s quoted before was from the REF30's 6.589 V cue). The behavioural 15 s swap from
+  2026-12-07, "check on unit 1"). The data sheet bounds the dropout only at 25 °C and over
+  −40 to 125 °C (TI SNVS764R §6.6), so the bound is quoted at one temperature span at a time:
+  **8.73 s** with everything at 25 °C (the 25 °C cue, 6.678 V, and the 25 °C dropout bound,
+  +250 mV); **≥ 5.33 s** over 0–70 °C (the 6.612 V cue with the −40 to 125 °C bound, +400 mV,
+  the only bound that covers 0–70 °C, so conservative) (derived 2026-12-07 from `npf_budget`'s
+  `gauge1_cue_min_v()`, `holdover_eol_s()` and `lp2951_dropout_margin_v()`). The behavioural 15 s swap from
   6.612 V holds the marker for **13.4 s**, after which the rail-fail override reads dead; `+5V5`
   leaves 5.340 V at **14.2 s** (simulated, re-run 2026-12-07). So **15 s at end of life from
   the lowest bar relies on the 10 mA design load being pessimistic**. Unit 1's timed swap is
