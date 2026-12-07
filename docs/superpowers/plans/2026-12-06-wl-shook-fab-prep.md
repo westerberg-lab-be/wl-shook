@@ -5,6 +5,8 @@
 > **Added 2026-12-06 (owner): Tasks 8 and 9** — independent design analysis and real-part simulation. **They run after Task 4 and before Task 5** (execution order 1, 2, 3, 4, 8, 9, 5, 6, 7), so a finding can still change the board before the fab files are made. Task 7 also gains a 1:1 print sheet and a bring-up checklist.
 >
 > **Added 2026-12-07 (owner): Task 8b** — Task 8's analyzers found the ADXL354's supply and LDO capacitors 19–33 mm from its pins, and 69 vias left inside SMD pads. The owner chose to move the capacitors beside the sensor, and to clear as many in-pad vias as the layout allows, ordering the rest filled and capped. Execution order is now 1, 2, 3, 4, 8, 8b, 9, 5, 6, 7.
+>
+> **Added 2026-12-07 (owner): Task 8c**, a circuit change the owner approved. The ADXL354 data sheet (Rev. B, Figure 58, p. 22) draws 0.1 µF in parallel with 1 µF at each of the four supply pins; this board had 0.1 µF only. The owner chose to match Figure 58 exactly ("do what ever makes the best board, regardless of design time"). The Global Constraint "No circuit change" is lifted for this task alone, and only for these parts. Execution order is now 1, 2, 3, 4, 8, 8b, 8c, 9, 5, 6, 7.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -269,6 +271,35 @@
   - Re-run the kicad-happy analyzers (pass `--output` explicitly) and update DC-001 and VP-001 in the review.
   - List the in-pad vias that remain. Task 7 orders them filled and capped.
 - [ ] **Step 5:** Run the full suite, then commit.
+
+### Task 8c: The sensor's supply capacitors as ADI draws them
+
+**Runs after Task 8b, before Task 9.** Owner decision, 2026-12-07: match ADXL354 Rev. B Figure 58 exactly. **A circuit change, approved by the owner, for these parts only.**
+
+**Files:**
+- Modify: `hardware/gen/gen_shook_frontend.py` (schematic), `hardware/gen/gen_shook_pcb.py` (placement), and the generated `hardware/shook/` schematic, netlist, BOM and board
+- Modify: `hardware/shook/floorplan.md`, `hardware/shook/design-review.md` (a row for the change), `hardware/shook/analysis/kicad-happy-review.md` (DC-001)
+- Test: `tests/test_placement.py`, plus the netlist and BOM tests that pin part counts
+
+- [ ] **Step 1: Read the passage.** Read Figure 58 (p. 22) and the pin table. Record exactly what is drawn at each supply pin: VSUPPLY, V1P8ANA, V1P8DIG and VDDIO. Give the page.
+- [ ] **Step 2: Write the failing tests.** Resolve parts by net and function.
+  - Each of the four supply nets carries a 0.1 µF and a 1 µF capacitor, each within the distance rule of its own pin.
+  - VDDIO has its own 0.1 µF, so the VDDIO allowance from Task 8b is retired.
+  - Each test has a control.
+- [ ] **Step 3: Check the loads this adds.**
+  - **The reference.** VSUPPLY and VDDIO hang on `+3V0REF`. Read the reference's data sheet for its allowed output capacitance and its start-up behaviour, and show that the total capacitance on `+3V0REF` is within it. If it is not, stop and report.
+  - **The power budget.** Update `npf_budget.py` and the inrush figures only if the change moves them. Label each figure derived or cited.
+  - **The simulations.** If any bench models `+3V0REF`'s load, update it.
+- [ ] **Step 4: Generate.**
+  - Add the parts in the schematic generator. Choose the capacitor dielectric, voltage rating and package for the parts map in Task 5, and give the reason.
+  - Place them beside their pins under the height model from Task 8b.
+  - Run the full pipeline. ERC must show 0. DRC must show zero violations under Task 3's test, with 0 unconnected, and two runs must be byte-identical.
+  - Update the in-pad via ratchet; none may be in the sensor's pads.
+- [ ] **Step 5: Correct the record.**
+  - Fix every place that misquotes Figure 58: floorplan.md, kicad-happy-review.md, and the comments in gen_shook_pcb.py.
+  - Give each citation a page and say where the copy lives.
+  - Re-run the analyzers. Add a row to design-review.md.
+  - Run the full suite, then commit.
 
 ### Task 9: Real-part simulation — maker models in LTspice and ngspice
 
