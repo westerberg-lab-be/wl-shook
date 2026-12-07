@@ -27,7 +27,8 @@ rather than restating its reasoning.
   `shook.kicad_pro` and `shook.kicad_sch` (Task 3's root sheet: four hierarchical sheet symbols
   — `power`, `frontend`, `detector`, `indicators` — each referencing a `sheets/<name>.kicad_sch`
   child that doesn't exist yet). `sheets/*.kicad_sch` (Tasks 4-7), `shook.kicad_pcb` and `fab/`
-  (later layout tasks) don't exist yet.
+  (later layout tasks) don't exist yet. *(As of Task 3. All of them exist now: `fab/` since fab-prep
+  Task 6, 2026-12-07; see "Fab" below.)*
 
 As of Task 3, `hardware/shook/shook.kicad_sch` is a real, ERC-clean schematic, but it places no
 components — it's purely the four-sheet hierarchy every later hardware task hangs its own
