@@ -25,7 +25,7 @@ would be the most damaging possible way to misrepresent this project's actual st
   [`docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md`](docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md).
 - **The schematic is complete and ERC-clean** across all four sheets (power, frontend, detector,
   indicators), and every cross-sheet net is covered by a passing contract test. The BOM is
-  **not locked**: 74 lines, 152 components, 31 of the lines with a part number so far, and the
+  **not locked**: 75 lines, 157 components, 32 of the lines with a part number so far, and the
   procurement columns are still empty.
 - **The board is routed on four layers, and no fabrication files exist yet.** 88 of 88 nets,
   0 unconnected on the filled board, two solid ground planes; the remaining DRC findings are

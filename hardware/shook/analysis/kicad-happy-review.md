@@ -26,6 +26,19 @@ sensor's capacitors beside it (`findings-2026-12-07_task8b.json`, run folder
 gained entries, dispositioned below. Every other rule's count is unchanged from the Task 8
 *after* run.
 
+**fab-prep Task 8c (2026-12-07) re-ran every analyzer** on the board regenerated with the
+ADXL354's Figure 58 capacitors (`findings-2026-12-07_task8c.json`, run folder
+`2026-12-07_task8c`, the same commands and offline setup, each output written with an explicit
+`--output`). Against the Task 8b run: DC-001 is unchanged (`U6`, `U10`, `U1`; `U5` still not
+flagged); DC-003 6 → 4 (`C19`/`U5` and `C21`/`U14` no longer flagged); BE-001 4 → 3 (`ACC_1V8D`
+no longer flagged); VP-001 stays 55 with three pads traded (`C16.2`, `C20.2`, `R50.2` out;
+`C51.2`, `R16.1`, `U6.10` in); RP-001 stays 22 (`SUMV_FB` out, `HP_X` in); the detections
+re-count the five new parts (`+3V0REF` decoupling now `C10`, `C12`, `C16`, `C48`, `C51`, `C52`;
+134 SMD parts; 85 `AGND` stitching vias; 49 of 155 parts with an MPN). SS-001's list of parts
+without an MPN no longer names `C10` and `C15`, whose fields did not change (*derived*, netlist
+diff): the analyzer appears to group by value and footprint, and their 1 µF 0603 group now holds
+the new capacitors, which carry one. Every other rule's count is unchanged.
+
 ## How it was run
 
 Tools:
@@ -84,9 +97,9 @@ summary block and its versions, with paths made relative. Its output is committe
 
 | Disposition | Findings |
 |---|---|
-| **Fixed** | DC-001 on `U5`, the ADXL354 (Task 8b): its three 0.1 µF capacitors are 2.30–2.31 mm from their pins. |
-| **Fixed in part** | VP-001: open vias in SMD pads. 154 flagged by the analyzer; 201 reach into a pad by geometry (*derived*). On the Task 8b board a router pass moves 133; 73 remain, none of them in the sensor's pads, as an owner item (Type VII via fill, or a placement change). |
-| **Accepted, owner** (fab-look) | VP-001's remaining 73; FD-001 no fiducials; DC-001 `U6` decoupling distance; the sensor's VDDIO allowance (optional 0.1 µF at VDDIO on a later revision); TE-001 test-point coverage; SS-001 MPN coverage (Task 5) |
+| **Fixed** | DC-001 on `U5`, the ADXL354 (Task 8b; Task 8c): Figure 58's 0.1 µF + 1 µF at each of its four supply pins, 2.31–2.44 mm (0.1 µF) and 2.47–3.20 mm (1 µF) from their pins. |
+| **Fixed in part** | VP-001: open vias in SMD pads. 154 flagged by the analyzer; 201 reach into a pad by geometry (*derived*). On the Task 8c board a router pass moves 130; 73 remain, none of them in the sensor's pads, as an owner item (Type VII via fill, or a placement change). |
+| **Accepted, owner** (fab-look) | VP-001's remaining 73; FD-001 no fiducials; DC-001 `U6` decoupling distance; ~~the sensor's VDDIO allowance~~ (retired in Task 8c: VDDIO has its own pair); TE-001 test-point coverage; SS-001 MPN coverage (Task 5) |
 | **Accepted, ruled** | PM-001 `H1`/`U5`; the 13 hidden references; the tented vias under the back logo; the 11.4 s holdover; the `SW1`/`J1` component-hole rings |
 | **False positive** | every other warning and error, each with its reason below |
 | **Detection / info** | logged; no claim to dispose of |
@@ -187,7 +200,15 @@ regenerated board, `tests/test_routing.py::test_no_via_reaches_into_an_smd_pad`)
   did not close (`GROUND_DROPS_KEEP_OUT_OF_PADS`, False, with its table);
 - the analyzer's own count is 55 (it was 46).
 
-The 73 are listed in `routing.md`, "Vias in SMD pads", and in the Task 8b report.
+**fab-prep Task 8c (2026-12-07)** (*derived*, the same test on the regenerated board): **73
+again**, re-derived on a board re-routed from scratch with five more capacitors. The first route
+left a `+3V0REF` via in VSUPPLY's pad, `U5.11`, that the escape pass could not move; every
+search now keeps its vias out of the sensor's pads (`SEARCH_KEEPS_VIAS_OUT_OF_ESCAPE_FIRST`,
+`shook_router.py`), and the sensor's pads are clear again. 130 were moved. The set differs:
+`C16.2`, `C20.2`, `R50.2` left it, and `C51.2` (`AGND`, the new VDDIO 0.1 µF), `R16.1` and
+`U6.10` joined it.
+
+The 73 are listed in `routing.md`, "Vias in SMD pads", and in the Task 8b and 8c reports.
 
 **Owner item (Task 7 fab-look, and the PCBWay quote).** For the 73 remaining vias,
 choose one:
@@ -224,7 +245,8 @@ choose one:
   not then record it. It now does, in "Power nets below the power width", measured off the
   board by net. On the Task 8b board that is `+3V0REF` 14.38 mm at `C16.1`, `+5V5` 17.12 mm at
   the three LTC1966 V+ pins and two bypass pads, and `VBAT` 34.62 mm at `R55.1`/`SW2.1`, all
-  0.2 mm wide.)*
+  0.2 mm wide. On the Task 8c board `+3V0REF` has no such stub; `+5V5` and `VBAT` are as
+  above.)*
 - **DRC** (`kicad-cli pcb drc --severity-all`) and `dfm_check.py` both report
   `courtyards_overlap` 1 and `npth_inside_courtyard` 1, with 0 unconnected items. These are
   the ruled `H1`/`U5` pair only, as before.
@@ -241,17 +263,23 @@ choose one:
   the owner's call. It goes on the quote notes. Adding fiducials is a generator change in
   `gen_shook_pcb.py`, not made here: no rule in this repository requires them, and the owner
   has not asked.
-- **DC-001 on `U5`: fixed in fab-prep Task 8b; the Task 8 text follows for the record.** The
-  Task 8b analyzer run no longer flags `U5` (its DC-001 count fell 4 → 3: `U6`, `U10`, `U1`).
-  Each capacitor is now beside the pin it serves (*derived*, pad centre to pad centre):
-  VSUPPLY 2.31 mm, V1P8ANA 2.30 mm, V1P8DIG 2.30 mm, against the lab's
-  `SENSOR_DECOUPLING_MAX_MM` = 3.0 mm. The data sheet was read (ADXL354 Rev. B, pin table: pins
-  8 and 10, "This pin requires a decoupling capacitor"; Fig. 58 draws one at each supply pin).
-  The sensor band's rule became a per-part height model against the lid's clamp pillar and the
-  bolt boss (`floorplan.md`, "The sensor's capacitors beside it"). VDDIO is 8.05 mm from the
-  one `+3V0REF` capacitor, which serves VSUPPLY across the package: accepted by ruling
-  (`SENSOR_VDDIO_MAX_MM`, 9.25 mm, with its reason). Task 7's fab-look carries "optional
-  0.1 µF at VDDIO on a later revision". `U6` is unchanged and stays below.
+- **DC-001 on `U5`: fixed in fab-prep Task 8b, completed in Task 8c; the Task 8 text follows
+  for the record.** The Task 8b analyzer run no longer flagged `U5` (its DC-001 count fell 4 → 3:
+  `U6`, `U10`, `U1`), and the Task 8c run does not either. The data sheet: ADXL354 Rev. B,
+  p. 10, Table 8, pins 8 and 10, "This pin requires a decoupling capacitor"; p. 22, Figure 58
+  "ADXL354 Application Circuit", a 0.1 µF in parallel with a 1 µF from each of VSUPPLY,
+  V1P8ANA, V1P8DIG and VDDIO to ground (read 2026-12-06 from a local copy not kept in the
+  repo). *Corrected in Task 8c:* this entry said Figure 58 "draws one at each supply pin"; it
+  draws the pair. Task 8b moved the sheet's three 0.1 µF beside their pins and accepted VDDIO
+  8.05 mm from VSUPPLY's capacitor under a 9.25 mm allowance (`SENSOR_VDDIO_MAX_MM`); Task 8c
+  (owner-approved circuit change) added the four 1 µF and VDDIO's own 0.1 µF, and retired that
+  allowance. Now (*derived*, pad centre to pad centre, 0.1 µF / 1 µF): VSUPPLY 2.38 / 3.20 mm,
+  V1P8ANA 2.31 / 2.68 mm, V1P8DIG 2.35 / 3.11 mm, VDDIO 2.44 / 2.47 mm, against the lab's
+  `SENSOR_DECOUPLING_MAX_MM` = 3.0 mm and two derived column-end allowances of 3.25 mm
+  (`SENSOR_COLUMN_END_MAX_MM`, `gen_shook_pcb.py`; `floorplan.md`, "Figure 58's capacitors at
+  every supply pin"). The sensor band's rule is a per-part height model against the lid's
+  clamp pillar and the bolt boss (`floorplan.md`, "The sensor's capacitors beside it"). `U6`
+  is unchanged and stays below.
 - **DC-001: `U5` (ADXL354C) and `U6` (MCP6004) decoupling distance (Task 8).** The EMC pass says 6.7 mm
   and 8.3 mm. Measured supply pin to the nearest capacitor on the same net (*derived*, pad
   centres, `read_pads`):
@@ -365,14 +393,16 @@ choose one:
   26.7 Ω, 0.05 × 5.609 / 0.010 = 28.0 Ω; this line said "5 % of 5 V ... 25 Ω" until fab-prep
   Task 8b), so 1.32 Ω is far inside it. Nothing on the rail switches, either:
   `npf_budget.NON_SWITCHING`.
-- **DC-003 ×6 before, ×5 after, ×6 on the Task 8b board, "decoupling cap far from via"**
+- **DC-003 ×6 before, ×5 after, ×6 on the Task 8b board, ×4 on the Task 8c board (`C19`
+  and `C21` no longer flagged), "decoupling cap far from via"**
   (warning). None of them is a decoupling capacitor:
   - `C19` (Task 8b's addition) is a 0.47 µF high-pass capacitor, `FA_X` to `FB_X`, like `C21`;
   - `C2` and `C4` are 1 F holdover-bank cells;
   - `C28` and `C32` are the LTC1966 averaging capacitors on `RMS_X`/`RMS_Y`;
   - `C21` is a 0.47 µF high-pass capacitor in the signal path.
 - **RP-001 ×22 "no stitching via within 1 mm of a layer change"** (warning).
-  - Both reference planes are the same `AGND` net, tied by 80 stitching vias (TS-DET).
+  - Both reference planes are the same `AGND` net, tied by 80 stitching vias (TS-DET; 85 on
+    the Task 8c board, where RP-001 still counts 22, `HP_X` in place of `SUMV_FB`).
   - Every flagged net is a DC-to-kHz analog or static logic node. Below a few MHz the return
     current follows resistance, which the planes and stitching provide, not the
     inductance-minimal path the rule protects.
@@ -384,7 +414,8 @@ choose one:
   - `GND_SW_RC` is that return's snubber node.
   - Source: `gen_shook_power.py`, the `GND_SW` note. Neither is a ground domain. There is one
     ground (`routing.md` "Ground").
-- **BE-001 on the Task 8b board, four nets** (warning): `PACK_ID` "0.19 mm", `ACC_1V8D`
+- **BE-001 on the Task 8b board, four nets; three on the Task 8c board, `ACC_1V8D` no longer
+  flagged** (warning): `PACK_ID` "0.19 mm", `ACC_1V8D`
   "0.20 mm", `GTRIM_FB` "0.07 mm" and `SWAP` "0.16 mm" from the board edge. None is near the
   edge (*derived*, copper edges against the 96 × 66 mm outline): `ACC_1V8D`'s nearest copper is
   19.40 mm in, `GTRIM_FB`'s 4.74 mm, `SWAP`'s 0.78 mm (a track; the router keeps all copper

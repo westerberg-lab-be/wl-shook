@@ -7,7 +7,7 @@ Phase 3's 4-layer board and then the NP-F power plan (from `58e3be6`) ahead of `
 use the old name.
 
 This is a handoff, not a history. How each defect was found lives in
-`hardware/shook/design-review.md` (rows 1–24); the transferable version in
+`hardware/shook/design-review.md` (rows 1–25); the transferable version in
 [`lessons-for-future-projects.md`](lessons-for-future-projects.md); the blow-by-blow in `git log`.
 What follows is only what a fresh session needs in order to act.
 
@@ -28,8 +28,8 @@ Every number here was read from the files on 2026-12-06, after the last commit o
 | | |
 |---|---|
 | Schematic | 4 sheets, ERC **0** (`kicad-cli sch erc --exit-code-violations`) |
-| BOM | `shook-bom.csv`: **74 lines, 152 components** (`sum(Qty)`); 31 lines carry an MPN. Sixteen columns, grouped by Value, Footprint and MPN (command in `hardware/README.md`). **Not locked**; stock, price and lead time empty |
-| Board | 4 layers (`F.Cu` signal / `In1.Cu` ground / `In2.Cu` ground / `B.Cu` signal). **156 footprints** (152 components + 4 mounting holes). **88 of 88 nets routed; DRC of the committed, filled board: 0 unconnected.** **DRC at zero violations (fab-prep Task 3, 2026-12-06)**: the board's own DRC and the fab DFM check (`hardware/gen/dfm_check.py`) each report only `courtyards_overlap` 1 and `npth_inside_courtyard` 1, the deliberate `H1`/`U5` bolt-under-sensor pair, the one exception `tests/test_placement.py` allows. Silkscreen: 0.8 mm references with a 0.15 mm stroke, 143 of 156 shown, 13 hidden for want of a clear place. 1465 segments, 3810 mm of track, 510 vias; each ground plane filled as one polygon. Two full regenerations are byte-identical. Routing closed on attempt 3 of 4 — a thin margin; expect a placement change to need care |
+| BOM | `shook-bom.csv`: **75 lines, 157 components** (`sum(Qty)`); 32 lines carry an MPN (fab-prep Task 8c, 2026-12-07: the ADXL354's Figure 58 capacitors added five parts and one line; was 74 / 152 / 31). Sixteen columns, grouped by Value, Footprint and MPN (command in `hardware/README.md`). **Not locked**; stock, price and lead time empty |
+| Board | 4 layers (`F.Cu` signal / `In1.Cu` ground / `In2.Cu` ground / `B.Cu` signal). **161 footprints** (157 components + 4 mounting holes; 156 / 152 before fab-prep Task 8c). **88 of 88 nets routed; DRC of the committed, filled board: 0 unconnected.** **DRC at zero violations (fab-prep Task 3, 2026-12-06)**: the board's own DRC and the fab DFM check (`hardware/gen/dfm_check.py`) each report only `courtyards_overlap` 1 and `npth_inside_courtyard` 1, the deliberate `H1`/`U5` bolt-under-sensor pair, the one exception `tests/test_placement.py` allows. Silkscreen: 0.8 mm references with a 0.15 mm stroke, 148 of 161 shown, 13 hidden for want of a clear place (Task 8c board). 1465 segments, 3810 mm of track, 510 vias; each ground plane filled as one polygon. Two full regenerations are byte-identical. Routing closed on attempt 3 of 4 — a thin margin; expect a placement change to need care |
 | Power | Sony NP-F 2S pack on an external plate → `SMAJ11A` TVS → ferrite + 1 µF → LTC4412HV ideal diode + AO4407A → 4.7 Ω inrush → four 1 F supercapacitors in series (ALD810025 balancing) → `SW1` (E-Switch EG1218) → `VBAT` → LP2951 → `+5V5`. No switcher, no USB, no charger anywhere |
 | Budgets (derived) | `hardware/gen/npf_budget.py` (`python3 hardware/gen/npf_budget.py` prints them): design load 10 mA; `V_min_LDO` 5.726 V; bank needs 0.126 F, has 0.158 F at end of life; inrush ≤ 1.88 A, 49 mV drop; OFF drain 11.8 µA of 20 µA; marker 124 mV; hold 1.61–2.68 s for absences ≥ 0.1 s (shorter between the ~60 ms detection edge and ~70 ms: `knockout_hold_edge_s()`); worst-case swap cue 6.516 V → 11.4 s at 10 mA, ≥ 19.9 s at the 5.94 mA datasheet load, end of life (`gauge1_cue_min_v()`, `holdover_eol_s()`) |
 | Simulation | ngspice, `tests/test_spice.py` (runs only where ngspice is installed), results in `hardware/spice/results.md` — **simulated, not measured** |
@@ -148,7 +148,7 @@ lines are in the Task 12d history section, and the live lid openings resolve by 
    LEDs `D8`–`D10`. The cell spring contact, hatch retention, the THT-indicator light pipe and
    the USB-C sealing plug left with the 18650, the hatch and the port. See `enclosure/README.md`'s
    "Sourcing pass on the unselected hardware".
-2. **Procurement columns** — stock, price, lead time, lifecycle on all 74 lines. Left until near
+2. **Procurement columns** — stock, price, lead time, lifecycle on all 75 lines. Left until near
    ordering on purpose; the data is volatile.
 
 ---

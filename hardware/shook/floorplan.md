@@ -90,10 +90,13 @@ held the sensor alone ("What did not change, and is worth a future reader knowin
 the lid's clamp pillar comes down into it, and nothing modelled what may stand under the
 pillar, so nothing did. The sensor's three 0.1 µF capacitors therefore went to the sensor
 shelf with the rest of the sheet, 19–24 mm from the pins they serve (kicad-happy DC-001,
-`analysis/kicad-happy-review.md`). The ADXL354 data sheet (Rev. B, local copy read
-2026-12-06), pin table, pins 8 (V1P8DIG) and 10 (V1P8ANA): "This pin requires a decoupling
-capacitor"; Fig. 58 draws the application circuit with them. Owner decision 2026-12-07:
-"Move them close."
+`analysis/kicad-happy-review.md`). The ADXL354 data sheet (Rev. B, p. 10, Table 8, the pin
+function descriptions; read 2026-12-06 from a local copy not kept in the repo), pins 8 (V1P8DIG)
+and 10 (V1P8ANA): "This pin requires a decoupling capacitor". *Corrected in Task 8c:* this
+paragraph said Figure 58 drew the application circuit "with them" -- it draws more than this
+board then had: a 0.1 µF in parallel with a 1 µF at each of the four supply pins (p. 22,
+Figure 58, "ADXL354 Application Circuit"). See the Task 8c section below. Owner decision
+2026-12-07: "Move them close."
 
 **The rule now is a per-part height model**, `gen_shook_pcb.py`'s `sensor_band_conflicts()`.
 Its geometry is the enclosure's own, read out of `enclosure/gen_enclosure.py` by
@@ -118,11 +121,12 @@ now applies the same model, so the two cannot disagree.
 serves, straight out from the sensor's right-hand column, its courtyard `CLUSTER_GAP` off the
 sensor's and its pad on the pin's net facing the pin; the two on pins 1.27 mm apart are spread
 0.17 mm each way; then each centre goes onto the router's 0.125 mm grid (`SENSOR_CAP_GRID_MM`),
-x rounded away from the sensor. Snapped is the placement on which every via left the sensor's
+x rounded away from the sensor. *(Task 8c replaced this layout; see below.)* Snapped is the placement on which every via left the sensor's
 pads, so it was kept; neither it nor the unsnapped one closed the route on its own (the
 `BIAS_Z` divider below did that). Each is resolved by its net, never by designator, and the pin by its
-data-sheet name (`SENSOR_DECOUPLED_PINS`). Distances are pad centre to pad centre, *derived*
-from the committed boards; designators are the board's as generated:
+data-sheet name (`SENSOR_DECOUPLED_PINS`, retired in Task 8c). Distances are pad centre to pad
+centre, *derived* from the committed boards; designators are the board's as generated. This
+table is Task 8b's record; Task 8c's is in its own section below:
 
 | Sensor pin | Net | Capacitor | Task 8 board | Now |
 |---|---|---|---|---|
@@ -134,20 +138,16 @@ from the committed boards; designators are the board's as generated:
 The limit is `SENSOR_DECOUPLING_MAX_MM` = 3.0 mm, **the lab's rule, not ADI's**: the data sheet
 states no distance. Its reason is in the generator: 2.255 mm is the nearest a capacitor
 outside the sensor's courtyard can come, and 3.0 allows that plus the stagger and not one more
-part's width. `tests/test_placement.py::test_each_sensor_supply_pin_has_its_capacitor_beside_it`
-checks each pin, by name.
+part's width. Task 8b's test checked each pin, by name; Task 8c replaced it with
+`tests/test_placement.py::test_each_sensor_supply_pin_has_figure_58s_pair_beside_it`.
 
-**VDDIO is the one this placement cannot fix, and it is accepted** (controller ruling
-2026-12-07; `SENSOR_VDDIO_MAX_MM` = 9.25 mm, derived: VSUPPLY's pin is 6.22 mm from VDDIO's,
-plus the 3.0 mm rule). Task 7's fab-look carries "optional 0.1 µF at VDDIO on a later
-revision". The schematic gives `+3V0REF` one capacitor,
-and the sensor's two `+3V0REF` supply pins are on opposite sides of the package, 6.2 mm apart:
-no position puts one pad within 3.0 mm of both. It serves VSUPPLY, the input of both internal
-LDOs and so the pin that carries the sensor's current. On the analog-output ADXL354, VDDIO only
-sets the logic-high level of ST1, ST2 and STBY (data sheet, "VDDIO"), all three static on this
-board. Fig. 58 nonetheless draws a capacitor at each, and adding one is a circuit change: an
-owner item, now closed by the ruling above; the test holds VDDIO to its allowance and the
-other three pins to 3.0 mm.
+**VDDIO's allowance is retired (Task 8c).** Task 8b gave `+3V0REF` one capacitor, at VSUPPLY,
+and accepted VDDIO 8.05 mm from it under a 9.25 mm allowance (`SENSOR_VDDIO_MAX_MM`, controller
+ruling 2026-12-07). Its reasoning described VDDIO as only setting the logic-high level of ST1,
+ST2 and STBY; that understated the pin. The data sheet's pin table (p. 10, Table 8, pin 5)
+names it "Digital Interface Supply Voltage", and RANGE (pin 1) and STBY (pin 7) are set by
+tying them to it. The point is now moot: Task 8c gives VDDIO its own Figure 58 pair, and the
+allowance and its wording are gone from the generator and the tests.
 
 **Heights, against the model** (*cited*: `PART_HEIGHTS_MM`, the 0603's KiCad 10.0.5 stock-model
 bounding-box top, 0.8 mm). All three courtyards are outside the pillar altogether: the nearest,
@@ -175,6 +175,69 @@ north edge. Packed as one `row_cluster`, the pair ends row 1 at x 92.4 (the regi
 only other part that moves: `R26`, (53.48, 36.44) to (90.93, 32.94). X's and Y's dividers
 already sat as pairs. `tests/test_placement.py::test_each_paired_bias_divider_sits_as_one_pair`
 holds it.
+
+## Figure 58's capacitors at every supply pin (fab-prep Task 8c, 2026-12-07)
+
+**What changed.** Owner-approved circuit change: the ADXL354 now carries what its data sheet
+draws, ADXL354 data sheet Rev. B, p. 22, Figure 58 "ADXL354 Application Circuit" (read
+2026-12-06 from a local copy not kept in the repo): a 0.1 µF in parallel with a 1 µF from each
+of VSUPPLY, V1P8ANA, V1P8DIG and VDDIO to ground. The sheet gained five parts and nothing else
+changed (*derived*, netlist diff): `C48` 1 µF (VSUPPLY), `C50` 1 µF (V1P8ANA), `C49` 1 µF
+(V1P8DIG), `C51` 0.1 µF and `C52` 1 µF (VDDIO), all to `AGND`. Their designators are numbered
+after the sheet's last (`FIGURE_58_ADDED_REFS`, `gen_shook_frontend.py`), so no other part on
+any sheet renumbers. The 1 µF are Samsung CL10B105KA8NNNC, X7R 25 V 0603, chosen on DC bias:
+−1.8 % at 1.8 V and −7.1 % at 3.0 V, against −23.2 % for the X5R 0603 and −23.6 % for the X5R
+0402 at 3.0 V (*cited*: Samsung's product pages, typical, 25 °C, read 2026-12-07); 0.80 ±
+0.10 mm thick.
+
+**Where they went.** `sensor_decoupling_layout()` now places all eight of the sensor's
+capacitors from the schematic generator's own record of which pin each serves
+(`refs["sensor_c_pin"]`): the netlist cannot say it, because VSUPPLY and VDDIO are one net.
+The three pins on the sensor's right column (VSUPPLY, V1P8ANA, V1P8DIG) take six 0603s in one
+column at x 29.875; VDDIO, on its bottom row, takes its pair in a row below it at y 23.125.
+Along each line the solver tries every order of each pin's pair and keeps the one that puts
+each 0.1 µF nearer its pin than its 1 µF, then the least worst distance, then the least total,
+on the router's 0.125 mm grid with `CLUSTER_GAP` between courtyards. Distances are pad centre
+to pad centre, *derived* from the generated board:
+
+| Sensor pin | Net | 0.1 µF | 1 µF | Limit |
+|---|---|---|---|---|
+| VSUPPLY (11) | `+3V0REF` | `C12` at (29.875, 15.5): **2.38 mm** | `C48` at (29.875, 13.875): **3.20 mm** | 3.0 / 3.25 |
+| V1P8ANA (10) | `ACC_1V8A` | `C14` at (29.875, 17.125): **2.31 mm** | `C50` at (29.875, 18.75): **2.68 mm** | 3.0 / 3.0 |
+| V1P8DIG (8) | `ACC_1V8D` | `C13` at (29.875, 20.375): **2.35 mm** | `C49` at (29.875, 22.0): **3.11 mm** | 3.0 / 3.25 |
+| VDDIO (5) | `+3V0REF` | `C51` at (24.25, 23.125): **2.44 mm** | `C52` at (21.125, 23.125): **2.47 mm** | 3.0 / 3.0 |
+
+**Two named allowances, derived.** Six 0603s stacked at their 1.46 mm courtyard height plus
+`CLUSTER_GAP` sit 1.625 mm apart on the grid, 8.125 mm end to end, while the three pins span
+3.81 mm: the two end capacitors land about 2.16 mm beyond the end pins along the column and
+2.30 mm across it, 3.11–3.20 mm away. Nothing nearer exists outside the sensor's courtyard
+(above or below it every position is 3.17 mm or more from these pins). So the 1 µF of VSUPPLY
+and of V1P8DIG are held to `SENSOR_COLUMN_END_MAX_MM` = 3.25 mm, every other capacitor to the
+lab's 3.0 mm (`SENSOR_CAP_MAX_MM`). The data sheet states no distance. 0402s would have fit
+closer and were declined on DC bias (above).
+
+**Heights and the pillar.** No sensor capacitor stands under the lid's clamp pillar: the
+nearest courtyard, `C48`'s, is 4.40 mm from the pillar's axis against the fat stage's 4.0 mm
+(*derived*); the generator's model check passes on every part. All are surface-mount on the top
+face, so the boss under the board does not constrain them. The lid does not change.
+
+**What else moved.** Only the sensor's capacitors: `C12`, `C13` and `C14` shift along their
+column (by 0.375, 0.5 and 0.375 mm) to make room for the 1 µF beside each, and the five new
+parts are placed. Every other footprint is where Task 8b put it (*derived*, footprint-by-footprint
+comparison with the committed board). Region extents and the 13 hidden references are unchanged.
+
+**The router: no via may enter the sensor's pads, in any search.** On the first route of this
+placement the board closed but left a `+3V0REF` via in VSUPPLY's own pad (`U5.11`): the escape
+pass could not move it, the new capacitor column walling it in. `shook_router.py`'s
+`SEARCH_KEEPS_VIAS_OUT_OF_ESCAPE_FIRST` now keeps every search -- signals, ground drops,
+repair -- out of the sensor's fourteen pads (the keep-out Task 8 rejected was for every pad on
+the board). With it the board closes (four ordering attempts and one repair, `RMS_Z`), DRC
+and DFM show only the `H1`/`U5` pair with 0 unconnected, and 73 vias remain in SMD pads, none
+of them the sensor's (`VIAS_LEFT_IN_SMD_PADS`).
+
+**Task 8b's text, corrected.** It said Figure 58 drew "one at each supply pin" and described
+VDDIO as only setting the logic-high of ST1, ST2 and STBY; see the corrections in the Task 8b
+section above.
 
 ## Regions
 
@@ -378,7 +441,8 @@ grounded mounting hole to bond *to* even if the floating design allowed one.)
 
 ## Hidden silkscreen references (fab-prep Task 3, 2026-12-06; until Task 7)
 
-The silkscreen pass shows 143 of 156 references. These 13 have no place where 0.8 mm text clears
+The silkscreen pass shows 143 of 156 references (148 of 161 on the fab-prep Task 8c board: its
+five new capacitors all show, and the hidden set is the same 13). These 13 have no place where 0.8 mm text clears
 pads, holes, the outline and other silkscreen by the label solver's 0.20 mm margin, and are written
 hidden. They are named here by what each part is, with its designator on the board as generated
 2026-12-06; designators can change on regeneration, and `tests/test_placement.py`

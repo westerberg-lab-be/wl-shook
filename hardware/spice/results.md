@@ -46,12 +46,12 @@ pack seated at 16 s (a 15 s absence).
 
 | Spec item / test | Criterion | Simulated |
 |---|---|---|
-| §8.4(a) rails through a 15 s swap | `+5V5` ptp < 10 mV and inside 5.340–5.609 V; `+3V0REF` ptp < 1 mV | `+5V5` 5.5293–5.5322 V, ptp **2.9 mV**; `+3V0REF` ptp **0.46 mV**; `VBAT` 6.910 V at removal, **5.866 V** lowest (V_min_LDO 5.726 V) |
+| §8.4(a) rails through a 15 s swap | `+5V5` ptp < 10 mV and inside 5.340–5.609 V; `+3V0REF` ptp < 1 mV | `+5V5` 5.5294–5.5321 V, ptp **2.7 mV**; `+3V0REF` ptp **0.43 mV** (Task 8c); `VBAT` 6.910 V at removal, **5.866 V** lowest (V_min_LDO 5.726 V) |
 | §8.4(b) marker appears | at 0.125 ± 0.025 V within 100 ms of removal | **33 ms** (pack-present output rises at 33 ms; `npf_budget` worst case for that detection is 59.9 ms) |
 | §8.4(b) marker level | mean 0.125 ± 0.025 V over the absence | **124.0 mV**, flat (124.006 mV min and max) |
 | §8.4(b) hold after re-seating | release 1.5–3.0 s after the pack returns | **2.04 s** (`npf_budget.t_hold_s('nom')` 2.040 s); one marker, one `SWAP` rising edge |
 | §8.4(c) back to rest after the hold, no motion, JP2 default (1.0 g FS) | within ±10 mV of the pre-swap rest | rest 249.84 mV; largest deviation after release **+1.7 mV**, +0.5 mV at the end of the run (was 6.5 mV with 1 µF coupling) |
-| §8.4(c), JP2 alternative (0.25 g FS) | same | **+6.9 mV** (was +26.0 mV with 1 µF coupling: Finding 3) |
+| §8.4(c), JP2 alternative (0.25 g FS) | same | **+7.0 mV** (Task 8c; was +26.0 mV with 1 µF coupling: Finding 3) |
 | In-band gain with the 0.1 µF coupling capacitors (ruling C3) | output above rest within 1 % of the 1 µF design, 0.25 g sine on all axes | 2 Hz: 636.7 vs 639.8 mV, **−0.49 %**; 10 Hz: 1146.2 vs 1146.5 mV, **−0.02 %** |
 | §8.4(d) override path in normal operation | `SHOOK_OUT` with the switch vs a wire, < 1 mV, OUT_FILT swept 0.25–5.0 V at 2 Hz | **0.62 µV** largest difference |
 | Contact bounce on seating | one marker; release 1.5–3.0 s after the last of 5 edges in 20 ms | one `SWAP` edge; release **2.02 s** after the last edge |
@@ -61,8 +61,22 @@ pack seated at 16 s (a 15 s absence).
 | Switch OFF with a pack seated | `SHOOK_OUT` < 50 mV within 1 s | **1.4 ms**; no marker on the way down |
 | Plate contacts after removal, **`SW1` ON** (the swap scenario) | `PACK_RAW` < 0.5 V within 1 s | below 0.5 V at **399 ms**; settles at **0.391 V**, held up by the 4 µA back-feed bound (`npf_budget.PACK_F_BACKFEED_A`) through the 100 k bleed |
 | Plate contacts after removal, **`SW1` OFF**, bank charged *(row added 2026-12-06, final review)* | — | **Not simulated; open.** With the BSS138 off, the LTC4412HV is powered from `SENSE` (the bank) and its GND current returns only through the 100 k bleed into `PACK_F` and the 4.01 MΩ sense divider to `AGND`, so `PACK_RAW` may sit at a µA-limited voltage, ~0.4 V to several volts (derived). This model enables the controller only above 2.5 V across it, so it cannot settle the value. Bench item, original spec §8.2a |
-| LTC4412HV GATE − GND at switch-off (abs. max −0.3 V; ruling C4) | ≥ −0.3 V, with and without the assumed GND–GATE junction | **−0.038 V** (junction) / **−0.043 V** (no junction), the BAT54 clamp's steady state. Without the snubber: −0.40 V for 0.47 ms (junction) / −2.31 V for 6.7 ms (no junction) |
+| LTC4412HV GATE − GND at switch-off (abs. max −0.3 V; ruling C4) | ≥ −0.3 V, with and without the assumed GND–GATE junction | **−0.038 V** (junction) / **−0.043 V** (no junction), the BAT54 clamp's steady state. Without the snubber: −0.40 V for 0.45 ms (junction) / −2.31 V for 6.7 ms (no junction) |
 | LTC4412HV GATE − GND, first insertion | — | −0.11 V lowest (`GND_SW` is held at `AGND` by the BSS138; the snubber does not act) |
+
+**Re-run 2026-12-07, fab-prep Task 8c** (simulated, not measured). The sheet gained the
+ADXL354's Figure 58 capacitors: 3 × 1 µF + 1 × 0.1 µF more on `+3V0REF` (and 1 µF on each of the
+sensor's own 1.8 V outputs, which no bench carries). The benches take every capacitor on their
+nets from the netlist, so `+3V0REF` now carries them. `run.py --results` on the netlists before
+and after, same models: `+3V0REF` ptp through the swap 0.443 → 0.429 mV, `+5V5` ptp 2.690 →
+2.707 mV, the JP2-alternative deviation 6.934 → 6.955 mV, the no-snubber gate excursion
+0.472 → 0.451 ms; every other figure moved by under 0.1 % or not at all, and every test in
+`tests/test_spice.py` still passes. The figures above that moved at their quoted precision now
+read the after run. Three quoted figures had not matched the *before* run either (stale before
+this task; flagged in the Task 8c report): the rails row's `+5V5` 5.5293–5.5322 V / 2.9 mV and
+`+3V0REF` 0.46 mV (before run 5.5294–5.5321 V / 2.69 mV and 0.44 mV) are replaced above with
+the after run, since this change moves them; switch-OFF's 1.4 ms (before and after runs 1.53 /
+1.52 ms) is left as it was, since this change does not move it at that precision.
 
 Other numbers from the same runs: re-seating the 8.4 V pack onto the drained end-of-life bank
 draws 0.23 A (4.7 Ω plus 6.4 Ω end-of-life ESR). On the overlong runs (300 s, no re-seat),
@@ -107,7 +121,7 @@ part (Finding 1).
    follows by ~0.5 mV at once, and `IN1` follows only over Cc × 8 MΩ. The converter reads the
    difference as RMS, and the gain stage multiplies it (×11 default, ×44 alternative). With 1 µF
    (τ = 8 s) that gave 6.5 / 26.0 mV, which fails at the alternative setting. With the 0.1 µF now
-   fitted (τ = 0.8 s, corner 0.199 Hz) it gives **1.7 / 6.9 mV**. The cost is in-band gain:
+   fitted (τ = 0.8 s, corner 0.199 Hz) it gives **1.7 / 7.0 mV** (6.9 before fab-prep Task 8c). The cost is in-band gain:
    −0.49 % at 2 Hz and −0.02 % at 10 Hz, simulated, matching |H| = 0.99509 / 0.99980 against
    1 µF's 0.99995 / 1.00000. The 8 MΩ is the datasheet's *typical*: no minimum is given. The
    2 Hz change stays under 1 % while Cc × ZIN ≥ 0.56 s, i.e. ZIN ≥ 6.2 MΩ with Cc at −10 %. The
@@ -121,7 +135,7 @@ part (Finding 1).
    4412hvfs gives GATE −0.3 V minimum referenced to GND. Its block diagram draws a "linear gate
    driver and voltage clamp" and no GND–GATE junction, and the text describes none. The junction
    in `models.lib` therefore stays an assumption, and the excursion was real either way: −0.40 V
-   for 0.47 ms with the junction, −2.31 V for 6.7 ms without.
+   for 0.45 ms with the junction (0.47 ms before fab-prep Task 8c), −2.31 V for 6.7 ms without.
 
    The fix is 100 Ω + 1 µF (50 V X7R, the entry capacitor's part) from `GND_SW` to `PACK_ID`. It
    makes `GND_SW` rise at the bleed's ~84 µA into 1 µF (~84 V/s), about 30 times slower than the
