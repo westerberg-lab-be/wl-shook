@@ -1,0 +1,127 @@
+# wl-shook: the one look before ordering
+
+Written 2026-12-07 (fab-prep Task 7). This page lists, once, what the owner should see before
+the order goes to PCBWay: every part that is flagged, and every design item that passes DRC
+but deserves a person's eye. **Nothing on this page signs anything off.** The design review's
+sign-off (`design-review.md` §7) is the owner's alone.
+
+Every figure is labelled: **cited** (a page or data sheet, with the date it was read),
+**derived** (from the committed board or the design's own budget, `hardware/gen/npf_budget.py`)
+or **simulated** (`hardware/spice/results.md`). Nothing is measured.
+
+The quote notes are `fab/README.md`; the first unit's bring-up is `bring-up.md`.
+
+## 1. Supply
+
+Stock is as `fab/parts-map.csv` recorded it on 2026-12-07 (DigiKey, Newark, Farnell). Check it
+again on the day of the order.
+
+| Part | What | The look |
+|---|---|---|
+| **U12** TLV7032DGKR (pack-present and hold timer) | TI is the only maker. DigiKey 0 (2,500 estimated 07-Jun-2027, 26-week lead); no Newark or Farnell listing; TLV7032DGKT returned no record | **The only parts-map row with an open entry.** Choose one: **wait** for TI's stock (about June 2027); **hand-fit** U12 on the assembled board from a direct buy; or **buy direct** from TI and consign it to PCBWay. The TI store was not read |
+| C28, C32, C36, C43 TDK B32529D0225J000 (2.2 µF film) | DigiKey 0 (24-week lead, 1,000 estimated 19-Jul-2027); **Newark and Farnell 2,460 each**. The WIMA alternate (MKS2C042201K00JSSD) is not stocked either | PCBWay can buy it from Newark or Farnell stock. The owner chose TDK 5 % and the wider footprint (2026-12-07) |
+| Q1 AO4407A (the ideal diode's FET) | DigiKey: **Not For New Designs**, 29,836 in stock | Covers this order. For later builds DigiKey suggests FDS6679AZ and SI4425DDY-T1-GE3, neither checked against the LTC4412HV's gate drive or the inrush budget |
+| C2–C5 CDE DGH105Q2R7 (the 1 F bank) | DigiKey **Active**, 44,440; Newark NO_LONGER_STOCKED (17,681); Farnell NO_LONGER_MANUFACTURED (1) | The distributors disagree on its lifecycle. Covers this order; **confirm the lifecycle with CDE** before later builds |
+| R56 YAGEO RT0805BRD071M05L (1.05 MΩ 0.1 %, rail-fail divider) | DigiKey 7,093 | **YAGEO by controller ruling** (2026-12-07): the owner's choice was KOA RN73R2ATTD1054B25 or Stackpole RNCF0805BTE1M05, whichever was stocked, and neither was |
+| C1, C8, C11 Murata GRM21BR71H105KA12L | **Obsolete** (Farnell 3,000 left on a full reel) | The order rests on the approved alternate, KEMET C0805C105K5RACTU (Substitutes: Yes) |
+| C10, C15, C48–C50, C52 Samsung CL10B105KA8NNNC | No stock anywhere (DigiKey 61-week lead) | Rests on the alternate CL10B105KA8VPNC (DigiKey 34,429) |
+| D3, D4, D5, D7 Diodes 1N4148W-7-F | No stock anywhere | Rests on the alternate Vishay 1N4148W-E3-08 |
+| D6 Diodes BAT54S-7-F | No stock anywhere | Rests on the alternate Vishay BAT54S-E3-08 |
+| U15 TI LM339DR | No stock anywhere (2,500 due 01-Feb-2027) | Rests on the alternate onsemi LM339DR2G |
+| U2 ALD810025SCLI | DigiKey Active, not kept in stock (8 weeks); single maker | Rests on ALD's own C grade, ALD810025SCL (DigiKey 92) |
+| R55 Vishay PCF0603R-909KBI (909 kΩ 0.1 %) | No DigiKey record; Newark and Farnell 9,150 | The only stocked part of its grade found |
+| C7 Samsung CL31B106KAHNNNE | DigiKey 11; Newark 12,000 | Enough |
+| U4 TI REF3030EAIDBZR | Single source (TI); DigiKey 2,099 | The fitted reference since fab-prep Task 5 fix round 1 |
+
+No BOM line is missing an MPN, and no part is left to hand-fit: PCBWay places all 155.
+
+## 2. The board
+
+**Before ordering**
+
+- **Vias in pads: 67**, none in the ADXL354's (derived, `routing.md`). The order *requires*
+  "All vias filled with resin and capped", a board-wide option whose cost PCBWay states only
+  after review (`fab/README.md` §1.1). One of the 67 is `C51.2`, the sensor's VDDIO 0.1 µF
+  ground pad.
+- **26 vias under the back branding**, tented, not plugged. Expect pinholes or uneven patches
+  in the white ink over them, which is cosmetic. Filling and capping every via should make
+  them moot, because the mask then lies flat: confirm with PCBWay (`fab/README.md` §4a).
+- **Two through-hole rings under PCBWay Advanced's 0.254 mm**: SW1 (EG1218) at **0.250 mm**
+  and J1 (JST PH) at **0.225 mm** (derived). Both pass the governing 0.20 mm. This is an
+  engineering-review item for PCBWay, not a board change (controller ruling, fab-prep Task 3).
+- **27 same-net track pairs closer than JLCPCB's 0.25 mm**, the least 0.05 mm, on 12 nets
+  (derived, approximate scan; PCBWay states no figure). They are router doglegs. No electrical
+  fault is possible; listed, not changed (`fab/README.md` §4.2).
+- **No fiducials, and copper 0.83 mm from the edge** (derived): ask PCBWay for rails on the
+  two 96 mm edges, with fiducials on them (`fab/README.md` §5.2).
+- **The drill file is plotted from the place origin**, where PCBWay's screenshot shows
+  Absolute, so that the holes line up with the Gerbers. Say so in the order notes
+  (`fab/README.md` §1.3).
+
+**Accepted, and worth knowing**
+
+- **The captive bolt under the sensor.** H1 (M2) and U5 (ADXL354) are concentric at
+  (24.00, 18.00) on purpose. It is the board's one DRC exception (`courtyards_overlap` 1,
+  `npth_inside_courtyard` 1), and the tests allow exactly that pair.
+- **The averaging bank overhangs the Detector region by 1.8 mm** since the four film parts
+  moved to TDK's 8.3 mm courtyard (fab-prep Task 5b; `floorplan.md`, "As-built region
+  extents").
+- **`PACK_SENSE` runs within 0.30 mm of `HP_Z`** after the re-route (derived from the board).
+  The worst-case pickup is **≤ 34 mV** against a **131 mV** margin and 130 mV hysteresis
+  (derived, design-review row 22). Disclosed, not re-routed (controller ruling).
+- **The VDDIO 8.05 mm allowance is retired.** Task 8b allowed the sensor's VDDIO pin to share
+  VSUPPLY's capacitor 8.05 mm away under a 9.25 mm allowance. Task 8c superseded it: VDDIO now
+  has its own pair, 0.1 µF at 2.44 mm and 1 µF at 2.47 mm (derived; design-review row 25).
+- **The resting output sits above the 0.250 V pedestal once the sensor is fitted**: about
+  **+7.9 mV** at 1 g full scale and **+32 mV** at 0.25 g full scale (simulated, re-run
+  2026-12-07 with the fitted REF30E: 257.75 mV at 1 g FS). The converter reads the sensor's
+  own wideband noise, about 393 µV rms per axis, as motion. Design decision 2 accepts the
+  offset; `docs/interface-note.md` states it.
+- **Holdover from the low-battery cue, at end of life.** From the worst-case cue (**6.612 V**,
+  0–70 °C, with the REF30E) an end-of-life bank carries 10 mA for **11.63 s** at the LP2951's
+  typical dropout (derived; it was 11.26 s with the REF30, which the owner accepted on
+  2026-12-07, "check on unit 1"). At the dropout's bound the figure falls: **7.69 s** with the
+  25 °C bound (+250 mV) and **5.33 s** with the −40 to 125 °C bound (+400 mV) (derived
+  2026-12-07 from `npf_budget`'s `holdover_eol_s()` and `lp2951_dropout_margin_v()`; the
+  ~7.3 s quoted before was from the REF30's 6.589 V cue). The behavioural 15 s swap from
+  6.612 V holds the marker for **13.4 s**, after which the rail-fail override reads dead; `+5V5`
+  leaves 5.340 V at **14.2 s** (simulated, re-run 2026-12-07). So **15 s at end of life from
+  the lowest bar relies on the 10 mA design load being pessimistic**. Unit 1's timed swap is
+  the check (`bring-up.md`, step 12).
+
+## 3. Silk audit
+
+From the silk graphics on the board (fab-prep Task 6) and the renders of 2026-12-07 (§4):
+
+- **RV1 has no pin-1 mark on the silk.** Its outline is symmetric; pin 1 is shown only by its
+  square pad. It is wired as a rheostat (pins 1 and 2
+  on `GTRIM_MID`, pin 3 on `AGND`; derived from the board), and its three pins are in line with
+  the wiper in the middle, so a part turned end for end gives the same range with the screw
+  turning the other way. Check it in PCBWay's placement confirmation anyway.
+- **J1's pin-1 mark is unconfirmed.** The JST PH footprint's silk has only a small asymmetry,
+  and none shows on the render. The housing is keyed, so the plate's plug cannot go in
+  reversed, but the part itself could be placed rotated. Check it in PCBWay's placement
+  confirmation.
+- **D3's reference sits below its part; D4's is hidden; D5's is to its right.** Read the
+  diode row by its cathode brackets, which all three carry, not by the labels.
+- **C2–C5 read correctly on the render**: a "+" on the silk beside each, at the left, and the
+  part's negative stripe on the right.
+- **Thirteen references are hidden on the silk**: C20, C45, C47, D4, R44, R47, R53, R57, R58,
+  R59, R62, R65 and H1. `fab/shook-assembly-top.pdf` shows every assembled part's reference
+  for PCBWay.
+
+## 4. Phase 3 Task 11's visual checks, on the final board
+
+Rendered 2026-12-07 with `kicad-cli pcb render --side top|bottom --quality high
+--use-board-stackup-colors` (black mask, white silk) from the committed board. The renders are
+in the task's working folder, `.superpowers/sdd/2026-12-06-wl-shook-fab-prep/task-7-render-top.png`
+and `task-7-render-bottom.png`, which git ignores; run the command again to see them.
+
+| Check | Result |
+|---|---|
+| The ADXL354 over a mounting hole | **Yes, by design**: U5 and H1 both at (24.00, 18.00), concentric (derived with pcbnew). The bolt clamps the sensor to the enclosure; it is the DRC exception above. The bottom render shows H1's hole under U5's place |
+| The ADXL354's pads past the package outline | **Yes, by 0.70 mm on every side**: the pad envelope is ±3.70 mm against the 6.00 mm body, ±3.00 (derived with pcbnew; the F.Fab outline is drawn at ±3.05 with its 0.1 mm line). `gen_wl_shook_footprints.py` asserts the 0.70 mm |
+| The doubler away from the sensor corner | **Moot**: there is no doubler, and no switcher of any kind, since the NP-F power design (2026-12-06) |
+
+These match the 2026-09-12 results recorded in `docs/CHECKPOINT.md`, now on the regenerated
+board.

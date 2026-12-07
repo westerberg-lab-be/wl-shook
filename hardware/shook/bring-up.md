@@ -1,0 +1,307 @@
+# wl-shook: bringing up the first board
+
+Written 2026-12-07 (fab-prep Task 7), before any board exists. This is the order in which the
+first assembled board is powered, one section at a time, from a current-limited bench supply
+standing in for the pack. Each step gives what to expect and when to stop.
+
+**Every expected value is labelled.**
+
+- **derived**: from the design's own budget, `hardware/gen/npf_budget.py`
+  (`python3 hardware/gen/npf_budget.py` prints it), or from the netlist;
+- **simulated**: from `hardware/spice/results.md`, at nominal parts unless it says otherwise;
+- **cited**: from a data sheet, with its page.
+
+None of them is measured; measuring them is what this page is for. Record every reading
+against its step. The design spec's acceptance tests (§8.2, and §8.2a for the NP-F power) are
+the formal checks; the steps below get the board to the point where those can run, and they
+carry the bring-up items that design-review rows 20 and 25 handed to this page.
+
+**Before you start.**
+
+- Have the print sheet (`first-article/shook-print-1to1-top.pdf`) and the assembly drawing
+  (`fab/shook-assembly-top.pdf`) to hand. Designators below are the board's.
+- Jumpers as shipped: **JP1 on 1–2** (the sensor's ±2 g range) and **JP2 on 1–2** (1.0 g full
+  scale). RV1 is set at calibration (spec §8.1), not here.
+- **The bank holds charge with the supply off.** It sits upstream of SW1, so with SW1 OFF and
+  the supply disconnected it stays charged: ½CV² = 8.8 J at 8.4 V (derived, design-review
+  row 20), and about 5 A into a short through its 1.6 Ω ESR. Meter `VHOLD` to `AGND` before
+  touching anything near JP1, JP2 or the bank, as `enclosure/README.md`'s service order says.
+- The supply connects at **J1: pin 1 is `PACK_RAW` (+), pin 2 is `AGND` (−)**. Most bench
+  supplies and scopes are earthed; that is fine until step 11, which is about exactly that.
+
+## 0. Unpowered
+
+**Look.**
+
+- U5 (ADXL354): its pin-1 corner is on the silk chamfer. It sits over the M2 bolt hole by
+  design (`fab-look.md` §4).
+- C2–C5: the "+" on the silk at the left of each part.
+- RV1 and J1 by `fab-look.md` §3.
+- **`C51.2`** (the VDDIO 0.1 µF's `AGND` pad) carries a via in its pad. If PCBWay filled and
+  capped the vias (`fab/README.md` §1.1), there is nothing to see. If not, inspect the joint
+  under magnification: an open via can draw the solder away from the pad. A starved joint here
+  leaves one of the sensor's supply pins without its nearest capacitor (design-review row 25).
+
+**Measure** with an ohmmeter, each to `AGND`: `PACK_RAW`, `VHOLD`, `VBAT`, `+5V5`, `+3V0REF`,
+`SHOOK_OUT`. `VHOLD` reads low and climbs while the meter charges the bank; that is normal.
+
+**Stop** on a short (a few ohms or less, not climbing) on any of them.
+
+## 1. Entry protection, SW1 OFF
+
+Supply **8.4 V** (a full pack, `V_PACK_MAX`), current limit **100 mA**. That is above the
+board's 10 mA design load and far below the 1.881 A inrush bound (derived). SW1 OFF.
+
+- `PACK_RAW` and `PACK_F` read the supply voltage: there is only a ferrite between them.
+- D1 (SMAJ11A, 11 V standoff, cited in `npf_budget`) does not conduct at 8.4 V. It stays cold.
+- While the bank charges, the supply sits at its current limit (step 2).
+
+**Stop** if the supply stays in current limit and `VHOLD` does not rise (a short ahead of the
+bank), or if D1 warms.
+
+## 2. The bank, SW1 OFF
+
+With SW1 OFF the ideal diode's controller has no ground return (Q2, the BSS138, is off), so
+Q1 is held off and the bank charges **through Q1's body diode and the 4.7 Ω R5** (derived,
+`npf_budget` state B; simulated, the first-insertion row).
+
+- At 100 mA a nominal bank (4 × 1 F in series, 0.25 F) takes roughly **20 s** to reach 8 V
+  (derived: 0.25 F × 8 V / 0.1 A). With the +30 % capacitance tolerance, about 26 s.
+- `VHOLD` settles below `PACK_F` by Q1's body-diode drop at the bank's leakage current. This
+  figure is not derived; record it.
+- `BANK_1`, `BANK_2` and `BANK_3` split the string into four cells. Each cell should be near a
+  quarter of `VHOLD`, held there by U2 (ALD810025). **None may exceed 2.7 V**, the cell's
+  rating at 65 °C (`BANK_CELL_V_RATED`, CDE's DGH catalog).
+- **OFF-state drain** (spec §8.2a item 2): with the bank charged, put an ammeter in series
+  with the supply. Expect **≤ 20 µA**; the budget is **11.8 µA** (derived,
+  `npf_budget.off_drain_ua()`). The budget uses the cells' leakage after 72 h (8 µA, CDE), so
+  a freshly charged bank reads higher. Read it again after the bank has sat charged; the
+  criterion applies to that reading.
+
+**Stop** if any cell passes 2.7 V. Remove the supply and discharge the bank through a
+resistor before you investigate.
+
+## 3. Ideal diode and LDO, SW1 ON
+
+SW1 ON. Q2 grounds the controller (`GND_SW` to `AGND`), and U1 (LTC4412HV) turns Q1 on.
+
+- `PACK_ID` sits about **20 mV** below `PACK_F` (the LTC4412's forward regulation, VFR,
+  as the behavioural model carries it from its data sheet).
+- The series drop from `PACK_ID` to `VHOLD` through R5 is **≤ 49.4 mV** at the 10 mA design
+  load (derived, `inrush_drop_v()`; the spec's limit is 50 mV).
+- `VBAT` equals `VHOLD` less SW1's contact drop (50 mΩ, `SW1_CONTACT_OHM`).
+- **`+5V5` within 5.340–5.609 V** (derived, the budget's window); about **5.533 V** on a
+  nominal unit (simulated).
+- **Supply current**: the parts' data-sheet maxima sum to **6.01 mA** (derived; the ADXL354 at
+  its typical, the only figure ADI gives). The design load is the 10 mA floor.
+
+**Stop** if `+5V5` is outside its window, or if the supply current is above 10 mA and still
+rising.
+
+## 4. LP2951 dropout, at 10 mA
+
+This is the bring-up item from design-review row 20 (1). The holdover budget carries the
+LP2951's **typical** dropout. The data sheet gives no maximum at 10 mA, only a bound from its
+100 mA maxima.
+
+1. Load `+5V5` so that the supply current is **10 mA** in total (a resistor from `+5V5` to
+   `AGND` makes up the difference to what step 3 measured).
+2. Lower the supply slowly until `+5V5` has fallen **100 mV** below its own reading in step 3.
+   That is the data sheet's definition of dropout, which the model also uses.
+3. Record `VBAT − +5V5` there.
+
+| Expect | Figure | Basis |
+|---|---|---|
+| Typical | **200 mV** | cited: TI SNVS764R, Figure 6-12, 25 °C, read off the graph to about ±10 mV (`npf_budget`) |
+| Bound at 25 °C | up to **+250 mV** above it, so ≤ 450 mV | derived: `lp2951_dropout_margin_v('25C')`, from the 100 mA maximum |
+
+**What it changes.** From the worst-case swap cue (6.612 V), an end-of-life bank carries 10 mA
+for **11.63 s** at the typical dropout, **7.69 s** at the 25 °C bound and **5.33 s** at the
+−40 to 125 °C bound (+400 mV) (derived 2026-12-07, `holdover_eol_s()`). Record the measured
+dropout in `design-review.md` row 20; anything above 200 mV shortens the holdover, and the
+owner decides what that means.
+
+**Stop:** none; this is a measurement. Restore the supply to 8.4 V before step 5.
+
+## 5. The reference, `+3V0REF`
+
+- **2.997–3.003 V** at 25 °C (cited: REF3030E, ±0.1 % initial accuracy, TI SBVS032K rev.
+  December 2025, p. 6, §6.5).
+- **Ringing.** This is the bring-up item from design-review row 25 (1). The REF30E wants an
+  output capacitor of 0.1–22 µF **with an ESR of 10–500 mΩ** (SBVS032K p. 7, footnote 3 to
+  "Stable output capacitor range"). `+3V0REF` carries six MLCCs in parallel, 3.3 µF in all
+  (derived), and their combined ESR may sit below 10 mΩ. On a scope, at the reference's
+  output (U4 pin 2, ground at TP2):
+  - at power-on (SW1 OFF → ON): the rise settles cleanly, with no sustained ringing;
+  - on a load step: switch a 1 kΩ resistor from `+3V0REF` to `AGND` on and off (3 mA, inside
+    the 0–10 mA the data sheet's load-regulation row covers, SBVS032K p. 7). The step settles
+    without ringing.
+
+**Stop** on sustained ringing or oscillation. Record it. The usual remedy, a small resistor in
+series with the capacitors to raise the ESR, is a circuit change and the owner's decision.
+
+## 6. The sensor
+
+- `ACC_1V8A` and `ACC_1V8D` (the ADXL354's internal 1.8 V regulators, V1P8ANA and V1P8DIG):
+  about 1.8 V each.
+- With the board flat, `ACC_X` and `ACC_Y` read near **0.9 V** (the 0 g output, V1P8ANA / 2),
+  and the vertical axis, `ACC_Z`, reads 0.4 V away from it (**400 mV/g** typical at ±2 g,
+  368–432 min–max, ADXL354 Rev. B Table 1, as `hardware/part-selection.md` §2 tabulates it).
+  Turn the board over: the vertical axis moves by about 0.8 V, the other two hardly at all.
+  Repeat with each axis vertical.
+- `TP1` (`ACC_TEMP`): record it, against room temperature. Spec §8.3's drift test reads it.
+- If `C51.2` was not filled and capped, and step 0 found its joint doubtful, look at `ACC_X`,
+  `ACC_Y` and `ACC_Z` on a scope now, for supply noise that a missing capacitor lets through.
+
+**Stop** if an axis does not move when the board is turned, or if a 1.8 V rail is missing.
+
+## 7. The signal chain, at rest
+
+Board flat and still, JP2 on 1–2.
+
+- `VBIAS`: **1.500 V**, half of `+3V0REF` (10.0 k / 10.0 k, buffered by U6; derived from the
+  netlist).
+- `BIAS_X`, `BIAS_Y`, `BIAS_Z` (each LTC1966's second input): half of `+5V5` (100 k / 100 k;
+  about 2.77 V on a nominal unit, derived from the simulated 5.533 V).
+- `RMS_X`, `RMS_Y`, `RMS_Z` (the three LTC1966 outputs): a few hundred microvolts at rest. The
+  converter reads the sensor's own noise as motion: about **393 µV rms** per axis (simulated,
+  re-run 2026-12-07 with the REF30E).
+- `PEDREF`: **0.2499 V** (derived, design-review row 6).
+- Tap the bench beside the board: each `RMS_` line rises and decays with the 200 ms averaging.
+
+**Stop** if a `RMS_` output sits at a rail, or if one axis does not respond to a tap.
+
+## 8. The output, at rest
+
+At J2 (the BNC), into the recorder or a ≥ 1 MΩ meter:
+
+| Reading | Expect | Basis |
+|---|---|---|
+| `SHOOK_OUT` at rest, JP2 1–2 (1.0 g FS) | **0.258 V**: the 0.250 V pedestal plus about +7.9 mV | simulated: 257.75 mV, re-run 2026-12-07 |
+| `SHOOK_OUT` at rest, JP2 2–3 (0.25 g FS) | about **0.282 V**: the pedestal plus about +32 mV | derived from the simulated figure; the post-converter gain is four times higher |
+| A sample below 0.250 V | never, while the board is on and a pack (supply) is seated | `docs/interface-note.md` |
+
+**Noise floor at rest, in milli-g** (spec §8.2, "Noise floor at rest"). Record the resting
+output and its noise over a still minute, and convert with the transfer function
+`Vout = 0.250 V + 4.750 V × (a_rms / FS)`:
+
+- the lift above the pedestal is about **1.7 mg** of equivalent motion at either setting
+  (derived: 7.9 mV / 4.750 V × 1 g, and 32 mV / 4.750 V × 0.25 g, both from the simulated
+  figures);
+- the output's own noise over 0.1–10 Hz is **10.8 µV rms** (simulated), about 2 µg at 1 g FS.
+
+Record both, at both JP2 settings. The lift's figure leans on two assumptions
+(`hardware/spice/results.md`, "A finding from the noise run"): the sensor rolled off as one
+pole above its 1.9 kHz bandwidth, and the LTC1966 tracking a noise input as it would a tone.
+The measurement settles them.
+
+**Stop** if the resting output sits below 0.250 V, or above about 0.35 V at 1.0 g FS.
+
+## 9. The marker
+
+With the supply standing in for the pack, a "removal" is **disconnecting the lead at J1**, not
+switching the supply's output off: a supply that is switched off may hold `PACK_F` up or pull it
+down, where a pack that leaves does neither.
+
+| Event | Expect | Basis |
+|---|---|---|
+| Disconnect | `SHOOK_OUT` at **0.125 ± 0.025 V** within 100 ms | simulated 33 ms; derived worst case 59.9 ms for the detection |
+| Marker level | about **124 mV**, flat | derived 123.97 mV; simulated 124.0 mV |
+| Reconnect at 8.4 V | the marker holds, then releases **1.5–3.0 s** later; one marker, not several | derived 1.785 / 2.040 / 2.681 s (min / nominal / max after a 15 s absence); simulated 2.04 s |
+| After release, no motion | back within **±10 mV** of the rest in step 8 | simulated +1.7 mV (1.0 g FS), +7.0 mV (0.25 g FS) |
+| SW1 OFF with the supply connected | `SHOOK_OUT` below 50 mV within 1 s; no marker on the way down | simulated 1.5 ms |
+| Switch on with the supply already connected | no 0.125 V step | simulated: none |
+
+**Stop** if the marker does not appear, appears at the wrong level, or repeats.
+
+## 10. The rail-fail override
+
+The override must pull the output dead before the rails leave regulation in an overlong
+absence.
+
+1. Supply connected, SW1 ON. Lower the supply slowly.
+2. Record the `VBAT` at which `SHOOK_OUT` drops below 50 mV, and the `VBAT` at which `+5V5`
+   leaves 5.340 V.
+
+| Expect | Figure | Basis |
+|---|---|---|
+| The trip, on `VBAT` | **5.5365–5.6347 V**, nominal 5.5971 V | derived, `rail_fail_trip_v()` with the REF30E |
+| The output once tripped | **13.5 mV** at most | simulated |
+| The lag after `+5V5` leaves regulation | at most **0.99 s** | derived, `rail_fail_late_s()` |
+
+**Stop** if the output still shows a live reading, or the marker, with `+5V5` out of
+regulation.
+
+## 11. The floating ground
+
+In use the box runs from its pack, and its only connection to anything is the BNC to the DAQ.
+Every step so far had a bench supply and a scope on the board. **Either can earth `AGND`**,
+and an earthed probe can hide a fault that only shows when the box floats.
+
+This test is credited to **wl-juicer**. Its firmware README warns that "a probe on an earthed
+computer ties the box's `GND` to earth, so the floating-box rows of parent spec §12 are never
+run with the probe attached". Its design spec's floating-box row runs on the battery alone,
+"observed with a battery-powered or differential scope only", and then earths `GND` on purpose
+and requires that "every reading must be unchanged". (Read 2026-12-07 on wl-juicer's local
+branch `wl-juicer-build` at `2e5647d`: `firmware/README.md` and
+`docs/superpowers/specs/2026-09-12-wl-juicer-design.md` §12, "Both BNC interfaces work in a
+floating box".)
+
+1. **Float it.** A real NP-F pack on the plate, nothing else. No bench supply, no scope, no
+   meter on the board. The BNC goes to the DAQ only. Record a still minute and a 15 s swap
+   (step 12's procedure, without the probes).
+   - Expect the same resting level as step 8, the marker as in step 9, and no hum or offset
+     that step 8 did not show.
+2. **The control: earth it.** Clip a scope's or a bench supply's earthed ground to `AGND`
+   (TP2) and repeat the same minute and the same swap.
+   - **Every reading must be unchanged.** A difference means the floating box and the probed
+     box are different circuits: a return the design did not intend, or a ground loop through
+     the DAQ. Record it.
+3. If only a battery-powered or differential scope is to hand, it can watch step 1. A
+   mains-earthed one cannot.
+
+**Stop** on any difference between the two. Report it before the box is used.
+
+## 12. A timed 15 s swap on unit 1
+
+The owner accepted the end-of-life holdover on condition that unit 1 checks it ("Accept
+11.26 s, check on unit 1", 2026-12-07; the figure is 11.63 s since the REF30E). This is spec
+§8.2a item 1, with what a fresh bank can and cannot show added.
+
+1. **Find this unit's cue.** With the bench supply, lower `VBAT` in 10 mV steps, pressing SW2
+   (TEST) at each. GAUGE1 is the last bar to stay lit; record the lowest `VBAT` at which it
+   still lights. That is this unit's swap cue (design-review row 20: "run the pack down until
+   GAUGE1 goes dark").
+   - Expect it at or above **6.612 V**, the worst case over 0–70 °C (derived); the nominal is
+     **6.980 V** (derived), and the Monte Carlo spread is 6.750–7.329 V (simulated, 1000
+     copies).
+2. **Swap from there.** At that `VBAT`, device ON, no motion, record `SHOOK_OUT` at the BNC
+   and scope `+5V5`, `+3V0REF` and `VBAT`. Disconnect J1, wait 15 s by the clock, and connect
+   at 8.4 V. Do it at both JP2 settings.
+   - Expect: `+5V5` within 5.340–5.609 V throughout; `+3V0REF` peak-to-peak under 1 mV; the
+     marker for the whole absence; and the release and return to rest as in step 9.
+3. **Measure the bank while it carries the load.** During the absence, record the board's
+   current (from step 3) and `VBAT`'s slope.
+   - Expect about **40 mV/s at 10 mA**, or 24 mV/s at the 6.01 mA data-sheet sum, on a nominal
+     0.25 F bank (derived).
+   - The effective capacitance is the current divided by the slope.
+
+**What this can and cannot show.** A new bank is not an end-of-life one. From 6.612 V a
+nominal bank carries 10 mA for about **19.7 s**, where an end-of-life bank carries it for
+**11.63 s** (derived). So unit 1 will most likely pass 15 s even if an aged one would not. The
+numbers that carry over are this unit's **cue**, its **current** and its **dropout** (step 4).
+Put them into `npf_budget.holdover_eol_s()` in place of the worst cases, and the result is the
+end-of-life holdover for this unit, at the 25 °C typical. Record it in `design-review.md` row 20.
+
+For comparison, the behavioural bench from 6.612 V with an end-of-life bank at 10 mA holds the
+marker for **13.4 s**, and `+5V5` leaves 5.340 V at **14.2 s** (simulated, re-run 2026-12-07).
+
+**Stop** if the rails leave regulation within the 15 s on a fresh bank: that is well outside
+every figure above.
+
+## After bring-up
+
+Calibrate the span (spec §8.1, the spin test: 4.670 V at 1.0 g FS). Then run the rest of the
+acceptance table (§8.2), the drift test (§8.3), and the NP-F bench items in §8.2a item 3: the
+long absence, inrush with a real pack, the plate, the GATE clamp cold, BNC plug clearance, plate
+fasteners, plate contacts with SW1 OFF, and plate orientation.
