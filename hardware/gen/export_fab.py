@@ -21,19 +21,29 @@
 #      is plotted from it -- the drill file too (`--drill-origin plot`, where PCBWay's
 #      screenshot shows Absolute), or it would not line up. check_place_origin() refuses a
 #      board whose origin is anywhere else.
-#   8. assembly(): a top assembly drawing, shook-assembly-top.pdf (Edge.Cuts, F.Fab, F.SilkS),
-#      for the designators the silkscreen hides (fab-prep Task 6 fix round 1); a bottom one
-#      only if a part sits on the back. Its one write-time stamp is fixed like the others.
 #   5. read_map(): the placement class `pcbway` stands where wl-sync's `jlc` stands (the parts
 #      map's own class, fab-prep Task 5); `jlc` is refused. A PENDING marker in MPN or Status
 #      is refused.
 #   6. pcbway(): the map writes "NO MPN" where wl-sync leaves the cell empty (Task 5's map,
 #      counted by tests/test_parts_map.py); it is read as an empty MPN, so the line keeps
 #      wl-sync's "NO MPN in the sources" flag. Placement `pcbway` replaces `jlc`.
-#   7. KINDS gains JP "Jumper" and RV "Trimmer" (fab-prep Task 6 fix round 1, controller
+#   7. pcbway() refuses two map rows on one MPN line whose Spec differs (fab-prep Task 6 fix
+#      round 2): wl-sync takes the first row's Spec as the line's Description and drops the
+#      other silently. A BACK-PORT CANDIDATE for wl-sync.
+#   8. KINDS gains JP "Jumper" and RV "Trimmer" (fab-prep Task 6 fix round 1, controller
 #      ruling): wl-sync's table has neither, so JP1/JP2 and RV1 read "Part, ...". A BACK-PORT
 #      CANDIDATE for wl-sync. The map's Description is checked against this exact table
 #      (tests/test_parts_map.py EXPORT_KINDS mirrors it), so the two change together.
+#   9. assembly(), has_back_parts() and fix_pdf_stamp(): a top assembly drawing,
+#      shook-assembly-top.pdf, for the designators the silkscreen hides (fab-prep Task 6 fix
+#      rounds 1 and 2): Edge.Cuts and F.Fab only, autoscaled and centred on the board's paper
+#      inside the drawing sheet's border and title block, with no drill marks. A bottom one only if a part sits on
+#      the back, which has_back_parts() reads from each footprint's own (layer ...) token. Its
+#      one write-time stamp is fixed like the others.
+#  10. main()'s summary line: wl-sync's names the JLCPCB BOM lines, the parts JLCPCB places and
+#      the count by placement; this one names the PCBWay lines, parts and SMD count, then the
+#      NO MPN count with its references, and the parts off the turnkey order. The file count
+#      includes the bottom drawing when there is one.
 """Fabrication and assembly outputs for the shook board, for PCBWay (fab-prep Task 6; ported
 from wl-sync's breakout exporter, see the header above).
 
@@ -46,9 +56,10 @@ default:
                                  silkscreens, both masks, Edge.Cuts; and the job file
     gerber/shook.drl             Excellon, plated and unplated holes in one file
     shook-gerber.zip             gerber/ zipped, for PCBWay's upload
-    shook-assembly-top.pdf       the top assembly drawing: outline, F.Fab with every part's
-                                 reference, F.SilkS (and shook-assembly-bottom.pdf, only if a
-                                 part sits on the back: none does)
+    shook-assembly-top.pdf       the top assembly drawing: the outline and F.Fab, every
+                                 part's reference, autoscaled on the board's A3 sheet with its
+                                 border and title block (and shook-assembly-bottom.pdf, only if
+                                 a part sits on the back: none does)
     shook-pos.csv                KiCad's position file, every placed footprint (mm)
     shook-bom-pcbway.csv         PCBWay's turnkey BOM: Line#, Qty, Designator, MPN,
                                  Manufacturer, Description, Package, Type (SMD/THT),
@@ -96,12 +107,18 @@ left corner of its Edge.Cuts outline.
 
 The assembly drawing. PCBWay: "designators in pick&place file should match the designators in
 silkscreen layer or assembly drawing file" ("The Necessary Files & Info for Assembly Orders",
-pcbway.com/smt_ordering_guide.html, read 2026-12-07). The silkscreen hides the references it has
-no clear place for, so shook-assembly-top.pdf (kicad-cli pcb export pdf: Edge.Cuts, F.Fab and
-F.SilkS, black and white, no property pop-ups) names every part from its F.Fab reference text. A
-bottom drawing is written only when a part sits on the back. The PDF's one write-time stamp,
-/CreationDate, is a fixed-width string in KiCad's PDF and is rewritten to STAMP's date at the same
-width, so the cross-reference offsets stay valid and the bytes repeat.
+pcbway.com/smt_ordering_guide.html, read 2026-12-07). The silkscreen hides the references it
+has no clear place for, so shook-assembly-top.pdf (kicad-cli pcb export pdf: Edge.Cuts and
+F.Fab, black and white, no property pop-ups, autoscaled and centred, with the drawing sheet's
+border and title block, and no drill marks, which would print over the references of the
+through-hole parts) names every part from its F.Fab reference text. F.SilkS is left out: it
+would print a second copy of each visible reference, and the Task 6 review found those
+colliding (C27/D3, C31/D5, JP2/U9). KiCad's autoscale puts the outline at 3.49x on A3, and the
+board's generator raises every F.Fab reference to at least 0.5 mm
+(gen_shook_pcb.FAB_REF_MIN_MM), so the smallest prints 1.75 mm tall. A bottom drawing is
+written only when a part sits on the back. The PDF's one write-time stamp, /CreationDate, is a
+fixed-width string in KiCad's PDF and is rewritten to STAMP's date at the same width, so the
+cross-reference offsets stay valid and the bytes repeat.
 
 The parts come from hardware/shook/fab/parts-map.csv (fab-prep Task 5), the hand-kept map from
 each part (Value and Footprint, each an fnmatch pattern, first row that matches) to its maker
@@ -150,7 +167,6 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -166,7 +182,7 @@ LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu", "F.Paste", "B.Paste", "F.Silkscree
 # what kicad-cli names each layer's file, with KiCad's own extension (PCBWay: Protel off)
 GERBERS = {layer: layer.replace(".", "_") + ".gbr" for layer in LAYERS}
 DRILL_FILES = [f"{NAME}.drl"]    # PTH and NPTH in one file, as PCBWay's guide asks
-ASSEMBLY_LAYERS = ["Edge.Cuts", "F.Fab", "F.SilkS"]
+ASSEMBLY_LAYERS = ["Edge.Cuts", "F.Fab"]
 STAMP = "2000-01-01T00:00:00"    # what every write-time stamp is rewritten to
 NO_MPN = "NO MPN"                # the parts map's marker for a part no source could fill
 
@@ -254,9 +270,36 @@ def check_place_origin(board_text: str) -> None:
                        f"corner {want}: PCBWay's centroid frame starts there")
 
 
+_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[()]')
+_LAYER = re.compile(r'\(layer\s+"([^"]+)"\s*\)')
+
+
+def footprint_layers(board_text: str) -> list[str]:
+    """Each footprint's own layer, in file order: the `(layer ...)` that is a direct child of
+    its (footprint ...) list, wherever the file's layout puts it (a pad's, a graphic's or a
+    property's layer is deeper and is not read). A footprint with none is refused."""
+    out = []
+    for m in re.finditer(r'\(footprint\s+"', board_text):
+        depth, layer = 0, None
+        for tok in _TOKEN.finditer(board_text, m.start()):
+            if tok.group(0) == "(":
+                if depth == 1 and layer is None:
+                    lm = _LAYER.match(board_text, tok.start())
+                    layer = lm.group(1) if lm else None
+                depth += 1
+            elif tok.group(0) == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+        if layer is None:
+            raise FabError(f"a footprint with no layer of its own, at offset {m.start()}")
+        out.append(layer)
+    return out
+
+
 def has_back_parts(board_text: str) -> bool:
-    """True when any footprint sits on the back."""
-    return bool(re.search(r'^\t\(footprint "[^"]*"\n\t\t\(layer "B\.Cu"\)', board_text, re.M))
+    """True when any footprint sits on the back (footprint_layers())."""
+    return "B.Cu" in footprint_layers(board_text)
 
 
 # ---- the steps -------------------------------------------------------------------------
@@ -300,7 +343,8 @@ def assembly(board: Path, out: Path, back: bool) -> None:
         layers = [layer if layer == "Edge.Cuts" else side + layer[1:] for layer in ASSEMBLY_LAYERS]
         kicad_cli("pcb", "export", "pdf", "--mode-single", "--output", str(out / name),
                   "--layers", ",".join(layers), "--black-and-white", "--no-property-popups",
-                  *extra, str(board))
+                  "--scale", "0", "--include-border-title", "--drill-shape-opt", "0", *extra,
+                  str(board))
         if not (out / name).exists():
             raise FabError(f"kicad-cli wrote no {name}")
         fix_pdf_stamp(out / name)
@@ -426,6 +470,9 @@ def pcbway(parts: list[dict], pmap: list[dict], pos: list[dict], types: dict[str
             raise FabError(f"{mpn}: one part on two footprints, {line[2]} and {fp}")
         if line[3].get("Substitutes") != r.get("Substitutes"):
             raise FabError(f"{mpn}: one part, Substitutes both Yes and No")
+        if line[3].get("Spec", "") != r.get("Spec", ""):
+            raise FabError(f"{mpn}: one part, two Specs: {line[3].get('Spec', '')!r} and "
+                           f"{r.get('Spec', '')!r}")
         line[0].append(ref)
         if p["Value"] not in line[1]:
             line[1].append(p["Value"])

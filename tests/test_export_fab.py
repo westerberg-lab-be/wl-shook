@@ -20,12 +20,14 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -387,19 +389,19 @@ def test_every_bom_part_carries_its_reference_on_fab():
         assert '(fp_text user "${REFERENCE}"' in lib and '(layer "F.Fab")' in lib, name
 
 
-def drawing_words() -> tuple[str, set[str]]:
-    """(how, the words) of the committed top assembly drawing: its PDF text layer through
-    pdftotext when that is on PATH; otherwise the same layers through kicad-cli's SVG export,
-    whose stroked text carries each string as a hidden <text> element."""
-    if shutil.which("pdftotext"):
-        out = subprocess.run(["pdftotext", str(FAB / "shook-assembly-top.pdf"), "-"],
+def words_of(pdf: Path | None, layers: list[str]) -> tuple[str, set[str]]:
+    """(how, the words) of a drawing: the PDF's text layer through pdftotext when that is on
+    PATH and a PDF is given; otherwise `layers` through kicad-cli's SVG export, whose stroked
+    text carries each string as a hidden <text> element."""
+    if pdf is not None and shutil.which("pdftotext"):
+        out = subprocess.run(["pdftotext", str(pdf), "-"],
                              capture_output=True, text=True, check=True).stdout
         return "pdftotext", set(out.split())
     if shutil.which("kicad-cli"):
         with tempfile.TemporaryDirectory() as t:
             svg = Path(t) / "top.svg"
             subprocess.run(["kicad-cli", "pcb", "export", "svg", "--mode-single", "--output",
-                            str(svg), "--layers", ",".join(ef.ASSEMBLY_LAYERS),
+                            str(svg), "--layers", ",".join(layers),
                             "--exclude-drawing-sheet", str(BOARD)],
                            capture_output=True, check=True)
             text = svg.read_text()
@@ -407,21 +409,183 @@ def drawing_words() -> tuple[str, set[str]]:
     pytest.skip("neither pdftotext nor kicad-cli is on PATH: the drawing's text is unread")
 
 
+def drawing_words() -> tuple[str, set[str]]:
+    """The committed top assembly drawing's words (see words_of)."""
+    return words_of(FAB / "shook-assembly-top.pdf", ef.ASSEMBLY_LAYERS)
+
+
+def hidden_on_silk() -> set[str]:
+    """BOM parts whose silkscreen reference is hidden, read from the board: the Reference
+    property on F.SilkS carries `(hide yes)`."""
+    way = {x for r in bom() for x in refs(r["Designator"])}
+    return {x for x, f in board_footprints().items() if x in way and re.search(
+        r'\(property "Reference" "[^"]*"\s*\(at [^)]*\)\s*\(layer "F\.SilkS"\)\s*\(hide yes\)',
+        f["block"])}
+
+
 def test_assembly_drawing_names_every_bom_part():
     """PCBWay: "designators in pick&place file should match the designators in silkscreen layer
     or assembly drawing file" (SMT ordering guide, read 2026-12-07). The silkscreen hides some
-    references; the top drawing names all 155. No part is on the back, so there is no bottom
-    drawing."""
+    references; the top drawing names all 155. It is the outline and F.Fab alone (fix round 2):
+    silk would print a second copy of each reference, and the review found those colliding
+    (C27/D3, C31/D5, JP2/U9). No part is on the back, so there is no bottom drawing."""
+    assert ef.ASSEMBLY_LAYERS == ["Edge.Cuts", "F.Fab"]
     how, words = drawing_words()
     way = {x for r in bom() for x in refs(r["Designator"])}
     assert len(way) == 155
     missing = sorted(way - words, key=ref_key)
     assert not missing, f"{how}: not in the drawing: {missing}"
-    hidden = [x for x, f in board_footprints().items() if x in way and re.search(
-        r'\(property "Reference" "[^"]*"\s*\(at [^)]*\)\s*\(layer "F\.SilkS"\)\s*\(hide yes\)',
-        f["block"])]
-    assert hidden, "no reference is hidden on silk: the drawing would prove nothing extra"
+    assert hidden_on_silk(), "no reference is hidden on silk: the drawing would prove nothing extra"
     assert not (FAB / "shook-assembly-bottom.pdf").exists()
+
+
+@KICAD
+def test_without_fab_the_drawing_misses_exactly_the_references_hidden_on_silk(tmp_path):
+    """Control (fix round 2): the same drawing plotted from the outline and the silkscreen,
+    without F.Fab, misses exactly the BOM parts whose silk reference the board hides -- the set
+    read from the board, not listed -- so F.Fab is what names them."""
+    pdf = tmp_path / "silk.pdf"
+    subprocess.run(["kicad-cli", "pcb", "export", "pdf", "--mode-single", "--output", str(pdf),
+                    "--layers", "Edge.Cuts,F.SilkS", "--black-and-white", "--no-property-popups",
+                    "--scale", "0", "--include-border-title", str(BOARD)],
+                   capture_output=True, check=True)
+    how, words = words_of(pdf, ["Edge.Cuts", "F.SilkS"])
+    way = {x for r in bom() for x in refs(r["Designator"])}
+    assert sorted(way - words, key=ref_key) == sorted(hidden_on_silk(), key=ref_key), how
+
+
+# ---- the drawing's scale, read from the PDF itself (standard library only) ---------------------
+_NUM = r"-?\d+(?:\.\d+)?"
+_PATH = re.compile(rf"({_NUM} {_NUM} m(?:\s+{_NUM} {_NUM} l)+)\s+[Ss]\b")
+
+
+def page_stream(path: Path) -> str:
+    """The page's content stream: KiCad writes one, flate-compressed, opening with its `cm`
+    (the glyphs of its stroke font are streams of their own)."""
+    data = path.read_bytes()
+    streams = []
+    for m in re.finditer(rb"stream\r?\n", data):
+        end = data.find(b"endstream", m.end())
+        try:
+            streams.append(zlib.decompress(data[m.end():end]).decode("latin-1"))
+        except zlib.error:
+            continue
+    page = [s for s in streams if re.match(rf"{_NUM} 0 0 {_NUM} 0 0 cm", s)]
+    assert len(page) == 1, f"{len(page)} page streams"
+    return page[0]
+
+
+def filled_paths(stream: str) -> int:
+    """How many paths the stream fills (`f`, `f*`, `b`, `b*`, `B`, `B*`)."""
+    return len(re.findall(r"(?<=\s)(?:[fbB]\*?)(?=\s)", stream))
+
+
+def pdf_page(path: Path) -> tuple[tuple[float, float], list[tuple[float, float, float, float]]]:
+    """((width, height) of the page, every axis-aligned rectangle stroked on it as one closed
+    path, (x0, y0, x1, y1)), all in mm with y up, as PDF has it, scaled by the page stream's
+    `cm`."""
+    data = path.read_bytes()
+    box = [float(v) for v in re.search(rb"/MediaBox \[([^\]]*)\]", data).group(1).split()]
+    pt = 25.4 / 72
+    page = page_stream(path)
+    k = float(page.split()[0]) * pt
+    rects = []
+    for p in _PATH.finditer(page):
+        pts = [(float(x) * k, float(y) * k)
+               for x, y in re.findall(rf"({_NUM}) ({_NUM}) [ml]", p.group(1))]
+        xs, ys = {round(x, 3) for x, _ in pts}, {round(y, 3) for _, y in pts}
+        if len(xs) == 2 and len(ys) == 2 and pts[0] == pts[-1] and len(set(pts)) == 4:
+            rects.append((min(xs), min(ys), max(xs), max(ys)))
+    return ((box[2] - box[0]) * pt, (box[3] - box[1]) * pt), rects
+
+
+def fab_references(fps: dict[str, dict]) -> dict[str, tuple[float, float, float]]:
+    """{reference: (x, y, size)} of each footprint's `${REFERENCE}` text on F.Fab, on the board
+    (mm, y down): the footprint's position plus the text's offset turned by the footprint's
+    rotation (KiCad: anticlockwise seen from the top, y down), and the text height."""
+    out = {}
+    for ref, f in fps.items():
+        m = re.search(r'\(fp_text user "\$\{REFERENCE\}"\s*\(at (\S+) (\S+?)(?: \S+?)?\)'
+                      r'\s*(?:\(unlocked yes\)\s*)?\(layer "F\.Fab"\)(.*?)\n\t\t\)', f["block"], re.S)
+        if not m:
+            continue
+        dx, dy = float(m.group(1)), float(m.group(2))
+        size = float(re.search(r"\(size (\S+) \S+\)", m.group(3)).group(1))
+        a = math.radians(f["rot"])
+        out[ref] = (f["x"] + dx * math.cos(a) + dy * math.sin(a),
+                    f["y"] - dx * math.sin(a) + dy * math.cos(a), size)
+    return out
+
+
+def drawing_frame(pdf: Path):
+    """(page size, the board outline, the title block, the scale) of an assembly drawing. The
+    outline is the one rectangle drawn in the board's own proportions; the title block is the
+    drawing sheet's rectangle in the lower-right corner of its inner frame."""
+    page, rects = pdf_page(pdf)
+    w, h = OUTLINE
+    outline = [r for r in rects if abs((r[2] - r[0]) / w - (r[3] - r[1]) / h) < 1e-3 * (r[2] - r[0]) / w]
+    assert len(outline) == 1, outline
+    outline = outline[0]
+    frames = sorted((r for r in rects if r[0] < outline[0] and r[1] < outline[1]
+                     and r[2] > outline[2] and r[3] > outline[3]), key=lambda r: r[2] - r[0])
+    assert frames, "no drawing-sheet frame: the drawing has no border"
+    inner = frames[0]
+    title = [r for r in rects if r != inner and abs(r[2] - inner[2]) < 0.01
+             and abs(r[1] - inner[1]) < 0.01 and r[2] - r[0] < inner[2] - inner[0]]
+    assert len(title) == 1, f"no title block: {title}"
+    return page, outline, title[0], (outline[2] - outline[0]) / w
+
+
+def under_the_title_block(at: dict[str, tuple[float, float, float]], outline, title,
+                          scale: float) -> list[str]:
+    """References whose text would fall on the title block: each is taken as a square around
+    its anchor, half as wide as 0.6 of its height per character -- wider than KiCad's stroke font
+    draws it -- placed on paper by the drawing's own outline and scale."""
+    out = []
+    for ref, (x, y, size) in at.items():
+        px, py = outline[0] + x * scale, outline[3] - y * scale
+        r = 0.6 * size * len(ref) * scale
+        if px + r > title[0] and px - r < title[2] and py + r > title[1] and py - r < title[3]:
+            out.append(ref)
+    return out
+
+
+#: The smallest reference the drawing may print, on its own paper (fix round 2, controller).
+MIN_REFERENCE_MM = 1.5
+
+
+def test_the_assembly_drawing_is_scaled_so_every_reference_reads():
+    """Fix round 2: the drawing is autoscaled and centred on the board's paper (A3) inside the
+    drawing sheet's border and title block, so the smallest BOM reference on F.Fab prints at
+    least 1.5 mm tall. The scale is read from the PDF (the outline's width on paper over the
+    board's 96 mm), the text heights from the board; and no reference falls on the title block,
+    which KiCad's autoscale does not keep clear. Nor does any drill mark cover a reference."""
+    page, outline, title, scale = drawing_frame(FAB / "shook-assembly-top.pdf")
+    assert (round(page[0]), round(page[1])) == (420, 297), "not the board's A3 paper"
+    centre = ((outline[0] + outline[2]) / 2, (outline[1] + outline[3]) / 2)
+    assert abs(centre[0] - page[0] / 2) < 0.5 and abs(centre[1] - page[1] / 2) < 0.5, centre
+    fps = board_footprints()
+    way = {x for r in bom() for x in refs(r["Designator"])}
+    at = fab_references({x: fps[x] for x in way})
+    assert set(at) == way
+    ref, (_, _, smallest) = min(at.items(), key=lambda kv: kv[1][2])
+    assert smallest * scale >= MIN_REFERENCE_MM, (
+        f"{ref}: {smallest} mm on the board, {smallest * scale:.2f} mm at scale {scale:.4f}")
+    assert under_the_title_block(at, outline, title, scale) == []
+    # drill marks are the only fills KiCad would write here, and they print over the
+    # references of the through-hole parts (JP1, JP2, RV1, SW1): the drawing carries none
+    assert filled_paths(page_stream(FAB / "shook-assembly-top.pdf")) == 0
+
+
+def test_title_block_check_sees_a_reference_under_it():
+    """Control: a reference placed at the title block's centre is caught."""
+    page, outline, title, scale = drawing_frame(FAB / "shook-assembly-top.pdf")
+    cx = ((title[0] + title[2]) / 2 - outline[0]) / scale
+    cy = (outline[3] - (title[1] + title[3]) / 2) / scale
+    assert under_the_title_block({"R1": (cx, cy, 0.5), "R2": (10.0, 10.0, 0.5)},
+                                 outline, title, scale) == ["R1"]
+    # and the fill count sees a drill mark (KiCad's form: a closed curve, filled and stroked)
+    assert filled_paths("q\n1 0 0 1 0 0 cm\n0 0 m 1 0 1 1 1 1 c b\nS\n") == 1
 
 
 # ---- PCBWay's turnkey BOM ---------------------------------------------------------------------
@@ -449,7 +613,9 @@ def test_pcbway_bom_is_every_fitted_part_and_no_test_pad_or_hole():
     assert set(way) == fitted and len(way) == 155
     assert not set(way) & {"TP1", "TP2", "H1", "H2", "H3", "H4"}
     tht = {x for r in bom() if r["Type"] == "THT" for x in refs(r["Designator"])}
-    assert {"J1", "J2", "C2", "C28", "C43", "SW1", "SW2", "RV1", "JP1", "R5"} <= tht
+    fps = board_footprints()
+    plated = {x for x in way if re.search(r'\(pad "[^"]*" thru_hole ', fps[x]["block"])}
+    assert plated and tht == plated, "THT is every BOM part with a plated through-hole pad"
 
 
 def test_pcbway_bom_agrees_with_the_parts_map_and_the_board():
@@ -555,8 +721,13 @@ def test_every_polarized_part_is_turned_as_the_board_turns_it():
     pol = [r for r in cpl if any(fnmatchcase(fps[r["Designator"]]["lib"].split(":")[1], p)
                                  for p in POLARIZED)]
     names = {r["Designator"] for r in pol}
-    assert {f"D{i}" for i in range(1, 11)} <= names and {f"U{i}" for i in range(1, 16)} <= names
-    assert {"Q1", "Q2"} <= names and len(pol) == 27
+    smd = {x for r in bom() if r["Type"] == "SMD" for x in refs(r["Designator"])}
+    on_board = {x for x in smd if any(fnmatchcase(fps[x]["lib"].split(":")[1], p)
+                                      for p in POLARIZED)}
+    assert names == on_board, "the centroid lacks a polarized SMD part the board has"
+    diodes_ics_transistors = {x for x in smd if re.fullmatch(r"(?:D|U|Q)\d+", x)}
+    assert diodes_ics_transistors and diodes_ics_transistors <= names, (
+        f"POLARIZED misses: {sorted(diodes_ics_transistors - names, key=ref_key)}")
     assert {r["Rotation"] for r in pol} != {"0"}, "nothing turned: the check would be blind"
     assert placement_mismatches(cpl, fps) == []
 
@@ -643,6 +814,21 @@ def test_pcbway_refuses_a_line_without_substitutes_or_a_yes_without_spec(tmp_pat
     assert got["pcbway_off"] == ["R1"] and got["pcbway_parts"] == 0
 
 
+def test_pcbway_refuses_one_mpn_under_two_specs(tmp_path):
+    """Fix round 2: two map rows on one MPN line must state one Spec, or the line's Description
+    would be whichever row came first. Control: the same Spec gives one line of two."""
+    parts = PART + [{"Reference": "R2", "Value": "10.0k", "Footprint": "L:R_0603_1608Metric",
+                     "DNP": ""}]
+    pos = POS + [{"Ref": "R2", "PosX": "3", "PosY": "4", "Side": "top", "Rot": "0"}]
+    first = dict(ROW, Substitutes="Yes", Spec="10k ohm 1 %")
+    second = dict(first, Value="10.0k", Spec="10.0k ohm 1 %")
+    with pytest.raises(ef.FabError, match="Spec"):
+        ef.pcbway(parts, [first, second], pos, {"R1": "SMD", "R2": "SMD"}, tmp_path)
+    got = ef.pcbway(parts, [first, dict(second, Spec=first["Spec"])], pos,
+                    {"R1": "SMD", "R2": "SMD"}, tmp_path)
+    assert (got["pcbway_lines"], got["pcbway_parts"]) == (1, 2)
+
+
 def test_no_mpn_is_a_blank_mpn_flagged_and_counted(tmp_path):
     got = ef.pcbway(PART, [dict(ROW, MPN="NO MPN", Manufacturer="", Note="none listed")], POS,
                     {"R1": "SMD"}, tmp_path)
@@ -671,6 +857,25 @@ def test_footprint_types_reads_the_attribute_then_the_pads():
             "\t(footprint \"L:C\"\n\t\t(property \"Reference\" \"H1\")\n"
             "\t\t(attr exclude_from_pos_files exclude_from_bom)\n\t\t(pad \"\" np_thru_hole circle)\n\t)\n")
     assert ef.footprint_types(text) == {"U1": "SMD", "J1": "THT", "H1": "THT"}
+
+
+def test_back_parts_are_read_from_each_footprints_own_layer():
+    """Fix round 2: has_back_parts() reads each footprint's own `(layer ...)` token, wherever
+    the file's layout puts it. Controls: a back footprint written on one line, or with another
+    token before its layer, is found; a front footprint whose graphic or pad sits on B.Cu is
+    not; and the board has none."""
+    front = ('\t(footprint "L:F"\n\t\t(layer "F.Cu")\n\t\t(uuid "a")\n'
+             '\t\t(fp_line (start 0 0) (end 1 1) (layer "B.Cu"))\n'
+             '\t\t(pad "1" smd rect (at 0 0) (size 1 1) (layers "B.Cu"))\n\t)\n')
+    assert not ef.has_back_parts(front)
+    assert ef.has_back_parts(front + '\t(footprint "L:B" (layer "B.Cu") (at 1 2))\n')
+    assert ef.has_back_parts(front + '\t(footprint "L:B"\n\t\t(uuid "b")\n'
+                                     '\t\t(property "Reference" "R9" (layer "F.Cu"))\n'
+                                     '\t\t(layer "B.Cu")\n\t)\n') is True
+    assert ef.has_back_parts('(kicad_pcb (footprint "L:B"\n  (layer\n   "B.Cu")))')
+    with pytest.raises(ef.FabError, match="layer"):
+        ef.has_back_parts('\t(footprint "L:X"\n\t\t(at 0 0)\n\t)\n')
+    assert not ef.has_back_parts(BOARD.read_text())
 
 
 def test_the_exporter_never_refills_zones(monkeypatch, tmp_path):
