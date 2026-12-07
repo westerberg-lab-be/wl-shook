@@ -3,6 +3,8 @@
 > **Re-scoped 2026-12-06 (owner): PCBWay only, 5 boards, 1 assembled.** Where a task below names JLCPCB's BOM/CPL, LCSC numbers or JLCPCB's quote form, read PCBWay's turnkey BOM, centroid and quote form instead. Task 2's JLCPCB stack-up stays as the board's nominal build (PCBWay builds its own); the DFM check keeps JLCPCB's figures except where PCBWay publishes a stricter one, and its text height is PCBWay's 0.8 mm. LCSC numbers in the parts map are optional and informational. The ledger carries the rulings.
 
 > **Added 2026-12-06 (owner): Tasks 8 and 9** — independent design analysis and real-part simulation. **They run after Task 4 and before Task 5** (execution order 1, 2, 3, 4, 8, 9, 5, 6, 7), so a finding can still change the board before the fab files are made. Task 7 also gains a 1:1 print sheet and a bring-up checklist.
+>
+> **Added 2026-12-07 (owner): Task 8b** — Task 8's analyzers found the ADXL354's supply and LDO capacitors 19–33 mm from its pins, and 69 vias left inside SMD pads. The owner chose to move the capacitors beside the sensor, and to clear as many in-pad vias as the layout allows, ordering the rest filled and capped. Execution order is now 1, 2, 3, 4, 8, 8b, 9, 5, 6, 7.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -239,6 +241,34 @@
 
   Never wave a finding away without a reason.
 - [ ] **Step 4:** If the board changed, run the full pipeline: DRC zero violations (Task 3's test), byte-identical. Run the full suite. Commit.
+
+### Task 8b: The sensor's capacitors beside it, and vias out of its pads
+
+**Runs after Task 8, before Task 9.** Owner decisions, 2026-12-07: "Move them close" and "Fix more, then fill the rest".
+
+**Files:**
+- Modify: `hardware/gen/gen_shook_pcb.py` (placement), `hardware/gen/shook_router.py` (via escape), `hardware/shook/floorplan.md` (the sensor-band rule), `hardware/shook/routing.md`, `hardware/shook/analysis/kicad-happy-review.md` (DC-001 and VP-001 dispositions)
+- Modify if the lid must change: `enclosure/gen_enclosure.py`
+- Test: `tests/test_placement.py`, `tests/test_routing.py`, `tests/test_enclosure.py`
+
+- [ ] **Step 1: Write the failing tests.** Resolve every part by net and function, never by designator.
+  - **Decoupling distance.** For each of the ADXL354's supply nets, take the nearest pad of a capacitor on that net and measure its distance from the sensor's pin, pad centre to pad centre (*derived*). The nets are VSUPPLY, VDDIO, `ACC_1V8A` and `ACC_1V8D`. Each distance must be at most `SENSOR_DECOUPLING_MAX_MM`, a named constant with its reason.
+  - **No via in the sensor's pads.** No via may reach into any ADXL354 pad.
+  - **The ratchet.** `VIAS_LEFT_IN_SMD_PADS` falls, and stays two-sided.
+- [ ] **Step 2: The sensor band.**
+  - Replace the rule "the band is for `U5` alone" with a per-part height model: each part in the band must clear the lid's clamp pillar and the captive-bolt boss. Use the enclosure's own geometry, imported, not copied.
+  - Place the capacitors beside the pins they serve.
+  - Record the change and its reason in floorplan.md.
+- [ ] **Step 3: Via escape.**
+  - Clear the ADXL354's pads first, then as many more as the layout allows.
+  - Fix the latent gap in `escape_vias_from_smd_pads`: a site with no bridge is a failed site, and the via does not move.
+- [ ] **Step 4: Regenerate.**
+  - Run the full pipeline.
+  - DRC must show zero violations under Task 3's test, with 0 unconnected, and two runs must be byte-identical.
+  - The enclosure tests pass.
+  - Re-run the kicad-happy analyzers (pass `--output` explicitly) and update DC-001 and VP-001 in the review.
+  - List the in-pad vias that remain. Task 7 orders them filled and capped.
+- [ ] **Step 5:** Run the full suite, then commit.
 
 ### Task 9: Real-part simulation — maker models in LTspice and ngspice
 
