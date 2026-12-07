@@ -526,7 +526,7 @@ def test_fab_references_are_fit_for_the_assembly_drawing():
     reference, its silk one kept; one named in the moves is placed there, angle kept; a second
     pass changes nothing; pcbnew's layout and the generator's own are both read. Then the
     committed board: no Fab reference below the minimum, none on a part outside the BOM, and
-    D3's at its FAB_REF_AT place."""
+    the X axis's max-select diode (resolved by its net, MAXD_X) at its FAB_REF_AT_BY_NET place."""
     def ref(layer, size, thickness, value="${REFERENCE}"):
         return (f'\t\t(fp_text user "{value}"\n\t\t\t(at 0 -2 90)\n\t\t\t(layer "{layer}")\n'
                 f'\t\t\t(effects\n\t\t\t\t(font\n\t\t\t\t\t(size {size} {size})\n'
@@ -570,4 +570,10 @@ def test_fab_references_are_fit_for_the_assembly_drawing():
     assert all(not texts for excluded, texts in fab.values() if excluded)
     sizes = [float(s) for excluded, texts in fab.values() if not excluded for _, s in texts]
     assert sizes and min(sizes) >= gen.FAB_REF_MIN_MM
-    assert fab["D3"][1][0][0] == "0 2 0"
+    nets = parse_netlist(DEFAULT_NET_PATH)
+    # the max-select diodes: the two-pad parts from each MAXD_ node onto MAXV
+    maxd = [r for r, pads in nets.items() if len(pads) == 2 and "MAXV" in pads.values()]
+    moves = gen.fab_ref_moves(maxd, nets)
+    assert len(moves) == 1 and list(moves.values()) == [gen.FAB_REF_AT_BY_NET["MAXD_X"]]
+    (moved,) = moves
+    assert fab[moved][1][0][0] == "0 2 0"

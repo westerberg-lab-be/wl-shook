@@ -173,9 +173,24 @@ FAB_REF_MIN_MM = 0.5
 
 #: Fab references moved off a neighbour's, footprint-local (x, y), mm (fab-prep Task 6 fix round
 #: 3): no two references on the assembly drawing may overlap (tests/test_export_fab.py reads
-#: their boxes from the PDF). D3's stock place, 2 mm above its SOD-123 body, runs into C27's
-#: reference just above it; below the body (the mirror place) is clear. The part does not move.
-FAB_REF_AT = {"D3": (0.0, 2.0)}
+#: their boxes from the PDF). Keyed by function, not designator (fab-prep Task 7 final review):
+#: each key is a net, and fab_ref_moves() resolves it to the one part of the given role with a
+#: pad on it. "MAXD_X" is the X axis's max-select diode (the detector's "max_d" role; D3 on this
+#: board): its stock place, 2 mm above its SOD-123 body, runs into the reference of the
+#: capacitor just above it; below the body (the mirror place) is clear. The part does not move.
+FAB_REF_AT_BY_NET = {"MAXD_X": (0.0, 2.0)}
+
+
+def fab_ref_moves(candidates, nets: dict, by_net: dict = FAB_REF_AT_BY_NET) -> dict:
+    """{reference: (x, y)} for fab_references(): each net in `by_net` resolved to the one
+    reference among `candidates` with a pad on that net (`nets` is parse_netlist()'s
+    {reference: {pad: net}}). Fails unless exactly one candidate matches."""
+    moves = {}
+    for net, at in by_net.items():
+        hits = [r for r in candidates if net in nets.get(r, {}).values()]
+        assert len(hits) == 1, f"{net}: expected one part with a pad on it, got {hits}"
+        moves[hits[0]] = at
+    return moves
 
 _TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[()]')
 
@@ -2094,7 +2109,8 @@ def main() -> int:
         b2.silk_text(line, tx, ty, size=CAPTION_SIZE, layer="B.SilkS", justify="left top")
 
     board_text = fab_references(set_place_origin(b2.render(), PLACE_ORIGIN_MM),
-                                FAB_REF_MIN_MM, FAB_REF_AT)
+                                FAB_REF_MIN_MM,
+                                fab_ref_moves(role_refs["detector"]["max_d"], nets))
 
     OUT.mkdir(parents=True, exist_ok=True)
     PCB_PATH.write_text(board_text)
