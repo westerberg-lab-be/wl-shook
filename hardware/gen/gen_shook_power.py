@@ -591,7 +591,7 @@ def _place_annotations(sch):
         f"V_min_LDO = {v_min:.4f} V =",
         f"+5V5 worst-case high {B.V5V5_MAX:.3f} V + LP2951 dropout "
         f"{B.lp2951_dropout_v(B.design_load_a()) * 1e3:.1f} mV @ {B.design_load_a() * 1e3:.0f} mA",
-        "(R*I interpolation between the tabulated legacy-die maxima, SLVS582L) + SW1 contact",
+        "(TYPICAL, SNVS764R Fig. 6-12; the 100 mA maxima bound it +250 mV higher) + SW1 contact",
         f"{B.SW1_CONTACT_OHM * B.design_load_a() * 1e3:.1f} mV. Nothing else sits between "
         f"bank and LDO. Margin at VBAT 6.0 V: {(6.0 - v_min) * 1e3:.0f} mV.",
         f"Swap cue (GAUGE1) {B.v_start():.2f} V; bank sized to hold +5V5 for "
@@ -618,8 +618,8 @@ def _place_annotations(sch):
         f"{B.rail_fail_trip_v('min'):.3f}-{B.rail_fail_trip_v('max'):.3f} V",
         f"(nominal {B.rail_fail_trip_v('nom'):.3f} V; 909k/1.05M 0.1 % against +3V0REF), so an "
         "exhausted holdover reads dead, not swapping.",
-        f"Window: above {B.rail_fail_trip_floor_v():.3f} V (+5V5 5.340 V floor + dropout + SW1: it "
-        "acts before +5V5 leaves regulation)",
+        f"+5V5 can leave its 5.340 V floor at VBAT {B.rail_fail_trip_floor_v():.3f} V (typical dropout + SW1), "
+        f"so the override can act up to {B.rail_fail_late_s():.1f} s after (C1 allows 2 s)",
         f"and below V_min_LDO {B.v_min_ldo():.3f} V (never during a 15 s swap). Normal operation: "
         "MARK_V is off the output (SPDT NO open).",
         "GND_SW SNUBBER: 100 ohm + 1 uF GND_SW->PACK_ID slows GND_SW at switch-off so GATE "

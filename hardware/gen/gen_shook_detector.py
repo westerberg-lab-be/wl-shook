@@ -1315,8 +1315,8 @@ def _place_rail_fail(sch, refs):
         "RAIL-FAILURE OVERRIDE (Task 5 ruling C1; npf_budget). TLV7041 open drain pulls",
         f"MARK_V to AGND while VBAT < {B.rail_fail_trip_v('min'):.3f}-{B.rail_fail_trip_v('max'):.3f}V "
         f"(nominal {B.rail_fail_trip_v('nom'):.3f}V; 909k/1.05M 0.1%",
-        f"vs +3V0REF). Window: above {B.rail_fail_trip_floor_v():.3f}V (+5V5 floor + dropout + SW1,",
-        f"so it acts before +5V5 leaves regulation) and below V_min_LDO {B.v_min_ldo():.3f}V",
+        f"vs +3V0REF). +5V5 can leave its floor at VBAT {B.rail_fail_trip_floor_v():.3f}V (typ dropout),",
+        f"so it acts <= {B.rail_fail_late_s():.1f}s after (C1 allows 2s); below V_min_LDO {B.v_min_ldo():.3f}V",
         "(never during a 15 s swap). An exhausted holdover reads ~0V (dead), not the",
         "marker. Normal operation: MARK_V is off the output (SPDT NO open); 100pA typ",
         "leakage into MARK_V's ~1k moves the marker ~0.1uV. Below VS 1.6V the POR leaves",

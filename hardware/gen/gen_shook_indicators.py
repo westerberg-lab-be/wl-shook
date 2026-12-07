@@ -14,9 +14,9 @@ VBAT_SENSE divider and LED resistors were rescaled to the 2S pack by plan Task 3
 per-cell basis it was rescaled from).
 
 2S RESCALE (NP-F, spec 2026-12-06 sec.4.3).  Per-cell targets are unchanged (3.50/3.70/
-3.90 V per cell); the pack is two cells in series, so the gauge reads 2x.  VBAT_SENSE is
-now 698k/100k (npf_budget.VBAT_SENSE_R_HI/_LO, E96 698k vs the ideal 702k): ratio
-100/798 = 0.12531 (was 100/401).  The three +3V0REF ladder dividers (243k/226k/210k over
+3.90 V per cell); the pack is two cells in series, so the gauge reads 2x.  VBAT_SENSE was
+698k/100k (E96 698k vs the ideal 702k) and is now 69.8k/10.0k (see "STIFFER DIVIDER" below;
+npf_budget.VBAT_SENSE_R_HI/_LO): ratio 10.0/79.8 = 100/798 = 0.12531 (was 100/401).  The three +3V0REF ladder dividers (243k/226k/210k over
 100k) are untouched.  Realized pack thresholds, from npf_budget.gauge_thresholds_v():
     GAUGE1  6.98 V   <- the SWAP CUE: when only one bar remains, swap between trials
     GAUGE2  7.34 V
@@ -25,8 +25,18 @@ now 698k/100k (npf_budget.VBAT_SENSE_R_HI/_LO, E96 698k vs the ideal 702k): rati
 were within 20 mV per cell).  VBAT_SENSE spans 0.75-1.05 V over the usable pack range
 as before; the LM339 common-mode ceiling is TEST_BTN - 1.5 V = 5.5 V at VBAT=7.0 V
 (was 1.5 V), so it is easier, not harder, to meet.  LED resistor: 1.33 k, see
-"GAUGE-LED SERIES RESISTOR (2S)".  Quiescent VBAT_SENSE draw is 8.4/798k = 10.5 uA at a
-full pack (7.0 V: 8.8 uA) -- the same as the single-cell 4.2 V/401k figure.
+"GAUGE-LED SERIES RESISTOR (2S)".  Quiescent VBAT_SENSE draw is 8.4/79.8k = 105 uA at a
+full pack (7.0 V: 88 uA); it was 10.5 uA at 698k/100k.
+
+STIFFER DIVIDER (owner decision 2026-12-07, "10x lower divider"; fab-prep Task 9b).  All
+three LM339 IN- pins sit on VBAT_SENSE, and each sources up to 400 nA (0-70 C; TI SLCS006Z
+sec.6.10).  Through 698k/100k (87.5 k Thevenin) that let GAUGE1's swap cue fire as low as
+5.96 V worst case; through 69.8k/10.0k (8.73 k) the inputs move it by millivolts, and the
+worst case is 6.59 V (npf_budget.gauge1_cue_min_v(), the input count taken from the
+netlist).  Same ratio, both E96, both 1 %, so every threshold above is unchanged.  Cost:
++95 uA from VBAT at 8.4 V, only while the device is on (VBAT is downstream of SW1).  The
+single-cell derivation below (100k/301k, "large resistors deliberately") is the history
+this replaced; its bias-current argument counted one input against 401k and held then.
 
 Modelled directly on hardware/gen/gen_shook_detector.py (Task 6), the immediately
 preceding generator of this exact kind in this repo -- per the brief's own instruction:
@@ -328,8 +338,9 @@ not left to be inferred from which parts happen to look "panel-shaped".
 CURRENT BUDGET SUMMARY (task-7-report.md restates this; recorded here too so the
 sheet and the report cannot silently drift apart):
     Quiescent, battery-drawn (TEST_BTN released, no cable, device switched on):
-        ~35-38uA (VBAT_SENSE + 3x REF-ladder dividers, recomputed fix round 1 against
-        the new 243k/226k/210k threshold R_hi set -- see "QUIESCENT CURRENT" above).
+        ~115-133uA at a 7.0-8.4V pack: VBAT_SENSE 69.8k/10.0k (88-105uA, fab-prep
+        Task 9b -- see "STIFFER DIVIDER") + 3x REF-ladder dividers (27.6uA, fix round 1
+        against the 243k/226k/210k threshold R_hi set -- see "QUIESCENT CURRENT" above).
         Nothing else on this sheet draws from the battery when idle.
     Momentary, battery-drawn (TEST_BTN held): LM339 supply current (0.8mA typ/2.0mA
         max) PLUS up to three gauge LEDs simultaneously (2.9-4.5mA typical-to-bright
@@ -560,10 +571,10 @@ def _place_test_button(sch, refs):
 # ---------------------------------------------------------------------------
 # Step 1b: VBAT_SENSE divider (common IN- for all three gauge comparators).
 # ---------------------------------------------------------------------------
-VBAT_SENSE_R_HI_VALUE = "698k"   # == npf_budget.VBAT_SENSE_R_HI (asserted at import below)
-VBAT_SENSE_R_LO_VALUE = "100k"   # == npf_budget.VBAT_SENSE_R_LO
+VBAT_SENSE_R_HI_VALUE = "69.8k"  # == npf_budget.VBAT_SENSE_R_HI (asserted at import below)
+VBAT_SENSE_R_LO_VALUE = "10.0k"  # == npf_budget.VBAT_SENSE_R_LO; "10.0k" as R7/R10/R11/R32 spell it
 GAUGE_LED_R_VALUE = "1.33k"      # E96; 4.47 mA at 8.4 V -- see "GAUGE-LED SERIES RESISTOR"
-assert npf_budget.VBAT_SENSE_R_HI == 698e3 and npf_budget.VBAT_SENSE_R_LO == 100e3
+assert npf_budget.VBAT_SENSE_R_HI == 69.8e3 and npf_budget.VBAT_SENSE_R_LO == 10.0e3
 
 
 def _place_vbat_sense(sch, refs):
@@ -699,7 +710,7 @@ def _place_annotations(sch):
         "GAUGE ELECTRICAL SUMMARY (full derivation in this generator's own",
         "module docstring). LM339 (TI SNOSBJ3E, real datasheet): quad open-",
         "collector comparator, IN- of all three channels tied to VBAT_SENSE",
-        "(a /7.98 divider of the 2S pack VBAT, 698k/100k), IN+ of each channel its own",
+        "(a /7.98 divider of the 2S pack VBAT, 69.8k/10.0k), IN+ of each channel its own",
         "threshold tap off +3V0REF. Output LOW (LED lit) when VBAT_SENSE is",
         "ABOVE that channel's own threshold -- more charge, more bars lit.",
         "Pack thresholds 6.98/7.34/7.72V (2S); GAUGE1 is the swap cue.",
@@ -714,9 +725,9 @@ def _place_annotations(sch):
     ]
     lines_budget = [
         "CURRENT BUDGET SUMMARY (task-7-report.md restates this).",
-        "Quiescent, battery-drawn (TEST_BTN released, device on): ~35-38uA",
-        "(VBAT_SENSE + 3x threshold-ladder dividers, recomputed fix round 1",
-        "against the new 243k/226k/210k R_hi set).",
+        "Quiescent, battery-drawn (TEST_BTN released, device on): ~115-133uA",
+        "at a 7.0-8.4V pack: VBAT_SENSE 69.8k/10.0k 88-105uA (10x stiffer,",
+        "owner 2026-12-07: 3 LM339 IN- bias currents) + 3 ladders 27.6uA.",
         "Momentary, battery-drawn (TEST_BTN held): LM339 (0.8/2.0mA typ/max)",
         "+ up to 3 gauge LEDs simultaneously (~2.9-4.5mA each) = roughly",
         "9.5-15.5mA for as long as the button is physically held -- ~0.007-",

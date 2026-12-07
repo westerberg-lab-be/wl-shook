@@ -689,8 +689,8 @@ HIDDEN_REFERENCES = sorted([
     (_R, "158k", ("LPF_A", "OUT_SUM")),            # output low-pass, first R
     (_R, "237k", ("+3V0REF", "PACK_REF")),         # hold-timer PACK_REF divider, top
     (_R, "23.2k", ("+3V0REF", "MARK_V")),          # MARK_V divider, top
-    (_R, "698k", ("VBAT", "VBAT_SENSE")),          # gauge VBAT_SENSE divider, top
-    (_R, "100k", ("AGND", "VBAT_SENSE")),          # gauge VBAT_SENSE divider, bottom
+    (_R, "69.8k", ("VBAT", "VBAT_SENSE")),         # gauge VBAT_SENSE divider, top (Task 9b: was 698k)
+    (_R, "10.0k", ("AGND", "VBAT_SENSE")),         # gauge VBAT_SENSE divider, bottom (was 100k)
     (_R, "243k", ("+3V0REF", "GAUGE1_REF")),       # gauge threshold ladder
     (_R, "226k", ("+3V0REF", "GAUGE2_REF")),
     (_R, "210k", ("+3V0REF", "GAUGE3_REF")),
