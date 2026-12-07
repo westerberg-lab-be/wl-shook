@@ -40,7 +40,7 @@ Every number here was read from the files on 2026-12-06, after the last commit o
 | Simulation | ngspice, `tests/test_spice.py` (runs only where ngspice is installed), results in `hardware/spice/results.md` — **simulated, not measured** |
 | Output contract | Unchanged, plus the **swap marker**: 0.125 V ± 25 mV while no pack is seated and ~2 s after one is (`docs/interface-note.md`) |
 | Enclosure | Base + lid only. NP-F plate (Adafruit 2089, provisional) on a wing on the base's +X wall with captive nuts; bay, hatch and USB port gone; base 109.8 × 96 × 111.95 mm. **Un-mirrored in Y on 2026-12-06**: since enclosure Task 12 the bosses had missed the board's holes (KiCad's board frame is y-down) — `enclosure/README.md`, "NP-F power" |
-| Tests | **218 passed**, 0 xfailed, 0 skipped (`python3 -m pytest -q`, with ngspice installed; 2026-12-06, after the final-review fixes) |
+| Tests | **362 passed**, 0 xfailed, 0 skipped (`python3 -m pytest -q`, with ngspice and kicad-cli 10.0.5 installed; 2026-12-07, fab-prep Task 7; 218 on 2026-12-06). ERC 0; board DRC and the DFM check each report only the `H1`/`U5` pair, 0 unconnected; `export_fab.py` and `print_sheet.py` regenerate the committed files byte for byte |
 
 ## What NP-F power decided (2026-12-06)
 
