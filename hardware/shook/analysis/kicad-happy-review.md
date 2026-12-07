@@ -209,9 +209,16 @@ search now keeps its vias out of the sensor's pads (`SEARCH_KEEPS_VIAS_OUT_OF_ES
 `U6.10` joined it. `C51.2` is one of the sensor's own decoupling joints: a fill-and-cap item with
 the rest, and a post-reflow inspection item in `design-review.md` row 25's bring-up items.
 
-The 73 are listed in `routing.md`, "Vias in SMD pads", and in the Task 8b and 8c reports.
+**fab-prep Task 5b (2026-12-07)** (*derived*, the same test): **67, down 6**. The four 2.2 µF film
+footprints grew to TDK B32529's 8.3 mm courtyard (owner decision), the averaging bank and the
+marker's hold cluster moved by it, and the board was re-routed from scratch. The pass moved 134 vias.
+The sensor's pads are still clear, and `C51.2` is still in the set. The routing is chaotic in
+placement: counted by pad, 31 left the set and 26 joined it (the comparison of the two `routing.md`
+lists).
 
-**Owner item (Task 7 fab-look, and the PCBWay quote).** For the 73 remaining vias,
+The 67 are listed in `routing.md`, "Vias in SMD pads".
+
+**Owner item (Task 7 fab-look, and the PCBWay quote).** For the 67 remaining vias,
 choose one:
 
 - Filled-and-capped vias (IPC-4761 Type VII), if PCBWay offers it for this build. Its cost

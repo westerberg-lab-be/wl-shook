@@ -64,14 +64,14 @@ current-capacity figure sourced from a fab or from IPC-2221.
 
 | | |
 |---|---|
-| Track segments | 2167 |
-| Total track length | 4119 mm |
-| Vias | 507 |
+| Track segments | 2165 |
+| Total track length | 4386 mm |
+| Vias | 542 |
 | Zones | 2 |
-| &nbsp;&nbsp;on `B.Cu` | 1961 mm (48%) |
-| &nbsp;&nbsp;on `F.Cu` | 2158 mm (52%) |
-| &nbsp;&nbsp;at 0.2 mm | 3244 mm |
-| &nbsp;&nbsp;at 0.4 mm | 875 mm |
+| &nbsp;&nbsp;on `B.Cu` | 2166 mm (49%) |
+| &nbsp;&nbsp;on `F.Cu` | 2220 mm (51%) |
+| &nbsp;&nbsp;at 0.2 mm | 3521 mm |
+| &nbsp;&nbsp;at 0.4 mm | 865 mm |
 
 **The by-layer rows can only ever be `F.Cu` and `B.Cu`, and that is correct.** `In1.Cu`
 and `In2.Cu` are **poured, not routed** — solid ground planes the router never searches
@@ -80,8 +80,8 @@ Their copper is measured as filled area, below, not as track length.
 
 ## Vias in SMD pads
 
-**71 SMD pads still have a via reaching into them** (derived from this board;
-`VIAS_LEFT_IN_SMD_PADS` = 73 vias). The router uses a net's own pad
+**66 SMD pads still have a via reaching into them** (derived from this board;
+`VIAS_LEFT_IN_SMD_PADS` = 67 vias). The router uses a net's own pad
 as its cheapest via site, and the board tents its vias, but the mask aperture is the pad
 itself, so a via in a pad is an open barrel at reflow (kicad-happy VP-001, fab-prep
 Task 8). `escape_vias_from_smd_pads()` moves every one it can to a dog-bone site after
@@ -89,7 +89,7 @@ routing; these are the walled-in ones it cannot. Whether to fill and cap them (I
 Type VII) or change the placement is the owner's call: see
 `hardware/shook/analysis/kicad-happy-review.md`.
 
-Pads: `C1.2` (AGND), `C11.2` (PACK_ID), `C27.1` (BIAS_X), `C31.1` (BIAS_Y), `C34.1` (HP_Z), `C37.2` (AGND), `C38.2` (AGND), `C39.2` (OUT_FILT), `C40.2` (AGND), `C45.1` (+5V5), `C45.2` (AGND), `C47.1` (TEST_BTN), `C47.2` (AGND), `C51.2` (AGND), `C6.1` (+5V5), `C8.2` (AGND), `Q1.5` (PACK_F), `R10.2` (VBIAS_RAW), `R13.2` (HP_X), `R16.1` (FA_Y), `R16.2` (HP_Y), `R19.2` (HP_Z), `R21.1` (+5V5), `R22.2` (AGND), `R24.2` (AGND), `R27.1` (MAXV), `R28.1` (RMS_X), `R32.1` (SUMV_FB), `R32.2` (AGND), `R33.1` (MAXV), `R37.1` (GTRIM_FB), `R37.2` (GTRIM_FS_COM), `R39.1` (PEDREF), `R4.1` (ID_GATE), `R43.1` (PEDFB), `R43.2` (AGND), `R44.1` (OUT_SUM), `R46.2` (OUT_PROT), `R53.1` (+3V0REF), `R53.2` (MARK_V), `R54.1` (MARK_V), `R54.2` (AGND), `R58.1` (VBAT_SENSE), `R58.2` (AGND), `R59.1` (+3V0REF), `R6.1` (+5V5), `R6.2` (LDO_FB), `R60.1` (GAUGE1_REF), `R60.2` (AGND), `R63.1` (GAUGE2_REF), `R65.1` (+3V0REF), `R66.1` (GAUGE3_REF), `U1.5` (ID_GATE), `U10.2` (MAXV), `U10.6` (MAXV), `U10.9` (MAXV), `U11.10` (LPF_B), `U11.11` (AGND), `U11.12` (BUF_IN), `U13.1` (BUF_IN), `U13.4` (+5V5), `U14.4` (+3V0REF), `U14.5` (+5V5), `U15.10` (VBAT_SENSE), `U15.11` (GAUGE3_REF), `U15.4` (VBAT_SENSE), `U15.6` (VBAT_SENSE), `U4.3` (AGND), `U6.10` (FB_Z), `U8.4` (AGND), `U9.5` (RMS_Z)
+Pads: `C1.2` (AGND), `C16.1` (+3V0REF), `C20.2` (AGND), `C33.1` (+5V5), `C38.1` (+5V5), `C38.2` (AGND), `C44.1` (+5V5), `C45.1` (+5V5), `C45.2` (AGND), `C47.1` (TEST_BTN), `C47.2` (AGND), `C51.2` (AGND), `C8.2` (AGND), `D1.1` (PACK_RAW), `D1.2` (AGND), `D5.2` (MAXD_Z), `Q1.5` (PACK_F), `R13.2` (HP_X), `R16.2` (HP_Y), `R19.1` (FA_Z), `R21.2` (BIAS_X), `R22.2` (AGND), `R30.1` (RMS_Z), `R37.1` (GTRIM_FB), `R39.2` (AGND), `R4.1` (ID_GATE), `R41.1` (PEDREF), `R42.1` (PEDFB), `R44.1` (OUT_SUM), `R46.2` (OUT_PROT), `R53.1` (+3V0REF), `R53.2` (MARK_V), `R54.1` (MARK_V), `R54.2` (AGND), `R58.1` (VBAT_SENSE), `R58.2` (AGND), `R59.1` (+3V0REF), `R6.1` (+5V5), `R60.1` (GAUGE1_REF), `R60.2` (AGND), `R63.1` (GAUGE2_REF), `R65.1` (+3V0REF), `R66.1` (GAUGE3_REF), `U1.2` (GND_SW), `U10.2` (MAXV), `U10.3` (RMS_X), `U11.12` (BUF_IN), `U13.1` (BUF_IN), `U13.4` (+5V5), `U14.4` (+3V0REF), `U14.5` (+5V5), `U15.10` (VBAT_SENSE), `U15.11` (GAUGE3_REF), `U15.4` (VBAT_SENSE), `U15.6` (VBAT_SENSE), `U2.14` (BANK_3), `U2.3` (VHOLD), `U2.4` (BANK_3), `U2.5` (AGND), `U3.7` (LDO_FB), `U3.8` (VBAT), `U6.4` (+3V0REF), `U6.6` (HP_Y), `U6.9` (HP_Z), `U8.4` (AGND), `U9.4` (AGND)
 
 ## Power nets below the power width
 
@@ -100,8 +100,8 @@ touch. The board's design load is about 10 mA (`npf_budget.design_load_a()`).
 
 | Net | Width | Segments | Length | Pads touched |
 |---|---|---|---|---|
-| `+5V5` | 0.2 mm | 34 | 17.12 mm | `C29.1`, `C37.1`, `U7.7`, `U8.7`, `U9.7` |
-| `VBAT` | 0.2 mm | 24 | 34.62 mm | `R55.1`, `SW2.1` |
+| `+3V0REF` | 0.2 mm | 11 | 5.62 mm | `C16.1` |
+| `+5V5` | 0.2 mm | 12 | 15.88 mm | `C29.1`, `U7.7`, `U8.7`, `U9.7` |
 
 ## Ground
 
@@ -159,8 +159,8 @@ understanding before repairing.
 
 | Zone net | Layer | Filled polygons | Area (mm²) |
 |---|---|---|---|
-| `AGND` | `In1.Cu` | **1** | 5635.7 |
-| `AGND` | `In2.Cu` | **1** | 5635.7 |
+| `AGND` | `In1.Cu` | **1** | 5612.3 |
+| `AGND` | `In2.Cu` | **1** | 5612.3 |
 
 **Every zone filled as a single polygon.** The planes are continuous; the island stitcher has nothing to do on this board.
 
@@ -186,9 +186,9 @@ high-pass filter-internal nodes are the board's most sensitive. It is static, so
 but a high-impedance trace beside a high-impedance one couples both ways. Where it
 actually went, derived from this board by `quiet_node_separation()`:
 
-- `PACK_SENSE`: 33 segments, 93.8 mm, copper within x 43.62..73.00, y 1.25..54.88 mm.
-- Closest same-layer approach to a high-impedance high-pass node (`FA_*`/`FB_*`, the filter-internal nodes inside the sensor shelf): **10.23 mm**, edge to edge, to FA_Y (C21.2).
-- Closest same-layer approach to a high-pass OUTPUT (`HP_*`, each a unity-follower output, so driven, not high-impedance): **10.43 mm**, to HP_Y. Every `HP_*` net crosses the x = 49..52 channel between the sensor shelf and the Detector region to reach its RMS converter; so does `PACK_SENSE`. Not floored, reported.
+- `PACK_SENSE`: 41 segments, 115.0 mm, copper within x 39.38..73.12, y 4.38..63.00 mm.
+- Closest same-layer approach to a high-impedance high-pass node (`FA_*`/`FB_*`, the filter-internal nodes inside the sensor shelf): **1.86 mm**, edge to edge, to FA_Y (C21.2).
+- Closest same-layer approach to a high-pass OUTPUT (`HP_*`, each a unity-follower output, so driven, not high-impedance): **0.30 mm**, to HP_Z. Every `HP_*` net crosses the x = 49..52 channel between the sensor shelf and the Detector region to reach its RMS converter; so does `PACK_SENSE`. Not floored, reported.
 - `tests/test_routing.py::test_pack_sense_stays_clear_of_the_high_pass_nodes` fails the build if the `FA_*`/`FB_*` approach falls under 1.0 mm.
 
 ## DRC

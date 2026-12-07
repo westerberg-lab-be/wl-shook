@@ -129,9 +129,10 @@ both leakage-driven DC offset and value stability -- and this sheet's whole rest
 baseline accuracy sits directly on this component, see task framing). The 12uF/1s
 position is the one flagged as needing a stock/footprint check before layout -- a film
 capacitor at this value is markedly larger than the smaller two positions. The stuffed
-2.2uF position uses FOOTPRINT_C_AVE, sized from the WIMA MKS 2 datasheet's 2.2uF/63VDC row
-(W 7.2 x H 13 x L 7.2 mm); until NP-F power Task 6 it reused frontend's small-body
-FOOTPRINT_C_FILM (W 4.5 mm), which the real part does not fit.
+2.2uF position uses FOOTPRINT_C_AVE, sized since fab-prep Task 5b from TDK B32529's
+2.2uF/63VDC row (7.8 x 13.0 x 7.8 mm; WIMA MKS 2's 7.2 mm body before it); until NP-F power
+Task 6 it reused frontend's small-body FOOTPRINT_C_FILM (W 4.5 mm), which the real part does
+not fit.
 
 ALL THREE AXES MUST SWITCH TOGETHER -- a per-axis mismatch here is a channel-gain error
 Task 14's spin test surfaces as three disagreeing readings, not as anything ERC can see.
@@ -525,13 +526,18 @@ FOOTPRINT_C_FILM = "Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MK
 # MKS2-class box film, same lib id gen_shook_frontend.py uses for its own critical-timing
 # caps. NOT the averaging capacitor's footprint any more -- see FOOTPRINT_C_AVE.
 #: The averaging capacitor (CAVE, default 2.2 uF). Until NP-F power Task 6 (2026-12-06) it
-#: reused FOOTPRINT_C_FILM above, a W 4.5 mm body -- narrower than the part. The WIMA MKS 2
-#: datasheet's General Data table, 63 VDC column, 2.2 uF row: W 7.2 x H 13 x L 7.2 mm, PCM 5
-#: (the same row FOOTPRINT_HOLD_C, below, cites for the swap marker's 2.2 uF hold cap). This
-#: is KiCad's stock body of exactly that W and L, so the courtyard covers the real part.
+#: reused FOOTPRINT_C_FILM above, a W 4.5 mm body -- narrower than the part; from then until
+#: fab-prep Task 5b it was KiCad's stock C_Rect_L7.2mm_W7.2mm (the WIMA MKS 2 2.2 uF / 63 VDC
+#: body, W 7.2 x H 13 x L 7.2 mm). Owner decision 2026-12-07, "TDK 5 %, widen footprint": no
+#: 5 % 2.2 uF PET part in the 7.2 mm body is stocked (WIMA and KEMET quote 26-29 weeks), so
+#: the part is TDK B32529D0225J000, 7.8 x 13.0 x 7.8 mm max on a 5 mm pitch (TDK B3252* data
+#: sheet, June 2026, p.6), and the footprint is the project library's body of exactly that
+#: size (gen_wl_shook_footprints.build_b32529()). The same 5 mm pads as the stock body, so the
+#: map's alternate WIMA MKS 2 (7.2 x 7.2 mm) also fits inside it. Shared, by function, with
+#: the swap marker's hold capacitor (FOOTPRINT_HOLD_C, below) -- the same part.
 #: The 12uF/1s alternate position is still flagged in the module docstring as needing its
 #: own stock/footprint check; this footprint is asserted for the stuffed 2.2 uF only.
-FOOTPRINT_C_AVE = "Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
+FOOTPRINT_C_AVE = "wl-shook:C_Rect_L7.8mm_W7.8mm_P5.00mm_TDK_B32529"
 FOOTPRINT_SOT23 = "Package_TO_SOT_SMD:SOT-23"  # BAT54S -- same lib id wl-sync's own
 # gen_breakout_analog_frontend.py uses for the identical part.
 FOOTPRINT_TRIMPOT = "Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical"  # Bourns
@@ -1158,17 +1164,19 @@ def _place_output_buffer(sch, refs, x: float, y_upper: float, u_sum: str):
 FOOTPRINT_VSSOP8 = B.PARTS["marker_comparator"].footprint
 FOOTPRINT_SOT23_8 = B.PARTS["marker_switch"].footprint
 FOOTPRINT_HOLD_D = B.PARTS["hold_diode"].footprint
-#: HOLD_C, npf_budget's "WIMA MKS2 2.2 uF 63 VDC, tolerance code J = +/-5 %". The WIMA MKS 2
-#: datasheet's General Data table, 63 VDC column, 2.2 uF row: W 7.2 x H 13 x L 7.2 mm, PCM 5,
-#: part number MKS2C042201K00____, completed per its "Part number completion" box with
-#: J (5 %), S (bulk) and SD (6-2 pin length). The footprint is the stock body of exactly that
-#: W and L -- NOT FOOTPRINT_C_FILM (W 4.5), which is too narrow for this part. The same row,
-#: and so the same footprint, as the averaging capacitor's FOOTPRINT_C_AVE.
+#: HOLD_C, npf_budget's 2.2 uF 63 VDC film, tolerance +/-5 %. Until fab-prep Task 5b it was
+#: WIMA MKS2C042201K00JSSD (MKS 2 General Data, 63 VDC, 2.2 uF: W 7.2 x H 13 x L 7.2 mm,
+#: PCM 5). Owner decision 2026-12-07, "TDK 5 %, widen footprint": TDK B32529D0225J000 -- TDK
+#: B3252* data sheet, June 2026: p.6, 63 V DC, 2.2 uF, w x h x l 7.8 x 13.0 x 7.8 mm max,
+#: lead spacing 5 mm, code J = +/-5 %, 000 = untaped; p.19, tau = CR x Rins >= 1250 s
+#: (CR > 0.33 uF, VR <= 100 V DC, minimum as-delivered), the figure the hold budget uses;
+#: p.2, dielectric polyethylene terephthalate (PET). The same part, and so the same footprint,
+#: as the averaging capacitor's FOOTPRINT_C_AVE -- NOT FOOTPRINT_C_FILM (W 4.5).
 FOOTPRINT_HOLD_C = FOOTPRINT_C_AVE
 HOLD_C_PROPS = {
-    "MPN": "MKS2C042201K00JSSD", "Manufacturer": "WIMA", "Voltage": "63V",
+    "MPN": "B32529D0225J000", "Manufacturer": "TDK", "Voltage": "63V",
     "Tolerance": f"{B.HOLD_C_TOL:.0%}",
-    "Dielectric": "Film (PET, WIMA MKS 2) -- NOT ceramic: its insulation resistance "
+    "Dielectric": "Film (PET, TDK B32529) -- NOT ceramic: its insulation resistance "
                   "(1250 s) is in the hold-time budget",
 }
 

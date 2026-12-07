@@ -319,6 +319,7 @@ LINER_KEEPOUT_R_MM = BOSS_D_MM / 2 + 2.0
 #:   C2-C5  bank cells, CDE DGH105Q2R7     15.50  (L 14 + alpha 1.5 = L1)   -> 23.10
 #:   J2     BNC (was J3), TE C-1478204     13.70                            -> 21.30
 #:   C28/C32/C36/C43  WIMA MKS 2 2.2 uF    13.00                            -> 20.60
+#:                    (TDK B32529 since fab-prep Task 5b, 2026-12-07: 13.0 max, the same)
 #:   RV1    Bourns 3296W                   11.05                            -> 18.65
 #:   SW1    E-Switch EG1218                 7.40  (5.40 body + 2.00 knob)   -> 15.00
 #:
@@ -367,9 +368,11 @@ PART_HEIGHTS_MM = {
         13.70, "Amphenol RF 112404 dwg (the BOM part, gen_shook_detector.py 2026-08-17 note): "
                "18.20 overall - 4.50 pin protrusion; the original TE C-1478204 Rev C gives "
                "the same figure (README.md, 'Component heights'); KiCad ships no model for it"),
-    "Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2": (
-        13.0, "WIMA MKS 2 datasheet, General Data, 63 VDC, 2.2 uF row: W 7.2 x H 13 x L 7.2 "
-              "(gen_shook_detector.FOOTPRINT_C_AVE / FOOTPRINT_HOLD_C)"),
+    "wl-shook:C_Rect_L7.8mm_W7.8mm_P5.00mm_TDK_B32529": (
+        13.0, "TDK B3252* data sheet (June 2026) p.6, 63 V DC, 2.2 uF row, B32529D0225: max. "
+              "w x h x l 7.8 x 13.0 x 7.8 (gen_shook_detector.FOOTPRINT_C_AVE / "
+              "FOOTPRINT_HOLD_C, fab-prep Task 5b; the WIMA MKS 2 body it replaced was also "
+              "H 13)"),
     "Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical": (11.05, _STOCK),
     "Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2": (
         9.0, _STOCK + "; no MPN on the BOM yet, so no maker's height exists to prefer"),

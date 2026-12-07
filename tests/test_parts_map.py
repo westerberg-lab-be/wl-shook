@@ -539,7 +539,8 @@ def test_alternates_hold_the_budget_figures_their_primaries_carry(monkeypatch):
       - BAT54S: the same series configuration and pins;
       - 1 uF entry capacitor: insulation >= ENTRY_C_IR_OHM_F;
       - sensor-supply 1 uF: DC-bias loss at 3.0 V no worse than the BOM part's;
-      - ALD810025: operating range covers npf_budget's T_AMB_RANGE_C."""
+      - ALD810025: operating range covers npf_budget's T_AMB_RANGE_C;
+      - hold capacitor (HOLD -> AGND): insulation time constant >= npf_budget's 1250 s."""
     _ensure_netlist()
     pads = parse_netlist(NETLIST)
     assigned = _assign()
@@ -594,6 +595,19 @@ def test_alternates_hold_the_budget_figures_their_primaries_carry(monkeypatch):
     for mpn, *_, pd in _alternates(ald):
         lo, hi = _numbers(pd["Operating temperature"][0].replace(" to ", " "))[:2]
         assert lo <= B.T_AMB_RANGE_C[0] and hi >= B.T_AMB_RANGE_C[1], (mpn, lo, hi)
+
+    # The hold capacitor (HOLD -> AGND, film): its insulation time constant is the leak in the
+    # hold-time budget (npf_budget HOLD_C_LEAK_OHM, Mohm, x HOLD_C in uF = seconds); the part
+    # and every alternate state at least that, from the maker's sheet (fab-prep Task 5b).
+    hold_c = [r for r, by in pads.items() if r.rstrip("0123456789") == "C"
+              and set(by.values()) == {"HOLD", "AGND"}]
+    assert len(hold_c) == 1, hold_c
+    (row,) = assigned[hold_c[0]][1]
+    need_s = B.HOLD_C_LEAK_OHM * B.HOLD_C * 1e6
+    for mpn, pd in [(row["MPN"], _part_data(row))] + [(a[0], a[-1]) for a in _alternates(row)]:
+        tau = pd["Insulation time constant"]
+        assert _numbers(tau[0])[0] >= need_s - 1e-9 and " s" in tau[0], (mpn, tau, need_s)
+        assert tau[1].startswith("ds "), (mpn, tau)
 
 
 def test_procurement_problems_are_open_owner_items():

@@ -47,10 +47,11 @@ short list:
   `Swap marker` row below and the corrected note at the end of "Why the Experimenter face was
   reshaped."
 * **Detector region (plan Task 6):** four placement changes, each measured.
-  1. The three 2.2 µF averaging film caps (`C28`, `C32`, `C36`, now WIMA MKS 2 7.2 x 7.2 x 13 mm
-     bodies, `Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2`) pack as one row
-     cluster instead of loose (now at `y = 20.85`, see 4). Loose, the region ran to 47.2
-     against its 45.0 ceiling.
+  1. The three 2.2 µF averaging film caps (`C28`, `C32`, `C36`, then WIMA MKS 2 7.2 x 7.2 x 13 mm
+     bodies, `Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2`; TDK B32529
+     7.8 x 7.8 x 13.0 mm since fab-prep Task 5b, see "As-built region extents") pack as one row
+     cluster instead of loose (then at `y = 20.85`, see 4; 21.15 since Task 5b). Loose, the
+     region ran to 47.2 against its 45.0 ceiling.
   2. **A connector-side protection column under `TP2`**, in the BNC's own 11 mm row: the BAT54S
      clamp `D6` (66.13, 8.35), the §4.3 RF ferrite `FB2` (65.95, 11.05) and its shunt `C41`
      (65.68, 12.78), `CLUSTER_GAP` apart. Packed loose, `D6` landed ~22 mm from the BNC and
@@ -246,8 +247,8 @@ section above.
 | Region | Contents | Rationale |
 |---|---|---|
 | Sensor corner | ADXL354C (`U5`) directly over the bolt at `ACC_XY_MM`; its bias network (`R12`, `R13`, `C13`), decoupling (`C10`-`C12`), RANGE jumper (`JP1`), ACC_TEMP test point (`TP1`); the quad op-amp (`U6`) and its own bypass (`C14`) implementing the three 2 Hz high-pass stages, with each axis's own high-pass R/C pair adjacent to it (the six 169 kΩ/0.47 µF pairs -- `R15,R16,R18,R19,R21,R22` with `C17,C18,C20,C21,C23,C24`, non-contiguous -- **not** `R14`-`R19`/`C15`-`C20` as this row said until 2026-09-12; see the note below the table) | Short, stiff mechanical load path (spec Sec.7.2) -- see "Why the bolt sits where the sensor is," below; short, high-impedance runs from the sensor's own analog outputs to the first thing that buffers them |
-| Swap marker (`REGION_MARKER`, `(34, 3, 49, 24)`, NP-F power) | The hold timer of the 0.125 V swap marker: the TLV7032 dual comparator (`U12`), its 2.2 µF film hold capacitor (`C43`), its `PACK_REF` threshold divider (`R47`/`R48`), the `PACK_ABSENT`→`HOLD` network (`R49`, `R50`, `D7`), the `HOLD_TH` divider (`R51`/`R52`) and bypass (`C44`), and the Task 5 rail-failure override (TLV7041 `U14`, its `VBAT_UV` divider `R55`/`R56`, bypass `C46`). Content runs `y = 3` → **21.08** (20.64 until fab-prep Task 5 fix round 1 moved `R56` to 0805 and `C46` 0.44 mm down). The marker's SPDT (`U13`, TS12A12511) is **not** here: it sits at the output buffer in the Detector region | **XY-disjoint from everything the Sensor corner's top band is reserved for, so no part height matters.** The lid's clamp pillar fat stage (`PILLAR_FAT_D_MM` 8.0 at `sensor_clamp_centre()` = (24.0, 13.625)) reaches `x = 28.0`; `U5`'s courtyard `x = 28.2`; the captive-bolt boss (`BOSS_D_MM` 11.5 at (24, 18)) `x = 29.75`. `x0 = 34.0` clears all three by ≥ 4.25 mm, and `y1 = 24` stops above `SENSOR_SHELF_Y0_MM` (25.0). `tests/test_placement_generator.py::test_the_marker_region_stays_clear_of_the_sensor_clamp` asserts both against the enclosure's own constants. The hold timer is slow DC logic (a static `PACK_SENSE` divider, a hold of 2.04 s nominal and 1.61–2.68 s worst case — 1.27 s is its R × C time constant, not the hold, corrected 2026-12-06 — and outputs that switch only at a swap), so its distance from the output buffer costs nothing |
-| Detector | Three RMS converters (`U7`-`U9`), the max network (`U10`, `D3`-`D5`, `R29`), the summing/combiner amp (`U11`) with its gain trim (`RV1`) and FS-select jumper (`JP2`), and the output low-pass filter (`R46`, `R47`, `C38`, `C39`). **NP-F power:** designators in this row are Phase 2's; read the current ones from `shook-bom.csv`. The three averaging film caps now pack as one row (`C28`, `C32`, `C36` at `y = 20.85`, outside the BNC plug nut's keep-out), and the marker's SPDT `U13` sits here, at the output buffer, with the buffer's low-pass (`R44`, `R45`, `C39`, `C40`) and series resistor (`R46`) in the same column | Sits between the sensor corner and the output edge, on the signal's own path -- no detour. The bulk of this board's component count (detector.kicad_sch places **57** references as of Phase 2, was 54 -- Task 1 added `TP2`, Task 4 added `FB1`/`C40`; **51** of them physically live here, unchanged from Phase 1, the other **6** belong to the Output edge below — was 3 (`R45`,`D5`,`J3`, now renumbered), Phase 2 added three more there; re-derived 2026-09-12 against the regenerated netlist, not counted by hand — see that row) |
+| Swap marker (`REGION_MARKER`, `(34, 3, 49, 24)`, NP-F power) | The hold timer of the 0.125 V swap marker: the TLV7032 dual comparator (`U12`), its 2.2 µF film hold capacitor (`C43`), its `PACK_REF` threshold divider (`R47`/`R48`), the `PACK_ABSENT`→`HOLD` network (`R49`, `R50`, `D7`), the `HOLD_TH` divider (`R51`/`R52`) and bypass (`C44`), and the Task 5 rail-failure override (TLV7041 `U14`, its `VBAT_UV` divider `R55`/`R56`, bypass `C46`). Content runs `y = 3` → **21.68** (20.64 until fab-prep Task 5 fix round 1 moved `R56` to 0805 and `C46` 0.44 mm down; 21.08 until Task 5b widened `C43`'s footprint by 0.6 mm). The marker's SPDT (`U13`, TS12A12511) is **not** here: it sits at the output buffer in the Detector region | **XY-disjoint from everything the Sensor corner's top band is reserved for, so no part height matters.** The lid's clamp pillar fat stage (`PILLAR_FAT_D_MM` 8.0 at `sensor_clamp_centre()` = (24.0, 13.625)) reaches `x = 28.0`; `U5`'s courtyard `x = 28.2`; the captive-bolt boss (`BOSS_D_MM` 11.5 at (24, 18)) `x = 29.75`. `x0 = 34.0` clears all three by ≥ 4.25 mm, and `y1 = 24` stops above `SENSOR_SHELF_Y0_MM` (25.0). `tests/test_placement_generator.py::test_the_marker_region_stays_clear_of_the_sensor_clamp` asserts both against the enclosure's own constants. The hold timer is slow DC logic (a static `PACK_SENSE` divider, a hold of 2.04 s nominal and 1.61–2.68 s worst case — 1.27 s is its R × C time constant, not the hold, corrected 2026-12-06 — and outputs that switch only at a swap), so its distance from the output buffer costs nothing |
+| Detector | Three RMS converters (`U7`-`U9`), the max network (`U10`, `D3`-`D5`, `R29`), the summing/combiner amp (`U11`) with its gain trim (`RV1`) and FS-select jumper (`JP2`), and the output low-pass filter (`R46`, `R47`, `C38`, `C39`). **NP-F power:** designators in this row are Phase 2's; read the current ones from `shook-bom.csv`. The three averaging film caps now pack as one row (`C28`, `C32`, `C36` at `y = 21.15` since fab-prep Task 5b, 20.85 before; the row's top stays at 17.0, outside the BNC plug nut's keep-out), and the marker's SPDT `U13` sits here, at the output buffer, with the buffer's low-pass (`R44`, `R45`, `C39`, `C40`) and series resistor (`R46`) in the same column | Sits between the sensor corner and the output edge, on the signal's own path -- no detour. The bulk of this board's component count (detector.kicad_sch places **57** references as of Phase 2, was 54 -- Task 1 added `TP2`, Task 4 added `FB1`/`C40`; **51** of them physically live here, unchanged from Phase 1, the other **6** belong to the Output edge below — was 3 (`R45`,`D5`,`J3`, now renumbered), Phase 2 added three more there; re-derived 2026-09-12 against the regenerated netlist, not counted by hand — see that row) |
 | Output edge | The output buffer's 100R series resistor (`R48`), the Sec.4.3 RF ferrite and shunt cap (`FB1`, `C40`, Phase 2 Task 4, outside the 100R element), the shield-bond tie point (`TP2`, Phase 2 Task 1 -- see "Phase 3 placement constraints," below), the BAT54S clamp pair (`D6`), and the BNC itself (`J3`). **NP-F power: the BNC is now `J2`** (at `(57.5, 8.5)`), `TP2` sits one pad-width past its right edge at `(65.95, 4.75)`, and **under `TP2` a reserved column holds the clamp `D6`, the ferrite `FB2` and the shunt `C41`** -- the parts this row's rationale is about, now beside the jack rather than wherever the packer put them. The series resistor (`R46`) rides with the buffer instead: the long run across row 1 is `OUT_PROT`, behind the 100R | Exposed connector, protection right at the connector -- the series resistor, ferrite/shunt and clamp diodes are only useful if nothing uninsulated sits between them and the jack they protect |
 
 > *(A 2026-09-12 note. At NP-F power (2026-12-06) the `D` prefix moved again: `D1` is now the
@@ -381,8 +382,8 @@ Phase 2's six axis RF filters had taken it to `45.68`.
 | Region | Box (x0, y0, x1, y1) | Real content extent | Slack |
 |---|---|---|---|
 | Sensor corner | (3, 3, 49, 47) | shelf runs y=25.0 → **45.68** (unchanged) | 1.32mm |
-| Swap marker | (34, 3, 49, 24) | y=3 → **20.64** (**21.08** since fab-prep Task 5 fix round 1, below) | 3.36mm (2.92mm) |
-| Detector (+ Output edge) | (52, 3, 93, 45) | to y=**39.83** (38.03 before the BNC nut keep-out) | 5.17mm nominal; the Power corner's `y0 = max(43.0, detector_end + 2.0)` stays at 43.0 until the detector passes 41.0, so 1.17mm is spendable |
+| Swap marker | (34, 3, 49, 24) | y=3 → **20.64** (**21.08** since fab-prep Task 5 fix round 1, **21.68** since Task 5b, below) | 3.36mm (2.92mm; 2.32mm) |
+| Detector (+ Output edge) | (52, 3, 93, 45) | to y=**39.83** (38.03 before the BNC nut keep-out; **40.43** since fab-prep Task 5b, whose averaging bank overhangs `x0` to 50.2, below) | 5.17mm nominal (4.57mm since Task 5b); the Power corner's `y0 = max(43.0, detector_end + 2.0)` stays at 43.0 until the detector passes 41.0, so 1.17mm is spendable (0.57mm since Task 5b) |
 | Power corner | (**39**, 43, 93, 66) | shelf 43.0 → **55.62**; pack-connector + bank strip **56.9** → **65.5** | 0.08mm between the shelf and the strip's reservation at 55.7; 0.5mm to the board edge |
 | Experimenter face | (3, 43.3, **38**, 66) | starts y=**46.18**, runs to y=**61.54**; LED bar reserved at 63.24-65.5 | 0.5mm to the board edge |
 
@@ -392,6 +393,36 @@ went from (39.73, 18.30) to (39.93, 18.52), and the bypass under it, `C46`, from
 (39.73, 20.35). No other footprint moved (*derived*, footprint-by-footprint comparison of the
 boards at `9b49404` and `dd2c8a5`). The swap-marker region's content now ends at y = 21.08
 (`C46`'s courtyard), 2.92 mm inside its box.
+
+**fab-prep Task 5b (2026-12-07): the 2.2 µF film grew to TDK B32529's body, and the moves it made.**
+The owner chose TDK `B32529D0225J000` ("TDK 5 %, widen footprint"). Its body is 7.8 × 7.8 ×
+13.0 mm max (TDK data sheet, June 2026, p.6), so the four film lines -- the averaging bank `C28`,
+`C32`, `C36` and the hold capacitor `C43`, chosen in `gen_shook_detector.py` by function
+(`FOOTPRINT_C_AVE`, `FOOTPRINT_HOLD_C`) -- moved to the project-library footprint
+`wl-shook:C_Rect_L7.8mm_W7.8mm_P5.00mm_TDK_B32529`. It has the same 5 mm pads as before and an
+8.3 mm courtyard square, up from 7.7 mm. Every move below is *derived*, from a
+footprint-by-footprint comparison of the boards before and after:
+
+* **The averaging bank overhangs the Detector region's left edge by 1.8 mm.** At 8.3 mm the
+  bank's row is 25.2 mm wide, and only 23.4 mm lies between `x0 = 52` and `H3`'s courtyard
+  (less `CLUSTER_GAP`).
+  * Packed as before, the bank wrapped below `H3`: the row top went from 17.0 to 20.6 and the
+    region ran to y = 44.03, against the 41.0 the Power corner tolerates. The power shelf then
+    could not place `R5`.
+  * Instead, the bank alone starts at x = 50.2, in the 3 mm gap beside the marker region and the
+    sensor shelf (both end at x = 49). The packer still sees its old 23.4 mm box.
+  * `gen_shook_pcb.py` asserts that the bank leads its row and stays right of x = 49.
+  * The centres moved: `C28` (53.35, 20.85) → (51.85, 21.15), `C32` (61.20, 20.85) → (60.30,
+    21.15), `C36` (69.05, 20.85) → (68.75, 21.15).
+* **Every Detector part below the bank moved 0.6 mm down,** the bank row's extra height: `U7`–`U9`,
+  `C26`, `C27`, `C29`–`C31`, `C33`–`C35`, `C37`, `C38`, `C42`, `D3`–`D5`, `JP2`, and `R21`–`R43`.
+  Nothing moved in x. The region ends at y = 40.43, 0.57 mm under the 41.0 that would move the
+  Power corner, and nothing in the Power corner moved.
+* **In the swap-marker hold cluster, the parts beside and below `C43` moved 0.6 mm.** `C43` itself
+  moved from (35.35, 6.85) to (35.65, 7.15).
+  * Right of it: `U12`, `R47`, `R48`, `R49`, `R52` and `C44`, by +0.6 in x.
+  * Below it: `D7`, `R50`, `R51`, `U14`, `R55`, `R56` and `C46`, by +0.6 in y.
+  * The region's content ends at y = 21.68, 2.32 mm inside its box.
 
 **fab-prep Task 3 (2026-12-06): the four bank cells moved 0.2 mm in +x; nothing else moved, and
 every extent above is unchanged** (re-printed by `gen_shook_pcb.py`: sensor 45.7, detector 39.8,

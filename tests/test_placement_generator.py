@@ -245,6 +245,13 @@ def test_every_part_stays_inside_its_own_floorplan_region(generated, sheet_of):
                  *dt["hold_th_r"], dt["mark_byp_c"][0],
                  # the rail-failure override (Task 5 ruling C1), packed beside the hold timer
                  dt["u_rail_fail"], *dt["rail_fail_r"], dt["rail_fail_c"]}
+    # The averaging bank (each LTC1966's `c_ave`, the third of its four caps) overhangs
+    # REGION_DETECTOR's left edge into the 3 mm gap beside the marker region and the sensor
+    # shelf since fab-prep Task 5b (gen_shook_pcb.py, at `film_bank`): TDK B32529's 8.3 mm
+    # courtyard no longer fits three abreast left of H3. Its left limit is that gap's far side,
+    # the same bound gen_shook_pcb.py asserts; every other edge is the region's.
+    bank = set(dt["axis_c"][2::4])
+    bank_x0 = max(gen.REGION_MARKER[2], gen.REGION_SENSOR[2])
     _w, board_h = BOARD_OUTLINE_MM
 
     outside = []
@@ -254,6 +261,8 @@ def test_every_part_stays_inside_its_own_floorplan_region(generated, sheet_of):
         region_name = ("REGION_EXPFACE" if ref in on_the_face else
                        "REGION_MARKER" if ref in in_marker else SHEET_REGION[sheet_of[ref]])
         rx0, ry0, rx1, ry1 = getattr(gen, region_name)
+        if ref in bank:
+            rx0 = bank_x0
         lib, mod = libmod.split(":", 1)
         cx0, cy0, cx1, cy1 = gen.local_courtyard(lib, mod)
         bx0, by0, bx1, by1 = x + cx0, y + cy0, x + cx1, y + cy1

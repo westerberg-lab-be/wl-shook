@@ -1703,7 +1703,73 @@ def route_board(pcb_text: str, width=96.0, height=66.0, verbose=True, attempts=1
     if verbose and esc["stuck"]:
         print("      still in a pad (VIAS_LEFT_IN_SMD_PADS): " + ", ".join(esc["stuck"]))
 
+    pruned = prune_pour_tails(router, pads)
+    if verbose and pruned:
+        print(f"   pour tails pruned: {len(pruned)} segment(s) with a free end, "
+              + ", ".join(f"{n} {_LAYER_NAMES[l]} ({x1:g},{y1:g})-({x2:g},{y2:g})"
+                          for x1, y1, x2, y2, l, _w, n in pruned))
+
     return router, pads_by_net, net_codes, pour_stats
+
+
+_LAYER_NAMES = {F_CU: "F.Cu", B_CU: "B.Cu"}
+
+
+def prune_pour_tails(router, pads) -> list:
+    """Remove pour-net track that ends on nothing, after routing is done (fab-prep Task 5b).
+
+    `drop_to_pour()`'s search may change layer before it reaches its goal cell. The via goes
+    where the layer changed and already reaches both planes; the rest of the path then runs
+    on `B.Cu` to the goal and ends there, on no pad and no via. DRC calls that
+    `track_dangling`. The first board to show it was the one with the wider film footprint:
+    one `AGND` tail of ten segments, 2.6 mm from its via at (81.25, 34.25) to (80.625, 36.625).
+
+    Only `POUR_NETS` are pruned, and only once nothing more will be routed, so no search ever
+    sees a grid without this copper. Routing and every other net are therefore unchanged. A
+    segment end counts as anchored if it lies:
+      - on a same-net via;
+      - on a same-net pad that is on that layer (through-hole, or SMD on its own side); or
+      - on another same-net segment of that layer (an end, or a T into its middle).
+    Ends that are not anchored are removed, repeatedly, until none are left. A net that
+    reaches its pads through vias into the planes keeps every via, and the via's own landing
+    copper on the pad side stays.
+    """
+    def on_seg(px, py, s):
+        x1, y1, x2, y2 = s[:4]
+        dx, dy = x2 - x1, y2 - y1
+        L2 = dx * dx + dy * dy
+        t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / L2))
+        return math.hypot(x1 + t * dx - px, y1 + t * dy - py) < 1e-6
+
+    def pad_on(p, layer):
+        if p.is_th:
+            return True
+        name = _LAYER_NAMES[layer]
+        return name in p.layers or ("*.Cu" in p.layers)
+
+    removed = []
+    for net in POUR_NETS:
+        vias = [(x, y) for x, y, n in router.vias if n == net]
+        npads = [p for p in pads if p.net == net]
+        while True:
+            segs = [s for s in router.segments if s[6] == net]
+            free = []
+            for s in segs:
+                for px, py in ((s[0], s[1]), (s[2], s[3])):
+                    if any(math.hypot(px - vx, py - vy) < 1e-6 for vx, vy in vias):
+                        continue
+                    if any(pad_on(p, s[4]) and p.contains(px, py) for p in npads):
+                        continue
+                    if any(o is not s and o[4] == s[4] and on_seg(px, py, o) for o in segs):
+                        continue
+                    free.append(s)
+                    break
+            if not free:
+                break
+            gone = set(map(id, free))
+            router.segments = [s for s in router.segments if id(s) not in gone]
+            removed += free
+    return removed
 
 
 def write_design_rules(project_path: Path) -> dict:
@@ -2827,7 +2893,13 @@ ESCAPE_REACH_MM = 3.0
 #: pads, and on that route the pass moved 130 and left 73 -- none in the sensor's pads, one
 #: (`C51.2`, AGND) in a new capacitor's. The set differs from Task 8b's (C16.2, C20.2, R50.2
 #: gone; C51.2, R16.1, U6.10 new); the count is the same.
-VIAS_LEFT_IN_SMD_PADS = 73
+#:
+#: **fab-prep Task 5b (2026-12-07): 67, down 6.** The four 2.2 uF film footprints grew from
+#: 7.7 to 8.3 mm courtyards (TDK B32529, owner decision), and the averaging bank and the
+#: marker's hold cluster moved by it (floorplan.md, "As-built region extents"). The board was
+#: re-routed from scratch, and the pass moved 134 vias and left 67. None is in the sensor's
+#: pads. The count moved because the placement did, not because the pass changed.
+VIAS_LEFT_IN_SMD_PADS = 67
 
 
 #: Whether ground drops (`drop_to_pour()`) keep their via out of EVERY SMD pad, or only the

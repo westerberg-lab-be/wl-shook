@@ -1621,6 +1621,21 @@ def main() -> int:
     # three must match across axes (sheet note AVERAGING CAPACITOR BANK); side by side they
     # also share one thermal environment.
     film_bank = row_cluster(footprints, "averaging caps", [(c, 0) for c in _rms_film])
+    # FAB-PREP TASK 5b (owner, 2026-12-07: "TDK 5 %, widen footprint"). The bank's footprint
+    # grew from the 7.7 mm courtyard to TDK B32529's 8.3 mm, so the row is 25.2 mm wide, and
+    # the 23.4 mm between the region's left edge and H3 no longer holds it. Packed as before,
+    # the bank wrapped below H3 (row top 17.0 -> 20.6), the region ran to y = 44.03 against the
+    # 41.0 the power corner can tolerate (REGION_MARKER's note), and the power shelf could not
+    # place its parts. So the bank alone overhangs the region's left edge by exactly what it
+    # lacks, into the 3 mm gap beside the marker region and the sensor shelf (x 49..52): its
+    # box, as the packer sees it, keeps the old 23.4 mm width and still ends CLUSTER_GAP short
+    # of H3, and every other part packs as it did. Asserted after placement: the bank leads
+    # its row (nothing sits to its left) and clears REGION_MARKER's right edge.
+    _h3_x0 = hole_bbox(2)[0]
+    bank_overhang = max(0.0, (film_bank.box[2] - film_bank.box[0])
+                        - (_h3_x0 - CLUSTER_GAP - dx0))
+    film_bank = Cluster(name=film_bank.name, members=film_bank.members,
+                        box=(film_bank.box[0] + bank_overhang, *film_bank.box[1:]))
     _cmp_byp, _sw_byp = dt["mark_byp_c"]
     # THE BUFFER'S OWN LOW-PASS AND SERIES RESISTOR RIDE WITH IT (NP-F power Task 6). Packed
     # loose, the 0603s of the output low-pass (`lpf`: R1 OUT_SUM->LPF_A, R2 LPF_A->LPF_B,
@@ -1742,6 +1757,12 @@ def main() -> int:
         keepouts=[(*nut_keepout, dt["j_bnc"])],
     )  # BOLT_XY_MM[2] == (78, 18) falls inside this region -- H3.
     assert y_detector_end <= dy1, f"detector region ran to y={y_detector_end:.1f}, region ends {dy1}"
+    _bank_x0 = min(real_bbox(b, footprints, c)[0] for c in _rms_film)
+    assert abs(_bank_x0 - (dx0 - bank_overhang)) < 1e-6, (
+        f"the averaging bank starts at x={_bank_x0:.3f}, not at its row's start "
+        f"{dx0 - bank_overhang:.3f}: its {bank_overhang:.2f} mm overhang is only safe there")
+    assert _bank_x0 > max(REGION_MARKER[2], REGION_SENSOR[2]), (
+        f"the averaging bank's overhang reaches x={_bank_x0:.3f}, into the marker/sensor column")
 
     # J3's REAL landing place, confirmed rather than assumed before TP2 is placed beside
     # it: if a future footprint substitution ever makes J3 no longer the tallest detector

@@ -1421,3 +1421,34 @@ def test_the_smd_pad_via_keepout_covers_the_pad_and_stops_where_it_should():
         "build_grid() applies the SMD keep-out itself again; inside the search it does not "
         "let this placement close (see escape_vias_from_smd_pads)")
 
+
+
+def test_pour_tails_with_a_free_end_are_pruned_and_nothing_else_is():
+    """`prune_pour_tails()` (fab-prep Task 5b): an `AGND` drop that changed layer before its
+    goal left a B.Cu tail ending on nothing -- DRC's `track_dangling`. The pass removes such a
+    tail, link by link, and keeps every other kind of end:
+      - a pad-to-via drop on F.Cu, both ends anchored;
+      - a T into the middle of another segment, while its other end is anchored;
+      - a non-pour net with a free end.
+    A chain that is anchored at one end only (a T at one end, nothing at the other) goes.
+    """
+    from types import SimpleNamespace
+
+    pad = R.Pad("C1", "2", "AGND", 1.0, 1.0, 0.8, 0.95, '"F.Cu" "F.Mask" "F.Paste"', False)
+    tht = R.Pad("J1", "1", "AGND", 9.0, 1.0, 1.6, 1.6, '"*.Cu" "*.Mask"', True, drill=0.8)
+    drop = (1.0, 1.0, 2.0, 1.0, R.F_CU, 0.2, "AGND")          # pad -> via, kept
+    tail1 = (2.0, 1.0, 2.0, 2.0, R.B_CU, 0.2, "AGND")         # via -> corner, pruned
+    tail2 = (2.0, 2.0, 2.5, 2.0, R.B_CU, 0.2, "AGND")         # corner -> nothing, pruned
+    trunk = (9.0, 1.0, 9.0, 5.0, R.B_CU, 0.2, "AGND")         # THT pad -> via, kept
+    tee = (8.0, 3.0, 9.0, 3.0, R.B_CU, 0.2, "AGND")           # T into trunk; pruned once
+    t_in = (6.0, 3.0, 8.0, 3.0, R.B_CU, 0.2, "AGND")          # free at 6,3 -- goes first
+    branch = (9.0, 4.0, 10.0, 4.0, R.B_CU, 0.2, "AGND")       # T into trunk, other end on a via
+    signal = (3.0, 3.0, 4.0, 3.0, R.F_CU, 0.2, "SIG")         # not a pour net, kept
+    router = SimpleNamespace(
+        segments=[drop, tail1, tail2, trunk, tee, t_in, branch, signal],
+        vias=[(2.0, 1.0, "AGND"), (9.0, 5.0, "AGND"), (10.0, 4.0, "AGND")])
+    removed = R.prune_pour_tails(router, [pad, tht])
+    assert set(removed) == {tail1, tail2, tee, t_in}, removed
+    assert router.segments == [drop, trunk, branch, signal]
+    # Nothing left to prune: a second pass removes nothing.
+    assert R.prune_pour_tails(router, [pad, tht]) == []

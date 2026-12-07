@@ -1562,7 +1562,7 @@ floor.
 |---|---|---|---|
 | `C2`–`C5` holdover bank, CDE DGH105Q2R7 | **15.50** | **23.10** | CDE DGH catalogue: L 14 + α 1.5 = L1, radial can standing on the board (`npf_budget.PARTS["bank_cell"]`) |
 | `J2` BNC (was `J3`) | 13.70 | 21.30 | TE C-1478204 Rev C |
-| `C28`/`C32`/`C36`/`C43` WIMA MKS 2 2.2 µF | 13.00 | 20.60 | WIMA MKS 2 General Data, 63 VDC row: W 7.2 × H 13 × L 7.2 |
+| `C28`/`C32`/`C36`/`C43` TDK B32529 2.2 µF (WIMA MKS 2 until fab-prep Task 5b) | 13.00 | 20.60 | TDK B3252* data sheet (June 2026) p.6, 63 V DC, 2.2 µF row: max. w × h × l 7.8 × 13.0 × 7.8 (WIMA's was also H 13) |
 | `RV1` Bourns 3296W | 11.05 | 18.65 | stock model |
 | `C18`–`C25` 0.47 µF film (no MPN yet) | 9.00 | 16.60 | stock model |
 | `JP1`/`JP2` pin headers | 8.54 | 16.14 | stock model (the shunt sits over the pins) |

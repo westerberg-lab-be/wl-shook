@@ -1,6 +1,43 @@
 {
  "read": "2026-12-07",
- "about": "Distributor evidence behind hardware/shook/fab/parts-map.csv, read 2026-12-07. Nothing here is measured. 'digikey': DigiKey Product Information API v4, the record of the BOM's own maker (lifecycle status, parameters; that API returned no stock quantities). 'digikey_page': the DigiKey product page read by hand the same day, for stock and lead time. 'newark'/'farnell': element14 Product Search API, exact MPN and the BOM's maker only, one entry per SKU (stock as reported). LCSC was not queried: jlcsearch answered HTTP 403 from 2026-12-07 on. Fix round 1 (same day) added the checked alternates (controller ruling 3), the R56 0805 parts and the film candidates; their records are built the same way, the maker key being the alternate's.",
+ "about": "Distributor evidence behind hardware/shook/fab/parts-map.csv, read 2026-12-07. Nothing here is measured. 'digikey': DigiKey Product Information API v4, the record of the BOM's own maker (lifecycle status, parameters; that API returned no stock quantities). 'digikey_page': the DigiKey product page read by hand the same day, for stock and lead time. 'newark'/'farnell': element14 Product Search API, exact MPN and the BOM's maker only, one entry per SKU (stock as reported). LCSC was not queried: jlcsearch answered HTTP 403 from 2026-12-07 on. Fix round 1 (same day) added the checked alternates (controller ruling 3), the R56 0805 parts and the film candidates; their records are built the same way, the maker key being the alternate's. Task 5b (same day) made TDK B32529D0225J000 the film part; 'datasheets' records the maker documents its row's figures were read from (URL, date, SHA-256 of the file read; the files themselves are the makers' and are not kept here).",
+ "datasheets": {
+  "B32529D0225J000": {
+   "maker": "TDK Electronics",
+   "title": "Film Capacitors -- Capacitors for RFI Filtering, Smoothing, General-Purpose; Series/Type B3252*C/D/E/N/Q/R/T",
+   "date": "June 2026",
+   "pages": 44,
+   "url": "https://www.tdk-electronics.tdk.com/inf/20/20/db/fc_2009/B32520_529.pdf",
+   "sha256": "35e09ae85db5baabd3dbeddfa8160b12542230ee530691a2fc5f7216f8f051c1",
+   "read": "2026-12-07",
+   "figures": {
+    "p.2": "B32529: lead spacing 5.0 +/- 0.4 mm, lead diameter d1 0.5 +/- 0.05 mm; dielectric polyethylene terephthalate (polyester, PET)",
+    "p.6": "Ordering codes and packing units (lead spacing 5 mm), 63 V DC / 40 V AC, 2.2 uF: max. dimensions w x h x l 7.8 x 13.0 x 7.8 mm, B32529D0225+***; + = J (+/-5 %), *** = 000 (untaped, standard lead length 6 +/- 1 mm)",
+    "p.19": "Insulation resistance Rins or time constant tau = CR x Rins at 20 C, rel. humidity <= 65 % (minimum as-delivered values), VR <= 100 V DC: CR <= 0.33 uF 3750 Mohm, CR > 0.33 uF 1250 s; after biased humidity >= 50 % of minimum as-delivered values; failure criterion tau < 50 s (CR > 0.33 uF)"
+   }
+  },
+  "MKS2C042201K00JSSD": {
+   "maker": "WIMA",
+   "title": "WIMA MKS 2, Metallized Polyester (PET) Capacitors in PCM 5 mm",
+   "url": "https://www.wima.de/wp-content/uploads/media/e_WIMA_MKS_2.pdf",
+   "sha256": "2a64392db00b639b6d0fca1d9e1a3aa38c1a5138ca6796a713914a9918d05fe9",
+   "read": "2026-12-07",
+   "figures": {
+    "p.1": "Insulation resistance at +20 C, Ur 63 VDC (Utest 50 V): C <= 0.33 uF 1 x 10^4 Mohm, 0.33 uF < C <= 4.7 uF 1250 sec (Mohm x uF)",
+    "p.2": "63 VDC, 2.2 uF: W 7.2, H 13, L 7.2, PCM 5, MKS2C042201K00____"
+   }
+  },
+  "MMK5225J63J06L4BULK": {
+   "maker": "KEMET (YAGEO)",
+   "title": "MMK5225J63J06L4BULK spec sheet (generated 12/07/2026)",
+   "url": "https://search.kemet.com/component-documentation/download/specsheet/MMK5225J63J06L4BULK",
+   "sha256": "4c1e6ffb8c761e4520d33026e7f8d8b88bdaaf094c550aee14827b315f6abc89",
+   "read": "2026-12-07",
+   "figures": {
+    "p.1": "Obsolete; recommended replacement series R60 (notes: R82, RSB for pitch 5 mm). MMK/F601, metallized polyester, 2.2 uF, 5 %, 63 VDC (48.8 VDC at 100 C), 85 C rated. L 7.2 mm max, H 13 mm max, T 7.2 mm max, S 5 +/- 0.4 mm, F 0.5 mm nom. Insulation resistance 2.2727 GOhms"
+   }
+  }
+ },
  "parts": {
   "06035A301JAT2A": {
    "digikey": {
@@ -619,7 +656,12 @@
      "stock": 2460,
      "status": "STOCKED"
     }
-   ]
+   ],
+   "digikey_page": {
+    "stock": "0",
+    "lead_time": "24 Weeks",
+    "note": "1,000 estimated in stock on 19-Jul-2027"
+   }
   },
   "BAT54S-7-F": {
    "digikey": {

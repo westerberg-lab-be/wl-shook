@@ -741,8 +741,12 @@ def pack_f_fall_time_s() -> float:
 # lower threshold makes the time less sensitive to the starting level (dT/dV_start = R C / V_start
 # at any ratio, and R C shrinks as ln(1/ratio) grows).
 #
-# HOLD_C: WIMA MKS2 2.2 uF 63 VDC, tolerance code J = +/-5 % (WIMA MKS 2 datasheet, General
-# Data and part-number completion; insulation 1250 s (Mohm x uF) for C > 0.33 uF at 63 VDC).
+# HOLD_C: TDK B32529D0225J000, 2.2 uF 63 VDC, tolerance code J = +/-5 % (fab-prep Task 5b,
+# owner 2026-12-07; TDK B3252* data sheet, June 2026, p.6), insulation time constant
+# tau = CR x Rins >= 1250 s for CR > 0.33 uF at VR <= 100 V DC, minimum as-delivered (p.19;
+# >= 50 % of that after the biased-humidity test, failure below 50 s). The figure is the one
+# the WIMA MKS2C042201K00JSSD it replaced gives (MKS 2 datasheet, General Data: 1250 s for
+# C > 0.33 uF at 63 VDC), so nothing below moved.
 HOLD_R = 576e3
 HOLD_R_TOL = 0.01
 HOLD_C = 2.2e-6

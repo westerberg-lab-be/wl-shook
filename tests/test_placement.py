@@ -541,12 +541,12 @@ def test_no_tall_part_stands_under_the_bnc_plugs_coupling_nut():
 def test_the_bnc_nut_keepout_sees_a_tall_part_under_the_nut():
     """Positive control: the board-free measure the test above uses flags a 13 mm film cap
     whose courtyard comes within 6.7 mm of the axis (C28 on the board Task 7 reviewed), and
-    passes one whose courtyard is 9.15 mm away, outside the 8.25 mm circle."""
+    passes one whose courtyard is 8.85 mm away, outside the 8.25 mm circle."""
     from hardware.gen.gen_shook_pcb import bnc_nut_keepout, rect_circle_gap
     kx, ky, kr, kh = bnc_nut_keepout((0.0, 0.0))
     assert (round(kr, 2), round(kh, 2)) == (8.25, 3.18)
-    film = "Capacitor_THT:C_Rect_L7.2mm_W7.2mm_P5.00mm_FKS2_FKP2_MKS2_MKP2"
-    near = _placed_courtyard(film, 0.0, 6.7 + 3.85, 0.0)  # courtyard top edge local -3.85
+    film = "wl-shook:C_Rect_L7.8mm_W7.8mm_P5.00mm_TDK_B32529"  # fab-prep Task 5b
+    near = _placed_courtyard(film, 0.0, 6.7 + 4.15, 0.0)  # courtyard top edge local -4.15
     far = _placed_courtyard(film, 0.0, 13.0, 0.0)
     assert rect_circle_gap(near, kx, ky) < kr
     assert rect_circle_gap(far, kx, ky) >= kr
