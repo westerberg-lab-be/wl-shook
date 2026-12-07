@@ -83,6 +83,99 @@ short list:
      table).
   The detector now ends at **39.83** (38.03 before the keep-out, 40.87 before NP-F power).
 
+## The sensor's capacitors beside it (fab-prep Task 8b, 2026-12-07) -- the sensor-band rule replaced
+
+**The rule this replaces.** Until this task the band round the sensor (`x 3..34`, `y 3..25`)
+held the sensor alone ("What did not change, and is worth a future reader knowing", below):
+the lid's clamp pillar comes down into it, and nothing modelled what may stand under the
+pillar, so nothing did. The sensor's three 0.1 µF capacitors therefore went to the sensor
+shelf with the rest of the sheet, 19–24 mm from the pins they serve (kicad-happy DC-001,
+`analysis/kicad-happy-review.md`). The ADXL354 data sheet (Rev. B, local copy read
+2026-12-06), pin table, pins 8 (V1P8DIG) and 10 (V1P8ANA): "This pin requires a decoupling
+capacitor"; Fig. 58 draws the application circuit with them. Owner decision 2026-12-07:
+"Move them close."
+
+**The rule now is a per-part height model**, `gen_shook_pcb.py`'s `sensor_band_conflicts()`.
+Its geometry is the enclosure's own, read out of `enclosure/gen_enclosure.py` by
+`enclosure_sensor_geometry()` and never restated (`tests/test_placement.py::
+test_the_sensor_band_model_reads_the_enclosures_own_geometry` checks it against the
+imported module):
+
+| Feature | Where, from the enclosure generator | What may stand there |
+|---|---|---|
+| Clamp pillar, neck | `PILLAR_NECK_D_MM` 2.25 on `sensor_clamp_centre()` = (24.0, 13.625); reaches the board's top face | nothing: no courtyard within 1.125 + `PILLAR_CLEARANCE_MM` 0.25 mm of the axis, whatever its height |
+| Clamp pillar, fat stage | `PILLAR_FAT_D_MM` 8.0, from `PILLAR_NECK_H_MM` 2.5 mm above the board up to the lid | a part no taller than 2.5 − 0.25 = 2.25 mm, by `PART_HEIGHTS_MM` (the same figure the step was sized against for the sensor's own package) |
+| Captive-bolt boss | `BOSS_D_MM` 11.5 on `boss_centres()[0]` = (24, 18), under the board's bottom face | any part on the top face; no part with through-hole leads (they come out of the bottom face) within 5.75 + 0.25 mm |
+
+The sensor and the bolt hole under it are what the pillar and the boss are built round, and
+are exempt. The generator asserts the model on every placed part (`self_check_sensor_band()`);
+`tests/test_placement.py::test_every_part_clears_the_clamp_pillar_and_the_sensor_boss` checks
+the committed board, with board-free controls beside it; and `tests/test_enclosure.py::
+test_fat_stage_clears_every_real_neighbour`, which forbade any courtyard under the fat stage,
+now applies the same model, so the two cannot disagree.
+
+**Where the capacitors went.** `sensor_decoupling_layout()` puts each beside the pin it
+serves, straight out from the sensor's right-hand column, its courtyard `CLUSTER_GAP` off the
+sensor's and its pad on the pin's net facing the pin; the two on pins 1.27 mm apart are spread
+0.17 mm each way; then each centre goes onto the router's 0.125 mm grid (`SENSOR_CAP_GRID_MM`),
+x rounded away from the sensor. Snapped is the placement on which every via left the sensor's
+pads, so it was kept; neither it nor the unsnapped one closed the route on its own (the
+`BIAS_Z` divider below did that). Each is resolved by its net, never by designator, and the pin by its
+data-sheet name (`SENSOR_DECOUPLED_PINS`). Distances are pad centre to pad centre, *derived*
+from the committed boards; designators are the board's as generated:
+
+| Sensor pin | Net | Capacitor | Task 8 board | Now |
+|---|---|---|---|---|
+| VSUPPLY (11) | `+3V0REF` | `C12` at (29.875, 15.875) | 21.29 mm | **2.31 mm** |
+| V1P8ANA (10) | `ACC_1V8A` | `C14` at (29.875, 17.5) | 24.39 mm | **2.30 mm** |
+| V1P8DIG (8) | `ACC_1V8D` | `C13` at (29.875, 19.875) | 19.83 mm | **2.30 mm** |
+| VDDIO (5) | `+3V0REF` | `C12`, the same capacitor | 19.06 mm | 8.05 mm (allowance 9.25) |
+
+The limit is `SENSOR_DECOUPLING_MAX_MM` = 3.0 mm, **the lab's rule, not ADI's**: the data sheet
+states no distance. Its reason is in the generator: 2.255 mm is the nearest a capacitor
+outside the sensor's courtyard can come, and 3.0 allows that plus the stagger and not one more
+part's width. `tests/test_placement.py::test_each_sensor_supply_pin_has_its_capacitor_beside_it`
+checks each pin, by name.
+
+**VDDIO is the one this placement cannot fix, and it is accepted** (controller ruling
+2026-12-07; `SENSOR_VDDIO_MAX_MM` = 9.25 mm, derived: VSUPPLY's pin is 6.22 mm from VDDIO's,
+plus the 3.0 mm rule). Task 7's fab-look carries "optional 0.1 µF at VDDIO on a later
+revision". The schematic gives `+3V0REF` one capacitor,
+and the sensor's two `+3V0REF` supply pins are on opposite sides of the package, 6.2 mm apart:
+no position puts one pad within 3.0 mm of both. It serves VSUPPLY, the input of both internal
+LDOs and so the pin that carries the sensor's current. On the analog-output ADXL354, VDDIO only
+sets the logic-high level of ST1, ST2 and STBY (data sheet, "VDDIO"), all three static on this
+board. Fig. 58 nonetheless draws a capacitor at each, and adding one is a circuit change: an
+owner item, now closed by the ruling above; the test holds VDDIO to its allowance and the
+other three pins to 3.0 mm.
+
+**Heights, against the model** (*cited*: `PART_HEIGHTS_MM`, the 0603's KiCad 10.0.5 stock-model
+bounding-box top, 0.8 mm). All three courtyards are outside the pillar altogether: the nearest,
+VSUPPLY's, is 4.65 mm from its axis against the fat stage's 4.0 mm (*derived*), and an 0.8 mm
+part would clear the 2.5 mm step by 1.7 mm if it were under it. All three lie over the boss
+(4.40–4.61 mm from its axis, inside its 5.75 mm radius), which is allowed: they are surface-mount,
+and the boss is under the board. The lid does not change.
+
+**What did not move.** The sensor shelf keeps the three capacitors' old slots, empty (a
+`Cluster` with no members), so every other part stays exactly where it was: on the regenerated
+board only these three footprints differ from the Task 8 board. Taking them out of the shelf's
+list instead re-packed its 0603 rows -- 16 parts moved, among them `U6`'s own bypass, from
+14.9 mm to about 41 mm from `U6` -- and routing on this board is chaotic in placement
+(`KEEPOUT_ROW_STEP_MM`'s table). Region extents are unchanged (sensor 45.7, detector 39.8,
+power 65.5, Experimenter face 61.5), and so are the 13 hidden references below.
+
+**One more part moved, to close the route: `BIAS_Z`'s divider is now one pair**
+(`PAIRED_BIAS_DIVIDER_NETS`, controller ruling 2026-12-07). With the three capacitors moved,
+`BIAS_Z` -- the Z converter's midsupply bias -- was left open on every attempt: 3 runs of 4
+ordering attempts, one of 8, and the repair pass each time. Its 100k/100k divider was split by
+the Detector shelf's row wrap: the top resistor ended row 1 at x 87.8, the bottom one started
+row 2 at x 53.5, and the committed board joined them by a ~70 mm route round the region's
+north edge. Packed as one `row_cluster`, the pair ends row 1 at x 92.4 (the region ends at
+93.0), beside the converters' row; the bottom resistor's old slot is kept empty, so it is the
+only other part that moves: `R26`, (53.48, 36.44) to (90.93, 32.94). X's and Y's dividers
+already sat as pairs. `tests/test_placement.py::test_each_paired_bias_divider_sits_as_one_pair`
+holds it.
+
 ## Regions
 
 | Region | Contents | Rationale |
@@ -440,7 +533,11 @@ clamp pillar and USB port against `BOARD_OUTLINE_MM`), and `y = 66` is the board
 reservations removed entirely the face still ends at 65.36, because the binding fact is that its
 fourth row exists at all. **The next part added to this face does not fit.** The space to take it
 from exists but is not this generator's to take: the Sensor corner's lower band (`x 3..49`,
-`y 3..25`) is 1012 mm² holding `U5`'s 70.6 mm² and nothing else **[CORRECTED 2026-12-06: no
+`y 3..25`) is 1012 mm² holding `U5`'s 70.6 mm² and nothing else **[REPLACED 2026-12-07,
+fab-prep Task 8b: the band is no longer reserved for `U5`. Any part may stand in it that
+passes the per-part height model of the clamp pillar and the boss -- "The sensor's capacitors
+beside it", above -- and the sensor's three capacitors now do. The paragraph is kept as the
+record of why the band was empty.] [CORRECTED 2026-12-06: no
 longer true. NP-F power placed the swap marker's hold timer and rail-failure override (14 parts,
 `REGION_MARKER` = `(34, 3, 49, 24)`) in this band's right-hand end. It does so without the
 Z-profile reasoning this paragraph declines: the marker box is XY-disjoint from the pillar, from
@@ -455,6 +552,10 @@ attempted; recorded here so the next task that needs board area knows where the 
 guards it.
 
 ## Why the bolt sits where the sensor is
+
+*(fab-prep Task 8b, 2026-12-07: this coincidence is unchanged. What changed is what may stand
+beside it -- see "The sensor's capacitors beside it", above. The boss is under the board, so it
+constrains only through-hole leads; the lid's clamp pillar is what constrains part heights.)*
 
 Restated briefly because it is the reason `ACC_XY_MM` and `BOLT_XY_MM[0]` are the same tuple in
 `wl_shook/geometry.py`, not a floorplan choice made independently on this document's own

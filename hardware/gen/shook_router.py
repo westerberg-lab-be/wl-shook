@@ -1059,7 +1059,8 @@ class Router:
 
 
     # -- pour nets ---------------------------------------------------------
-    def drop_to_pour(self, net: str, pads: list[Pad], reach_mm: float = 3.0) -> dict:
+    def drop_to_pour(self, net: str, pads: list[Pad], reach_mm: float = 3.0,
+                     keepout: "np.ndarray | None" = None) -> dict:
         """Connect every pad of a poured net down to a via that reaches the ground planes.
 
         Through-hole pads already have copper on every layer they pass through, `In1.Cu` and
@@ -1080,12 +1081,24 @@ class Router:
         cannot place one within that radius is reported rather than quietly skipped, because
         a ground pad with no via to the planes is a real open circuit and is exactly the kind
         of thing a pour makes invisible -- the board LOOKS connected in every rendering.
+
+        `keepout` (fab-prep Task 8b): cells where this drop may not put a via centre, on top of
+        everything else -- `smd_pad_via_keepout()` of the pads that must not carry one.
+        `_route_once()` passes the sensor's (`ESCAPE_FIRST_FOOTPRINTS`), because its middle
+        ground pin is walled in by its own `+3V0REF` loop once the signals are down, and the
+        escape pass that runs after them then has nowhere to take its via.
         """
         nid = self.net_ids[net]
         forbidden = self.g.forbidden_for(nid, W_SIGNAL)
         # Two radii, by what the obstacle is: ANTIPAD_D against foreign copper that pierces
         # the planes, VIA_PAD against foreign copper that does not. See `forbidden_via()`.
-        forb_via = self.g.forbidden_via(nid)
+        base_via = self.g.forbidden_via(nid)
+        # `keepout` goes into the search's own via mask, not just the goals: a path may change
+        # layer anywhere, and the via it puts there must keep out of these pads too. Where no
+        # site outside them is reachable, the drop falls back to the unconstrained mask -- a
+        # via in a pad is a fab question; no via at all is an open ground.
+        masks = ([base_via | keepout[None, :, :], base_via] if keepout is not None
+                 else [base_via])
         stats = {"tht_direct": 0, "vias": 0, "failed": []}
         r_cells = int(reach_mm / GRID)
         for pad in pads:
@@ -1097,30 +1110,33 @@ class Router:
                 stats["failed"].append(f"{pad.ref}.{pad.num}")
                 continue
             cx, cy = self.g.cell(pad.x, pad.y)
-            goals = set()
-            for dx in range(-r_cells, r_cells + 1):
-                for dy in range(-r_cells, r_cells + 1):
-                    x, y = cx + dx, cy + dy
-                    if not (0 <= x < self.g.nx and 0 <= y < self.g.ny):
-                        continue
-                    if dx * dx + dy * dy > r_cells * r_cells:
-                        continue
-                    # a via needs room on BOTH layers
-                    if (not forb_via[F_CU, y, x] and not forb_via[B_CU, y, x]
-                            and not self.g.via_keepout[y, x]):
-                        goals.add((B_CU, x, y))
-                    # ...or join ground copper this net already has on the TOP layer, which
-                    # reaches the plane through a via already paid for. Giving every ground
-                    # pad its own via cost 71 of them, and a via needs a 0.45mm clear radius
-                    # once its real clearance is enforced -- that consumed enough board to
-                    # leave 20 nets unroutable. Neighbouring ground pads sharing one drop is
-                    # both cheaper and what a person would draw.
-                    if self.routed[F_CU, y, x] == nid:
-                        goals.add((F_CU, x, y))
-            if not goals:
-                stats["failed"].append(f"{pad.ref}.{pad.num}")
-                continue
-            path = self._search(net, starts, goals, forbidden, forb_via)
+            path = None
+            for forb_via in masks:
+                goals = set()
+                for dx in range(-r_cells, r_cells + 1):
+                    for dy in range(-r_cells, r_cells + 1):
+                        x, y = cx + dx, cy + dy
+                        if not (0 <= x < self.g.nx and 0 <= y < self.g.ny):
+                            continue
+                        if dx * dx + dy * dy > r_cells * r_cells:
+                            continue
+                        # a via needs room on BOTH layers
+                        if (not forb_via[F_CU, y, x] and not forb_via[B_CU, y, x]
+                                and not self.g.via_keepout[y, x]):
+                            goals.add((B_CU, x, y))
+                        # ...or join ground copper this net already has on the TOP layer,
+                        # which reaches the plane through a via already paid for. Giving
+                        # every ground pad its own via cost 71 of them, and a via needs a
+                        # 0.45mm clear radius once its real clearance is enforced -- that
+                        # consumed enough board to leave 20 nets unroutable. Neighbouring
+                        # ground pads sharing one drop is both cheaper and what a person
+                        # would draw.
+                        if self.routed[F_CU, y, x] == nid:
+                            goals.add((F_CU, x, y))
+                if goals:
+                    path = self._search(net, starts, goals, forbidden, forb_via)
+                if path is not None:
+                    break
             if path is None:
                 stats["failed"].append(f"{pad.ref}.{pad.num}")
                 continue
@@ -1518,10 +1534,16 @@ def net_order(pads_by_net: dict[str, list[Pad]], priority: frozenset = frozenset
 
 
 def _route_once(pads, pads_by_net, net_codes, width, height, priority, verbose,
-                fanout=None):
+                fanout=None, clear_pads_of: frozenset = frozenset()):
     net_ids = {n: i + 1 for i, n in enumerate(sorted(pads_by_net))}
     grid = build_grid(pads, net_ids, width, height)
     router = Router(grid, net_ids)
+    # fab-prep Task 8b: the ground drops keep out of SMD pads -- see `drop_to_pour()`'s
+    # `keepout` and GROUND_DROPS_KEEP_OUT_OF_PADS. Every SMD pad when that is set, else only
+    # those of `clear_pads_of`; None when neither, so the board routes exactly as before.
+    keep_pads = (pads if GROUND_DROPS_KEEP_OUT_OF_PADS
+                 else [p for p in pads if p.ref in clear_pads_of])
+    drop_keepout = smd_pad_via_keepout(grid, keep_pads) if keep_pads else None
     if fanout is not None:
         fanout(router, pads, verbose=verbose)
 
@@ -1537,7 +1559,7 @@ def _route_once(pads, pads_by_net, net_codes, width, height, priority, verbose,
     # built: the return path comes first.
     pour_stats = {}
     for net in sorted(n for n in POUR_NETS if n in pads_by_net):
-        pour_stats[net] = router.drop_to_pour(net, pads_by_net[net])
+        pour_stats[net] = router.drop_to_pour(net, pads_by_net[net], keepout=drop_keepout)
         s = pour_stats[net]
         if verbose:
             print(f"   pour {net}: {s['tht_direct']} through-hole pads reach the plane "
@@ -1627,6 +1649,7 @@ def route_board(pcb_text: str, width=96.0, height=66.0, verbose=True, attempts=1
     # it manufactures orphan copper. The idea is standard and sound; this implementation of it
     # is not, and an unproven idea does not get to stay on because it sounds right.
     fanout_escapes = None
+    escape_first = refs_with_footprint(pcb_text, ESCAPE_FIRST_FOOTPRINTS)
 
     best = None
     priority: frozenset = frozenset()
@@ -1637,7 +1660,7 @@ def route_board(pcb_text: str, width=96.0, height=66.0, verbose=True, attempts=1
         tried.add(priority)
         router, pour_stats = _route_once(
             pads, pads_by_net, net_codes, width, height, priority, verbose=False,
-            fanout=None)
+            fanout=None, clear_pads_of=escape_first)
         n_bad = len({n for n, _a, _b in router.failed}) + len(pour_stats.get("AGND", {}).get("failed", []))
         if verbose:
             print(f"   attempt {attempt}: {len(router.segments)} segments, "
@@ -1664,7 +1687,7 @@ def route_board(pcb_text: str, width=96.0, height=66.0, verbose=True, attempts=1
                         rounds=12, max_rip=7, verbose=verbose)
 
     # Only once the board closes: see the pass's docstring for why it is not a keep-out.
-    esc = escape_vias_from_smd_pads(router, pads)
+    esc = escape_vias_from_smd_pads(router, pads, first=escape_first, size=(width, height))
     if verbose:
         print(f"   via-in-pad escape: {esc['moved']} vias moved out of SMD pads, "
               f"{len(esc['stuck'])} walled in")
@@ -2196,6 +2219,41 @@ def _via_in_pad_lines(board_text: str) -> list[str]:
     return lines
 
 
+def _narrowed_power_lines(board_text: str) -> list[str]:
+    """The routing report's section on power-net copper laid below `W_POWER`, read off the
+    board (fab-prep Task 8b; the Task 8 review cited this report for two such `+3V0REF`
+    stubs, which it did not then record). The router falls back to `W_SIGNAL` where the power
+    width does not fit (`Router.narrowed`; the escape pass's dog-bone stubs too), and says so
+    on its console; this states it where a reader looks."""
+    segs = [s for s in parse_segments(board_text)
+            if s[6] in POWER_NETS and s[4] < W_POWER - 1e-9]
+    lines = ["## Power nets below the power width", ""]
+    if not segs:
+        return lines + [f"Every segment of every power net is {W_POWER} mm wide.", ""]
+    pads = [p for p in read_pads(board_text) if p.net in POWER_NETS]
+    lines += [
+        f"Where the {W_POWER} mm power width does not fit, the router lays {W_SIGNAL} mm",
+        "rather than nothing (`Router.narrowed`), and so does the via-in-pad escape pass for a",
+        "dog-bone stub. Measured off this board, by net: segments, length, and the pads they",
+        "touch. The board's design load is about 10 mA (`npf_budget.design_load_a()`).",
+        "",
+        "| Net | Width | Segments | Length | Pads touched |",
+        "|---|---|---|---|---|",
+    ]
+    by_net: dict[str, list] = defaultdict(list)
+    for s in segs:
+        by_net[s[6]].append(s)
+    for net in sorted(by_net):
+        ss = by_net[net]
+        touched = sorted({f"{p.ref}.{p.num}" for s in ss for p in pads if p.net == net
+                          and (p.contains(s[0], s[1]) or p.contains(s[2], s[3]))})
+        widths = "/".join(f"{w} mm" for w in sorted({s[4] for s in ss}))
+        length = sum(math.dist((s[0], s[1]), (s[2], s[3])) for s in ss)
+        lines.append(f"| `{net}` | {widths} | {len(ss)} | {length:.2f} mm | "
+                     + (", ".join(f"`{t}`" for t in touched) or "none") + " |")
+    return lines + [""]
+
+
 def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = None) -> Path:
     """Write `hardware/shook/routing.md` from the FINISHED BOARD, not from the router.
 
@@ -2479,7 +2537,7 @@ def write_routing_report(board_path: Path = BOARD_PATH, drc_json: Path | None = 
         "(spec §5.1) — so zero track length on them is the designed result, not two missing rows.",
         "Their copper is measured as filled area, below, not as track length.",
         "",
-    ] + _via_in_pad_lines(text) + [
+    ] + _via_in_pad_lines(text) + _narrowed_power_lines(text) + [
         "## Ground",
         "",
         "`AGND` is **not** tracked. It is carried by **two solid ground planes, on `In1.Cu` and",
@@ -2724,7 +2782,10 @@ def repair_failures(router: "Router", pads: list[Pad], pads_by_net, width, heigh
 #: move are not out of reach -- they are walled in (see `VIAS_LEFT_IN_SMD_PADS`).
 ESCAPE_REACH_MM = 3.0
 
-#: How many vias `escape_vias_from_smd_pads()` cannot move on this board: 69 of the 201 that
+#: How many VIAS -- distinct vias, not (via, pad) pairs: one via can reach two pads -- still
+#: reach into an SMD pad on the committed board, counted by
+#: `tests/test_routing.py::test_no_via_reaches_into_an_smd_pad` (fab-prep Task 8b, review
+#: minor 2). The history: `escape_vias_from_smd_pads()` could not move 69 of the 201 that
 #: reached into an SMD pad (fab-prep Task 8, measured on the route log and asserted on the
 #: committed board by `tests/test_routing.py::test_no_via_reaches_into_an_smd_pad`). 60 of
 #: the 69 are one shape, measured: a pad in a pocket other nets' tracks close on `F.Cu`, where
@@ -2738,7 +2799,55 @@ ESCAPE_REACH_MM = 3.0
 #: `hardware/shook/analysis/kicad-happy-review.md`: PCBWay's filled-and-capped via-in-pad
 #: (IPC-4761 Type VII) for the board, or a placement change that stops walling these pads
 #: in. Lower this number when a change moves more; never raise it to make a test pass.
-VIAS_LEFT_IN_SMD_PADS = 69
+#:
+#: **fab-prep Task 8b (2026-12-07): 73, up 4, and why that is not a raise to pass a test.**
+#: The board changed under it: the sensor's three capacitors moved beside it and `BIAS_Z`'s
+#: divider became one pair (`gen_shook_pcb.py`, PAIRED_BIAS_DIVIDER_NETS), both by ruling, and
+#: the routing re-ran from scratch on the new placement. On it the pass moved 133 and left 73,
+#: and NONE of the 73 is in the sensor's pads (Task 8's board had `U5.6`; the sensor's ground
+#: drops now keep out of its pads at drop time, and the pass clears its pads first). The count
+#: is chaotic in placement -- 63 and 64 on the three Task 8b placements that did not close --
+#: and the measured way to about 56 is GROUND_DROPS_KEEP_OUT_OF_PADS, which needs a placement
+#: that closes `OUT_FILT` under it. Two-sided as before: the test asserts exactly this.
+VIAS_LEFT_IN_SMD_PADS = 73
+
+
+#: Whether ground drops (`drop_to_pour()`) keep their via out of EVERY SMD pad, or only the
+#: sensor's (`ESCAPE_FIRST_FOOTPRINTS`). fab-prep Task 8b, 2026-12-07: **False, measured.**
+#: The idea is sound -- the drops run before any signal, so a site beside the pad usually
+#: exists then, where the escape pass after the signals finds the pad walled in (19 of the 73
+#: vias it left on the closing Task 8b board are AGND drops) -- and it is not the keep-out
+#: Task 8 rejected (inside every search, signals included). Measured on the committed
+#: placement, same four ordering attempts:
+#:
+#:     every pad, no fallback          AGND (2 pads unreachable) and OUT_FILT open; 55 in pads
+#:     every pad, in-pad fallback      OUT_FILT open (attempts 8, 2, 1; repair 0);  56 in pads
+#:     the sensor's pads only (this)   closes (10, 6, 2, 1; repair fixes RMS_Z);    73 in pads
+#:
+#: So it would take the in-pad count from 73 to about 56 if the board closed with it; a
+#: placement change that closes OUT_FILT under it is the way to collect that, recorded for
+#: Task 7. The in-pad fallback in `drop_to_pour()` stays: with this False it never fires on
+#: this board (the sensor's drops all find a site), and it is what makes True safe to try.
+GROUND_DROPS_KEEP_OUT_OF_PADS = False
+
+
+#: Footprints whose pads the escape pass clears first, in every round, so they have first
+#: pick of the free sites (fab-prep Task 8b, owner decision 2026-12-07: "the sensor's
+#: first"). The ADXL354's LCC: its castellated joints are the ones on this board least able
+#: to take a starved fillet, and the sensor is the reason the box exists. Named by footprint,
+#: never by designator.
+ESCAPE_FIRST_FOOTPRINTS = ("wl-shook:ADXL354_LCC14",)
+
+
+def refs_with_footprint(pcb_text: str, lib_ids) -> frozenset:
+    """The references of every footprint on the board whose library id is in `lib_ids`."""
+    out = set()
+    for m in re.finditer(r'\(footprint "([^"]+)"', pcb_text):
+        if m.group(1) in lib_ids:
+            ref = _REF_RE.search(_find_balanced(pcb_text, m.start()))
+            if ref:
+                out.add(ref.group(1))
+    return frozenset(out)
 
 
 def _via_reaches_pad(p: Pad, x: float, y: float) -> bool:
@@ -2752,9 +2861,12 @@ def _via_reaches_pad(p: Pad, x: float, y: float) -> bool:
     return gap - VIA_PAD / 2 <= 1e-9
 
 
-def vias_in_smd_pads(router: "Router", pads: list[Pad]) -> list[tuple[tuple, Pad]]:
+def vias_in_smd_pads(router: "Router", pads: list[Pad],
+                     first: frozenset = frozenset()) -> list[tuple[tuple, Pad]]:
     """Every (via, pad) where a via of `router` reaches into an SMD pad of its own net, nearest
-    pad first, in a fixed order. A foreign pad cannot occur: `forbidden_via()` prevents it."""
+    pad first, in a fixed order -- vias in the pads of the parts named in `first` ahead of
+    every other (`ESCAPE_FIRST_FOOTPRINTS`). A foreign pad cannot occur: `forbidden_via()`
+    prevents it."""
     by_net: dict[str, list[Pad]] = defaultdict(list)
     for p in pads:
         if not p.is_th and p.net:
@@ -2765,12 +2877,14 @@ def vias_in_smd_pads(router: "Router", pads: list[Pad]) -> list[tuple[tuple, Pad
         if hits:
             hits.sort(key=lambda p: math.hypot(p.x - v[0], p.y - v[1]))
             out.append((v, hits[0]))
-    out.sort(key=lambda t: (t[0][2], t[0][0], t[0][1]))
+    out.sort(key=lambda t: (t[1].ref not in first, t[0][2], t[0][0], t[0][1]))
     return out
 
 
 def escape_vias_from_smd_pads(router: "Router", pads: list[Pad],
-                              reach_mm: float = ESCAPE_REACH_MM) -> dict:
+                              reach_mm: float = ESCAPE_REACH_MM,
+                              first: frozenset = frozenset(),
+                              size: tuple[float, float] | None = None) -> dict:
     """Move every via that reaches into an SMD pad out of it, dog-bone style (fab-prep Task 8,
     kicad-happy VP-001). Runs once, after routing and repair, on copper that already closes.
 
@@ -2795,16 +2909,37 @@ def escape_vias_from_smd_pads(router: "Router", pads: list[Pad],
     * an `F.Cu` bridge from the old centre into the pad keeps the pad joined even when the old
       via only overlapped its edge.
 
+    A site is taken only if all three searches succeed. One whose `B.Cu` track cannot follow,
+    or whose bridge cannot reach the pad, is a failed site: the via does not move there (a
+    via moved without its bridge leaves the pad it served open -- fab-prep Task 8b).
+
     The old via's copper stays stamped in the grid until the pass ends, which only makes
-    later relocations more conservative, never less. A via with no legal site within
+    later relocations more conservative, never less. So, given the board's `size`, the pass
+    then rebuilds the grid from the copper as it now stands (`_rebuild()`) and tries the
+    vias it could not move again, round after round while a round still moves one: a site a
+    moved via used to cover is free on the next round. `first` names the parts whose vias
+    go first in every round (`ESCAPE_FIRST_FOOTPRINTS`). A via with no legal site within
     `reach_mm` is left where it is and reported, not hidden -- see `VIAS_LEFT_IN_SMD_PADS`
     for how many, what they are, and who decides about them.
     """
+    stats = {"moved": 0, "stuck": []}
+    while True:
+        moved, stuck = _escape_round(router, pads, reach_mm, first)
+        stats["moved"] += moved
+        stats["stuck"] = stuck
+        if not moved or not stuck or size is None:
+            return stats
+        _rebuild(router, pads, *size)
+
+
+def _escape_round(router: "Router", pads: list[Pad], reach_mm: float,
+                  first: frozenset) -> tuple[int, list[str]]:
+    """One pass of `escape_vias_from_smd_pads()` over the vias in pads now: (moved, stuck)."""
     g = router.g
     keep = smd_pad_via_keepout(g, pads)
-    stats = {"moved": 0, "stuck": []}
+    moved, stuck = 0, []
     r_cells = int(reach_mm / GRID)
-    offending = vias_in_smd_pads(router, pads)
+    offending = vias_in_smd_pads(router, pads, first)
 
     for (vx, vy, net), pad in offending:
         nid = router.net_ids[net]
@@ -2848,13 +2983,15 @@ def escape_vias_from_smd_pads(router: "Router", pads: list[Pad],
                         continue
                 bridge = router._search(net, [(F_CU, ox, oy)], set(router._cells_of(pad, nid))
                                         or {(F_CU, ox, oy)}, forb, None)
+                if bridge is None:
+                    tried.add((B_CU, sx, sy))
+                    continue
                 if (vx, vy, net) in router.vias:
                     router.vias.remove((vx, vy, net))
                 router._commit(net, path, w)
                 if back is not None:
                     router._commit(net, back, w)
-                if bridge is not None:
-                    router._commit(net, bridge, w)
+                router._commit(net, bridge, w)
                 if w != width:
                     router.narrowed.append((net, pad.ref, pad.num))
                 placed = True
@@ -2862,10 +2999,10 @@ def escape_vias_from_smd_pads(router: "Router", pads: list[Pad],
             if placed:
                 break
         if placed:
-            stats["moved"] += 1
+            moved += 1
         else:
-            stats["stuck"].append(f"{net}@{pad.ref}.{pad.num}")
-    return stats
+            stuck.append(f"{net}@{pad.ref}.{pad.num}")
+    return moved, stuck
 
 
 # The entry point stays at the very BOTTOM of this file, and that is not cosmetic. It was

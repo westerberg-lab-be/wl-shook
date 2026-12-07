@@ -1197,14 +1197,16 @@ def vias_reaching_into_smd_pads(board_text: str) -> list[str]:
 
 @pytest.mark.committed_board
 def test_no_via_reaches_into_an_smd_pad(board):
-    """Exactly `VIAS_LEFT_IN_SMD_PADS` remain, the walled-in ones the escape pass cannot move
-    (an owner item, see the constant). Equality, not `<=`: fewer means the constant is stale
-    and should come down; more means a regression put vias back into pads."""
+    """Exactly `VIAS_LEFT_IN_SMD_PADS` VIAS remain -- vias, not (via, pad) pairs: one via
+    can reach two pads -- the walled-in ones the escape pass cannot move (an owner item, see
+    the constant). Equality, not `<=`: fewer means the constant is stale and should come
+    down; more means a regression put vias back into pads."""
     bad = vias_reaching_into_smd_pads(board)
-    assert len(bad) == R.VIAS_LEFT_IN_SMD_PADS, (
-        f"{len(bad)} vias reach into SMD pads, where the pad's mask aperture leaves the barrel "
-        f"open at reflow; VIAS_LEFT_IN_SMD_PADS says {R.VIAS_LEFT_IN_SMD_PADS}:\n  "
-        + "\n  ".join(bad[:40])
+    vias = {re.match(r"via (\([^)]*\))", b).group(1) for b in bad}
+    assert len(vias) == R.VIAS_LEFT_IN_SMD_PADS, (
+        f"{len(vias)} vias reach into SMD pads ({len(bad)} via-pad pairs), where the pad's "
+        f"mask aperture leaves the barrel open at reflow; VIAS_LEFT_IN_SMD_PADS says "
+        f"{R.VIAS_LEFT_IN_SMD_PADS}:\n  " + "\n  ".join(bad[:40])
     )
 
 
@@ -1264,6 +1266,25 @@ def test_the_router_alone_puts_a_ground_via_in_its_pad():
     assert R._via_reaches_pad(pad, *router.vias[0][:2]), router.vias
 
 
+def test_a_ground_drop_told_to_keep_out_of_its_pad_lands_beside_it():
+    """fab-prep Task 8b: the escape pass runs after the signals, and on the board the sensor's
+    middle ground pin was then walled in by its own `+3V0REF` loop (pin 5 round to pin 7 on
+    F.Cu), so its via could not leave. The sensor's drops are therefore told at drop time,
+    before any signal exists, to keep out of its pads. Same empty grid as the test above, where
+    the unconstrained drop lands in the pad."""
+    pad = _pad()
+    g = R.build_grid([pad], {"AGND": 3}, 12.0, 12.0)
+    router = R.Router(g, {"AGND": 3})
+    stats = router.drop_to_pour("AGND", [pad], reach_mm=3.0,
+                                keepout=R.smd_pad_via_keepout(g, [pad]))
+    assert stats["failed"] == [] and stats["vias"] == 1, stats
+    (vx, vy, _n), = router.vias
+    assert not R._via_reaches_pad(pad, vx, vy), (vx, vy)
+    f = [s for s in router.segments if s[4] == R.F_CU]
+    assert any((s[0], s[1]) == (vx, vy) or (s[2], s[3]) == (vx, vy) for s in f), f
+    assert any(pad.contains(s[0], s[1]) or pad.contains(s[2], s[3]) for s in f), f
+
+
 def test_the_escape_pass_moves_a_ground_via_beside_its_pad():
     pad = _pad()
     router = R.Router(R.build_grid([pad], {"AGND": 3}, 12.0, 12.0), {"AGND": 3})
@@ -1306,6 +1327,65 @@ def test_the_escape_pass_reports_a_via_it_cannot_move():
     stats = R.escape_vias_from_smd_pads(router, [pad])
     assert stats["moved"] == 0 and stats["stuck"] == ["AGND@C1.2"], stats
     assert len(router.vias) == 1 and R._via_reaches_pad(pad, *router.vias[0][:2])
+
+
+def test_the_routing_report_lists_power_copper_below_the_power_width():
+    """fab-prep Task 8b (Task 8 review minor 3): a power-net segment narrower than `W_POWER`
+    is listed by net, with the pad it touches; a full-width one and a signal net are not."""
+    def seg(x1, x2, w, net):
+        return (f'\t(segment\n\t\t(start {x1} 5)\n\t\t(end {x2} 5)\n\t\t(width {w})\n'
+                f'\t\t(layer "F.Cu")\n\t\t(net "{net}")\n\t)\n')
+    board = (
+        '(kicad_pcb\n\t(footprint "Capacitor_SMD:C_0603_1608Metric"\n\t\t(layer "F.Cu")\n'
+        '\t\t(at 5 5)\n\t\t(property "Reference" "C9")\n'
+        '\t\t(pad "1" smd roundrect\n\t\t\t(at 0 0)\n\t\t\t(size 0.9 0.95)\n'
+        '\t\t\t(layers "F.Cu" "F.Mask" "F.Paste")\n\t\t\t(net 1 "+3V0REF")\n\t\t)\n\t)\n'
+        + seg(5, 7, R.W_SIGNAL, "+3V0REF") + seg(7, 9, R.W_POWER, "+3V0REF")
+        + seg(1, 3, R.W_SIGNAL, "ACC_X") + ")\n")
+    text = "\n".join(R._narrowed_power_lines(board))
+    assert "| `+3V0REF` | 0.2 mm | 1 | 2.00 mm | `C9.1` |" in text, text
+    assert "ACC_X" not in text
+    assert "Every segment" in "\n".join(R._narrowed_power_lines(seg(1, 2, R.W_POWER, "+5V5")))
+
+
+def test_the_escape_pass_leaves_a_via_it_cannot_bridge_back_to_its_pad():
+    """Control for the bridge (fab-prep Task 8b; Task 8 review minor 1). A via whose ring only
+    overlaps a pad's edge keeps the pad joined through its own centre; once it moves, only
+    the `F.Cu` bridge from the old centre into the pad does. With no bridge the move would
+    leave the pad open, so the site is a failed site and the via stays, reported -- the same
+    rule as a `B.Cu` track that cannot follow. The bridge search is refused here by
+    intercepting the one search whose goal is the pad itself."""
+    pad = _pad(net="SIG")
+    router = R.Router(R.build_grid([pad], {"SIG": 4}, 12.0, 12.0), {"SIG": 4})
+    via = (6.0 + 0.4 + 0.2, 6.0, "SIG")          # ring over the pad's right edge
+    router.vias.append(via)
+    R._rebuild(router, [pad], 12.0, 12.0)
+    pad_cells = set(router._cells_of(pad, 4))
+    real_search = router._search
+
+    def no_bridge(net, starts, goals, forb, via_block):
+        if set(goals) == pad_cells:
+            return None
+        return real_search(net, starts, goals, forb, via_block)
+
+    router._search = no_bridge
+    stats = R.escape_vias_from_smd_pads(router, [pad])
+    assert stats["moved"] == 0 and stats["stuck"] == ["SIG@C1.2"], stats
+    assert router.vias == [via], router.vias
+    assert router.segments == [], "a failed site still laid copper"
+
+
+def test_the_escape_pass_takes_the_vias_it_is_told_to_first():
+    """`first`: the refs whose pads get first pick of the free sites (the sensor's, fab-prep
+    Task 8b), whatever their net or position."""
+    a = R.Pad("C1", "2", "AGND", 3.0, 3.0, 0.8, 0.95, "F.Cu", False, shape="roundrect")
+    b = R.Pad("U9", "6", "AGND", 9.0, 9.0, 0.8, 0.95, "F.Cu", False, shape="roundrect")
+    router = R.Router(R.build_grid([a, b], {"AGND": 3}, 12.0, 12.0), {"AGND": 3})
+    router.vias += [(3.0, 3.0, "AGND"), (9.0, 9.0, "AGND")]
+    order = [pad.ref for _v, pad in R.vias_in_smd_pads(router, [a, b])]
+    assert order == ["C1", "U9"]
+    order = [pad.ref for _v, pad in R.vias_in_smd_pads(router, [a, b], first=frozenset({"U9"}))]
+    assert order == ["U9", "C1"]
 
 
 def test_the_smd_pad_via_keepout_covers_the_pad_and_stops_where_it_should():

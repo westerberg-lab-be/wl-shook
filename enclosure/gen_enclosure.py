@@ -665,6 +665,13 @@ PILLAR_NECK_H_MM = U5_BODY_MAX_HEIGHT_MM + PILLAR_CLEARANCE_MM
 #: everything by 6.0 mm. The test above was renamed and re-pointed to every placed
 #: courtyard (test_fat_stage_clears_every_real_neighbour), because by designator it had
 #: gone on passing while checking two parts nowhere near the pillar.
+#:
+#: fab-prep Task 8b (2026-12-07): the sensor's three 0.1 uF capacitors now sit beside its
+#: right-hand pins (hardware/shook/floorplan.md, "The sensor's capacitors"). The nearest
+#: courtyard to this axis is the VSUPPLY capacitor's, at 4.65 mm (derived from the committed
+#: board), so the fat stage clears it by 0.65 mm in XY, and it is an 0.8 mm part under a
+#: step 2.5 mm up in any case. The test is now a height model, the one
+#: hardware/gen/gen_shook_pcb.py's sensor_band_conflicts() applies. This diameter is unchanged.
 PILLAR_FAT_D_MM = 8.0
 
 #: Nominal axial interference the pillar is printed long by, millimetres -- PROVISIONAL,
@@ -1066,7 +1073,9 @@ def sensor_clamp_centre() -> tuple[float, float]:
     NP-F POWER (plan Task 7): the C15/C16 figures above describe the Phase 3 board. On the
     regenerated board nothing but U5 and H1 lies within 10 mm of this axis (PILLAR_FAT_D_MM's
     comment), so the south offset is no longer forced by a neighbour -- it is kept because
-    moving it would move the whole verified pillar chain for no gain.
+    moving it would move the whole verified pillar chain for no gain. fab-prep Task 8b
+    (2026-12-07) put the sensor's capacitors on its +X side, 4.65 mm from this axis at the
+    nearest (PILLAR_FAT_D_MM's comment): south still leaves them clear of both stages.
     """
     x, y = ACC_XY_MM
     return (x, y - PILLAR_CENTRE_R_MM)

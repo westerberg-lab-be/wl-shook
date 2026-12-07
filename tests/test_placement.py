@@ -717,3 +717,183 @@ def test_the_hidden_references_are_exactly_the_known_thirteen():
         f"{len(hidden)} hidden references, expected {len(HIDDEN_REFERENCES)}:\n"
         f"  newly hidden: {sorted(set(hidden) - set(HIDDEN_REFERENCES))}\n"
         f"  now shown:    {sorted(set(HIDDEN_REFERENCES) - set(hidden))}")
+
+
+# ---------------------------------------------------------------------------
+# The sensor's own capacitors beside it, and what may stand under the lid's clamp pillar
+# (fab-prep Task 8b, 2026-12-07; owner decision "Move them close")
+# ---------------------------------------------------------------------------
+from hardware.gen.gen_shook_pcb import (  # noqa: E402
+    SENSOR_DECOUPLING_MAX_MM,
+    SENSOR_PIN_DECOUPLING_MAX_MM,
+    SENSOR_VDDIO_MAX_MM,
+    enclosure_sensor_geometry,
+    part_heights_mm,
+    sensor_band_conflicts,
+)
+
+
+def _sensor_pins_by_name() -> tuple[str, dict[str, str]]:
+    """(the sensor's reference, {datasheet pin name: pad number}). The sensor is the part on
+    the board with the ADXL354's own footprint; its pin names are the schematic's, read from
+    the exported netlist's `(pinfunction ...)`, never typed here as numbers."""
+    from hardware.gen.check_shook_netlist import _NODE_RE
+    from tests.test_netlist import NETLIST, _ensure_netlist
+    _ensure_netlist()
+    (sensor,) = [r for r, lib, *_rest in _placed_footprints(BOARD.read_text())
+                 if lib == _SENSOR_FP]
+    names = {fn.rsplit("_", 1)[0]: pin for ref, pin, fn, _t in _NODE_RE.findall(NETLIST.read_text())
+             if ref == sensor}
+    assert len(names) == 14, f"read {len(names)} named pins for {sensor}, the ADXL354 has 14"
+    return sensor, names
+
+
+def _nearest_capacitor_pad(pin_name: str) -> tuple[str, float]:
+    """(capacitor pad, distance in mm) -- the nearest pad of any capacitor on the same net as
+    the sensor's `pin_name`, pad centre to pad centre (derived from the committed board)."""
+    sensor, names = _sensor_pins_by_name()
+    pads = _pads()
+    (pin,) = [p for p in pads if p.ref == sensor and p.num == names[pin_name]]
+    caps = {r for r, lib, *_rest in _placed_footprints(BOARD.read_text())
+            if lib.startswith("Capacitor_")}
+    on_net = [p for p in pads if p.ref in caps and p.net == pin.net]
+    assert on_net, f"no capacitor on {pin.net}, the net of the sensor's {pin_name}"
+    d, where = min((math.dist((p.x, p.y), (pin.x, pin.y)), f"{p.ref}.{p.num}") for p in on_net)
+    return where, d
+
+
+@pytest.mark.committed_board
+@pytest.mark.parametrize("pin_name", ["VSUPPLY", "V1P8ANA", "V1P8DIG", "VDDIO"])
+def test_each_sensor_supply_pin_has_its_capacitor_beside_it(pin_name):
+    """kicad-happy DC-001 (fab-prep Task 8): the ADXL354's supplies were 19-21 mm from their
+    capacitor and its two internal-LDO outputs 26-33 mm of track from theirs, because the
+    sensor band held the sensor alone. The data sheet (Rev. B, pin table, pins 8 and 10):
+    "This pin requires a decoupling capacitor." It states no distance; the limit is the lab's
+    (`SENSOR_DECOUPLING_MAX_MM`, with its reason). Resolved by pin NAME and net, never by
+    designator. VDDIO has a documented allowance (`SENSOR_VDDIO_MAX_MM`, controller ruling
+    2026-12-07); the other three are held to `SENSOR_DECOUPLING_MAX_MM`."""
+    limit = SENSOR_PIN_DECOUPLING_MAX_MM[pin_name]
+    assert limit == (SENSOR_VDDIO_MAX_MM if pin_name == "VDDIO" else SENSOR_DECOUPLING_MAX_MM)
+    where, d = _nearest_capacitor_pad(pin_name)
+    assert d <= limit, (
+        f"the sensor's {pin_name} is {d:.2f} mm from the nearest capacitor on its net "
+        f"({where}); the limit is {limit} mm")
+
+
+@pytest.mark.committed_board
+def test_no_via_reaches_into_the_sensors_pads():
+    """The sensor's LCC joints are the ones least able to take a starved fillet, so none of
+    its 14 pads may have a via reaching into it (kicad-happy VP-001; the measure is
+    `tests/test_routing.py::vias_reaching_into_smd_pads`, with its own controls)."""
+    from tests.test_routing import vias_reaching_into_smd_pads
+    text = BOARD.read_text()
+    (sensor,) = [r for r, lib, *_rest in _placed_footprints(text) if lib == _SENSOR_FP]
+    hits = [h for h in vias_reaching_into_smd_pads(text)
+            if re.search(r": ([^.\s]+)\.", h).group(1) == sensor]
+    assert not hits, "vias in the sensor's pads:\n  " + "\n  ".join(hits)
+
+
+def test_the_sensor_band_model_reads_the_enclosures_own_geometry():
+    """gen_shook_pcb.py reads the pillar and boss out of enclosure/gen_enclosure.py's source
+    (the board generator must not need the CAD stack); this checks what it read against the
+    enclosure module itself, imported."""
+    ge = pytest.importorskip("enclosure.gen_enclosure")
+    band = enclosure_sensor_geometry()
+    assert band.pillar_xy == ge.sensor_clamp_centre()
+    assert band.neck_r == ge.PILLAR_NECK_D_MM / 2
+    assert band.fat_r == ge.PILLAR_FAT_D_MM / 2
+    assert band.step_h == ge.PILLAR_NECK_H_MM
+    assert band.clearance == ge.PILLAR_CLEARANCE_MM
+    assert band.boss_xy == ge.boss_centres()[0]
+    assert band.boss_r == ge.BOSS_D_MM / 2
+
+
+def _band_part(name, lib_mod, x, y, rot=0.0):
+    """A synthetic placed part for the model's controls: (name, courtyard box, height, THT)."""
+    from hardware.gen.gen_shook_pcb import has_through_hole_leads
+    return (name, _placed_courtyard(lib_mod, x, y, rot), part_heights_mm()[lib_mod][0],
+            has_through_hole_leads(*lib_mod.split(":", 1)))
+
+
+def test_the_sensor_band_model_flags_what_it_is_for():
+    """Positive and negative controls, board-free. The pillar's neck reaches the board, so
+    nothing may stand under it; its fat stage steps out `step_h` above the board, so only a
+    part that short (with the pillar's own clearance) may stand under that; the boss is under
+    the board, so it meets only leads that come through it."""
+    band = enclosure_sensor_geometry()
+    px, py = band.pillar_xy
+    bx, by = band.boss_xy
+    c0603, film, header = (_C, "Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm_FKS2_FKP2_MKS2_MKP2",
+                           "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical")
+
+    def flags(*part):
+        return " | ".join(sensor_band_conflicts([_band_part(*part)], band))
+
+    # an 0603 centred on the neck
+    assert "neck" in flags("on the neck", c0603, px, py)
+    # the same 0603 under the fat stage but clear of the neck: 0.8 mm under a 2.5 mm step
+    assert flags("short, under the fat", c0603, px + band.neck_r + band.clearance + 1.6, py) == ""
+    # a 9 mm film cap under the fat stage on the side away from the boss (its courtyard's
+    # bottom edge 3 mm short of the pillar's axis, so clear of the neck and of the boss)
+    assert "fat stage" in flags("tall, under the fat", film, px - 2.0, py - 3.0 - 2.5)
+    assert "boss" not in flags("tall, under the fat", film, px - 2.0, py - 3.0 - 2.5)
+    # an 0603 over the boss but clear of the pillar: the boss is under the board
+    assert flags("SMD over the boss", c0603, bx + band.boss_r - 1.0, by + 1.0) == ""
+    # a through-hole header there: its leads come through onto the boss
+    assert "boss" in flags("THT over the boss", header, bx + band.boss_r - 1.0, by + 1.0)
+    # and well clear of both, nothing
+    assert flags("far", film, bx + 20.0, by + 20.0) == ""
+
+
+@pytest.mark.committed_board
+def test_every_part_clears_the_clamp_pillar_and_the_sensor_boss():
+    """The rule that replaces "the sensor band is for the sensor alone" (floorplan.md, "What
+    did not change", until fab-prep Task 8b): any part may stand near the sensor if it clears
+    the lid's clamp pillar (by the pillar's own neck, step height and clearance) and puts no
+    lead through the board onto the captive-bolt boss. Heights are PART_HEIGHTS_MM's; the
+    pillar and boss are the enclosure generator's. The sensor and the bolt hole under it are
+    what the two are built round, and are left out."""
+    band = enclosure_sensor_geometry()
+    heights = part_heights_mm()
+    th = {p.ref for p in _pads() if p.is_th and not p.npth}
+    parts = []
+    for ref, libmod, x, y, rot, _v in _placed_footprints(BOARD.read_text()):
+        if libmod == _SENSOR_FP or (libmod == _BOLT_HOLE_FP and (x, y) == band.boss_xy):
+            continue
+        parts.append((ref, _placed_courtyard(libmod, x, y, rot), heights[libmod][0], ref in th))
+    near = [p for p in parts if p[1] is not None
+            and math.dist(((p[1][0] + p[1][2]) / 2, (p[1][1] + p[1][3]) / 2), band.boss_xy)
+            < band.boss_r + 3.0]
+    assert len(near) >= 3, f"only {len(near)} parts near the sensor -- the check sees nothing"
+    bad = sensor_band_conflicts(parts, band)
+    assert not bad, "parts the clamp pillar or the sensor boss would meet:\n  " + "\n  ".join(bad)
+
+
+def test_the_sensor_capacitors_grid_is_the_routers():
+    """`SENSOR_CAP_GRID_MM` is stated in the generator, which does not import the router; this
+    is what keeps it the router's `GRID` (fab-prep Task 8b)."""
+    import gen_shook_pcb as G  # noqa: PLC0415
+    import shook_router as R  # noqa: PLC0415
+    assert G.SENSOR_CAP_GRID_MM == R.GRID
+
+
+@pytest.mark.committed_board
+def test_each_paired_bias_divider_sits_as_one_pair():
+    """fab-prep Task 8b (`PAIRED_BIAS_DIVIDER_NETS`): a named LTC1966 bias divider's two
+    resistors stand side by side, one row_cluster pitch apart -- not split across the Detector
+    shelf's rows, as `BIAS_Z`'s was (34 mm, a ~70 mm route). Found by net, never designator."""
+    from hardware.gen.gen_shook_pcb import CLUSTER_GAP, PAIRED_BIAS_DIVIDER_NETS
+    text = BOARD.read_text()
+    placed = {r: (lib, x, y, rot) for r, lib, x, y, rot, _v in _placed_footprints(text)}
+    pads = read_pads(text)
+    assert PAIRED_BIAS_DIVIDER_NETS, "nothing to check"
+    for net in PAIRED_BIAS_DIVIDER_NETS:
+        res = sorted({p.ref for p in pads if p.net == net
+                      and placed[p.ref][0].startswith("Resistor_")})
+        assert len(res) == 2, f"expected a two-resistor divider on {net}, found {res}"
+        (la, xa, ya, _ra), (lb, xb, yb, _rb) = placed[res[0]], placed[res[1]]
+        box = _placed_courtyard(la, 0.0, 0.0, 0.0)
+        pitch = (box[2] - box[0]) + CLUSTER_GAP
+        assert ya == yb and abs(abs(xa - xb) - pitch) < 0.01, (
+            f"{net} divider {res}: at ({xa}, {ya}) and ({xb}, {yb}), not one pair "
+            f"{pitch:.2f} mm apart")

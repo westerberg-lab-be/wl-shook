@@ -667,7 +667,15 @@ def test_fat_stage_clears_every_real_neighbour():
     NECK, bounded axially by test_fat_neck_step_clears_u5s_real_package_height) and the
     mounting hole the boss itself fills -- read back from the committed board with
     footprint_courtyard()/place_point() and the circular-courtyard correction.
+
+    fab-prep Task 8b (2026-12-07) made it a HEIGHT model, the one gen_shook_pcb.py's
+    sensor_band_conflicts() applies, so the two cannot disagree: a courtyard may lie under
+    the fat stage if its part, by PART_HEIGHTS_MM, stands no taller than the step
+    (PILLAR_NECK_H_MM) less PILLAR_CLEARANCE_MM; and no courtyard may come within the neck's
+    radius plus PILLAR_CLEARANCE_MM, whatever its height, because the neck reaches the board.
+    The sensor's three capacitors, placed beside its pins at Task 8b, are outside both.
     """
+    from enclosure.gen_enclosure import PART_HEIGHTS_MM
     from hardware.gen.kicad_pcb import (
         _child_at,
         _find_balanced,
@@ -680,6 +688,8 @@ def test_fat_stage_clears_every_real_neighbour():
     pcb_text = (REPO_ROOT / "hardware/shook/shook.kicad_pcb").read_text()
     cx, cy = sensor_clamp_centre()
     fat_r = PILLAR_FAT_D_MM / 2
+    neck_r = PILLAR_NECK_D_MM / 2
+    max_under_fat = PILLAR_NECK_H_MM - PILLAR_CLEARANCE_MM
     checked = 0
     for m in re.finditer(r'\(footprint "([^"]+)"', pcb_text):
         block = _find_balanced(pcb_text, m.start())
@@ -693,10 +703,15 @@ def test_fat_stage_clears_every_real_neighbour():
         pts = [place_point(fx, fy, rot, a, b) for a in (x0, x1) for b in (y0, y1)]
         dx = max(min(p[0] for p in pts) - cx, 0.0, cx - max(p[0] for p in pts))
         dy = max(min(p[1] for p in pts) - cy, 0.0, cy - max(p[1] for p in pts))
-        assert math.hypot(dx, dy) > fat_r, (
-            f"the fat stage (radius {fat_r} mm) reaches into {ref}'s courtyard "
-            f"({math.hypot(dx, dy):.3f} mm clear)"
-        )
+        gap = math.hypot(dx, dy)
+        assert gap >= neck_r + PILLAR_CLEARANCE_MM, (
+            f"the pillar's neck (radius {neck_r} mm, reaching the board) is {gap:.3f} mm from "
+            f"{ref}'s courtyard")
+        height = PART_HEIGHTS_MM[m.group(1)][0]
+        assert gap >= fat_r + PILLAR_CLEARANCE_MM or height <= max_under_fat + 1e-9, (
+            f"the fat stage (radius {fat_r} mm, stepping out {PILLAR_NECK_H_MM} mm above the "
+            f"board) stands over {ref}'s courtyard ({gap:.3f} mm from the axis), and {ref} is "
+            f"{height} mm tall -- more than {max_under_fat} mm")
         checked += 1
     assert checked > 100, f"only {checked} footprints checked -- the parser found too few"
 

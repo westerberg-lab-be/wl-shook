@@ -1625,7 +1625,7 @@ the margin fell slightly. The effect is about 0.4%. The worst case stays 1.59×,
 The fat stage's neighbour test used to check `C15`/`C16` by designator. NP-F's regeneration
 renumbered them into 0603s on the far side of the board, so the test went on passing while
 checking nothing. It is re-pointed to every placed courtyard except `U5` and `H1`. The nearest
-is now `R50` at 10.00 mm from the axis, so the fat stage clears by 6.0 mm.
+is now `R50` at 10.00 mm from the axis, so the fat stage clears by 6.0 mm. *(fab-prep Task 8b, 2026-12-07: no longer. The sensor's three 0.1 µF capacitors now sit beside its pins, and the nearest, on VSUPPLY, is 4.65 mm from the axis (derived): 0.65 mm clear of the fat stage in XY, and 0.8 mm tall under a step 2.5 mm up. The test became the height model in `hardware/gen/gen_shook_pcb.py`'s `sensor_band_conflicts()`; see `hardware/shook/floorplan.md`, "The sensor's capacitors". The lid does not change.)*
 
 ### The lid openings, on the regenerated board
 
