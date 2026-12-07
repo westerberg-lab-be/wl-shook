@@ -202,8 +202,9 @@ ON, **between trials, while at least the lowest gauge bar still lights** (press 
 lowest bar is the swap cue: the on-board holdover is sized to carry the device for 15 s from
 that threshold with no pack seated, so the signal chain keeps its state and there is no
 power-on settling transient after the swap. (15 s is at the threshold's nominal 6.98 V. At its
-worst-case low and an end-of-life bank it holds only if the real load is below the 10 mA design
-floor, as the datasheet maxima say it is; a quick swap is the margin.) **Port-less packs only,
+worst-case low, 6.59 V over 0–70 °C, an end-of-life bank holds 15 s only if the real load is
+below the 10 mA design floor, as the datasheet maxima say it is: derived, about 11.3 s at
+10 mA and 19.3 s at the datasheet-maximum load. A quick swap is the margin.) **Port-less packs only,
 and no cable in a seated pack's port** (added 2026-12-06; "Grounding with an NP-F pack," above;
 owner's ruling, 2026-12-06). Every swap appears in the NI record at 0.125 V (see
 "What the pedestal is for," above) with no action from anyone. Waiting until no bar lights

@@ -46,7 +46,7 @@ pack seated at 16 s (a 15 s absence).
 
 | Spec item / test | Criterion | Simulated |
 |---|---|---|
-| §8.4(a) rails through a 15 s swap | `+5V5` ptp < 10 mV and inside 5.340–5.609 V; `+3V0REF` ptp < 1 mV | `+5V5` 5.5294–5.5321 V, ptp **2.7 mV**; `+3V0REF` ptp **0.43 mV** (Task 8c); `VBAT` 6.910 V at removal, **5.866 V** lowest (V_min_LDO 5.726 V) |
+| §8.4(a) rails through a 15 s swap | `+5V5` ptp < 10 mV and inside 5.340–5.609 V; `+3V0REF` ptp < 1 mV | `+5V5` 5.5294–5.5321 V, ptp **2.7 mV**; `+3V0REF` ptp **0.43 mV** (Task 8c); `VBAT` 6.910 V at removal, **5.858 V** lowest (V_min_LDO 5.8095 V; Task 9b: 5.866 V / 5.726 V before the 69.8 k / 10.0 k divider and the LP2951's typical dropout) |
 | §8.4(b) marker appears | at 0.125 ± 0.025 V within 100 ms of removal | **33 ms** (pack-present output rises at 33 ms; `npf_budget` worst case for that detection is 59.9 ms) |
 | §8.4(b) marker level | mean 0.125 ± 0.025 V over the absence | **124.0 mV**, flat (124.006 mV min and max) |
 | §8.4(b) hold after re-seating | release 1.5–3.0 s after the pack returns | **2.04 s** (`npf_budget.t_hold_s('nom')` 2.040 s); one marker, one `SWAP` rising edge |
@@ -55,10 +55,10 @@ pack seated at 16 s (a 15 s absence).
 | In-band gain with the 0.1 µF coupling capacitors (ruling C3) | output above rest within 1 % of the 1 µF design, 0.25 g sine on all axes | 2 Hz: 636.7 vs 639.8 mV, **−0.49 %**; 10 Hz: 1146.2 vs 1146.5 mV, **−0.02 %** |
 | §8.4(d) override path in normal operation | `SHOOK_OUT` with the switch vs a wire, < 1 mV, OUT_FILT swept 0.25–5.0 V at 2 Hz | **0.62 µV** largest difference |
 | Contact bounce on seating | one marker; release 1.5–3.0 s after the last of 5 edges in 20 ms | one `SWAP` edge; release **2.02 s** after the last edge |
-| First insertion into an empty bank | pack current ≤ `npf_budget.inrush_peak_a()` 1.881 A | **1.709 A** from 2 µs after contact (body diode, LTC4412HV unpowered); normal power-on, `+5V5` in regulation 1.58 s after contact, no marker (`SWAP` stays 0 V) |
+| First insertion into an empty bank | pack current ≤ `npf_budget.inrush_peak_a()` 1.881 A | **1.709 A** from 2 µs after contact (body diode, LTC4412HV unpowered); normal power-on, `+5V5` in regulation 1.62 s after contact (1.58 s before Task 9b's 200 mV dropout), no marker (`SWAP` stays 0 V) |
 | — the same insertion, first microsecond — not a test | — | **420 A** peak for ~0.7 µs: the 1 µF entry capacitor charging through 20 mΩ (Finding 2) |
-| Overlong swap (60 s), nominal and end-of-life bank (ruling C1) | `SHOOK_OUT` < 50 mV from 2 s after `+5V5` leaves regulation until re-seating | override trips **31.7 s / 19.2 s** after removal, **3.3 s / 2.1 s before** `+5V5` leaves 5.340 V (34.9 s / 21.3 s); `SHOOK_OUT` then **13.5 mV** at most to 60 s. Without the TLV7041: 124 mV (the test's guard) |
-| Switch OFF with a pack seated | `SHOOK_OUT` < 50 mV within 1 s | **1.5 ms** (1.52 ms; this row said 1.4 ms until 2026-12-07, which no run reproduced); no marker on the way down |
+| Overlong swap (60 s), nominal and end-of-life bank (ruling C1) | `SHOOK_OUT` < 50 mV from 2 s after `+5V5` leaves regulation until re-seating | override trips **31.4 s / 19.1 s** after removal (`VBAT` 5.592 V), **1.2 s / 0.8 s before** `+5V5` leaves 5.340 V (32.7 s / 19.8 s); `SHOOK_OUT` then **13.5 mV** at most to 60 s. (Task 9b, 200 mV dropout; it was 31.7 / 19.2 s, 3.3 / 2.1 s before, with 117 mV.) Without the TLV7041: 124 mV (the test's guard) |
+| Switch OFF with a pack seated | `SHOOK_OUT` < 50 mV within 1 s | **1.5 ms** (1.47 ms since Task 9b's dropout; 1.52 ms before it; this row said 1.4 ms until 2026-12-07, which no run reproduced); no marker on the way down |
 | Plate contacts after removal, **`SW1` ON** (the swap scenario) | `PACK_RAW` < 0.5 V within 1 s | below 0.5 V at **399 ms**; settles at **0.391 V**, held up by the 4 µA back-feed bound (`npf_budget.PACK_F_BACKFEED_A`) through the 100 k bleed |
 | Plate contacts after removal, **`SW1` OFF**, bank charged *(row added 2026-12-06, final review)* | — | **Not simulated; open.** With the BSS138 off, the LTC4412HV is powered from `SENSE` (the bank) and its GND current returns only through the 100 k bleed into `PACK_F` and the 4.01 MΩ sense divider to `AGND`, so `PACK_RAW` may sit at a µA-limited voltage, ~0.4 V to several volts (derived). This model enables the controller only above 2.5 V across it, so it cannot settle the value. Bench item, original spec §8.2a |
 | LTC4412HV GATE − GND at switch-off (abs. max −0.3 V; ruling C4) | ≥ −0.3 V, with and without the assumed GND–GATE junction | **−0.038 V** (junction) / **−0.043 V** (no junction), the BAT54 clamp's steady state. Without the snubber: −0.40 V for 0.45 ms (junction) / −2.31 V for 6.7 ms (no junction) |
@@ -97,9 +97,12 @@ part (Finding 1).
    through 909 k / 1.05 M (0.1 %) with `+3V0REF`. Below the trip it sinks `MARK_V` (the marker
    level) to `AGND`. That is 13.5 mV here: the 23.2 k / 1.00 k divider against the 117 Ω the
    model gives the output, which is the worst sink the datasheet allows (VOL 350 mV max at 3 mA).
-   `npf_budget` places the worst-case trip (5.518–5.655 V) above the `VBAT` at which `+5V5`
-   leaves regulation (5.457 V) and below `V_min_LDO` (5.726 V), so the override never fires in a
-   15 s swap. The LP2951's `ERROR` output was rejected because its threshold is too late: 6 % typ
+   `npf_budget` places the worst-case trip (5.517–5.654 V) below `V_min_LDO` (5.8095 V), so
+   the override never fires in a 15 s swap. With the LP2951's typical 200 mV dropout (fab-prep
+   Task 9b; it was a 117 mV figure) the earliest unit's `+5V5` can leave 5.340 V at `VBAT`
+   5.5405 V, above the lowest trip: the override can then act up to **1.27 s after** the rail
+   leaves regulation (`npf_budget.rail_fail_late_s()`, a new +30 % bank, 0.1–100 mA), inside
+   ruling C1's 2 s. Before Task 9b it was placed above that floor (5.457 V) and acted first. The LP2951's `ERROR` output was rejected because its threshold is too late: 6 % typ
    / 7.7 % max below nominal (SLVS582L §5.5, note 4) is `+5V5` ≈ 5.20 V / 4.91 V, a further
    0.14 V or more of droop past 5.340 V. That takes 2.2 s (end-of-life bank) and 3.5 s (nominal)
    at 10 mA, outside the 2 s requirement. **Open beyond the ruling:** once `+5V5` is below
@@ -189,6 +192,30 @@ as ~200 mV (25 °C), above the 117 mV `npf_budget.lp2951_dropout_v()` uses as it
 (a linear interpolation between the 100 µA and 100 mA maxima). The nominal 15 s swap still
 holds with 200 mV (simulated: `+5V5` ≥ 5.529 V throughout); `V_min_LDO` and the rail-failure
 trip window move.
+
+**The ruling, and Task 9b (owner, 2026-12-07: "10× lower divider"; derived, then simulated).**
+`R57` / `R58` are now **69.8 k / 10.0 k** (same 7.98 ratio, E96, 1 %; Thevenin 8.75 kΩ, was 87.5 kΩ), and
+`npf_budget` now counts every comparator input on `VBAT_SENSE` (the count is taken from the
+netlist) and carries the LP2951's Figure 6-12 *typical* dropout, 200 mV at 10 mA (`V_min_LDO`
+5.8095 V). With the stiffer divider the worst case moves: the tap's Thevenin (70.8 kΩ) is now
+the larger, so GAUGE1's own `IN+` at zero current (the data sheet gives no minimum) with `IN−` at
+IIO is the low corner, and the other two `IN−` sit at IIB max. Worst-case cue: **6.671 V** at
+25 °C, **6.589 V** over 0–70 °C (`gauge1_cue_min_v(3, span)`; without input currents 6.709 /
+6.654 V). The coordinator's estimate of about 6.7 V is the 25 °C corner, or the 0–70 °C one
+with `IN+` at IIB − IIO; it is not the worst case. From 6.589 V an end-of-life bank carries
+10 mA for **11.26 s** and the 5.94 mA data-sheet load for **19.65 s** (19.33 s at the new
+6.03 mA sum, which carries the divider's own +95 µA): **the cue is above the 6.516 V accepted
+on 2026-12-06, the 10 mA holdover 0.14 s short of the 11.4 s accepted then**, all of it from the
+dropout correction (12.57 s with the old 117 mV). The worst-case dropout is not covered: the
+100 mA maxima bound it up to 250 mV higher at 25 °C, which would leave 7.3 s.
+
+| Swap from the worst-case cue, behavioural bench, ngspice (simulated) | Result |
+|---|---|
+| 15 s absence from **6.589 V**, end-of-life bank, 10 mA | marker held **13.1 s**, then the override reads dead (`VBAT` 5.592 V, `SHOOK_OUT` 13.5 mV); `+5V5` 5.267 V lowest, below 5.340 V from 13.9 s; `VBAT` 5.467 V lowest |
+| 15 s absence from the nominal **6.980 V**, same bank | `+5V5` 5.5294–5.5321 V (2.73 mV ptp), `+3V0REF` 432 µV ptp, `VBAT` 5.858 V lowest, marker held throughout |
+
+The bench's `+5V5` is the nominal unit's 5.533 V, not the budget's worst-case 5.609 V, which is
+why it holds longer than the 11.26 s derived.
 
 **How it runs.** `hardware/spice/real/benches.py` takes the bench `run.py` generates for the same
 scenario and swaps named parts for the makers' models: ADI's LTC4412 and LTC1966 (LTspice only;
