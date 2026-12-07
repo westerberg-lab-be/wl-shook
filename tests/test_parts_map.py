@@ -647,6 +647,15 @@ def test_the_comparators_refuse_known_bad_parts():
                "Voltage - Rated": ("100V", "dk"), "Temperature Coefficient": ("X7R", "dk")}
     assert bom[film]["Value"] == "2.2uF", bom[film]
     assert _rating_failures(film, bom[film], ceramic, "control"), "a ceramic part passed a film line"
+    # The positive counterpart: a metallized PET film part at 5 % and 63 V passes the same line,
+    # and polypropylene does not pass a line that names PET.
+    pet = {"Capacitance": ("2.2 µF", "dk"), "Tolerance": ("±5%", "dk"),
+           "Voltage Rating - DC": ("63V", "dk"),
+           "Dielectric Material": ("Polyester, Polyethylene Terephthalate (PET), Metallized - Stacked", "dk")}
+    assert "PET" in bom[film]["Dielectric"], bom[film]
+    assert not _rating_failures(film, bom[film], pet, "control"), "a PET film part failed a PET film line"
+    pp = {**pet, "Dielectric Material": ("Polypropylene (PP), Metallized", "dk")}
+    assert _rating_failures(film, bom[film], pp, "control"), "a polypropylene part passed a PET line"
 
     # X5R ranks worse than the lab's floor and fails the rule where the BOM states nothing;
     # X7R and C0G pass it; X7R fails a C0G line.
