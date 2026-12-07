@@ -26,6 +26,9 @@ Scenario keywords: run.py's, plus
   motion_axes  "xyz" (default) or e.g. "x": the axes that move (swap_step)
   vsat         the behavioural LP2951's VSAT in place of run.py's (a dropout sensitivity run)
   relaxed      True: ngspice at RELAXED tolerances (always, with real=("tlv",))
+  options      extra simulator options, one string placed before .tran (e.g. LTspice
+               "gminsteps=0" or ".options maxstep=1u"); a line not starting with "." gets
+               ".options " put in front
 """
 from __future__ import annotations
 
@@ -48,7 +51,7 @@ from hardware.spice.real.models import locate, namespaced  # noqa: E402
 
 OUT = Path(__file__).resolve().parent / "out"
 NGSPICE = shutil.which("ngspice")
-_EXTRA = ("pack_pwl", "motion_from", "motion_axes", "vsat", "relaxed")
+_EXTRA = ("pack_pwl", "motion_from", "motion_axes", "vsat", "relaxed", "options")
 #: TI's comparator models switch by IF() expressions and stop ngspice ("timestep too small")
 #: at run.py's tolerances the moment a comparator flips; these complete. Every comparison
 #: against a TI-model run is made against the behavioural bench at the same tolerances.
@@ -106,6 +109,9 @@ def _scenario_extras(text: str, extra: dict) -> str:
             text = pat.sub(rf"Vacc_{ax} accel_{ax} 0 SIN(0 \1 \2 {extra['motion_from']})", text)
     if extra.get("relaxed"):
         text = text.replace("\n.tran ", "\n" + RELAXED + "\n.tran ", 1)
+    if extra.get("options"):
+        opt = extra["options"] if extra["options"].startswith(".") else ".options " + extra["options"]
+        text = text.replace("\n.tran ", "\n" + opt + "\n.tran ", 1)
     if extra.get("vsat") is not None:
         text, n = re.subn(r"VSAT=\S+", f"VSAT={extra['vsat']:.6g}", text)
         assert n == 1, "no LP2951 VSAT in this bench"
@@ -257,3 +263,62 @@ def _run_ngspice(stem: Path, text: str, save: list[str], bench: str) -> dict[str
         out["I(pack)"] = -out["I(pack)"]
     dat.unlink()
     return out
+
+
+# ---------------------------------------------------------------------------------------------
+# One LTC1966 channel on its own (fab-prep Task 9 (b)). ADI's model holds LTspice to steps of
+# a fraction of a microsecond (its internal 160 pF || 1 kohm node), so the three-channel
+# swap_step bench is out of reach (424 MB in its first minute); one channel for a few seconds
+# is not. Every value comes from the netlist, found by the nets of the X-axis channel.
+# ---------------------------------------------------------------------------------------------
+def ltc1966_channel(real: bool, f_hz: float, amp_v: float, step_at: float | None = None,
+                    cc_f: float | None = None, t_stop: float = 4.0, options: str | None = None,
+                    axis: str = "X", maxstep: float | None = None) -> dict[str, np.ndarray]:
+    """The `axis` channel from HP_<axis> to RMS_<axis>, in LTspice: a sine of `amp_v` at
+    `f_hz` on HP_<axis> around the front end's 1.5 V (switched on at `step_at`, else from
+    t = 0), into the netlist's coupling capacitor (or `cc_f`), the IN2 bias divider and its
+    capacitor, and C_AVE. `real` selects ADI's LTC1966.lib, else the behavioural LTC1966 of
+    models.lib. `maxstep` caps LTspice's time step (left to LTspice when None). Returns time,
+    RMS (the converter output), RMSIN, BIAS."""
+    d = R.Design.load()
+    u = next(r for r in d.by_mpn("LTC1966CMS8#PBF") if d.fn(r, "IN1") == f"RMSIN_{axis}")
+    in1, in2, out = d.fn(u, "IN1"), d.fn(u, "IN2"), d.fn(u, "V_{OUT}")
+    hp = f"HP_{axis}"
+    cc = cc_f if cc_f is not None else d.value_between(hp, in1, "C")
+    r_top, r_bot = d.value_between("+5V5", in2), d.value_between(in2, "AGND")
+    c_bias, c_ave = d.value_between(in2, "AGND", "C"), d.value_between(out, "AGND", "C")
+    vdd = R._ldo_params(d)["VSET"]
+    gate = f"(time>{step_at:g})" if step_at is not None else "1"
+    lines = [f"* {u} channel bench (fab-prep Task 9 (b)) -- SIMULATED, NOT MEASURED",
+             f"Vdd vdd 0 {vdd:.6g}",
+             f"Bhp hp 0 V=1.5+{amp_v:.6g}*sin(2*pi*{f_hz:g}*time)*{gate}",
+             f"Ccc hp in1 {cc:.6g}", f"Rbt vdd bias {r_top:.6g}", f"Rbb bias 0 {r_bot:.6g}",
+             f"Cbias bias 0 {c_bias:.6g}"]
+    used: list[Path] = []
+    if real:
+        p, _ = locate("LTC1966")
+        used.append(p)
+        lines += [f"X{u} 0 in1 bias 0 out 0 vdd LTC1966  ; ADI LTC1966.lib (GND In1 In2 Vss Vout OutRtn Vdd)",
+                  f"Cave out 0 {c_ave:.6g}", f".lib {p.name}"]
+    else:
+        lines += [f"X{u} in1 bias out LTC1966_BEH PARAMS: CAVE={c_ave:.6g}", ".include models_lt.lib"]
+    if options:
+        lines.append(options if options.startswith(".") else ".options " + options)
+    lines += [".options numdgt=15 plotwinsize=0", ".save V(out) V(in1) V(bias)",
+              f".tran 0 {t_stop:g} 0" + (f" {maxstep:g}" if maxstep else ""), ".end"]
+    text = "\n".join(lines) + "\n"
+    deps = [hashlib.sha256(p.read_bytes()).hexdigest() for p in used] + [_models_lt()]
+    key = hashlib.sha256((text + "".join(deps)).encode()).hexdigest()[:16]
+    OUT.mkdir(exist_ok=True)
+    stem = OUT / f"ltc1966-ltspice-{key}"
+    npz = stem.with_suffix(".npz")
+    if not npz.exists():
+        (OUT / "models_lt.lib").write_text(_models_lt())
+        net = stem.with_suffix(".net")
+        net.write_text(text)
+        _, tr, _ = ltspice.run(net)
+        keep = {"time": tr["time"], "RMS": tr["V(out)"], "RMSIN": tr["V(in1)"], "BIAS": tr["V(bias)"]}
+        net.with_suffix(".raw").unlink()
+        np.savez_compressed(npz, **keep)
+    with np.load(npz) as z:
+        return {k: z[k] for k in z.files}

@@ -263,3 +263,109 @@ def test_ti_comparator_models_give_the_same_marker():
     assert t_mark - REMOVE <= 0.100 and HOLD_MIN_S <= t_rel - (REMOVE + ABSENT) <= HOLD_MAX_S
     assert _is_marker(window(r, REMOVE + 0.100, REMOVE + ABSENT)["SHOOK_OUT"]).all()
     assert np.count_nonzero(np.diff((r["SWAP"] > 2.5).astype(int)) == 1) == 1
+
+
+# Task 9 continuation (2026-12-07, after Task 9b): the remaining real-model benches, the noise
+# analysis and the Monte Carlo. Simulated, not measured; hardware/spice/results.md records the
+# figures.
+GEAR = "method=gear cshunt=1e-15 gmin=1e-10"     # what lets ADI's LTC4412 finish switch-off
+TI_THRESH = "reltol=3e-3 vntol=1e-5 abstol=1e-8 rshunt=1e12"   # what lets TI's ramp finish
+
+
+def test_the_real_ltc4412_bounds_the_first_insertion_inrush():
+    """§8.4(c) with ADI's LTC4412: into an empty bank the pack current stays inside
+    npf_budget's bound from 2 us after contact (the first 2 us charge the input capacitors
+    through the contact itself), and the unit powers up with no marker."""
+    _need(("ltc4412",))
+    t_in = 0.010
+    r = RB.simulate("power_path", real=("ltc4412",), sim="ltspice", pack_in_at_s=t_in,
+                    v_in_pack=8.4, bank_v0=0.0, corner="inrush", t_stop=3.0)
+    assert window(r, t_in + 2e-6, 3.0)["I(pack)"].max() <= B.inrush_peak_a()
+    assert r["+5V5"][-1] >= B.V5V5_MIN and r["SWAP"].max() < 2.5
+
+
+def test_the_real_ltc4412_gate_stays_inside_its_absolute_maximum_at_switch_off():
+    """Ruling C4 with ADI's model: GATE - GND >= -0.3 V through switch-off, and the output is
+    dead (< 50 mV) within 1 s. Needs gear integration to finish (results.md)."""
+    _need(("ltc4412",))
+    t_off = 1.0
+    r = RB.simulate("power_path", real=("ltc4412",), sw1_off_at_s=t_off, t_stop=t_off + 1.5,
+                    tmax=1e-3, options=GEAR)
+    assert np.min(r["ID_GATE"] - r["GND_SW"]) >= -0.3
+    t = r["time"]
+    assert first_crossing(t, (t > t_off) & (r["SHOOK_OUT"] < 0.05), t_off) - t_off < 1.0
+
+
+def test_ti_comparators_give_the_pack_present_thresholds_of_the_behavioural_model():
+    """TI's TLV7031 on PACK_F, a slow ramp 8.4 -> 4.5 -> 6.0 V: the falling and rising
+    thresholds agree with the behavioural comparator's to 5 mV."""
+    _need(("tlv",))
+    pwl = [(0, 8.4), (1.0, 8.4), (2.0, 4.5), (2.2, 4.5), (3.2, 6.0), (3.6, 6.0)]
+    edges = []
+    for real in ((), ("tlv",)):
+        r = RB.simulate("power_path", real=real, sim="ngspice", relaxed=True, pack_pwl=pwl,
+                        t_stop=3.6, options=TI_THRESH)
+        t, pa = r["time"], r["PACK_ABSENT"]
+        up = first_crossing(t, pa > 2.5, 1.0)
+        dn = first_crossing(t, (t > up + 0.01) & (pa < 2.5), up)
+        edges.append((np.interp(up, t, r["PACK_F"]), np.interp(dn, t, r["PACK_F"])))
+    assert abs(edges[1][0] - edges[0][0]) < 0.005 and abs(edges[1][1] - edges[0][1]) < 0.005
+
+
+def test_ti_tlv7041_overrides_an_overlong_swap_inside_the_budget():
+    """Ruling C1 with TI's models, end-of-life bank, 60 s absence: the override trips at a VBAT
+    inside npf_budget's window, and SHOOK_OUT stays below 50 mV after it."""
+    _need(("tlv",))
+    rm, t_in = 1.0, 61.0
+    r = RB.simulate("power_path", real=("tlv",), sim="ngspice", relaxed=True, pack_out_at_s=rm,
+                    pack_in_at_s=t_in, v_out_pack=B.v_start(), v_in_pack=8.4, bank="eol",
+                    t_stop=t_in + 0.5)
+    t = r["time"]
+    trip = first_crossing(t, (t > rm + 0.2) & (r["MARK_V"] < 0.05), rm)
+    assert B.rail_fail_trip_v("min") <= np.interp(trip, t, r["VBAT"]) <= B.rail_fail_trip_v("max")
+    assert window(r, trip + 0.01, t_in)["SHOOK_OUT"].max() < 0.05
+
+
+def test_adi_ltc1966_reads_a_quarter_g_ten_hertz_tone_like_the_behavioural_model():
+    """The X channel, HP_X carrying 0.25 g at 10 Hz (80.90 mV peak): ADI's LTC1966 reads it
+    within 1 % of its true RMS, and within 0.5 % of the behavioural converter."""
+    _need(("ltc1966",))
+    amp = 0.08090
+    got = [window(RB.ltc1966_channel(real, 10.0, amp, t_stop=4.0, maxstep=1e-4), 3.0, 4.0)["RMS"].mean()
+           for real in (False, True)]
+    true = amp / np.sqrt(2)
+    assert abs(got[1] / true - 1) < 0.01 and abs(got[1] / got[0] - 1) < 0.005
+
+
+def test_monte_carlo_thresholds_stay_inside_the_worst_case_budget():
+    """hardware/spice/tolerance.py, 200 copies: every sampled threshold sits inside
+    npf_budget's worst-case arithmetic (the gauge cue counting all three VBAT_SENSE inputs)."""
+    from hardware.spice import tolerance as T
+    res = T.monte_carlo(n=200, seed=1)
+    n = int(res["n_sense_inputs"])
+    assert n == 3
+    assert res["gauge1"].min() >= B.gauge1_cue_min_v(n, "0-70C")
+    assert B.rail_fail_trip_v("min") <= res["rail_fail"].min()
+    assert res["rail_fail"].max() <= B.rail_fail_trip_v("max")
+    lo, hi = B._hold_th_ratio_bounds()
+    assert lo <= res["hold_ratio"].min() and res["hold_ratio"].max() <= hi
+    assert np.all(np.abs(res["mark_v"] - 0.125) <= 0.025)
+    assert res["pack_rise"].max() < 6.0       # every seated pack, even the flattest, reads present
+
+
+def test_the_front_end_is_sensor_noise_limited_in_band():
+    """hardware/spice/noise.py: over 2-10 Hz at the LTC1966 input, everything but the ADXL354
+    (resistors, the MCP6004 buffers, the REF3030) adds less than 10 % of the sensor's own."""
+    from hardware.spice import noise as N
+    fe = N.front_end()
+    f = fe["f"]
+    total = N._band(f, fe["total"], 2, 10)
+    sensor = N._band(f, fe["H_Vacc_X"] * N.en_adxl354(f), 2, 10)
+    assert np.sqrt(total ** 2 - sensor ** 2) < 0.1 * sensor
+
+
+def test_post_rms_noise_at_the_output_is_far_below_one_millivolt():
+    """SHOOK_OUT over 0.1-10 Hz from the converter outputs on: under 50 uV rms (simulated)."""
+    from hardware.spice import noise as N
+    pr = N.post_rms(0.0)
+    assert N._band(pr["f"], pr["total"], 0.1, 10) < 50e-6
