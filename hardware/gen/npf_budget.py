@@ -237,16 +237,51 @@ V_REF3V0 = 3.000          # +3V0REF nominal (REF3030).
 V5V5_MIN = 5.340
 V5V5_MAX = 5.609
 
-# LP2951 dropout, the same R*I interpolation gen_shook_power.py uses ("R*I-interpolated
-# (MOSFET pass device) worst case @10mA ~=117mV"), between the two tabulated Legacy-die maxima
-# (SLVS582L Rev L / SNVS764Q Rev Q agree): 80 mV @ 100 uA, 450 mV @ 100 mA.
-_LP2951_DROPOUT_PTS = ((100e-6, 0.080), (100e-3, 0.450))
+# LP2951 dropout: a TYPICAL curve (fab-prep Task 9b, 2026-12-07). TI SNVS764R (Dec 2026)
+# Figure 6-12 "Dropout Voltage", TJ = 25 C, typical, read off the graph at 1 mA (~110 mV) and
+# 10 mA (~200 mV, the design load; read to about +/-10 mV), and anchored at its ends on §6.6's
+# tabulated typicals, 50 mV @ 100 uA and 380 mV @ 100 mA. Interpolated linearly in log(I), as
+# the figure is drawn. SLVS582L Fig. 5-25 agrees at 10 mA.
+#
+# This replaces an R*I interpolation between the tabulated MAXIMA (80 mV @ 100 uA, 450 mV
+# @ 100 mA), which gave 117 mV at 10 mA -- below even the typical curve, because dropout is
+# not linear in current. So the budget now carries a typical, and says so; there is no
+# tabulated maximum at 10 mA. The worst-case margin above it is bounded by the 100 mA maxima
+# (dropout rises with current): lp2951_dropout_margin_v().
+LP2951_DROPOUT_BASIS = "typical"
+_LP2951_DROPOUT_TYP_PTS = ((100e-6, 0.050), (1e-3, 0.110), (10e-3, 0.200), (100e-3, 0.380))
+LP2951_DROPOUT_MAX_100MA_V = {"25C": 0.450, "-40-125C": 0.600}   # SNVS764R §6.6
 
 
 def lp2951_dropout_v(i_a: float) -> float:
-    (i0, v0), (i1, v1) = _LP2951_DROPOUT_PTS
-    return v0 + (v1 - v0) * (i_a - i0) / (i1 - i0)
+    """Typical LP2951 dropout at load `i_a` (SNVS764R Fig. 6-12, TJ 25 C). Not a maximum."""
+    pts = _LP2951_DROPOUT_TYP_PTS
+    if not pts[0][0] <= i_a <= pts[-1][0]:
+        raise ValueError(f"{i_a} A is outside Fig. 6-12's 100 uA..100 mA")
+    for (i0, v0), (i1, v1) in zip(pts, pts[1:]):
+        if i_a <= i1:
+            return v0 + (v1 - v0) * math.log(i_a / i0) / math.log(i1 / i0)
+    raise AssertionError("unreachable")
 
+
+def lp2951_dropout_margin_v(span: str) -> float:
+    """How far the real dropout at the design load can sit above the typical the budget uses:
+    bounded by the tabulated 100 mA maximum ('25C' or '-40-125C'), since dropout rises with
+    current. A bound, not an estimate; the datasheet gives nothing tighter at 10 mA."""
+    if span not in LP2951_DROPOUT_MAX_100MA_V:
+        raise ValueError(f"span must be one of {sorted(LP2951_DROPOUT_MAX_100MA_V)}, not {span!r}")
+    return LP2951_DROPOUT_MAX_100MA_V[span] - lp2951_dropout_v(design_load_a())
+
+
+# Battery-gauge divider VBAT -> VBAT_SENSE -> AGND (spec §4.3: halve the single-cell ratio).
+# 698k/100k until 2026-12-07 (E96 nearest the ideal 702k: 2 x 4.01 = 8.02); then, by owner
+# decision "10x lower divider" (fab-prep Task 9b), 69.8k/10.0k -- the same 7.98 ratio, both E96,
+# both 1 %. Why: three LM339 inputs' bias currents flow out into this node, and at 87.5 k
+# Thevenin they could pull GAUGE1's worst-case cue to 5.96 V; at 8.73 k they move it by
+# millivolts. Cost: the divider draws 105 uA from VBAT at 8.4 V instead of 10.5 uA (only while
+# the device is on: VBAT is downstream of SW1).
+VBAT_SENSE_R_HI = 69.8e3
+VBAT_SENSE_R_LO = 10.0e3
 
 # SW1 contact resistance: EG1218 drawing P040040 Rev C note 8, 50 mohm max.
 SW1_CONTACT_OHM = 0.050
@@ -285,7 +320,7 @@ LOAD_MA: dict[str, float] = {
     # than at 8.4 V, which is between the two tabulated points.
     "LTC4412HVIS6#TRMPBF": 0.032,
     # --- dividers (mA), each at its own rail's maximum ---
-    "divider VBAT_SENSE 698k/100k @ 8.4 V": V_PACK_MAX / (698e3 + 100e3) * 1e3,
+    "divider VBAT_SENSE 69.8k/10.0k @ 8.4 V": V_PACK_MAX / (VBAT_SENSE_R_HI + VBAT_SENSE_R_LO) * 1e3,
     "divider LDO feedback 34.8k/10.0k @ +5V5 max": V5V5_MAX / (34.8e3 + 10.0e3) * 1e3,
     "dividers LTC1966 input bias 3x 100k/100k @ +5V5 max": 3 * V5V5_MAX / 200e3 * 1e3,
     "divider VBIAS 10.0k/10.0k @ +3V0REF": V_REF3V0 / 20.0e3 * 1e3,
@@ -326,8 +361,7 @@ def v_min_ldo() -> float:
 # ---------------------------------------------------------------------------------------------
 # Battery gauge (spec §4.3): halve the VBAT_SENSE ratio, keep the ladder.
 # ---------------------------------------------------------------------------------------------
-VBAT_SENSE_R_HI = 698e3   # E96 nearest 702k (today 301k: (100+301)/100 = 4.01; 2 x 4.01 = 8.02)
-VBAT_SENSE_R_LO = 100e3
+# VBAT_SENSE_R_HI / _LO are defined above LOAD_MA (the divider is a VBAT load).
 GAUGE_LADDER_R_HI = (243e3, 226e3, 210e3)   # gen_shook_indicators.py GAUGE_CHANNELS, unchanged
 GAUGE_LADDER_R_LO = 100e3
 
@@ -388,10 +422,17 @@ def bank_series_v_rated() -> float:
 #   - LM339DR (TI SLCS006Z, May 2025, §6.10 "Electrical Characteristics for LMx39 and LMx39A",
 #     p. 10, LM339 column; LM339 "Full range" is 0-70 C, note 2): VIO 5 mV max at 25 C, 9 mV
 #     over full range; IIB 250 / 400 nA max (out of the pins: PNP inputs); IIO 50 / 150 nA max.
-#     The input currents raise each input above its divider's open-circuit voltage by
-#     I x R_thevenin; VBAT_SENSE's Thevenin (698k || 100k = 87.5 k) is larger than GAUGE1's
-#     tap's (243k || 100k = 70.8 k), so equal currents already lower the trip, and the worst
-#     case takes IN- at IIB max and IN+ at IIB - IIO.
+#     The input currents flow out of the pins and raise each input above its divider's
+#     open-circuit voltage by I x R_thevenin.
+#   - EVERY comparator input on VBAT_SENSE adds its current there (fab-prep Task 9b: this
+#     counted one; the netlist has three, each gauge channel's IN-). The count is the caller's,
+#     taken from the netlist (tests/test_netlist.py::_vbat_sense_inputs); nothing here types it.
+#     Worst case, as a small linear program: every input sources 0..IIB max; GAUGE1's own IN+
+#     and IN- differ by at most IIO max; the other channels' IN- are free, so they sit at IIB
+#     max. For GAUGE1's pair the minimum is at one of two vertices -- IN+ at IIB - IIO with IN-
+#     at IIB (when VBAT_SENSE's Thevenin is the larger, as with 698k/100k: 87.5 k vs 70.8 k), or
+#     IN+ at 0 with IN- at IIO (when the tap's is the larger, as with 69.8k/10.0k: 8.73 k).
+#     The datasheet gives no minimum IIB, so 0 is admissible.
 # The figures this yields are DERIVED from datasheet bounds; nothing here is measured.
 GAUGE_R_TOL = 0.01
 LM339_VIO_MAX_V = {"25C": 0.005, "0-70C": 0.009}
@@ -399,9 +440,13 @@ LM339_IIB_MAX_A = {"25C": 250e-9, "0-70C": 400e-9}
 LM339_IIO_MAX_A = {"25C": 50e-9, "0-70C": 150e-9}
 
 
-def gauge1_cue_min_v(span: str = "0-70C", bias: bool = True) -> float:
-    """Lowest VBAT at which GAUGE1 can go dark: `span` '25C' or '0-70C'; `bias` False leaves
-    out the LM339's input currents (offset voltage, reference and resistor tolerance only)."""
+def gauge1_cue_min_v(n_sense_inputs: int, span: str = "0-70C", bias: bool = True) -> float:
+    """Lowest VBAT at which GAUGE1 can go dark. `n_sense_inputs`: how many comparator inputs
+    sit on VBAT_SENSE, counted from the netlist by the caller. `span` '25C' or '0-70C'; `bias`
+    False leaves out the LM339's input currents (offset voltage, reference and resistor
+    tolerance only)."""
+    if isinstance(n_sense_inputs, bool) or not isinstance(n_sense_inputs, int) or n_sense_inputs < 1:
+        raise ValueError(f"n_sense_inputs must be a count >= 1 from the netlist, not {n_sense_inputs!r}")
     if span not in LM339_VIO_MAX_V:
         raise ValueError(f"span must be '25C' or '0-70C', not {span!r}")
     ref_err = REF30_INITIAL
@@ -414,10 +459,12 @@ def gauge1_cue_min_v(span: str = "0-70C", bias: bool = True) -> float:
     scale = (sense_hi + sense_lo) / sense_lo
     shift = 0.0
     if bias:
-        i_minus = LM339_IIB_MAX_A[span]
-        i_plus = i_minus - LM339_IIO_MAX_A[span]
-        shift = (i_plus * tap_hi * tap_lo / (tap_hi + tap_lo)
-                 - i_minus * sense_hi * sense_lo / (sense_hi + sense_lo))
+        iib, iio = LM339_IIB_MAX_A[span], LM339_IIO_MAX_A[span]
+        r_tap = tap_hi * tap_lo / (tap_hi + tap_lo)
+        r_sense = sense_hi * sense_lo / (sense_hi + sense_lo)
+        others = (n_sense_inputs - 1) * iib
+        shift = min(i_plus * r_tap - (i_minus + others) * r_sense
+                    for i_plus, i_minus in ((iib - iio, iib), (0.0, iio)))
     return (tap + shift - LM339_VIO_MAX_V[span]) * scale
 
 
@@ -474,8 +521,11 @@ def mark_v() -> float:
 #
 # The trip must fall inside a window set by two existing numbers:
 #   - above rail_fail_trip_floor_v(): the VBAT at which the earliest unit's +5V5 can leave its
-#     5.340 V floor (V5V5_MIN + worst dropout + SW1). Trip at or above it and the override
-#     always acts BEFORE +5V5 leaves regulation, at any load -- the 2 s allowance is not spent;
+#     5.340 V floor (V5V5_MIN + dropout + SW1). Trip at or above it and the override
+#     always acts BEFORE +5V5 leaves regulation, at any load -- the 2 s allowance is not spent.
+#     Fab-prep Task 9b: with the typical dropout (200 mV at 10 mA, not 117 mV) the floor is
+#     5.5405 V and the lowest trip 5.517 V, so the earliest unit's override can trail the rail;
+#     rail_fail_late_s() bounds by how long (1.27 s), inside C1's 2 s;
 #   - below v_min_ldo(): the bank is sized so VBAT stays above it for 15 s from the swap cue at
 #     end of life, so a trip below it never blanks the marker during a legitimate swap.
 # Tolerances: REF30 initial 0.2 % and its 0..70 C box drift 50 ppm/C (SBVS032K comparison
@@ -491,8 +541,29 @@ REF30_DRIFT_PPM_C = 50e-6
 T_AMB_RANGE_C = (0.0, 70.0)
 
 
-def rail_fail_trip_floor_v() -> float:
-    return V5V5_MIN + lp2951_dropout_v(design_load_a()) + SW1_CONTACT_OHM * design_load_a()
+def rail_fail_trip_floor_v(i_a: float | None = None) -> float:
+    """VBAT at which the earliest unit's +5V5 leaves its 5.340 V floor, at load `i_a` (default
+    the design load), with the LP2951's typical dropout."""
+    i = design_load_a() if i_a is None else i_a
+    return V5V5_MIN + lp2951_dropout_v(i) + SW1_CONTACT_OHM * i
+
+
+# DGH Q tolerance's high side (the same catalog line as BANK_C_TOL): a new bank can be +30 %.
+BANK_C_TOL_HI = 0.30
+
+
+def rail_fail_late_s() -> float:
+    """Ruling C1 allows the output 2 s after +5V5 leaves regulation to read dead. With the
+    typical dropout (fab-prep Task 9b) the lowest trip can sit below rail_fail_trip_floor_v(),
+    so the override can act after the rail leaves 5.340 V. The longest that lag can be: the
+    gap (floor - lowest trip) crossed at the slowest droop, I / C for a new +30 % bank, searched
+    over 0.1-100 mA (Fig. 6-12's range). A lag of zero means it acts first."""
+    c_max = BANK_CELL_C_F / BANK_CELLS_IN_SERIES * (1 + BANK_C_TOL_HI)
+    worst = 0.0
+    for k in range(301):
+        i = 100e-6 * 10 ** (k / 100)
+        worst = max(worst, (rail_fail_trip_floor_v(i) - rail_fail_trip_v("min")) * c_max / i)
+    return worst
 
 
 def rail_fail_trip_v(worst: str) -> float:
@@ -804,14 +875,17 @@ def off_drain_ua() -> float:
 
 if __name__ == "__main__":  # a readable dump of the whole budget
     print(f"design load        {design_load_a()*1e3:.3f} mA (sum {sum(LOAD_MA.values()):.3f} mA)")
-    print(f"V_min_LDO          {v_min_ldo():.4f} V")
+    print(f"V_min_LDO          {v_min_ldo():.4f} V (LP2951 dropout {lp2951_dropout_v(design_load_a())*1e3:.0f} mV "
+          f"{LP2951_DROPOUT_BASIS}; up to +{lp2951_dropout_margin_v('25C')*1e3:.0f} mV at 25 C, "
+          f"+{lp2951_dropout_margin_v('-40-125C')*1e3:.0f} mV over -40..125 C)")
     print(f"gauge thresholds   {', '.join(f'{v:.4f}' for v in gauge_thresholds_v())} V")
     print(f"required bank C    {required_bank_c_f():.4f} F; end-of-life {bank_c_end_of_life_f():.4f} F")
     print(f"inrush peak        {inrush_peak_a():.3f} A; drop {inrush_drop_v()*1e3:.1f} mV")
     print(f"OFF drain          {off_drain_ua():.3f} uA")
     print(f"marker             {mark_v()*1e3:.2f} mV")
     print(f"rail-fail trip     {rail_fail_trip_v('min'):.4f} / {rail_fail_trip_v('nom'):.4f} / "
-          f"{rail_fail_trip_v('max'):.4f} V; window {rail_fail_trip_floor_v():.4f} .. {v_min_ldo():.4f} V")
+          f"{rail_fail_trip_v('max'):.4f} V; floor {rail_fail_trip_floor_v():.4f} V, ceiling {v_min_ldo():.4f} V; "
+          f"late by <= {rail_fail_late_s():.2f} s")
     print(f"pack present       rise {PACK_PRESENT_RISE_V:.4f} V (at +5V5 min "
           f"{pack_present_rise_v(V5V5_MIN):.4f}), fall {PACK_PRESENT_FALL_V:.4f} V; "
           f"PACK_F fall {pack_f_fall_time_s()*1e3:.1f} ms")

@@ -1372,6 +1372,55 @@ def test_gauge_reads_two_cell_thresholds_from_the_netlist():
     assert realized == sorted(realized), "GAUGE1 must be the lowest threshold (the swap cue)"
 
 
+def _vbat_sense_inputs(pads: dict, fields: dict, pinfn: dict) -> list[tuple[str, str]]:
+    """Every comparator input on VBAT_SENSE, as (ref, pin): each non-passive pad on the net.
+    npf_budget carries input currents for the LM339DR only, so any other active part there
+    is an error here, not a silent zero."""
+    found = sorted((ref, pin) for ref, by_pad in pads.items() for pin, net in by_pad.items()
+                   if net == "VBAT_SENSE" and not ref.startswith(("R", "C")))
+    for ref, pin in found:
+        assert fields[ref].get("MPN") == "LM339DR", f"{ref}.{pin} on VBAT_SENSE: {fields[ref]}"
+        assert pinfn.get((ref, pin)) in ("-", "+"), f"{ref}.{pin} is {pinfn.get((ref, pin))!r}, not an input"
+    return found
+
+
+def test_the_swap_cue_counts_every_comparator_input_on_vbat_sense():
+    """Fab-prep Task 9b. GAUGE1's worst-case cue carries the input current of every comparator
+    input on VBAT_SENSE, counted here from the netlist (it was one; the netlist has three: each
+    gauge channel's IN-). With 69.8k/10.0k the corners are pinned (derived from datasheet
+    bounds, not measured): 6.671 V at 25 C, 6.589 V over 0-70 C -- above the 6.516 V the owner
+    accepted on 2026-12-06. From 6.589 V an end-of-life bank carries 10 mA for 11.26 s: SHORT
+    of the 11.4 s accepted then, because that figure used the 117 mV LP2951 dropout and the
+    corrected 200 mV typical (Task 9b) raises v_min_ldo() by 83 mV. Reported, not designed
+    around. At the datasheet-maximum load (sum of LOAD_MA) it is still >= 15 s."""
+    _ensure_netlist()
+    pads, fields, pinfn = parse_netlist(NETLIST), parse_component_fields(NETLIST), _pin_functions()
+    inputs = _vbat_sense_inputs(pads, fields, pinfn)
+    n = len(inputs)
+    assert n == 3, f"comparator inputs on VBAT_SENSE: {inputs}"
+    cue_25 = npf_budget.gauge1_cue_min_v(n, "25C")
+    cue = npf_budget.gauge1_cue_min_v(n, "0-70C")
+    assert cue_25 == pytest.approx(6.6712, abs=0.0005)
+    assert cue == pytest.approx(6.5885, abs=0.0005)
+    assert cue > 6.516
+    assert npf_budget.holdover_eol_s(cue, 0.010) == pytest.approx(11.26, abs=0.02)
+    assert npf_budget.holdover_eol_s(cue, 0.00594) == pytest.approx(19.65, abs=0.02)
+    i_ds = sum(npf_budget.LOAD_MA.values()) * 1e-3
+    assert npf_budget.holdover_eol_s(cue, i_ds) >= npf_budget.T_HOLD_SWAP_S
+    assert npf_budget.holdover_eol_s(npf_budget.v_start(), npf_budget.design_load_a()) >= npf_budget.T_HOLD_SWAP_S
+    # Control: one more LM339 input on the net is counted, and a non-comparator part is refused.
+    ref, _ = inputs[0]
+    spare = next(p for p, net in pads[ref].items() if net != "VBAT_SENSE" and pinfn.get((ref, p)) in ("-", "+"))
+    more = {r: dict(bp) for r, bp in pads.items()}
+    more[ref][spare] = "VBAT_SENSE"
+    assert len(_vbat_sense_inputs(more, fields, pinfn)) == n + 1
+    other = next(r for r in pads if fields.get(r, {}).get("MPN") == "MCP6004-I/SL")
+    more = {r: dict(bp) for r, bp in pads.items()}
+    more[other][next(iter(more[other]))] = "VBAT_SENSE"
+    with pytest.raises(AssertionError):
+        _vbat_sense_inputs(more, fields, pinfn)
+
+
 def test_gauge_led_current_stays_inside_the_leds_rating_at_a_full_pack():
     """Each gauge LED's series resistor (found as the R between TEST_BTN and the LED anode)
     gives, at a full 8.4 V pack, the current the single-cell design gave at 4.2 V -- no more

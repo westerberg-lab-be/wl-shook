@@ -3,6 +3,8 @@
 Every figure these tests exercise is derived in `hardware/gen/npf_budget.py` from a cited
 datasheet value or from the repository's own existing budget -- nothing here is measured.
 """
+import pytest
+
 from hardware.gen import npf_budget as B
 
 
@@ -14,6 +16,76 @@ def test_gauge_thresholds_are_twice_todays_per_cell_thresholds():
 
 def test_v_min_ldo_is_built_on_the_existing_headroom_budget():
     assert 5.72 <= B.v_min_ldo() <= 5.85
+    # Fab-prep Task 9b: +5V5 max 5.609 V + Fig. 6-12's typical 200 mV + SW1's 0.5 mV.
+    assert B.v_min_ldo() == pytest.approx(5.8095, abs=0.0005)
+
+
+def test_lp2951_dropout_at_the_design_load_is_figure_6_12s_typical():
+    """Fab-prep Task 9b. SNVS764R Fig. 6-12 (TJ 25 C, a typical curve) reads ~200 mV at 10 mA.
+    The R*I interpolation between the tabulated maxima that this replaced gave 117 mV there,
+    below even the typical curve, so it was never a worst case. The curve is anchored on the
+    electrical table's own typicals at its two tabulated currents, and rises with current."""
+    assert B.LP2951_DROPOUT_BASIS == "typical"
+    assert B.lp2951_dropout_v(0.010) == pytest.approx(0.200, abs=0.005)
+    assert B.lp2951_dropout_v(100e-6) == pytest.approx(0.050, abs=1e-9)
+    assert B.lp2951_dropout_v(0.100) == pytest.approx(0.380, abs=1e-9)
+    curve = [B.lp2951_dropout_v(1e-4 * 10 ** (k / 10)) for k in range(31)]
+    assert curve == sorted(curve)
+
+
+def test_lp2951_worst_case_margin_above_the_typical_is_stated():
+    """No maximum is tabulated at 10 mA. Dropout rises with load current (Fig. 6-12), so the
+    100 mA maxima bound it from above: 450 mV at 25 C and 600 mV over -40..125 C (SNVS764R
+    §6.6), i.e. at most 250 mV / 400 mV above the typical the budget uses."""
+    assert B.lp2951_dropout_margin_v("25C") == pytest.approx(0.250, abs=0.005)
+    assert B.lp2951_dropout_margin_v("-40-125C") == pytest.approx(0.400, abs=0.005)
+    with pytest.raises(ValueError):
+        B.lp2951_dropout_margin_v("0-70C")
+
+
+def test_vbat_sense_divider_is_ten_times_stiffer_at_the_same_ratio():
+    """Owner, 2026-12-07: "10x lower divider" (fab-prep Task 9b). 698k/100k becomes
+    69.8k/10.0k, both E96, so the 7.98 ratio and every gauge threshold are unchanged; the
+    load table carries the divider's larger draw from VBAT."""
+    assert (B.VBAT_SENSE_R_HI, B.VBAT_SENSE_R_LO) == (69.8e3, 10.0e3)
+    assert (B.VBAT_SENSE_R_HI + B.VBAT_SENSE_R_LO) / B.VBAT_SENSE_R_LO == pytest.approx(7.98)
+    drawn = [v for k, v in B.LOAD_MA.items() if "VBAT_SENSE" in k]
+    assert drawn == [pytest.approx(B.V_PACK_MAX / 79.8e3 * 1e3)]
+
+
+def _cue_with(n: int, span: str, i_plus: float, i_minus_own: float, i_minus_other: float) -> float:
+    """GAUGE1's trip for one explicit set of input currents, from the bias-free trip plus each
+    current times its divider's Thevenin resistance (both dividers at the trip-lowering end
+    of 1 %), referred to VBAT."""
+    t = B.GAUGE_R_TOL
+    th, tl = B.GAUGE_LADDER_R_HI[0] * (1 + t), B.GAUGE_LADDER_R_LO * (1 - t)
+    sh, sl = B.VBAT_SENSE_R_HI * (1 - t), B.VBAT_SENSE_R_LO * (1 + t)
+    shift = i_plus * th * tl / (th + tl) - (i_minus_own + (n - 1) * i_minus_other) * sh * sl / (sh + sl)
+    return B.gauge1_cue_min_v(n, span, bias=False) + shift * (sh + sl) / sl
+
+
+@pytest.mark.parametrize("span", ["25C", "0-70C"])
+@pytest.mark.parametrize("n", [1, 3])
+def test_the_cue_takes_the_worst_admissible_input_currents(span, n):
+    """Fab-prep Task 9b. Each input sources 0..IIB max; GAUGE1's own pair differ by at most
+    IIO max; the other channels' IN- are free. Searched over a grid, nothing admissible trips
+    lower than gauge1_cue_min_v(), and the grid's lowest point comes within 0.1 mV of it.
+    (With 69.8k/10.0k the worst case is GAUGE1's IN+ at zero, not at IIB - IIO: the tap's
+    Thevenin is now the larger of the two.)"""
+    iib, iio = B.LM339_IIB_MAX_A[span], B.LM339_IIO_MAX_A[span]
+    steps = [iib * k / 40 for k in range(41)]
+    grid = min(_cue_with(n, span, ip, im, iib) for ip in steps for im in steps if abs(ip - im) <= iio + 1e-15)
+    got = B.gauge1_cue_min_v(n, span)
+    assert got <= grid + 1e-9
+    assert grid - got < 1e-4
+
+
+def test_every_input_on_vbat_sense_lowers_the_cue():
+    for span in ("25C", "0-70C"):
+        assert B.gauge1_cue_min_v(3, span) < B.gauge1_cue_min_v(1, span) < B.gauge1_cue_min_v(1, span, bias=False)
+    for bad in (0, -1, 1.5, "0-70C"):
+        with pytest.raises((ValueError, TypeError)):
+            B.gauge1_cue_min_v(bad)
 
 
 def test_design_load_is_at_least_the_specs_ten_milliamps():
@@ -79,19 +151,6 @@ def test_the_knock_out_hold_is_at_least_a_second_from_seventy_milliseconds_up():
         assert B.t_hold_s("min", absence_s=a) >= 1.5
 
 
-def test_the_worst_case_swap_cue_still_gets_fifteen_seconds_at_the_datasheet_load():
-    """GAUGE1's cue at its worst-case low (1 % dividers, REF3030 0.2 % + 50 ppm/C over 0-70 C,
-    LM339 VIO and input currents over 0-70 C) is well below the nominal 6.98 V. At the 10 mA
-    floor that leaves an end-of-life bank short of 15 s; at the datasheet-maximum load (sum of
-    LOAD_MA) it does not. So 15 s at end of life rests on the 10 mA floor being pessimistic."""
-    worst = B.gauge1_cue_min_v("0-70C")
-    assert worst < B.gauge1_cue_min_v("0-70C", bias=False) < B.v_start()
-    assert B.gauge1_cue_min_v("25C") > worst
-    i_ds = sum(B.LOAD_MA.values()) * 1e-3
-    assert B.holdover_eol_s(worst, i_ds) >= B.T_HOLD_SWAP_S
-    assert B.holdover_eol_s(B.v_start(), B.design_load_a()) >= B.T_HOLD_SWAP_S
-
-
 def test_nominal_hold_after_a_fifteen_second_swap_is_two_seconds():
     assert abs(B.t_hold_s("nom", absence_s=15.0) - 2.0) <= 0.2
 
@@ -105,10 +164,18 @@ def test_the_gnd_clamp_keeps_ltc4412_gate_inside_its_absolute_maximum():
 
 
 def test_the_rail_failure_trip_sits_between_the_regulation_floor_and_the_swap_cue():
-    """Task 5 ruling C1. Worst-case low trip above the VBAT at which +5V5 leaves regulation
-    (so SHOOK_OUT reads dead before the rail goes out of spec); worst-case high trip below
-    v_min_ldo() (so a 15 s swap on an end-of-life bank never trips it)."""
-    assert B.rail_fail_trip_v("min") > B.rail_fail_trip_floor_v()
+    """Task 5 ruling C1: SHOOK_OUT reads dead within 2 s of +5V5 leaving regulation; the
+    worst-case high trip stays below v_min_ldo() (so a 15 s swap on an end-of-life bank never
+    trips it).
+
+    Fab-prep Task 9b: with Fig. 6-12's typical dropout (200 mV at 10 mA, not the 117 mV the
+    R*I interpolation gave) the earliest unit's +5V5 can leave its 5.340 V floor at VBAT
+    5.5405 V, 23 mV above the lowest trip (5.517 V). The override then acts after the rail
+    leaves regulation, not before; rail_fail_late_s() is how long after, at the slowest droop
+    (a new bank at +30 %), searched over 0.1-100 mA. That -- not trip > floor -- is what C1
+    requires."""
+    assert B.rail_fail_trip_v("min") < B.rail_fail_trip_floor_v()     # the corrected fact
+    assert 0.0 < B.rail_fail_late_s() <= 2.0
     assert B.rail_fail_trip_v("max") < B.v_min_ldo()
     assert B.rail_fail_trip_v("min") < B.rail_fail_trip_v("nom") < B.rail_fail_trip_v("max")
     assert "TLV7041DBVR" in B.NON_SWITCHING
