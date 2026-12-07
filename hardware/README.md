@@ -322,9 +322,14 @@ at a time. Once a board exists, the remaining standard `kicad-cli` invocations a
 # Design rules check
 kicad-cli pcb drc --exit-code-violations -o hardware/shook/drc.rpt hardware/shook/shook.kicad_pcb
 
-# Gerbers and drill files
-kicad-cli pcb export gerbers -o hardware/shook/fab/ hardware/shook/shook.kicad_pcb
-kicad-cli pcb export drill -o hardware/shook/fab/ hardware/shook/shook.kicad_pcb
+# Fab outputs (fab-prep Tasks 6-7, 2026-12-07): NOT bare `kicad-cli pcb export gerbers/drill`.
+# export_fab.py plots PCBWay's KiCad 9.0 settings from the lower-left place origin (the drill
+# file too, so the holes line up), writes PCBWay's BOM and centroid from fab/parts-map.csv and
+# the assembly drawing, fixes every write-time stamp, and never refills the zones. See
+# hardware/shook/fab/README.md for the quote form and the DFM table.
+python3 hardware/gen/export_fab.py
+# The 1:1 first-article print sheet (not a fab output; print at 100 %, measure 96 x 66 mm)
+python3 hardware/gen/print_sheet.py
 
 # Bill of materials -- NOT the bare `kicad-cli sch export bom -o ... schook.kicad_sch` form.
 # Task 9 found two real defects in that naive command: (1) it emits no Tolerance column at
@@ -378,6 +383,26 @@ All of these are deterministic from the checked-in source files once they exist,
 outputs (`fab/`, the BOM CSV) are committed alongside them so a board can be re-ordered without
 re-running layout. `hardware/.gitignore` excludes only KiCad's own transient files — backups,
 lock files, the footprint-info cache — not fab outputs.
+
+## Fab (fab-prep, 2026-12-07)
+
+The board is ordered from **PCBWay alone** (owner, 2026-12-06: 5 boards, 1 assembled,
+turnkey). Read in this order:
+
+1. **`hardware/shook/fab-look.md`**, the owner's one look before ordering: flagged parts (U12
+   has no stock and no second source), board items, silk audit, and Phase 3 Task 11's visual
+   checks.
+2. **`hardware/shook/fab/README.md`**: the PCBWay quote form (filled-and-capped vias required;
+   1 assembled of 5 to be confirmed; rails and fiducials to ask for), the files and how to
+   regenerate them, the stack-up, the DFM table (each row the governing figure, its source and
+   the board's figure), branding and assembly.
+3. **`hardware/shook/bring-up.md`**: the first unit, section by section from a current-limited
+   supply.
+
+`python3 hardware/gen/export_fab.py` regenerates `hardware/shook/fab/` byte for byte, and
+`tests/test_export_fab.py` fails if a committed file is stale. `python3 hardware/gen/dfm_check.py`
+runs the DFM rules in `fab/fab-dfm.kicad_dru` (PCBWay Standard governing; where it is silent,
+the stricter of JLCPCB and PCBWay Advanced) on a scratch copy of the board.
 
 ## Routing (Task 11 Step 4)
 

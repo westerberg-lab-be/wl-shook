@@ -692,6 +692,13 @@ Spec §5.2: *"Largely obsoleted — solid planes have no islands to stitch."* `s
 
 Update `hardware/README.md`'s routing workflow to match whatever is true afterwards — the five-step order exists because of the stitcher, and if the stitcher is a no-op the documented order changes.
 
+- [x] **Done 2026-12-06 (fab-prep Task 1).** Run against the regenerated board, each ground plane
+  filled as exactly one polygon (`zone_fill_summary()`; asserted every run by
+  `test_each_ground_plane_filled_as_exactly_one_polygon`), so there was nothing to stitch.
+  `stitch_ground_islands.py` is deleted (nothing imported it); the routing workflow in
+  `hardware/README.md` is four steps. `repair_pour_islands()` stays in the router, gated off.
+  *(Ticked 2026-12-07, fab-prep Task 7.)*
+
 ---
 
 ### Task 11: Fab outputs — deferred since Task 11 Steps 1–2
@@ -708,9 +715,16 @@ Step 2's three eyeball checks were already run on 2026-09-12 and all three pass 
 > (`docs/superpowers/plans/2026-12-06-wl-shook-npf-power.md`) and is now unblocked; the board it
 > runs against is the NP-F board (88/88 nets, 0 unconnected on the filled board).
 
-- [ ] Generate gerbers, drill and position files into `hardware/shook/fab/`.
-- [ ] Render top and bottom and re-run the three visual checks.
-- [ ] Update `docs/CHECKPOINT.md`: the entry criteria are closed, and `fab/` now exists — which means the safety argument that rested on its absence no longer applies and the board/schematic agreement test is what replaces it.
+- [x] Generate gerbers, drill and position files into `hardware/shook/fab/`. *Done 2026-12-07
+  (fab-prep Task 6): `python3 hardware/gen/export_fab.py`, PCBWay's settings, from the
+  lower-left place origin, with PCBWay's BOM, centroid and assembly drawing;
+  `tests/test_export_fab.py` holds them current.*
+- [x] Render top and bottom and re-run the three visual checks. *Done 2026-12-07 (fab-prep
+  Task 7), on the final board: `U5` and `H1` concentric at (24.00, 18.00), by design; `U5`'s
+  pads 0.70 mm past its 6.00 mm body on every side, by design; the doubler check moot.
+  `hardware/shook/fab-look.md` §4.*
+- [x] Update `docs/CHECKPOINT.md`: the entry criteria are closed, and `fab/` now exists — which means the safety argument that rested on its absence no longer applies and the board/schematic agreement test is what replaces it. *Done 2026-12-07 (fab-prep Task 7): replaced by
+  `tests/test_board_agrees_with_schematic.py` and `tests/test_export_fab.py`'s staleness test.*
 
 ---
 
@@ -723,7 +737,7 @@ Step 2's three eyeball checks were already run on 2026-09-12 and all three pass 
 - [ ] All three spec §4 placement constraints assert and pass, with no `xfail` markers left anywhere
 - [ ] DRC: 0 violations, 0 unconnected. ERC: 0 violations
 - [ ] `python3 -m pytest -q` green
-- [ ] `hardware/shook/fab/` exists and its three visual checks are recorded against the **regenerated** board
+- [x] `hardware/shook/fab/` exists and its three visual checks are recorded against the **regenerated** board *(2026-12-07, fab-prep Tasks 6–7)*
 - [ ] Regeneration is still deterministic — every diff line a UUID or an instance path
 
 ## What this plan deliberately does not do

@@ -1,17 +1,20 @@
-# wl-shook — handoff, 2026-12-06 (NP-F power done)
+# wl-shook — handoff, 2026-12-07 (fab prep done: PCBWay outputs, quote notes, bring-up)
 
 **Read this first, then `hardware/README.md` for how to run things.** The work is on branch
-**`phase3-4layer-board`, local only — it has not been pushed** and has no upstream. It carries
-Phase 3's 4-layer board and then the NP-F power plan (from `58e3be6`) ahead of `main`.
+**`fab-prep`, local only — it has not been pushed.** It carries the fab preparation
+(`docs/superpowers/plans/2026-12-06-wl-shook-fab-prep.md`) ahead of `main`, which already holds
+Phase 3's 4-layer board and the NP-F power plan, and it has `origin/main` merged in.
 `main` was renamed from `feat/wl-shook-v1` on 2026-08-18; older commit messages and notes still
 use the old name.
 
 This is a handoff, not a history. How each defect was found lives in
-`hardware/shook/design-review.md` (rows 1–25); the transferable version in
+`hardware/shook/design-review.md` (rows 1–26); the transferable version in
 [`lessons-for-future-projects.md`](lessons-for-future-projects.md); the blow-by-blow in `git log`.
 What follows is only what a fresh session needs in order to act.
 
-**Nothing has been fabricated, assembled or measured.** Every figure in this repository is derived
+**Nothing has been fabricated, assembled or measured, and nothing has been quoted or
+ordered.** The order is the owner's: `hardware/shook/fab-look.md` first, then
+`hardware/shook/fab/README.md`. Every figure in this repository is derived
 or sourced from a datasheet, or simulated in ngspice and labelled so. Not one is a measurement.
 Preserve that distinction in anything you write — several entries below exist only because it was
 once blurred.
@@ -23,7 +26,7 @@ Design record (renders, decisions, rulings, open gates; predates NP-F power):
 
 ## State
 
-Every number here was read from the files on 2026-12-06, after the last commit of the NP-F plan.
+Every number here was read from the files on 2026-12-06, after the last commit of the NP-F plan, unless a row says it was updated since (fab-prep, 2026-12-07).
 
 | | |
 |---|---|
@@ -33,6 +36,7 @@ Every number here was read from the files on 2026-12-06, after the last commit o
 | Parts | `hardware/shook/fab/parts-map.csv` (fab-prep Task 5): every BOM line's maker part for the PCBWay turnkey order, with checked alternates and the evidence in `hardware/shook/fab/sources/parts-evidence-2026-12-07.json`. Its `Open` column holds the one owner item still open — `TLV7032DGKR` (`U12`), not stocked and not second-sourced — for Task 7's fab-look. The 2.2 µF film (`C28`, `C32`, `C36`, `C43`) was closed by owner decision on 2026-12-07 (fab-prep Task 5b, "TDK 5 %, widen footprint"): it is now TDK `B32529D0225J000` (Newark and Farnell 2,460 each; DigiKey 0). It sits on the project-library footprint `wl-shook:C_Rect_L7.8mm_W7.8mm_P5.00mm_TDK_B32529`, with WIMA `MKS2C042201K00JSSD` as the alternate. KEMET `MMK5225J63J06L4BULK` was checked and not listed: KEMET marks it Obsolete, and its documents do not name PET. TDK's insulation time constant is ≥ 1250 s (data sheet p.19), the figure the hold budget already used |
 | Power | Sony NP-F 2S pack on an external plate → `SMAJ11A` TVS → ferrite + 1 µF → LTC4412HV ideal diode + AO4407A → 4.7 Ω inrush → four 1 F supercapacitors in series (ALD810025 balancing) → `SW1` (E-Switch EG1218) → `VBAT` → LP2951 → `+5V5`. No switcher, no USB, no charger anywhere |
 | Budgets (derived) | `hardware/gen/npf_budget.py` (`python3 hardware/gen/npf_budget.py` prints them): design load 10 mA; `V_min_LDO` 5.8095 V (LP2951 typical dropout, fab-prep Task 9b); bank needs 0.136 F, has 0.158 F at end of life; inrush ≤ 1.88 A, 49 mV drop; OFF drain 11.8 µA of 20 µA; marker 124 mV; hold 1.61–2.68 s for absences ≥ 0.1 s (shorter between the ~60 ms detection edge and ~70 ms: `knockout_hold_edge_s()`); worst-case swap cue (not in the printout: the input count comes from the netlist, so `tests/test_netlist.py::test_the_swap_cue_counts_every_comparator_input_on_vbat_sense` computes it) 6.612 V (three LM339 inputs on `VBAT_SENSE`, now 69.8 k / 10.0 k, Task 9b; `U4` the REF30E, fab-prep Task 5 fix round 1, 2026-12-07 — it was 6.589 V with the REF30's figures) → 11.63 s at 10 mA, 20.27 s at the 5.94 mA datasheet load, end of life (`gauge1_cue_min_v(n, span)`, `holdover_eol_s()`); it was 6.516 V → 11.4 s on one input and a 117 mV dropout; 11.26 s accepted by the owner 2026-12-07, checked on unit 1 |
+| Fab | **`hardware/shook/fab/`** (fab-prep Tasks 6–7, 2026-12-07), for **PCBWay alone** (owner, 2026-12-06: 5 boards, 1 assembled, turnkey; JLCPCB not ordered). Gerbers and one drill file plotted from the lower-left place origin, `shook-gerber.zip`, `shook-pos.csv`, PCBWay's BOM (**67 lines, 155 parts**) and centroid (**133 SMD parts**), and `shook-assembly-top.pdf` (every assembled part's reference; 13 are hidden on the silk). `python3 hardware/gen/export_fab.py` regenerates them byte for byte; `tests/test_export_fab.py` holds them current with the board. `fab/README.md` is the PCBWay quote form and the DFM table; `fab-dfm.kicad_dru` (renamed from `jlc-dfm.kicad_dru`) holds the governing figures. `hardware/shook/fab-look.md` is the owner's one look; `hardware/shook/bring-up.md` the first unit's bring-up; `hardware/shook/first-article/shook-print-1to1-top.pdf` the 1:1 print sheet (`hardware/gen/print_sheet.py`) |
 | Simulation | ngspice, `tests/test_spice.py` (runs only where ngspice is installed), results in `hardware/spice/results.md` — **simulated, not measured** |
 | Output contract | Unchanged, plus the **swap marker**: 0.125 V ± 25 mV while no pack is seated and ~2 s after one is (`docs/interface-note.md`) |
 | Enclosure | Base + lid only. NP-F plate (Adafruit 2089, provisional) on a wing on the base's +X wall with captive nuts; bay, hatch and USB port gone; base 109.8 × 96 × 111.95 mm. **Un-mirrored in Y on 2026-12-06**: since enclosure Task 12 the bosses had missed the board's holes (KiCad's board frame is y-down) — `enclosure/README.md`, "NP-F power" |
@@ -90,17 +94,20 @@ Tasks 1–8, all complete. In short:
    `test_each_ground_plane_filled_as_exactly_one_polygon`), so there is nothing to stitch, and
    `stitch_ground_islands.py` is deleted (nothing imported it). `repair_pour_islands()` is the
    same question inside the router, still gated off (design-review row 16).
-3. **Phase 3 Task 11 — fab outputs. Now unblocked:** the NP-F spec held it until the power design
-   was final, and it is. `hardware/shook/fab/` does not exist yet. **Gate: DRC on the filled
-   board reports 0 unconnected** — true today; re-check after any regeneration. Two findings from
-   the Phase 3 Task 9 review still apply to files generated from the board and have not been
-   re-checked since: the board footprints carried none of the schematic's MPN / Tolerance /
-   Voltage fields, and `TP1`/`TP2`'s exclude-from-BOM flag differed between board and schematic.
-   Before fab, the design-review §7 MSOP-vs-"SOIC or TSSOP" reading now covers **three** 0.65 mm
-   parts, not one (LTC1966, TLV7032, TS12A12511 — §3's note). Of the plan's three eyeball checks,
-   the third (doubler away from the sensor corner) is moot; the plan carries a dated note.
-4. **The final whole-branch review**, then `superpowers:finishing-a-development-branch`. The
-   branch is local only; push it before anything else depends on it.
+3. **Phase 3 Task 11 — fab outputs. DONE 2026-12-07 (fab-prep Tasks 6–7).** `hardware/shook/fab/`
+   exists (State, "Fab"). Its three visual checks were re-run on the final board, rendered
+   2026-12-07: `U5` and `H1` concentric at (24.00, 18.00), by design; `U5`'s pads 0.70 mm past
+   its body, by design; the doubler check moot (`fab-look.md` §4; design-review row 26). The two
+   Phase 3 Task 9 review findings about files generated from the board no longer reach the
+   order: PCBWay's BOM takes each MPN from `fab/parts-map.csv`, not from the footprints, and
+   `TP1`/`TP2` are copper only and in neither PCBWay file. **DRC on the filled board: 0
+   unconnected**, only the `H1`/`U5` exception; re-check after any regeneration. The
+   design-review §7 MSOP-vs-"SOIC or TSSOP" reading still covers **three** 0.65 mm parts, not one
+   (LTC1966, TLV7032, TS12A12511 — §3's note); §7 is the owner's.
+4. **The owner's look and the order** (`hardware/shook/fab-look.md`, then `fab/README.md`):
+   nothing is quoted or ordered from here.
+5. **The final whole-branch review** of `fab-prep`, then `superpowers:finishing-a-development-branch`.
+   The branch is local only; push it before anything else depends on it.
 
 ## Open items for the owner
 
@@ -115,12 +122,21 @@ One line each; the reasoning is where each points.
 - **`wl-sync`, real-time swap detection:** a level detector for the 0.125 V marker on `wl-sync`'s side, if swaps must be acted on live. Recording needs nothing. A request to raise there, not built here.
 - **`wl-juicer`, recording NP-F:** its `main` and `origin/wl-juicer-build` (`fab3534`, 2026-11-07) still give a 2S2P pack; only the **local, unpushed** `wl-juicer-build` (69 commits ahead of `origin/wl-juicer-build` as of 2026-12-06) takes two NP-F packs (§7.3). The item is that branch being pushed and reaching `main`. That same §7.3 cites this repository's interface note for the USB hazard; this plan had removed it from the note, and since 2026-12-06 (final review) the note states it again for ported packs ("Grounding with an NP-F pack").
 - **`wl-works`, the checklist line:** `wl-shook USB … DISCONNECTED` was handed over in this repository's interface note but has not been carried into any `wl-works` branch as of 2026-12-06 (`git grep -i -w wl-shook` over every ref finds nothing). When a pre-session checklist is written there, it should carry `wl-shook pack … SWAP AT 1 BAR, BETWEEN TRIALS` (`docs/interface-note.md`), not the USB line. Not changed from here.
-- **Phase 3 Task 10** (retire the island stitcher) is done; **Phase 3 Task 11** (fab outputs) is now unblocked.
+- **Phase 3 Tasks 10 and 11** are done (fab-prep Tasks 1, 6 and 7).
+- **Before ordering, `hardware/shook/fab-look.md`** (fab-prep Task 7, 2026-12-07). In short: **`U12` (TLV7032DGKR) has no stock and no second source** — wait for TI (about 2027-06-07), hand-fit it, or buy it direct; the order **requires filled-and-capped vias** for the 67 in SMD pads (cost quoted only after PCBWay's review); **1 assembled of 5 is to be confirmed** with PCBWay, not assumed; ask for **rails and fiducials** (copper 0.83 mm from the edge, none on the board); PCBWay's engineering review of the SW1/J1 rings and 27 same-net gaps; and the parts resting on approved alternates (`fab-look.md` §1).
+- **Holdover at end of life** (design-review row 20): 11.63 s at 10 mA from the REF30E-era worst-case cue (6.612 V; derived), 7.69 s at the LP2951 dropout's 25 °C bound. Accepted on 2026-12-07 as "check on unit 1": `hardware/shook/bring-up.md` steps 4 and 12.
+- **`design-review.md` §7, the sign-off**, is a person's, and still unsigned.
 - **Bench items on the first built unit** — the original spec's §8.2a, listed next.
 
 ## Bench items for the first built unit
 
-All in the original spec's §8.2a, with criteria and the simulated figure each is compared with:
+**`hardware/shook/bring-up.md`** (fab-prep Task 7) is the order to power the first board in,
+section by section from a current-limited supply, with each step's expected values and stop
+condition. It adds the floating-ground test (battery only, BNC to the DAQ only, then a control
+with an earthed probe; credited to `wl-juicer`), `+3V0REF` ringing with six MLCCs on the
+REF30E, `C51.2`'s via-in-pad, the LP2951 dropout at 10 mA, and the noise floor at rest in
+milli-g. The NP-F items are all in the original spec's §8.2a, with criteria and the simulated
+figure each is compared with:
 
 - the timed 15 s swap from a pack at the GAUGE1 threshold, BNC recorded: rails, marker level and hold, return to rest at **both** `JP2` settings;
 - the OFF-state pack current with `SW1` OFF (≤ 20 µA; 11.8 µA derived);
@@ -187,6 +203,12 @@ Two of them close numerically rather than by eye, independently re-verified agai
 Gerbers were deliberately **not** generated. `hardware/shook/fab/` still does not exist, and
 that is now load-bearing: it is what makes every deferral below safe, because no fabrication
 artifact has ever been produced from a board that disagrees with the schematic.
+
+> **2026-12-07 (fab-prep Task 7): `fab/` now exists**, so the argument above no longer holds by
+> absence. Two tests replace it, both run on every suite run:
+> `tests/test_board_agrees_with_schematic.py` (the board and the schematic agree on every value
+> and footprint) and `tests/test_export_fab.py` (every file in `fab/` is what `export_fab.py`
+> writes from the committed board, byte for byte, so no fab file can outlive a board change).
 
 **Phase 3 entry criteria — the board is stale in three distinct ways, and all three must close
 before any fab output is generated.** "Stale" here does not mean "old"; it means the board file,

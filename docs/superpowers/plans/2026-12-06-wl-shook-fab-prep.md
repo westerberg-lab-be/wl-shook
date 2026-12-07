@@ -80,7 +80,7 @@
 **Files:**
 - Modify: `hardware/gen/gen_shook_pcb.py` (the board's `stackup` block and `setup`)
 - Create: `hardware/shook/fab/sources/jlc-stackup-4L-1.6mm-1oz-1oz-2026-12-05.json`
-- Create: `hardware/shook/fab/jlc-dfm.kicad_dru`
+- Create: `hardware/shook/fab/jlc-dfm.kicad_dru` *(renamed `fab-dfm.kicad_dru` in Task 7, 2026-12-07, when the order became PCBWay's alone; the plan's text keeps the old name)*
 - Test: `tests/test_placement_generator.py` or a new `tests/test_fab_stackup.py`
 
 - [ ] **Step 1: Copy the stack-up record.** Copy wl-sync's `hardware/breakout/fab/sources/jlc-stackup-4L-1.6mm-1oz-1oz-2026-12-05.json` unchanged. Cite where it came from (wl-sync commit and its README §3: the request and the date fetched).
