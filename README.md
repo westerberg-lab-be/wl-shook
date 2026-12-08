@@ -25,12 +25,14 @@ would be the most damaging possible way to misrepresent this project's actual st
   [`docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md`](docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md).
 - **The schematic is complete and ERC-clean** across all four sheets (power, frontend, detector,
   indicators), and every cross-sheet net is covered by a passing contract test. The BOM is
-  **not locked**: 75 lines, 157 components, 32 of the lines with a part number so far, and the
-  procurement columns are still empty.
-- **The board is routed on four layers, and no fabrication files exist yet.** 88 of 88 nets,
-  0 unconnected on the filled board, two solid ground planes; the remaining DRC findings are
-  cosmetic silkscreen overlaps plus one deliberate bolt-under-sensor coincidence, each accepted
-  with a reason in `hardware/shook/routing.md`. Routing proceeded past `hardware/shook/design-review.md`'s
+  **not locked**: 76 lines, 157 components, 32 of the lines with a part number so far (75 lines until
+  the 2026-12-08 Rf_a / R_sum value change); every line's maker part, with stock read on
+  2026-12-07/08, is in `hardware/shook/fab/parts-map.csv`.
+- **The board is routed on four layers, and its PCBWay fabrication files exist** in
+  `hardware/shook/fab/` (fab-prep, 2026-12-07; regenerated 2026-12-08); nothing has been ordered.
+  88 of 88 nets, 0 unconnected on the filled board, two solid ground planes; the only DRC
+  findings are the deliberate bolt-under-sensor coincidence (`H1`/`U5`), accepted with a reason
+  in `hardware/shook/routing.md`. Routing proceeded past `hardware/shook/design-review.md`'s
   Sign-off section on the owner's instruction; that section is **still unsigned — a human's
   signature, deliberately not self-certified here**. `docs/CHECKPOINT.md` has the current state
   and what is next. The row that was once *blocking* routing is closed: two of Analog

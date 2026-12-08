@@ -751,6 +751,151 @@ def test_combiner_ratio_resistors_and_the_trim_target_they_imply():
     assert abs(target_v - 4.663) > 5e-3
 
 
+# ---------------------------------------------------------------------------
+# The gain trim's reach, and the RMS nodes' loading (owner-approved value change 2026-12-08,
+# design-review.md row 27; every figure derived, nothing measured).
+#
+# Both were found by an independent pre-order review, not by this suite. The trim range was
+# centred on the sensor's nominal 400 mV/g reaching the RMS stage with an ideal chain gain,
+# ignoring the sensor's own 32k output resistance (which the noise run had already put in the
+# passband gain, 334.6 mV/g); and the SPICE benches fix RV1 at one nominal setting, so nothing
+# ever asked whether RV1 can REACH the right gain across the sensor's sensitivity spread. The
+# RMS converters' output impedance was treated as cancelling -- true of the averaged node
+# SUMV_AVG, not of the RMS_n nodes U10's max selector reads directly. The two tests below
+# compute the requirement from the netlist's own parts and the data-sheet figures, so a later
+# value change is checked against the requirement, not against a pasted range.
+# ---------------------------------------------------------------------------
+
+#: ADXL354 sensitivity at +-2 g, mV/g, Min/Typ/Max: part-selection.md Sec.2.8 (ADXL354/ADXL355
+#: data sheet Table 1).
+ADXL354_SENS_MV_PER_G = (368.0, 400.0, 432.0)
+
+#: LTC1966 output impedance Z_OUT, Min/Typ/Max (LTC1966 data sheet 1966fb, Electrical
+#: Characteristics, p.3; also gen_shook_detector.py STEP 2).
+LTC1966_ZOUT = (75e3, 85e3, 95e3)
+
+#: The 1.0 g two-axis spin test (spec Sec.8.1): a 1.0 g vector rotating in one plane puts a
+#: 1.0 g-amplitude sinusoid on each of two axes, RMS 1/sqrt(2) g each, nothing on the third.
+SPIN_G_RMS = 1.0 / math.sqrt(2)
+
+#: The largest MAX-term pull an RMS node may carry: Z_OUT/(Z_OUT+R_sum) at Z_OUT max.
+RMS_NODE_PULL_MAX = 0.05
+
+
+def _gain_chain(pads, values):
+    """Every part the trim requirement depends on, found by net, as a dict of ohms."""
+    sens_r = {a: _part_between(pads, values, f"ACC_{a}", f"ACC_{a}_F", "R")[1] for a in "XYZ"}
+    # The Sallen-Key high-pass's resistor from the op-amp's + input to VBIAS: in the passband
+    # its capacitors are shorts and the other 169k carries no current (both its ends sit at the
+    # follower's output), so the sensor's source resistance divides against this one alone.
+    hp_r = {a: _part_between(pads, values, f"FB_{a}", "VBIAS", "R")[1] for a in "XYZ"}
+    assert len(set(sens_r.values())) == 1 and len(set(hp_r.values())) == 1
+    r_sum = [_part_between(pads, values, f"RMS_{a}", "SUMV_AVG", "R")[1] for a in "XYZ"]
+    assert len(set(r_sum)) == 1, f"R_sum branches are not matched: {r_sum}"
+    return {
+        "r_series": sens_r["X"], "r_hp": hp_r["X"], "r_sum": r_sum[0],
+        "ra": _part_between(pads, values, "MAXV", "COMB_AVG", "R")[1],
+        "rb": _part_between(pads, values, "SUMV", "COMB_AVG", "R")[1],
+        "rf_sum": _part_between(pads, values, "SUMV_FB", "SUMV", "R")[1],
+        "rg_sum": _part_between(pads, values, "SUMV_FB", "AGND", "R")[1],
+        "rf_a": _part_between(pads, values, "GTRIM_FB", "COMB", "R")[1],
+        "r_fix": _part_between(pads, values, "GTRIM_FB", "GTRIM_MID", "R")[1],
+        "rv": _part_between(pads, values, "GTRIM_MID", "AGND", "RV")[1],
+        "r_fs": _part_between(pads, values, "GTRIM_FB", "GTRIM_FS_COM", "R")[1],
+    }
+
+
+def _required_gain(c, sens_v_per_g, zout, g_scale=1.0):
+    """Stage 3a's G' that puts the two-axis spin of `g_scale` g on Task 14's trim target."""
+    k = c["r_hp"] / (c["r_hp"] + ADXL354_OUTPUT_R + c["r_series"])   # sensor's own 32k divides
+    v = sens_v_per_g * k * SPIN_G_RMS * g_scale                       # each driven RMS_n, unloaded
+    rms = [v, v, 0.0]
+    mean = sum(rms) / 3
+    pull = zout / (zout + c["r_sum"])
+    loaded = [x - pull * (x - mean) for x in rms]                     # what U10's max reads
+    maxv = max(loaded)
+    sumv = (1 + c["rf_sum"] / c["rg_sum"]) * mean                     # Millman: exact average
+    alpha, beta = c["rb"] / (c["ra"] + c["rb"]), c["ra"] / (c["ra"] + c["rb"])
+    comb_avg = alpha * maxv + beta * sumv
+    a, b = alpha * 0.929, beta * 0.929                                # as in the test above
+    two_axis = a / math.sqrt(2) + 2 * b / math.sqrt(2)
+    return 4.750 * two_axis / comb_avg                                # COMB target, no pedestal
+
+
+def _gain_range(c, rf_a=None, alt=False):
+    rf = c["rf_a"] if rf_a is None else rf_a
+    rg = [c["r_fix"], c["r_fix"] + c["rv"]]
+    if alt:
+        rg = [x * c["r_fs"] / (x + c["r_fs"]) for x in rg]
+    return 1 + rf / max(rg), 1 + rf / min(rg)
+
+
+def test_gain_trim_reaches_the_spin_target_across_the_sensor_sensitivity_spread():
+    """RV1's whole travel must bracket the G' that the 1.0 g two-axis spin test needs, for
+    every ADXL354 between 368 and 432 mV/g and every LTC1966 between Z_OUT min and max, with
+    room to spare at both ends. Requirement computed here from the netlist's own parts."""
+    _ensure_netlist()
+    c = _gain_chain(parse_netlist(NETLIST), parse_component_values(NETLIST))
+    k = c["r_hp"] / (c["r_hp"] + ADXL354_OUTPUT_R + c["r_series"])
+    # Cross-check against the noise run's published passband gain (hardware/spice/results.md,
+    # "passband gain 334.6 mV/g"): the same divider, simulated.
+    assert 400.0 * k == pytest.approx(334.6, abs=0.1)
+
+    need = [_required_gain(c, s / 1000, z) for s in ADXL354_SENS_MV_PER_G for z in LTC1966_ZOUT]
+    lo, hi = _gain_range(c)
+    margin = 1.05
+    assert lo * margin <= min(need) and max(need) * margin <= hi, (
+        f"G' range {lo:.2f}..{hi:.2f} does not bracket the required {min(need):.2f}.."
+        f"{max(need):.2f} with 5 % to spare at each end"
+    )
+    nominal = _required_gain(c, 0.400, LTC1966_ZOUT[1])
+    assert nominal == pytest.approx(13.26, abs=0.01)
+    rv_nominal = c["rf_a"] / (nominal - 1) - c["r_fix"]
+    assert 0.25 <= rv_nominal / c["rv"] <= 0.5, (
+        f"a nominal part trims at RV1 = {rv_nominal:.0f} ohm, {rv_nominal / c['rv']:.0%} of travel")
+
+    # Negative control: the value this replaced could not reach a 368 mV/g part (nor, with the
+    # old 200k R_sum's loading, even a nominal one). If it could, this test would not
+    # distinguish the fix from the defect.
+    old_lo, old_hi = _gain_range(c, rf_a=100e3)
+    assert max(need) > old_hi
+    assert _required_gain({**c, "r_sum": 200e3}, 0.400, LTC1966_ZOUT[1]) > old_hi
+
+
+def test_quarter_g_mode_centres_a_nominal_part_and_states_its_limit():
+    """JP2's 0.25 g position (R_fs in parallel with Rg_a) needs 4x the 1.0 g gain. The
+    parallel trim's range ratio is only ~1.11, so it centres a nominal part but leaves the
+    sensitivity extremes just outside -- the known limitation the generator states (<= ~3 %
+    full-scale error at those extremes, in this mode only). Pinned so it cannot grow unseen."""
+    _ensure_netlist()
+    c = _gain_chain(parse_netlist(NETLIST), parse_component_values(NETLIST))
+    lo, hi = _gain_range(c, alt=True)
+    z = LTC1966_ZOUT[1]
+    need = {s: _required_gain(c, s / 1000, z, g_scale=0.25) for s in ADXL354_SENS_MV_PER_G}
+    assert lo < need[400.0] < hi
+    assert need[432.0] / lo > 1 - 0.03 and need[368.0] / hi < 1 + 0.03
+    # Negative control: the R_fs = 2.8k a reviewer once proposed (computed with the old 200k
+    # loading) does NOT bracket a nominal part with R_sum at its value here -- the reason 3.01k
+    # stays (gen_shook_detector.py, KNOWN LIMITATION).
+    lo_28, hi_28 = _gain_range({**c, "r_fs": 2.8e3}, alt=True)
+    assert not (lo_28 < need[400.0] < hi_28), (lo_28, need[400.0], hi_28)
+
+
+def test_rms_nodes_are_not_pulled_toward_the_mean_by_the_sum_branches():
+    """Millman makes SUMV_AVG exact whatever R_sum is; it does not make each RMS_n node exact.
+    Through its LTC1966's Z_OUT every node is pulled toward the three-axis mean by
+    Z_OUT/(Z_OUT+R_sum), and U10's max selector reads those nodes directly. At Z_OUT max the
+    pull stays under 5 %."""
+    _ensure_netlist()
+    c = _gain_chain(parse_netlist(NETLIST), parse_component_values(NETLIST))
+    pull = LTC1966_ZOUT[2] / (LTC1966_ZOUT[2] + c["r_sum"])
+    assert pull < RMS_NODE_PULL_MAX, f"RMS node pull {pull:.1%} at Z_OUT max"
+    # Negative control: the 200k this replaced pulled each node by about a third.
+    assert LTC1966_ZOUT[2] / (LTC1966_ZOUT[2] + 200e3) > RMS_NODE_PULL_MAX
+    # And the channel weighting SUMV gets from the Z_OUT spread stays under 0.5 %.
+    assert (LTC1966_ZOUT[2] - LTC1966_ZOUT[1]) / (c["r_sum"] + LTC1966_ZOUT[1]) < 0.005
+
+
 def test_pedestal_divider_really_is_one_twelfth_of_the_reference():
     _ensure_netlist()
     pads, values = parse_netlist(NETLIST), parse_component_values(NETLIST)

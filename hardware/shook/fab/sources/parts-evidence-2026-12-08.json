@@ -1,0 +1,147 @@
+{
+ "read": "2026-12-08",
+ "about": "Distributor evidence for the two parts-map rows added by the 2026-12-08 resistor-value change (owner-approved: Rf_a 100k -> 121k, R_sum 200k -> 2.00M; design-review.md row 27), read 2026-12-08. Nothing here is measured. Built the same way as parts-evidence-2026-12-07.json: 'digikey': DigiKey Product Information API v4 productdetails, the record of the BOM's own maker (lifecycle status, parameters); 'newark'/'farnell': element14 Product Search API (stores www.newark.com and uk.farnell.com), exact MPN and the BOM's maker only, one entry per SKU (stock as reported). One difference: on 2026-12-08 the DigiKey API did return a stock quantity (Product.QuantityAvailable), recorded as digikey.quantity_available and used for the map's DigiKey stock figure; no DigiKey product page was read by hand, so there is no 'digikey_page'. As a control, the same queries for RC0603FR-07200KL (the row these replace) reproduced its 2026-12-07 record (status and all parameters identical; element14 stock within 0.1 %).",
+ "parts": {
+  "RC0603FR-07121KL": {
+   "digikey": {
+    "mpn": "RC0603FR-07121KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 121K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-07121KL/726923",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "121 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    },
+    "quantity_available": 1200000
+   },
+   "newark": [
+    {
+     "sku": "49AK1852",
+     "stock": 1472,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "32AK1024",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK7056",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1852RL",
+     "stock": 1472,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "32AK1024RL",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "4151081",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950812RL",
+     "stock": 0,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3950812",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "RC0603FR-072ML": {
+   "digikey": {
+    "mpn": "RC0603FR-072ML",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 2M OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-072ML/727010",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "2 MOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    },
+    "quantity_available": 103681
+   },
+   "newark": [
+    {
+     "sku": "49AK1931",
+     "stock": 3710,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "82AH8090",
+     "stock": 16698,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK7137",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK1931RL",
+     "stock": 3710,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "82AH8090RL",
+     "stock": 16698,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3495803",
+     "stock": 16698,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3495803RL",
+     "stock": 16698,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151273",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  }
+ },
+ "datasheets": {}
+}

@@ -515,6 +515,12 @@ the clock, seat a fully charged pack. Run it twice: once at each `JP2` setting (
 | Normal operation through the marker switch (NP-F §8.4(d)) | with no pack event, the output path runs through `U13` (TS12A12511): §8.2's pedestal and spin-test criteria met with the switch in circuit | 0.62 µV largest difference against a wire, `OUT_FILT` swept 0.25–5.0 V at 2 Hz |
 | No marker at power-on | switch ON with a pack already seated: no 0.125 V step | none |
 
+> **Updated 2026-12-08: the return-to-rest figures are now +2.1 mV (1.0 g) and +8.5 mV (0.25 g),
+> simulated.** The original figures above are left as they were. Rf_a went 100 k → 121 k (owner-approved,
+> `hardware/shook/design-review.md` row 27), raising the post-RMS gain 1.2×, and the bench's RV1
+> moved to the new nominal. At the highest 0.25 g gain (RV1 = 0, G′ 56.21) the derived worst
+> case is about +8.9 mV, still inside ±10 mV.
+
 **2. OFF-state pack current.** `SW1` OFF, pack seated, ammeter in series with the pack:
 **≤ 20 µA** (NP-F spec §4.2). Derived budget 11.8 µA (`npf_budget.off_drain_ua()`).
 

@@ -23,7 +23,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 22,1,Q2,BSS138,onsemi,"Transistor, BSS138",SOT-23,SMD,No
 23,1,R1,RC0603FR-073M01L,YAGEO,"Resistor, 3.01M ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 24,4,"R2,R40,R41,R51",RC0603FR-071ML,YAGEO,"Resistor, 1.00M ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-25,15,"R3,R21,R22,R23,R24,R25,R26,R27,R33,R35,R42,R43,R60,R63,R66",RC0603FR-07100KL,YAGEO,"Resistor, 100k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+25,14,"R3,R21,R22,R23,R24,R25,R26,R27,R33,R42,R43,R60,R63,R66",RC0603FR-07100KL,YAGEO,"Resistor, 100k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 26,1,R4,RC0603FR-071M5L,YAGEO,"Resistor, 1.50M ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 27,1,R5,PNP300JR-73-4R7,YAGEO,"Resistor, 4.7 ohm +/-5 %, 3 W axial wirewound, 15.24 mm lead pitch",R_Axial_PNP300_L12.5mm_D5.1mm_P15.24mm_Horizontal,THT,No
 28,1,R6,RC0603FR-0734K8L,YAGEO,"Resistor, 34.8k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
@@ -32,37 +32,38 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 31,2,"R9,R46",RC0603FR-07100RL,YAGEO,"Resistor, 100 ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 32,5,"R12,R15,R18,R39,R54",RC0603FR-071KL,YAGEO,"Resistor, 1.00k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 33,6,"R13,R14,R16,R17,R19,R20",RC0603FR-07169KL,YAGEO,"Resistor, 169k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-34,3,"R28,R29,R30",RC0603FR-07200KL,YAGEO,"Resistor, 200k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+34,3,"R28,R29,R30",RC0603FR-072ML,YAGEO,"Resistor, 2.00M ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 35,1,R31,RC0603FR-0720KL,YAGEO,"Resistor, 20.0k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 36,1,R34,RC0603FR-07140KL,YAGEO,"Resistor, 140k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-37,1,R36,RC0603FR-078K06L,YAGEO,"Resistor, 8.06k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-38,1,R37,RC0603FR-073K01L,YAGEO,"Resistor, 3.01k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-39,1,R38,RC0603FR-0711KL,YAGEO,"Resistor, 11.0k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-40,2,"R44,R45",RC0603FR-07158KL,YAGEO,"Resistor, 158k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-41,1,R47,RC0603FR-07237KL,YAGEO,"Resistor, 237k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-42,1,R48,RC0603FR-07174KL,YAGEO,"Resistor, 174k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-43,1,R49,RC0603FR-074M22L,YAGEO,"Resistor, 4.22M ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-44,1,R50,RC0603FR-07576KL,YAGEO,"Resistor, 576k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-45,1,R52,RC0603FR-07249KL,YAGEO,"Resistor, 249k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-46,1,R53,RC0603FR-0723K2L,YAGEO,"Resistor, 23.2k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-47,1,R55,PCF0603R-909KBI,TT Electronics,"Resistor, 909k",R_0603_1608Metric,SMD,No
-48,1,R56,RT0805BRD071M05L,YAGEO,"Resistor, 1.05M ohm +/-0.1 %, +/-25 ppm/C, 0805 thin film; this MPN or the approved alternates KOA RN73R2ATTD1054B25, Stackpole RNCF0805BTE1M05 only",R_0805_2012Metric,SMD,Yes
-49,1,R57,RC0603FR-0769K8L,YAGEO,"Resistor, 69.8k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-50,1,R59,RC0603FR-07243KL,YAGEO,"Resistor, 243k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-51,3,"R61,R64,R67",RC0603FR-071K33L,YAGEO,"Resistor, 1.33k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-52,1,R62,RC0603FR-07226KL,YAGEO,"Resistor, 226k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-53,1,R65,RC0603FR-07210KL,YAGEO,"Resistor, 210k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
-54,1,RV1,3296W-1-502LF,Bourns,"Trimmer, 5.00k",Potentiometer_Bourns_3296W_Vertical,THT,No
-55,1,SW1,EG1218,E-Switch,"Switch, Power (SPDT)",SW_Slide_SPDT_E-Switch_EG1218,THT,No
-56,1,SW2,PTS645SM43-2 LFS,C&K,"Switch, TEST (momentary)",SW_PUSH_6mm,THT,No
-57,1,U1,LTC4412HVIS6#TRMPBF,Analog Devices (Linear Technology),"IC, LTC4412HV",TSOT-23-6,SMD,No
-58,1,U2,ALD810025SCLI,Advanced Linear Devices,"IC, ALD810025 quad SAB MOSFET array, SOIC-16, 0-70 C or wider; this MPN or the approved alternate ALD810025SCL only",SOIC-16_3.9x9.9mm_P1.27mm,SMD,Yes
-59,1,U3,LP2951ACM/NOPB,Texas Instruments,"IC, LP2951ACM/NOPB",SOIC-8_3.9x4.9mm_P1.27mm,SMD,No
-60,1,U4,REF3030EAIDBZR,Texas Instruments,"IC, REF3030EAIDBZR",SOT-23,SMD,No
-61,1,U5,ADXL354CEZ,Analog Devices,"IC, ADXL354C",ADXL354_LCC14,SMD,No
-62,3,"U6,U10,U11",MCP6004-I/SL,Microchip,"IC, MCP6004-I/SL",SOIC-14_3.9x8.7mm_P1.27mm,SMD,No
-63,3,"U7,U8,U9",LTC1966CMS8#PBF,Analog Devices,"IC, LTC1966",MSOP-8_3x3mm_P0.65mm,SMD,No
-64,1,U12,TLV7032DGKR,Texas Instruments,"IC, TLV7032",VSSOP-8_3x3mm_P0.65mm,SMD,No
-65,1,U13,TS12A12511DCNR,Texas Instruments,"IC, TS12A12511",SOT-23-8,SMD,No
-66,1,U14,TLV7041DBVR,Texas Instruments,"IC, TLV7041",SOT-23-5,SMD,No
-67,1,U15,LM339DR,Texas Instruments,"IC, LM339 quad comparator, SOIC-14, 0-70 C, VIO <= 5/9 mV, IIB <= 250/400 nA, IIO <= 50/150 nA (25 C / 0-70 C); this MPN or the approved alternate onsemi LM339DR2G only",SOIC-14_3.9x8.7mm_P1.27mm,SMD,Yes
+37,1,R35,RC0603FR-07121KL,YAGEO,"Resistor, 121k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+38,1,R36,RC0603FR-078K06L,YAGEO,"Resistor, 8.06k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+39,1,R37,RC0603FR-073K01L,YAGEO,"Resistor, 3.01k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+40,1,R38,RC0603FR-0711KL,YAGEO,"Resistor, 11.0k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+41,2,"R44,R45",RC0603FR-07158KL,YAGEO,"Resistor, 158k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+42,1,R47,RC0603FR-07237KL,YAGEO,"Resistor, 237k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+43,1,R48,RC0603FR-07174KL,YAGEO,"Resistor, 174k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+44,1,R49,RC0603FR-074M22L,YAGEO,"Resistor, 4.22M ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+45,1,R50,RC0603FR-07576KL,YAGEO,"Resistor, 576k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+46,1,R52,RC0603FR-07249KL,YAGEO,"Resistor, 249k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+47,1,R53,RC0603FR-0723K2L,YAGEO,"Resistor, 23.2k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+48,1,R55,PCF0603R-909KBI,TT Electronics,"Resistor, 909k",R_0603_1608Metric,SMD,No
+49,1,R56,RT0805BRD071M05L,YAGEO,"Resistor, 1.05M ohm +/-0.1 %, +/-25 ppm/C, 0805 thin film; this MPN or the approved alternates KOA RN73R2ATTD1054B25, Stackpole RNCF0805BTE1M05 only",R_0805_2012Metric,SMD,Yes
+50,1,R57,RC0603FR-0769K8L,YAGEO,"Resistor, 69.8k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+51,1,R59,RC0603FR-07243KL,YAGEO,"Resistor, 243k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+52,3,"R61,R64,R67",RC0603FR-071K33L,YAGEO,"Resistor, 1.33k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+53,1,R62,RC0603FR-07226KL,YAGEO,"Resistor, 226k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+54,1,R65,RC0603FR-07210KL,YAGEO,"Resistor, 210k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+55,1,RV1,3296W-1-502LF,Bourns,"Trimmer, 5.00k",Potentiometer_Bourns_3296W_Vertical,THT,No
+56,1,SW1,EG1218,E-Switch,"Switch, Power (SPDT)",SW_Slide_SPDT_E-Switch_EG1218,THT,No
+57,1,SW2,PTS645SM43-2 LFS,C&K,"Switch, TEST (momentary)",SW_PUSH_6mm,THT,No
+58,1,U1,LTC4412HVIS6#TRMPBF,Analog Devices (Linear Technology),"IC, LTC4412HV",TSOT-23-6,SMD,No
+59,1,U2,ALD810025SCLI,Advanced Linear Devices,"IC, ALD810025 quad SAB MOSFET array, SOIC-16, 0-70 C or wider; this MPN or the approved alternate ALD810025SCL only",SOIC-16_3.9x9.9mm_P1.27mm,SMD,Yes
+60,1,U3,LP2951ACM/NOPB,Texas Instruments,"IC, LP2951ACM/NOPB",SOIC-8_3.9x4.9mm_P1.27mm,SMD,No
+61,1,U4,REF3030EAIDBZR,Texas Instruments,"IC, REF3030EAIDBZR",SOT-23,SMD,No
+62,1,U5,ADXL354CEZ,Analog Devices,"IC, ADXL354C",ADXL354_LCC14,SMD,No
+63,3,"U6,U10,U11",MCP6004-I/SL,Microchip,"IC, MCP6004-I/SL",SOIC-14_3.9x8.7mm_P1.27mm,SMD,No
+64,3,"U7,U8,U9",LTC1966CMS8#PBF,Analog Devices,"IC, LTC1966",MSOP-8_3x3mm_P0.65mm,SMD,No
+65,1,U12,TLV7032DGKR,Texas Instruments,"IC, TLV7032",VSSOP-8_3x3mm_P0.65mm,SMD,No
+66,1,U13,TS12A12511DCNR,Texas Instruments,"IC, TS12A12511",SOT-23-8,SMD,No
+67,1,U14,TLV7041DBVR,Texas Instruments,"IC, TLV7041",SOT-23-5,SMD,No
+68,1,U15,LM339DR,Texas Instruments,"IC, LM339 quad comparator, SOIC-14, 0-70 C, VIO <= 5/9 mV, IIB <= 250/400 nA, IIO <= 50/150 nA (25 C / 0-70 C); this MPN or the approved alternate onsemi LM339DR2G only",SOIC-14_3.9x8.7mm_P1.27mm,SMD,Yes

@@ -12,9 +12,10 @@ Rows are matched the way wl-sync's `export_fab.assign` matches them: a part's Va
 Footprint (library prefix dropped) fnmatch the row's. Nothing here resolves a part by its
 designator; the two checks that need one particular part find it by the nets it bridges.
 
-Every distributor figure is a read on the date in the evidence file
-(`hardware/shook/fab/sources/parts-evidence-2026-12-07.json`), and every datasheet figure carries
-its document and page. Nothing is measured.
+Every distributor figure is a read on the date in the evidence file its row's Checked cell names
+(`hardware/shook/fab/sources/parts-evidence-<date>.json`: 2026-12-07 for the map as built, and
+2026-12-08 for the two rows the owner-approved Rf_a / R_sum value change added), and every
+datasheet figure carries its document and page. Nothing is measured.
 
 Fix round 1 (2026-12-07) added two things. Checked second sources (controller ruling 3): a row
 may carry alternates (Alternate MPN / Manufacturer / status / stock / data, several separated by
@@ -41,6 +42,10 @@ from test_netlist import NETLIST, _ensure_netlist  # noqa: E402
 
 MAP_CSV = SCH_DIR / "fab" / "parts-map.csv"
 EVIDENCE = SCH_DIR / "fab" / "sources" / "parts-evidence-2026-12-07.json"
+#: Every dated evidence file. A row's Checked cell names the one its figures were read into:
+#: 2026-12-07 for the map as built, 2026-12-08 for the 121k and 2.00M rows (Rf_a / R_sum value
+#: change, design-review.md row 27). A row is never checked against a file of another date.
+EVIDENCE_FILES = sorted((SCH_DIR / "fab" / "sources").glob("parts-evidence-*.json"))
 BOARD = SCH_DIR / "shook.kicad_pcb"
 
 COLUMNS = ["Value", "Footprint", "Placement", "MPN", "Manufacturer", "Description", "Package",
@@ -103,7 +108,23 @@ def _map():
 
 
 def _evidence():
-    return json.loads(EVIDENCE.read_text())
+    """Every evidence file's parts, merged (a part read twice would be ambiguous: refused)."""
+    parts = {}
+    for ev in _evidence_by_read().values():
+        assert not set(parts) & set(ev["parts"]), "a part is recorded in two evidence files"
+        parts.update(ev["parts"])
+    return {"parts": parts}
+
+
+def _evidence_by_read():
+    """{read date: evidence file}, one file per date, the date matching the file's name."""
+    out = {}
+    for path in EVIDENCE_FILES:
+        ev = json.loads(path.read_text())
+        assert path.name == f"parts-evidence-{ev['read']}.json", path.name
+        out[ev["read"]] = ev
+    assert EVIDENCE in EVIDENCE_FILES
+    return out
 
 
 def _real(row):
@@ -323,9 +344,9 @@ def test_part_data_and_stock_agree_with_the_evidence_record():
     """Every [dk] figure is the DigiKey parameter of the maker's record and every [e14] figure
     the element14 attribute, both as stored in the evidence file; Status is the DigiKey lifecycle
     status; the Stock cell is recomputed from the same file. Any other figure names its source
-    (_source_ok). Alternates are held to the same, against their own records."""
-    ev = _evidence()
-    parts = ev["parts"]
+    (_source_ok). Alternates are held to the same, against their own records. Each row is read
+    against the evidence file of its own Checked date."""
+    evs = _evidence_by_read()
 
     def e14(hits):
         if isinstance(hits, dict):
@@ -333,7 +354,10 @@ def test_part_data_and_stock_agree_with_the_evidence_record():
         return f"{max(h['stock'] or 0 for h in hits):,}" if hits else "not listed"
 
     def stock(e):
-        dkp = e.get("digikey_page", {}).get("stock", "not read")
+        # The DigiKey figure: the product page read by hand (2026-12-07), else the API's own
+        # QuantityAvailable where the API returned one (2026-12-08), else not read.
+        api = (e.get("digikey") or {}).get("quantity_available")
+        dkp = e.get("digikey_page", {}).get("stock", str(api) if api is not None else "not read")
         dkp = f"{int(dkp):,}" if dkp.isdigit() else dkp
         return f"DigiKey={dkp}; Newark={e14(e['newark'])}; Farnell={e14(e['farnell'])}"
 
@@ -349,7 +373,8 @@ def test_part_data_and_stock_agree_with_the_evidence_record():
 
     for r in _map():
         tag = f"{r['Value']} ({r['Footprint']})"
-        assert r["Checked"] == ev["read"], tag
+        assert r["Checked"] in evs, f"{tag}: Checked {r['Checked']!r} names no evidence file"
+        parts = evs[r["Checked"]]["parts"]
         assert r["Source"], f"{tag}: no evidence source"
         assert r["LCSC Part #"] == "" or re.fullmatch(r"C\d+", r["LCSC Part #"]), tag
         if not _real(r):

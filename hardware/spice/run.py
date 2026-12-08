@@ -87,9 +87,13 @@ FERRITE_DCR_FALLBACK = {"BLM18KG221SN1D": 0.050}
 # The receiver on the BNC: not specified in this repository (npf_budget LOAD_MA note). 1 Mohm, a
 # DAQ-like load; the 100 ohm output resistor drops < 1 mV into it.
 R_RECEIVER_OHM = 1.0e6
-# RV1 gain trim at the 1.0 g design's nominal: Rg_a = R_gtrim_fixed + RV1 = 10.0 k for G' = 11.0
-# (gen_shook_detector.py, FULL-SCALE GAIN JUMPER paragraph, "Rg_a=10.0k, ~39% of RV1's travel").
-RG_A_NOMINAL = 10.0e3
+# RV1 gain trim at the 1.0 g design's nominal: Rg_a = R_gtrim_fixed + RV1 = 9.87 k for G' = 13.26
+# with Rf_a = 121 k (gen_shook_detector.py, STEP 3, "F1"; derived 2026-12-08: the spin target
+# needs G' = 13.26 for a 400 mV/g part once the sensor's own 32k output resistance is counted).
+# Until 2026-12-08 this was 10.0 k for G' = 11.0 with Rf_a = 100 k. ONE setting, so no bench here
+# asks whether RV1 can REACH the gain a part needs: tests/test_netlist.py::
+# test_gain_trim_reaches_the_spin_target_across_the_sensor_sensitivity_spread asks that.
+RG_A_NOMINAL = 9.87e3
 # LP2951 (SNVS764R §6.6, LP2951AC column): Vref 1.235 V typ; line regulation 0.2 % max over
 # (VONOM + 1 V)..30 V, -40..125 C, spread linearly over that span.
 LP2951_VREF = 1.235

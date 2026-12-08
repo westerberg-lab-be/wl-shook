@@ -37,11 +37,24 @@ where it has one; the rest say what to ask for.
 | Surface finish | **Immersion gold (ENIG)** | flat pads for the 0.65 mm-pitch parts and the ADXL354's LCC (§4) |
 | Via process | Tenting vias | the board's own setting; the form notes "For Gerber files this choice will not affect anything" |
 | **Additional options: "All vias filled with resin and capped"** | **Yes. A requirement, not a preference.** | §1.1 |
-| Additional options: "Via in pad" | Yes, if PCBWay's review asks for it as well | §1.1 |
+| Additional options: "Via in pad" | **No**: the form makes it exclusive with "All vias filled with resin and capped", and the fill is the one to keep | §1.1: the fill covers every via, the 67 in SMD pads included ("If a customer wants all through-holes resin-filled, the surface-mount vias are also treated as via-in-pad", PCBWay's "PCB Via in Pad" page). Say so in the special-request note |
+| Additional options: "Paper between PCBs" | Yes, if the price is small | keeps the ENIG surfaces of the 4 spare boards from scuffing in transit |
+| Every other additional option | **No** | none applies: no castellations, edge plating, press-fit or countersunk holes (M2 pan-head screws), Z-axis milling or cavities; no controlled-impedance nets (the signals are low-frequency analog), so no impedance control or custom stack-up; halogen-free, carbon ink, black core, embedded copper, semi-flex, hybrid, back drill and hard gold are not needed |
 | Remove product No. | **"Yes (extra+$ 1.5)"** | the owner: no fabricator's mark (fab-prep design spec, 2026-12-06); the back carries the lab's branding (§4a) |
 | Quantity | **5 boards** | |
 | Assembly | **Turnkey, top side, 1 board** | §1.2: confirm that 1 of 5 is accepted |
 | Assembly type | SMT and through-hole | 133 SMD parts and 22 through-hole parts, all on the top (§5) |
+| Unique parts / SMD / through-hole | **68 lines** (58 SMD, 10 through-hole); **133** SMD and **22** through-hole parts placed; BGA 0 | derived, `shook-bom-pcbway.csv` |
+| Surface finish thickness (ENIG gold) | **Default** (the thinnest) | the gold only protects the pads until reflow; thicker gold is for wire bonding or contact surfaces, and this board has neither. PCBWay's Advanced table gives Au 1–8 µin over Ni 100–150 µin (§4) |
+| Function test | **No** | it needs the owner's test procedure and fixture; for one board, `../bring-up.md` is the function test |
+| Firmware loading | **No** | nothing on the board is programmable: no microcontroller, the design is analog (BOM, §5) |
+| Depanel | **Yes**: single boards, rails removed | the rails PCBWay adds for assembly (§5.2) must come off for the board to fit the enclosure |
+| Press-fit assembly | **No** | every through-hole part is soldered; none is press-fit |
+| Cable / wire harness assembly | **No** (the owner makes J1's lead) | the J1 battery lead (JST PHR-2 plug, 2 × SPH-002T-P0.5S, §1.4) is the only harness. PCBWay could make it, but its length and far-end termination at the NP-F plate are not specified here |
+| Flying probe test | **Yes**, on the bare boards, if offered | an open/short test of a 4-layer board with filled vias; check the price PCBWay shows |
+| X-ray inspection | **1** | the ADXL354 (U5, LCC-14) is the only part with joints hidden under its body, on the one assembled board; every other part has visible leads (SOIC, MSOP, VSSOP, SOT, SOD, SMA) |
+| Conformal coating | **No** | it hinders probing and rework of the first board, and must be kept off JP1/JP2, RV1, SW1/SW2, J1 and J2. Revisit for later builds that will see humidity: it protects the hold capacitor and the high-impedance sense nodes from surface leakage, among them `SUMV_AVG` (U10 pin 12, the three R_sum's common node), about 0.69 MΩ since the 2026-12-08 value change: 1 nA of leakage there lifts the resting output by about 11.5 mV at 1.0 g FS and 46 mV at 0.25 g FS (derived; about 1.3 mV at the old 200 k). Flux residue around U10 and R28–R30 is the near-term risk; `../bring-up.md` §8 says what to do if the resting output reads high |
+| Box build | **No** | the enclosure is printed by the owner (`enclosure/`, Form 4B) |
 
 Uploads: `shook-gerber.zip` (Gerbers and the one drill file), `shook-bom-pcbway.csv` (the
 BOM), `shook-cpl-pcbway.csv` (the centroid) and `shook-assembly-top.pdf` (the assembly
@@ -156,7 +169,7 @@ runs give the same bytes; `tests/test_export_fab.py` holds every file current wi
 | `gerber/shook.drl` | **one** Excellon file, plated and unplated together, as PCBWay's screenshot asks; the only unplated holes are the four 2.2 mm M2 holes |
 | `shook-gerber.zip` | the `gerber/` folder, zipped, with fixed stamps |
 | `shook-pos.csv` | KiCad's position file, every footprint, from the place origin |
-| `shook-bom-pcbway.csv` | PCBWay's turnkey BOM: **67 lines, 155 parts** (§5) |
+| `shook-bom-pcbway.csv` | PCBWay's turnkey BOM: **68 lines, 155 parts** (§5) |
 | `shook-cpl-pcbway.csv` | PCBWay's centroid: the **133 SMD parts** only (§5) |
 | `shook-assembly-top.pdf` | the assembly drawing: Edge.Cuts and F.Fab, every assembled part's reference (§5.1) |
 | `parts-map.csv` | the hand-kept map from each BOM line to a maker part, with stock and the checks behind it (fab-prep Task 5). Not uploaded |
@@ -291,7 +304,8 @@ There is no fabricator's mark: "Remove product No." is set to Yes (§1).
 - **Turnkey**: PCBWay buys every part by the maker part number in `shook-bom-pcbway.csv`. It
   offers "Surface Mount (SMT), Thru-Hole (THT) and hybrid" and fine pitch to 0.25 mm
   (assembly-capabilities.html, read 2026-12-07). Every part is on the top side.
-- **The BOM**: 67 lines, 155 parts: 57 SMD lines (133 parts) and 10 through-hole lines (22
+- **The BOM**: 68 lines, 155 parts (67 lines until 2026-12-08, when the owner-approved value
+  change gave Rf_a, `R35`, its own 121k line; `../design-review.md` row 27): 58 SMD lines (133 parts) and 10 through-hole lines (22
   parts: the four supercapacitors, six 0.47 µF film capacitors, four 2.2 µF film capacitors,
   J1, J2, JP1, JP2, R5, RV1, SW1, SW2). `TP1` and `TP2` are copper only, with no part, and are
   left off. The Substitutes column says Yes or No on every line; 26 lines say No: the parts

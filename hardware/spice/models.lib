@@ -255,8 +255,11 @@ Eo out 0 n 0 1
 * 1e-4 V^2 per volt for numerical resolution; a 0.1 uV floor keeps the square root
 * differentiable at zero.
 * Omitted: the converter's own offset and dead zone at mV inputs, its 85 kohm output impedance
-* working into the 200 kohm combiner (a constant gain error that is the same before and after
-* a swap), its supply rejection, delta-sigma ripple, temperature.
+* working into the 2.00 Mohm R_sum branches (200 kohm until 2026-12-08): this model drives the
+* RMS node from an ideal source after the square root, so the RMS-node pull toward the
+* three-axis mean and the shift it causes in the averaging time constant are NOT simulated --
+* omitted; the RMS-node pull it causes is derived, not simulated (design-review row 27). Also
+* omitted: its supply rejection, delta-sigma ripple, temperature.
 * ---------------------------------------------------------------------------------------------
 .subckt LTC1966 in1 in2 out PARAMS: CAVE=2.2u ZOUT=85k
 Rin in1 in2 8Meg

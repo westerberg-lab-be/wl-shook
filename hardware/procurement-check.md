@@ -346,6 +346,15 @@ decision each, plus attention to the places where the value is doing real work.
 regenerated `shook-bom.csv` — see finding 5 above for what moved and why a designator alone is
 not a safe identity to order against):
 
+- **2026-12-08 (owner-approved value change; `shook/design-review.md` row 27).** Two more values
+  that are not interchangeable, resolved by net: **Rf_a = 121 k** (`GTRIM_FB`→`COMB`; 100 k until
+  this date), which sets the gain trim's reach — a 100 k part here leaves a low-sensitivity
+  ADXL354 out of RV1's range; and **R_sum = 2.00 M ×3** (`RMS_X`/`RMS_Y`/`RMS_Z`→`SUMV_AVG`; 200 k
+  until this date), which keeps the max selector's inputs from being pulled toward the mean.
+  Ordered as YAGEO `RC0603FR-07121KL` and `RC0603FR-072ML` (`shook/fab/parts-map.csv`). The
+  designators in the bullets below are this file's 2026-09-12 record and have moved since (NP-F
+  power renumbered the sheet: on the current netlist `R35` **is** Rf_a, and the combiner ratio pair
+  is `R33`/`R34`) — order against the nets, never the designators.
 - **`R35` = 100 k and `R36` = 140 k** (was named `R32`/`R33` before Phase 2's ref shift) — the
   combiner ratio, resolved by net topology (`MAXV`→`COMB_AVG` / `SUMV`→`COMB_AVG`), not by
   designator. These set the 4.670 V trim target; `tests/test_netlist.py` asserts both and

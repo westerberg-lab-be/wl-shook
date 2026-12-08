@@ -31,11 +31,11 @@ which replaced that spec's §5 on 2026-12-06. This note restates the settled con
 |---|---|
 | Connector | BNC, single-ended. **Shield is signal return** — a direct bond, not through a series resistor |
 | Full-scale output | **5.000 V** |
-| Resting output (pedestal) | **0.250 V** — see "What the pedestal is for," below. With the sensor fitted, its own noise lifts the resting reading by about **+7.9 mV** at 1 g FS and **+32 mV** at 0.25 g FS (derived and simulated, not measured; see that section) |
+| Resting output (pedestal) | **0.250 V** — see "What the pedestal is for," below. With the sensor fitted, its own noise lifts the resting reading by about **+9.5 mV** at 1 g FS and **+38 mV** at 0.25 g FS (derived and simulated, not measured; see that section; +7.9 / +32 mV before the 2026-12-08 gain change) |
 | Transfer function | `Vout = 0.250 V + 4.750 V × (a_rms / FS)`, saturating at 5.000 V |
 | Full-scale acceleration `FS` | **1.0 g** vector RMS by default; **0.25 g** by internal jumper |
 | Output bandwidth | **~10 Hz**, 2-pole low-pass (10.07 Hz as realized) |
-| Averaging time constant | **187 ms** typical, **165–209 ms** part to part — see note below |
+| Averaging time constant | **187 ms** typical, **165–209 ms** part to part — see note below[^tau] |
 | High-pass corner | **2 Hz**, 2nd order (2.004 Hz as realized) |
 | Output impedance | **100 Ω series**, with clamp diodes to the rails at the connector |
 | Polarity | **Non-inverted** — more motion is more volts |
@@ -62,7 +62,16 @@ note.
 > - **It varies 165–209 ms unit to unit** — the LTC1966's Z<sub>OUT</sub> is specified
 >   75/85/95 kΩ, and no capacitor tolerance addresses that. Anything on the `wl-sync` side
 >   that needs the envelope timing to better than ±12% must measure it per unit rather than
->   read it here.
+>   read it here.[^tau]
+
+[^tau]: *Added 2026-12-08 (derived, not measured or simulated; `hardware/shook/design-review.md`
+    row 27).* The 187 ms and 165–209 ms are Z<sub>OUT</sub> × C<sub>AVE</sub> alone. With one
+    axis driven and the others at rest, each RMS node also sees R_sum's path to the other two
+    converters in parallel with Z<sub>OUT</sub> (R_sum plus the other two branches,
+    2.00 M + (2.00 M + Z<sub>OUT</sub>)/2 ≈ 3.04 M), which shortens the time constant to about
+    **161–203 ms** (182 ms typical). With the 200 k R_sum the board carried until 2026-12-08 it
+    was about 150 ms typical (85 k ∥ 342.5 k × 2.2 µF). With all three axes moving equally no
+    current flows in R_sum and the time constant is the unloaded one.
 
 > **Grounding with an NP-F pack (added 2026-12-06, final review).** The USB port that once bonded
 > this box to mains is gone, but the same bond can come back through the pack. The pack's −
@@ -101,10 +110,13 @@ simulated, fab-prep Task 9; not measured). The RMS converter's input bandwidth o
 is a mandatory requirement (`hardware/part-selection.md` §3.1), so nothing filters the sensor's
 own noise away before the converter. The converter therefore reads that noise as motion:
 about 393 µV rms per axis at its input, or 1.2 mg. At rest the output then reads about
-**+7.9 mV** above the pedestal at 1 g FS and about **+32 mV** at 0.25 g FS, where the
-post-converter gain is four times higher (`hardware/spice/results.md`, "Task 9, continued").
+**+9.5 mV** above the pedestal at 1 g FS and about **+38 mV** at 0.25 g FS, where the
+post-converter gain is four times higher (`hardware/spice/results.md`, "Task 9, continued";
+re-run 2026-12-08 at the corrected gain trim, Rf_a 121 k, which the simulation now sets to the gain
+a nominal sensor trims to: it was +7.9 / +32 mV at the old trim's nominal, which would not have
+met the spin target with a real sensor; `hardware/shook/design-review.md` row 27).
 Two assumptions carry that figure. The sensor's response above its 1.9 kHz bandwidth is taken
-as a single pole, and 254 µV rms of the 393 µV comes from above 2 kHz (re-run 2026-12-07, fab-prep Task 7, with the fitted REF30E's noise; the +7.9 mV and +32 mV did not move). The LTC1966 is also
+as a single pole, and 254 µV rms of the 393 µV comes from above 2 kHz (re-run 2026-12-07, fab-prep Task 7, with the fitted REF30E's noise, which left the 2026-12-07 figures, +7.9 mV and +32 mV, unchanged; the current figures, +9.5 mV and +38 mV, are the 2026-12-08 re-run at the corrected gain trim). The LTC1966 is also
 assumed to track a noise input that small as it would a tone, which its data sheet does not
 characterize. The offset is part of the resting baseline that design decision 2 accepts. The
 design spec's acceptance test, "Noise floor at rest" (§8.2), measures it on the built unit. It

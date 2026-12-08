@@ -90,8 +90,9 @@ The CSV has stock and price for the shunt only (2026-08-17); the rest are unchec
   VSUPPLY's capacitor 8.05 mm away under a 9.25 mm allowance. Task 8c superseded it: VDDIO now
   has its own pair, 0.1 µF at 2.44 mm and 1 µF at 2.47 mm (derived; design-review row 25).
 - **The resting output sits above the 0.250 V pedestal once the sensor is fitted**: about
-  **+7.9 mV** at 1 g full scale and **+32 mV** at 0.25 g full scale (simulated, re-run
-  2026-12-07 with the fitted REF30E: 257.75 mV at 1 g FS). The converter reads the sensor's
+  **+9.5 mV** at 1 g full scale and **+38 mV** at 0.25 g full scale (simulated, re-run
+  2026-12-08 at the corrected gain trim, Rf_a 121 k: 259.38 mV at 1 g FS; it was +7.9 / +32 mV
+  at the old trim's nominal). The converter reads the sensor's
   own wideband noise, about 393 µV rms per axis, as motion. Design decision 2 accepts the
   offset; `docs/interface-note.md` states it.
 - **Holdover from the low-battery cue, at end of life.** From the worst-case cue (**6.612 V**,

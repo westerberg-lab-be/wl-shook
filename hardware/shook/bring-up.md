@@ -219,18 +219,18 @@ At J2 (the BNC), into the recorder or a ≥ 1 MΩ meter:
 
 | Reading | Expect | Basis |
 |---|---|---|
-| `SHOOK_OUT` at rest, JP2 1–2 (1.0 g FS) | **0.258 V**: the 0.250 V pedestal plus about +7.9 mV | simulated: 257.75 mV, re-run 2026-12-07 |
-| `SHOOK_OUT` at rest, JP2 2–3 (0.25 g FS) | about **0.282 V**: the pedestal plus about +32 mV | derived from the simulated figure; the post-converter gain is four times higher |
+| `SHOOK_OUT` at rest, JP2 1–2 (1.0 g FS) | **0.259 V**: the 0.250 V pedestal plus about +9.5 mV | simulated: 259.38 mV with RV1 at its nominal (Rg_a 9.87 kΩ), re-run 2026-12-08; it scales with wherever RV1 sits |
+| `SHOOK_OUT` at rest, JP2 2–3 (0.25 g FS) | about **0.288 V**: the pedestal plus about +38 mV | derived from the simulated figure; the post-converter gain is about four times higher |
 | A sample below 0.250 V | never, while the board is on and a pack (supply) is seated | `docs/interface-note.md` |
 
 **Noise floor at rest, in milli-g** (spec §8.2, "Noise floor at rest"). Record the resting
 output and its noise over a still minute, and convert with the transfer function
 `Vout = 0.250 V + 4.750 V × (a_rms / FS)`:
 
-- the lift above the pedestal is about **1.7 mg** of equivalent motion at either setting
-  (derived: 7.9 mV / 4.750 V × 1 g, and 32 mV / 4.750 V × 0.25 g, both from the simulated
+- the lift above the pedestal is about **2.0 mg** of equivalent motion at either setting
+  (derived: 9.5 mV / 4.750 V × 1 g, and 38 mV / 4.750 V × 0.25 g, both from the simulated
   figures);
-- the output's own noise over 0.1–10 Hz is **10.8 µV rms** (simulated), about 2 µg at 1 g FS.
+- the output's own noise over 0.1–10 Hz is **13.6 µV rms** (simulated), about 3 µg at 1 g FS.
 
 Record both, at both JP2 settings. The lift's figure leans on two assumptions
 (`hardware/spice/results.md`, "A finding from the noise run"): the sensor rolled off as one
@@ -238,6 +238,12 @@ pole above its 1.9 kHz bandwidth, and the LTC1966 tracking a noise input as it w
 The measurement settles them.
 
 **Stop** if the resting output sits below 0.250 V, or above about 0.35 V at 1.0 g FS.
+
+If the resting output sits well above the figures in the table (tens of mV at 1.0 g FS) and
+drifts with handling or humidity, suspect surface leakage before the circuit: `SUMV_AVG`
+(U10 pin 12, where the three 2.00 M R_sum resistors meet) is about 0.69 MΩ, and 1 nA onto it
+lifts the output by about 11.5 mV at 1.0 g FS and 46 mV at 0.25 g FS (derived; design-review
+row 27). Clean the flux from around U10 and R28–R30 (isopropyl alcohol, dried) and read again.
 
 ## 9. The marker
 
@@ -250,7 +256,7 @@ down, where a pack that leaves does neither.
 | Disconnect | `SHOOK_OUT` at **0.125 ± 0.025 V** within 100 ms | simulated 33 ms; derived worst case 59.9 ms for the detection |
 | Marker level | about **124 mV**, flat | derived 123.97 mV; simulated 124.0 mV |
 | Reconnect at 8.4 V | the marker holds, then releases **1.5–3.0 s** later; one marker, not several | derived 1.785 / 2.040 / 2.681 s (min / nominal / max after a 15 s absence); simulated 2.04 s |
-| After release, no motion | back within **±10 mV** of the rest in step 8 | simulated +1.7 mV (1.0 g FS), +7.0 mV (0.25 g FS) |
+| After release, no motion | back within **±10 mV** of the rest in step 8 | simulated +2.1 mV (1.0 g FS), +8.5 mV (0.25 g FS), both at RV1's nominal; derived worst case at the highest gain (RV1 = 0) about +2.5 mV / +8.9 mV |
 | SW1 OFF with the supply connected | `SHOOK_OUT` below 50 mV within 1 s; no marker on the way down | simulated 1.5 ms |
 | Switch on with the supply already connected | no 0.125 V step | simulated: none |
 
@@ -358,7 +364,25 @@ every figure above.
 
 ## After bring-up
 
-Calibrate the span (spec §8.1, the spin test: 4.670 V at 1.0 g FS). Then run the rest of the
+Calibrate the span (spec §8.1, the spin test: 4.670 V at 1.0 g FS). Where RV1 should land
+(derived 2026-12-08, `design-review.md` row 27; nothing measured): with Rf_a = 121 k, RV1's
+resistance (`GTRIM_MID` to `AGND`) should come to about **1.8 kΩ, ~36 % of its 5 kΩ** for a
+400 mV/g sensor, **~0.96 kΩ** for a 368 mV/g one and **~2.67 kΩ** for a 432 mV/g one (G' 13.26,
+14.41, 12.28; the range is 10.26–16.01). Start from mid-travel. **Record where it lands**: that
+is this unit's sensitivity, read through the chain. **Stop** if the spin target needs RV1 at
+either end of its travel: the chain is not what the derivation assumes (the sensor's own 32 kΩ
+output resistance and the 169 kΩ high-pass pass 0.8366 of its sensitivity; check those first).
+
+**The 0.25 g setting (JP2 2–3) cannot reach every sensor.** Its range is 50.5–56.2 against
+49.1 / 53.0 / 57.7 needed for 432 / 400 / 368 mV/g (derived): a nominal part trims at about
+2.16 kΩ (~43 % of travel), but a part more than about 5 % off nominal runs RV1 to an end before
+the 0.25 g spin target (4.670 V from a ~0.25 g two-axis spin) is met, leaving up to ~3 %
+full-scale error at the sensitivity extremes, in the 0.25 g mode only. If RV1 reaches an end
+there, record the reading at that end and the error it implies; do not move R_fs (`R37`,
+`GTRIM_FB`→`GTRIM_FS_COM`) to chase it, because a smaller R_fs leaves a nominal part out of range
+(`gen_shook_detector.py`, KNOWN LIMITATION). RV1 is re-trimmed from scratch after moving JP2.
+
+Then run the rest of the
 acceptance table (§8.2), the drift test (§8.3), and the NP-F bench items in §8.2a item 3: the
 long absence, inrush with a real pack, the plate, the GATE clamp cold, BNC plug clearance, plate
 fasteners, plate contacts with SW1 OFF, and plate orientation.

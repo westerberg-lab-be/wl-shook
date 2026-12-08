@@ -137,8 +137,10 @@ def test_expected_files_are_pcbways_only():
 
 
 def test_committed_file_set():
+    # Finder writes .DS_Store into any folder it opens (git-ignored); it is not a fab file.
     have = sorted(str(p.relative_to(FAB)) for p in FAB.rglob("*") if p.is_file()
-                  and p.parent.name != "sources" and p.name not in NOT_EXPORTED)
+                  and p.parent.name != "sources" and p.name not in NOT_EXPORTED
+                  and p.name != ".DS_Store")
     assert not ef.has_back_parts(BOARD.read_text()), "a part on the back needs a bottom drawing"
     assert have == ef.expected_files(back=False)
 

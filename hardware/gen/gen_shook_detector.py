@@ -18,6 +18,18 @@ construction" -- for the realized Ra/Rb it is very slightly (~0.17%) above the t
 minimum, which sits at the single-axis corner instead. No resistor value changed for
 either (2) or (3).
 
+PRE-ORDER VALUE CHANGE (2026-12-08, owner-approved; found by an independent pre-order
+review; design-review.md row 27). Two values, no net or footprint change, every figure
+DERIVED (nothing here is measured): (F1) Rf_a 100k -> 121k, because the trim range was
+centred on the sensor's nominal 400 mV/g reaching the RMS stage, and it does not -- the
+ADXL354's on-chip 32k plus the 1.00k RF resistor divide against the 169k high-pass, a
+passband factor of 169/202 = 0.8366 (hardware/spice/results.md: "passband gain 334.6
+mV/g") -- so the old range could not reach a 368 mV/g part at all; see "Gain stage" under
+STEP 3. (F2) R_sum 200k -> 2.00M, because Millman makes SUMV_AVG exact but each RMS_n node
+is itself pulled toward the average through its LTC1966's 85k output impedance, and U10's
+max selector reads those loaded nodes directly; see "SECONDARY CHANNEL-MATCHING NOTE"
+under STEP 2.
+
 Modelled directly on hardware/gen/gen_shook_frontend.py (Task 5), the immediately
 preceding generator of this exact kind in this repo: same GRID()/two_pin()/per-stage
 _place_X(sch, refs) decomposition, same build()/main() split, same on-sheet annotation
@@ -164,8 +176,8 @@ whose own op-amp output can easily supply whatever extra trickle R_bleed draws f
 inside its own closed loop.
 
 SUMV = RMS_X + RMS_Y + RMS_Z, built from the 4th op-amp channel, and it is NOT a plain
-follower (a follower has one input; this needs three summed). Three equal 200k resistors
-from RMS_X/RMS_Y/RMS_Z meet at one high-impedance node (the op-amp's own + input, which
+follower (a follower has one input; this needs three summed). Three equal 2.00M resistors
+(200k until 2026-12-08, F2 below) from RMS_X/RMS_Y/RMS_Z meet at one high-impedance node (the op-amp's own + input, which
 by construction draws ~0 current on a CMOS part) -- by Millman's theorem this gives the
 AVERAGE (RMS_X+RMS_Y+RMS_Z)/3 at that node, independent of the resistor value chosen and
 independent of the LTC1966's own 85k output impedance (it appears identically in all
@@ -177,12 +189,37 @@ RMS_X+RMS_Y+RMS_Z exactly, by construction, not by approximation.
 
 SECONDARY CHANNEL-MATCHING NOTE, distinct from the averaging-capacitor one the brief
 calls out: LTC1966's own output impedance is specified 75k/85k/95k (Min/Typ/Max,
-Electrical Characteristics table). The R_sum=200k branch resistors were sized specifically
-large relative to this +-10k spread (200k+85k=285k branch total; a +-10k spread on that
-total is +-3.5%) precisely so that channel-to-channel ZOUT variation between the three
-real LTC1966 parts does not meaningfully skew SUMV's 1/3-1/3-1/3 weighting. A small,
-bounded, second-order effect -- flagged rather than engineered away with per-channel
-trims, since it is already well inside the combiner's own +-7.4% budget (Sec.4.4).
+Electrical Characteristics table). The R_sum branch resistors are sized large relative
+to this +-10k spread (2.00M+85k=2.085M branch total; a +-10k spread on that total is
++-0.48%) so that channel-to-channel ZOUT variation between the three real LTC1966 parts
+does not meaningfully skew SUMV's 1/3-1/3-1/3 weighting. A small, bounded, second-order
+effect -- flagged rather than engineered away with per-channel trims, since it is well
+inside the combiner's own +-7.4% budget (Sec.4.4). (With the original 200k it was
+200k+85k=285k and +-3.5%.)
+
+F2, CHANGED 2026-12-08 (owner-approved; derived, not measured): R_sum 200k -> 2.00M.
+Millman makes SUMV_AVG exact, as above, but that is a statement about the AVERAGED node.
+Each RMS_n node is ALSO read directly by U10's max selector, and that node is loaded: with
+the converter's own Z_OUT in series, node_n = V_n - Z/(Z+R_sum)*(V_n - Vbar), every node
+pulled toward the three-axis mean. At 200k (Z 85k typ) the pull factor was 85/285 = 0.298:
+for motion on one axis alone the MAX term read -19.9 % and the output -11.6 %; at the
+two-axis spin point -9.9 % / -4.1 %. At 2.00M it is 85/2085 = 0.0408 (0.0453 at Z_OUT max
+95k): single-axis MAX term -2.7 %, output -1.6 %; two-axis MAX term -1.4 %, output -0.56 %
+(absorbed by calibration, which is done at the two-axis point -- so single-axis motion then
+reads ~1.0 % low after calibration, against ~7.8 % before). The averaging time constant
+also moves back toward its 187 ms design value: one axis driven, the node's Thevenin
+resistance is 85k in parallel with R_sum plus the other two branches (85k||342.5k = 68.1k
+at 200k, ~150 ms; 85k||3.04M = 82.7k at 2.00M, ~182 ms). SUMV_AVG feeds a CMOS op-amp
+input (MCP6004): I_B is +-1.0 pA typ at 25 C and 19 pA typ at +85 C, typical figures only,
+no maximum published (Microchip DS20001733L p.3, DC Electrical Specifications, "Input Bias
+Current"; read 2026-12-08 from a local copy, SHA-256 4f879ab3...). SUMV_AVG's source
+resistance is now (2.00M+85k)/3 = 0.695M (was (200k+85k)/3 = 95k), and its gain to SHOOK_OUT
+is 3 (SUMV) x 0.4167 (Rb's share) x G', about 16.6 at 1.0g and 66 at 0.25g (derived): 19 pA
+is then 0.22 mV / 0.88 mV at the output, negligible. THE TRADE-OFF (derived): the node is now
+7.3x higher impedance, so SURFACE LEAKAGE onto it matters -- 1 nA lifts the resting output
+by about 11.5 mV at 1.0g FS and 46 mV at 0.25g FS, against about 1.3 mV at 200k with the old
+gain (G' 11.0). Keep SUMV_AVG clean: flux residue and humidity are the risk (fab/README.md's
+conformal-coating row, bring-up.md's cleaning step).
 
 SUPPLY RAIL: +5V5, not +3V0REF -- reasoned, not the frontend sheet's default. SUMV can
 reach up to 3x a single channel's own RMS value under simultaneous strong motion on all
@@ -271,18 +308,33 @@ ratio, which is exactly the behaviour "G is trimmed" needs.
     +-7.4% approximation budget (Sec.4.4) -- stated exactly, not silently rounded away,
     matching this project's "state the real number" discipline (e.g. frontend's own
     169k giving 2.004Hz against a 2.000Hz target).
-Gain stage: Rf_a=100k fixed, Rg_a = R_gtrim_fixed(8.06k) in series with a 5.00k trim pot
-wired as a rheostat (pins 1+2 shorted -- pin 2 is the WIPER, confirmed against the stock
-Device:R_Potentiometer_Trim symbol's own Sim.Pins property, "1=r0 2=wiper 3=r1", not
-assumed from the pin numbering alone -- pin 3 to AGND) -- bounded 8.06k..13.06k, giving a
-non-inverting gain G' = 1+Rf_a/Rg_a range of 13.41x down to 8.66x. Center point chosen
-against a worked NOMINAL estimate (not a spec'd target -- G is explicitly empirical,
-Task 14 Step 2): at the two-axis spin-test point (spec Sec.8.1), MAXV=RMS_z/sqrt2-style
-values give COMB_AVG ~= 0.4007V for a 400mV/g, +-2g-range ADXL354 at 1.0g FS, and the
-target COMB there is 4.750V*0.9306=4.42040V (spec Sec.8.1's own 4.670V minus the 0.250V
-pedestal) -- G' ~= 11.0, landing at ~39% of the pot's travel, comfortably clear of both
-ends. This nominal is expected to move once real sensor/session data exists (spec Sec.12
-item 3) -- the pot's whole job is to absorb exactly that.
+Gain stage: Rf_a=121k fixed (100k until 2026-12-08, F1 below), Rg_a = R_gtrim_fixed(8.06k)
+in series with a 5.00k trim pot wired as a rheostat (pins 1+2 shorted -- pin 2 is the
+WIPER, confirmed against the stock Device:R_Potentiometer_Trim symbol's own Sim.Pins
+property, "1=r0 2=wiper 3=r1", not assumed from the pin numbering alone -- pin 3 to AGND)
+-- bounded 8.06k..13.06k, giving a non-inverting gain G' = 1+Rf_a/Rg_a range of 16.01x
+down to 10.26x. Center point chosen against a worked NOMINAL estimate (not a spec'd target
+-- G is explicitly empirical, Task 14 Step 2): at the two-axis spin-test point (spec
+Sec.8.1), MAXV=RMS_z/sqrt2-style values give COMB_AVG ~= 0.4007V for a 400mV/g, +-2g-range
+ADXL354 at 1.0g FS IF the full 400mV/g reached the RMS stage, and the target COMB there is
+4.750V*0.9306=4.42040V (spec Sec.8.1's own 4.670V minus the 0.250V pedestal) -- the ideal
+G' = 4.4204/0.4007 = 11.03. This nominal is expected to move once real sensor/session data
+exists (spec Sec.12 item 3) -- the pot's whole job is to absorb exactly that.
+
+F1, CHANGED 2026-12-08 (owner-approved; every figure DERIVED, nothing measured): Rf_a
+100k -> 121k. The ideal 11.03 assumed the full sensitivity reaches the RMS stage. It does
+not: the ADXL354's on-chip 32k output resistance plus the 1.00k RF series resistor divide
+against the Sallen-Key high-pass's 169k to VBIAS, a passband factor k = 169/(169+32+1) =
+0.8366 (the noise run in hardware/spice/results.md already reports "passband gain 334.6
+mV/g", 400 x 0.8366). F2's residual MAX-term loading at the two-axis point costs a further
+0.56 % (factor 0.9944). So the required G' is 11.03/0.8366/0.9944 = 13.26 for a nominal
+400 mV/g part, and across the ADXL354's +-2g sensitivity spread 368/400/432 mV/g
+(part-selection.md Sec.2.8: ADXL354 data sheet Table 1, min/typ/max) it is 14.41 / 13.26
+/ 12.28. The old 100k range, 8.66x-13.41x, could not reach a 368 mV/g part at all and
+put even a nominal part at RV1 = 0.10k, 2% from the end of the pot (and with the old 200k
+R_sum loading, F2, a nominal part needed 13.75x -- past the end). 121k gives 10.26x-16.01x, covering the whole spread: nominal at
+RV1 ~= 1.81k (~36 % of travel, Rg_a = 9.87k), 368 mV/g at ~0.96k (~19 %), 432 mV/g at
+~2.67k (~53 %).
 
 FULL-SCALE GAIN JUMPER (JP2) -- added 2026-08-15, fix round 1. task-6-brief.md was
 regenerated after a plan change to require this: spec Sec.3 specifies a 1.0g/0.25g
@@ -331,32 +383,41 @@ a clean 2-pin net (R_fs's far end + JP2 pin2), no dangling/single-pin net anywhe
 
 SIZING R_fs: a computed, reasoned resistor-network choice, same category as Ra/Rb/Rf_a/
 R_gtrim_fixed themselves -- NOT a datasheet number. Target: at the SAME trim-pot position
-that gives the 1.0g design's own nominal G'=11.0 (Rg_a=10.0k, ~39% of RV1's travel, see
-the paragraph above), G' should read ~4x higher (44.0) once R_fs is switched in, so the
-SAME physical pot setting is a sensible starting point in either jumper position. Solving
-1/2.326k = 1/R_fs + 1/10.0k gives R_fs = 3.031k; nearest E96 is 3.01k (-0.66%). Realized:
-Rg_a_alt = 3.01k || (8.06k+RV1) ranges 2.1916k (RV1=0) to 2.4462k (RV1=5.00k) -> G'_alt =
-46.63x .. 41.88x. At RV1's own 38.8%-travel point (the exact position giving 11.0x in
-1.0g mode), G'_alt computes to 44.223x -- a 4.020x ratio to the 1.0g nominal, matching the
-~4x design intent to within 0.5%, not forced exact (like G' itself, the FS ratio is not a
-spec'd tolerance -- it is verified empirically at bring-up).
+that gives the 1.0g design's own nominal G', G' should read ~4x higher once R_fs is
+switched in, so the SAME physical pot setting is a sensible starting point in either jumper
+position. As first sized (Rf_a=100k, nominal G'=11.0 at Rg_a=10.0k): 1/2.326k = 1/R_fs +
+1/10.0k gave R_fs = 3.031k, nearest E96 3.01k. Recomputed for F1 (2026-12-08, derived):
+nominal G'=13.26 at Rg_a=9.87k wants G'_alt=53.04, Rg_a_alt=121k/52.04=2.325k, so 1/R_fs =
+1/2.325k - 1/9.87k gives R_fs = 3.04k -- nearest E96 is STILL 3.01k (-1.0%; 3.09k is
++1.6%), because a 4x ratio at one pot position fixes Rg_a/Rg_a_alt, which Rf_a hardly
+touches. R_fs stays 3.01k. Realized: Rg_a_alt = 3.01k || (8.06k+RV1) ranges 2.1916k
+(RV1=0) to 2.4462k (RV1=5.00k) -> G'_alt = 56.21x .. 50.46x (41.88x..46.63x with the old
+100k). At RV1 ~= 1.81k (the 1.0g nominal position), G'_alt computes to 53.46x -- 4.03x the
+1.0g nominal, matching the ~4x design intent to within 1%, not forced exact (like G'
+itself, the FS ratio is not a spec'd tolerance -- it is verified empirically at bring-up).
 
 KNOWN LIMITATION, stated rather than hidden: RV1's own 5.00k of travel produces a much
 SMALLER relative adjustment once R_fs (3.01k) is switched in parallel -- R_fs dominates
-the parallel sum, compressing the alt-position gain range to 41.88x..46.63x (a 1.113x,
-~11% relative spread) versus the default range's own 8.66x..13.41x (a 1.549x, ~55%
-spread). The alt-position target (44.0x) sits comfortably inside this compressed range
-(~43% of RV1's own travel solves it exactly), but if a future 0.25g-mode full-scale
-re-estimate needs MORE adjustment range than +-11% can absorb, R_fs's own value would need
-revisiting, not just RV1's position -- the same open-item category already flagged for
-R_gtrim_fixed itself, two paragraphs up.
+the parallel sum, compressing the alt-position gain range to 50.46x..56.21x (a 1.114x,
+~11% relative spread) versus the default range's own 10.26x..16.01x (a 1.560x, ~56%
+spread). The 0.25g mode needs 4x the 1.0g figures, 49.1 / 53.0 / 57.7 for 432 / 400 / 368
+mV/g (derived). The nominal part is centred (RV1 ~= 2.16k, ~43% of travel solves 53.04x
+exactly); the two sensitivity extremes sit ~3% outside (49.1 is 2.7% under 50.46; 57.7 is
+2.6% over 56.21), so at those extremes the 0.25g mode's full scale carries an error of up
+to ~3%, in the 0.25g mode only. That is inherent in the parallel-trim topology: its range
+ratio, (R_fs||13.06k)/(R_fs||8.06k), is ~1.11 for any R_fs near the ~3k a 4x gain step
+needs, and covering +-8% of sensitivity needs 57.7/49.1 = 1.175. R_fs = 2.8k was
+considered (2026-12-08, a reviewer's figure computed with the old 200k loading) and
+rejected: with R_sum = 2.00M it gives 53.48x..59.23x, leaving a NOMINAL part (53.04x) out
+of range. If the 0.25g mode ever needs the full spread, the fix is a topology change (a
+second, independent trim), not another R_fs value.
 
 INTERACTION WITH THE TASK 14 STEP 2 TRIM, stated exactly because getting this wrong would
 be silently dangerous at bring-up, not merely inelegant: selecting JP2 does NOT change the
 calibration TARGET VOLTAGE -- still 0.250V + 4.750V*0.9306 = 4.670V, because that number
 depends only on the +5V5/AGND rail headroom and the Ra/Rb ratio, and JP2 touches neither.
-It DOES mean RV1 must be RE-TRIMMED from scratch: the alt-position range (41.88x-46.63x)
-does not overlap the default range (8.66x-13.41x) at all, so no single RV1 setting is
+It DOES mean RV1 must be RE-TRIMMED from scratch: the alt-position range (50.46x-56.21x)
+does not overlap the default range (10.26x-16.01x) at all, so no single RV1 setting is
 correct for both jumper positions. And it DOES mean the two-axis spin-test STIMULUS itself
 must be roughly 4x weaker (~0.25g of real two-axis acceleration, not ~1.0g) when trimming
 in the alt position -- reusing the SAME ~1.0g stimulus that calibrates the default position
@@ -883,7 +944,8 @@ def _place_precision_max(sch, refs, x: float, y_upper: float):
     r_sum = []
     for i, axis in enumerate(axes):
         yy = y_sumv + (i - 1) * SAT_DY
-        r = two_pin(sch, "Device", "R", "R", "200k", x_sumv - SAT_DX, yy, f"RMS_{axis}", "SUMV_AVG", footprint=FOOTPRINT_R)
+        # R_sum 2.00M (200k until 2026-12-08): module docstring, STEP 2, "F2".
+        r = two_pin(sch, "Device", "R", "R", "2.00M", x_sumv - SAT_DX, yy, f"RMS_{axis}", "SUMV_AVG", footprint=FOOTPRINT_R)
         r_sum.append(r)
     refs["r_sum"] = r_sum
 
@@ -923,7 +985,8 @@ def _place_combiner_gain(sch, refs, x: float, y: float, u_sum: str):
     px, py = pin_pos(x, y, u_pins["1"])   # out
     sch.label("COMB", px, py)
 
-    rf_a = two_pin(sch, "Device", "R", "R", "100k", x + SAT_DX, y - SAT_DY, "GTRIM_FB", "COMB", footprint=FOOTPRINT_R)
+    # Rf_a 121k (100k until 2026-12-08): module docstring, STEP 3, "F1".
+    rf_a = two_pin(sch, "Device", "R", "R", "121k", x + SAT_DX, y - SAT_DY, "GTRIM_FB", "COMB", footprint=FOOTPRINT_R)
     r_gtrim_fixed = two_pin(sch, "Device", "R", "R", "8.06k", x + SAT_DX, y, "GTRIM_FB", "GTRIM_MID", footprint=FOOTPRINT_R)
 
     # Trim pot as a bounded rheostat: pins 1+2 shorted (both -> GTRIM_MID), pin 3 -> AGND.
@@ -970,7 +1033,7 @@ def _place_combiner_gain(sch, refs, x: float, y: float, u_sum: str):
     # and Rg_a is exactly R_gtrim_fixed+RV1, bit-for-bit unchanged from the pre-jumper
     # design. Alt (shunt moved to bridge pins 2-3): pin "B"(3) -> AGND instead, placing
     # R_fs in PARALLEL with the existing (R_gtrim_fixed+RV1) network -- Rg_a drops, G'
-    # rises ~4x (41.88x..46.63x vs the default 8.66x..13.41x -- module docstring has the
+    # rises ~4x (50.46x..56.21x vs the default 10.26x..16.01x -- module docstring has the
     # full derivation). Same three-separate-schematic-nets pattern Task 5's own RANGE
     # jumper already establishes (ERC-clean there); GTRIM_FS_COM is a clean 2-pin net.
     jp_map = {"1": "GTRIM_FB", "2": "GTRIM_FS_COM", "3": "AGND"}
@@ -1462,7 +1525,7 @@ def _place_annotations(sch):
         "in the one number bring-up trims against, so it is corrected rather",
         "than rounded away. 0.17% is still two orders below the +-7.4% budget",
         "and smaller than the MCP6004 offset (1.8%) or LTC1966 matching spread",
-        "(3.5%) already accepted on this sheet -- no resistor change here.",
+        "(<0.5% since R_sum went to 2.00M) already accepted on this sheet.",
         "Target at 1.0g FS: 0.250V + 4.750V*0.9306 = 4.670V. Task 14 Step 2",
         "trims G to hit THIS value -- not 5.000V, and not the 4.663V this",
         "sheet used to print, which was 7.65mV low (2% of the error budget:",
@@ -1515,12 +1578,13 @@ def _place_annotations(sch):
         "could rise to track an increasing max but never fall again.",
     ]
     lines_sumv = [
-        "SUMV (Step 2, 4th channel): three 200k resistors from RMS_X/Y/Z meet",
+        "SUMV (Step 2, 4th channel): three 2.00M resistors from RMS_X/Y/Z meet",
         "at one high-impedance node, giving their AVERAGE (Millman's theorem --",
         "true regardless of the LTC1966's own 85k output impedance, which",
         "cancels out of the ratio when all three branches are matched). A",
         "fixed gain-of-3 stage (20.0k/10.0k) turns that average back into the",
         "true SUM: SUMV = RMS_X+RMS_Y+RMS_Z exactly, by construction.",
+        "The RMS_n nodes themselves are still loaded: see F2, column C.",
     ]
     lines_twostage = [
         "WHY STEP 3 IS TWO OP-AMP STAGES, NOT ONE (deviates from the task",
@@ -1565,9 +1629,9 @@ def _place_annotations(sch):
         "estimate is unmeasured, as likely to move down as up.",
         "Default (pins 1-2 bridged, as drawn): R_fs(3.01k) shorts to its own",
         "near end via GTRIM_FB -- electrically inert. Rg_a = R_gtrim_fixed+RV1",
-        "exactly as already designed, UNCHANGED: 1.0g FS, G'=8.66x..13.41x.",
+        "exactly as already designed, UNCHANGED: 1.0g FS, G'=10.26x..16.01x.",
         "Alt (shunt moved to 2-3): R_fs parallels Rg_a to AGND. Rg_a_alt =",
-        "2.19k..2.45k, G' = 41.88x..46.63x -- 0.25g FS, ~4.02x the default",
+        "2.19k..2.45k, G' = 50.46x..56.21x -- 0.25g FS, ~4.03x the default",
         "gain at the same pot position. Touches ONLY Rg_a: Ra, Rb, Rf_a, and",
         "all of Stage 3b (the pedestal) are untouched -- the 0.250V pedestal",
         "cannot move from selecting JP2.",
@@ -1579,14 +1643,26 @@ def _place_annotations(sch):
         "~1.0g: the old ~1.0g stimulus would drive Stage 3a toward the rail",
         "at the new gain, not through it.",
         "CAVEAT: JP2's alt-position adjustability is proportionally narrower",
-        "(~11% vs the default range's ~55%, since 3.01k dominates the",
-        "parallel sum) -- comfortably brackets today's working estimate but",
-        "flagged here for whoever retrims against real session data.",
+        "(~11% vs the default range's ~56%, since 3.01k dominates the",
+        "parallel sum). It centres a nominal 400 mV/g part (53.0x) but a",
+        "432 or 368 mV/g part (49.1x / 57.7x needed) sits ~3% outside it:",
+        "up to ~3% full-scale error in the 0.25g mode only (derived).",
+    ]
+    lines_f1f2 = [
+        "PRE-ORDER VALUE CHANGE (2026-12-08, owner-approved; derived, not",
+        "measured). F1 Rf_a 100k->121k: G'=10.26x..16.01x. The 1.0g spin",
+        "needs 12.28/13.26/14.41 for 432/400/368 mV/g, because the sensor's",
+        "32k + 1.00k against the 169k high-pass pass only 0.8366 of its",
+        "sensitivity. Nominal at RV1 ~1.81k (~36% of travel).",
+        "F2 R_sum 200k->2.00M: each RMS_n node, read directly by U10's max, is",
+        "pulled toward the mean by ZOUT/(ZOUT+R_sum) -- now <4.6% at ZOUT max,",
+        "a -1.4% MAX term at the two-axis point (-9.9% at 200k).",
     ]
     lines_marker = _swap_marker_note()
     col_a = (lines_device, lines_order, lines_combiner, lines_calib)
     col_b = (lines_input, lines_max, lines_sumv, lines_twostage, lines_rail, lines_clamp)
-    col_c = (lines_solder, lines_fsjumper)  # column C, added fix round 1 -- see X_NOTE_C's
+    col_c = (lines_solder, lines_fsjumper, lines_f1f2)  # column C, added fix round 1 (lines_f1f2
+    # 2026-12-08: column B had one line of margin left) -- see X_NOTE_C's
     # own comment for why lines_solder moved here (column A no longer has margin for it
     # once lines_calib grows and a new block is added).
 

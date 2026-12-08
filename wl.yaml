@@ -2,7 +2,7 @@ schema: 1
 slug: wl-shook
 class: device
 lifecycle: active
-visibility: private
+visibility: public
 remote: https://github.com/westerberg-lab-be/wl-shook.git
 
 summary: >-
@@ -69,7 +69,9 @@ learnings:
       measuring nothing, sourcing from the vendor's fabrication output,
       footprint extents, routing measurements, the ground pour on two layers,
       EMC shielding, and fab preparation for PCBWay (which published figure
-      governs, hidden references, floating-ground bench tests).
+      governs, hidden references, floating-ground bench tests), and analog trims
+      (a trim range checked for reach across the parts' published spread, a
+      source impedance checked at every node that reads it).
 
 tools:
   - name: kicad-sch

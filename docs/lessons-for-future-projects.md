@@ -665,6 +665,33 @@ Three more, paid for in Task 7's review (fix round 1, 2026-12-07):
   were rewritten as drains with a stop condition. Also: shunts and a connector's mating half
   are on no generated BOM; the bring-up page that assumes them must say where they come from.
 
+Two more, paid for before the PCBWay order (2026-12-08, an independent pre-order review;
+owner-approved value change, `hardware/shook/design-review.md` row 27). Both are derived, not
+measured, and both cost a value change at the last moment rather than a respin:
+
+- **Centre a trim on what the chain actually delivers, and test that it can reach every part.**
+  The gain trim was centred on the sensor's nominal 400 mV/g reaching the RMS stage with an ideal
+  chain gain. It does not: the ADXL354's on-chip 32 kΩ output resistance divides against the
+  169 kΩ high-pass, so 0.8366 of it arrives — and the repository's own noise run had already
+  printed that as "passband gain 334.6 mV/g". Nobody connected the two, because the SPICE benches
+  fixed the trim pot at one nominal setting, and a bench at one setting can only show that the
+  circuit works *at that setting*, never that the setting is reachable. With 100 k the pot could
+  not reach a 368 mV/g part, and even a nominal one sat 2 % from its end with the new 2.00 M
+  R_sum; with the 200 k R_sum loading as built, a nominal part needed G' 13.75 against a
+  maximum of 13.41 and was out of reach too (derived). For any trim: compute the
+  required setting across the parts' full published spread (sensitivity min/typ/max, source
+  impedances included), from the netlist, and assert it lies inside the pot's travel with margin
+  (`tests/test_netlist.py::test_gain_trim_reaches_the_spin_target_across_the_sensor_sensitivity_spread`).
+  And when a simulation prints a figure that differs from the design's assumption, chase it.
+- **"It cancels" is true of one node; check every node that has a reader.** Three LTC1966
+  outputs (Z_OUT 85 kΩ typ) feed a Millman average through equal resistors, and the average is
+  exact whatever the resistor — so the 200 k branches were judged harmless. But the same RMS
+  nodes are also read directly by the max selector, and each is pulled toward the three-axis
+  mean by Z_OUT/(Z_OUT + R): 30 % at 200 k, a −20 % MAX term for single-axis motion. 2.00 M makes
+  it 4 %. When a source impedance is argued away at one node, list every other consumer of the
+  same net and check it there too
+  (`::test_rms_nodes_are_not_pulled_toward_the_mean_by_the_sum_branches`).
+
 ---
 
 ## 11. Suggested order of operations for a new board
