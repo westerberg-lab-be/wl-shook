@@ -376,6 +376,7 @@ from pathlib import Path
 
 import npf_budget
 from gen_shook_frontend import FIGURE_58_ADDED_REFS, find_max_refs_before_task_8c
+from gen_shook_detector import REROUTE_ADDED_REFS, find_max_refs_before_reroute
 from kicad_sch import (
     Sch,
     find_max_refs,
@@ -761,9 +762,10 @@ def build() -> tuple[Sch, dict]:
     detector_text = DETECTOR_SCH.read_text()
     ref_start = _merge_max_refs(
         # without the frontend's five post-lock references (fab-prep Task 8c; see
-        # gen_shook_frontend.FIGURE_58_ADDED_REFS) -- the one cross-generator import
+        # gen_shook_frontend.FIGURE_58_ADDED_REFS) or the detector's four (the 2026-12-08 layout
+        # review; gen_shook_detector.REROUTE_ADDED_REFS) -- the two cross-generator imports
         find_max_refs(power_text), find_max_refs_before_task_8c(frontend_text),
-        find_max_refs(detector_text)
+        find_max_refs_before_reroute(detector_text)
     )
 
     sch = Sch(project="shook", instance_path_prefix=instance_path, ref_start=ref_start)
@@ -782,6 +784,8 @@ def build() -> tuple[Sch, dict]:
     # reasoning kicad_sch.py's own power_flag() docstring gives.
     clash = set(sch.footprints) & set(FIGURE_58_ADDED_REFS)
     assert not clash, f"{sorted(clash)} are the frontend's post-lock references (fab-prep Task 8c)"
+    clash = set(sch.footprints) & set(REROUTE_ADDED_REFS)
+    assert not clash, f"{sorted(clash)} are the detector's post-lock references (2026-12-08 review)"
     return sch, refs
 
 

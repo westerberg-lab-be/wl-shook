@@ -332,7 +332,8 @@ def test_the_mark_its_clear_space_and_the_caption_hold_no_pad_hole_slot_or_keepo
     """The art with BRAND.md's clear space, and the caption, hold no through-hole or unplated
     pad (by its real extent), no bolt boss (enclosure BOSS_D_MM, which bears on the back), no
     slot (the board's one Edge.Cuts item is its outline) and no rule area. Vias may run under
-    them, tented (the controller's ruling, 2026-12-06; the next test)."""
+    them, tented (the controller's ruling, 2026-12-06; the next test). The only rule areas
+    the board has, the hole keep-outs, stand clear of both."""
     text = BOARD.read_text()
     boxes = {"mark and clear space": gen.avatar_clear_box(), "caption": gen.caption_box()}
     pads = _drilled_pads(text)
@@ -352,7 +353,23 @@ def test_the_mark_its_clear_space_and_the_caption_hold_no_pad_hole_slot_or_keepo
                      r'\(layers ([^)]*)\)', text)
     assert len(smd) > 300 and len(smd) == len(re.findall(r'\(pad "[^"]*" smd ', text))
     assert not [ls for ls in smd if "B." in ls or '"*.Cu"' in ls], "an SMD pad on the back"
-    assert "(keepout" not in text
+    # The board's only rule areas are the 2026-12-08 reroute's copper keep-outs round the
+    # chair-bonded holes (shook_router.render_hole_keepouts()): each named for its hole, and
+    # none inside the art or the caption. Before the reroute the board had none at all.
+    areas = []
+    for m in re.finditer(r"\n\t\(zone\b", text):
+        block = text[m.start() + 2:text.index("\n\t)", m.start() + 2) + 3]
+        if "(keepout" in block:
+            name = re.search(r'\(name "([^"]*)"\)', block)
+            pts = [(float(x), float(y)) for x, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", block)]
+            areas.append((name.group(1) if name else None, pts))
+    assert text.count("(keepout") == len(areas) == len(gen.BOLT_XY_MM)
+    for name, pts in areas:
+        assert name and name.startswith("chair-bonded hole keep-out ("), name
+        ring = (min(x for x, _ in pts), min(y for _, y in pts),
+                max(x for x, _ in pts), max(y for _, y in pts))
+        for box_name, box in boxes.items():
+            assert not _box_box(box, ring), (name, box_name)
     # the caption sits one clear space from the art, beside it
     ax0 = gen.avatar_box()[0]
     cx1 = gen.caption_box()[2]

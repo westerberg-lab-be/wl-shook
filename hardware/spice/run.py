@@ -202,6 +202,23 @@ class Design:
         assert len(refs) == 1, f"expected one {kind} between {a} and {b}, found {refs}"
         return parse_value(self.value[refs[0]])
 
+    def averaging_cap(self, out: str) -> str:
+        """The LTC1966 averaging capacitor C_AVE on the converter output `out`: the largest
+        capacitor from `out` to AGND. Since the 2026-12-08 reroute each output also carries a
+        22 nF C0G, C_AVE / 100, the high-frequency companion 1966fb asks for when C_AVE's self
+        resonance is at or below 1 MHz (design-review row 28). Neither LTC1966 model here sees
+        it: the behavioural one drives the RMS node from an ideal source after its square root,
+        and the companion acts at the delta-sigma's MHz-range output ripple, which neither model
+        produces; in the averaging time constant it is 1 % of C_AVE. So it is left out of every
+        bench, on purpose (derived, not simulated). Fails unless every other capacitor there is
+        under a fiftieth of C_AVE, so a second averaging capacitor would not pass unseen."""
+        refs = self.between(out, "AGND", "C")
+        assert refs, f"no capacitor from {out} to AGND"
+        refs.sort(key=lambda r: parse_value(self.value[r]))
+        c_ave = parse_value(self.value[refs[-1]])
+        assert all(parse_value(self.value[r]) < c_ave / 50 for r in refs[:-1]), refs
+        return refs[-1]
+
 
 def safe(net: str) -> str:
     """A node name ngspice accepts: '+5V5' -> 'P5V5'; AGND is node 0."""
@@ -670,7 +687,7 @@ def _swap_step(d: Design, sc: dict) -> tuple:
                        f"ADXL354_AXIS PARAMS: K0={ADXL354_K0:.6g} SENS={ADXL354_SENS}")
     for r in rms:
         out = d.fn(r, "V_{OUT}")
-        cave = parse_value(d.value[d.between(out, "AGND", "C")[0]])
+        cave = parse_value(d.value[d.averaging_cap(out)])
         actives.append(f"X{r} {safe(d.fn(r, 'IN1'))} {safe(d.fn(r, 'IN2'))} {safe(out)} LTC1966 "
                        f"PARAMS: CAVE={cave:.6g}")
     for r in amps:

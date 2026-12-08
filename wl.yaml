@@ -12,7 +12,9 @@ summary: >-
 status:
   phase: >-
     Board final and fab outputs generated for PCBWay (5 boards, 1 assembled,
-    turnkey) on branch fab-prep; nothing quoted, ordered, built or measured.
+    turnkey) on branch fab-prep, re-routed 2026-12-08 for the owner-approved
+    layout-review fixes (design-review row 28); nothing quoted, ordered,
+    built or measured.
   next: >-
     The owner's one look (hardware/shook/fab-look.md: U12 has no stock), the
     PCBWay quote (hardware/shook/fab/README.md), the design-review sign-off,
@@ -64,14 +66,17 @@ learnings:
   - at: docs/lessons-for-future-projects.md
     topics: [pcb, kicad, fab, emc, checks]
     what: >-
-      Spec-to-board lessons from a 157-component analog board, written for an
+      Spec-to-board lessons from a 161-component analog board, written for an
       agent starting a comparable job: checks that report success while
       measuring nothing, sourcing from the vendor's fabrication output,
       footprint extents, routing measurements, the ground pour on two layers,
       EMC shielding, and fab preparation for PCBWay (which published figure
-      governs, hidden references, floating-ground bench tests), and analog trims
+      governs, hidden references, floating-ground bench tests), analog trims
       (a trim range checked for reach across the parts' published spread, a
-      source impedance checked at every node that reads it).
+      source impedance checked at every node that reads it), and routing for
+      the circuit rather than for length (bypass loops laid first and measured
+      on the routed copper, a copper keep-out round chassis-bonded mounting
+      holes enforced by the router and by DRC).
 
 tools:
   - name: kicad-sch

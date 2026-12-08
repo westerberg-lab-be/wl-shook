@@ -557,6 +557,53 @@ def _merge_max_refs(*ref_maps: dict[str, int]) -> dict[str, int]:
 
 
 # ---------------------------------------------------------------------------
+# The 2026-12-08 layout-review additions (owner-approved; design-review.md row 28)
+# ---------------------------------------------------------------------------
+
+#: The four references the layout review added, minted AFTER every sheet's own numbering and
+#: above the frontend's post-lock five (C48-C52, FIGURE_58_ADDED_REFS), the board's highest
+#: until now. Numbered in this sheet's order they would have taken C-numbers in the middle of
+#: this sheet and pushed every later capacitor here and on the indicators sheet up by up to four,
+#: so they are named here, as Task 8c named its own, and gen_shook_indicators.py seeds its
+#: numbering from find_max_refs_before_reroute(), which leaves them out. build() asserts no
+#: sibling sheet uses them; gen_shook_pcb.py's main() asserts no reference is placed twice.
+#:   C53  RMS_X 22 nF    C54  RMS_Y 22 nF    C55  RMS_Z 22 nF    (each converter's OUT, to AGND)
+#:   C56  +5V5 0.1 uF at the output clamp (to AGND)
+REROUTE_ADDED_REFS = ("C53", "C54", "C55", "C56")
+
+#: R1, the averaging capacitor's high-frequency companion. LTC1966 data sheet 1966fb,
+#: "Capacitor Type Selection" (CITED): "If the self resonant frequency of the averaging
+#: capacitor is 1MHz or less, a second smaller capacitor should be added in parallel to reduce
+#: the impedance seen by the LTC1966 output stage at high frequencies. A capacitor 100 times
+#: smaller than the averaging capacitor will typically be small enough to be a low cost ceramic
+#: with a high quality dielectric such as X7R or NPO/COG." 2.2 uF / 100 = 22 nF, C0G (owner:
+#: stable). The layout review estimated (derived, not measured) the averaging capacitors' SRF at
+#: ~0.6-1.0 MHz through 18.6 / 21.1 / 58.1 mm of routed OUT track.
+#:
+#: WHY 0805, NOT THE 0603 THE BRIEF NAMED. No 22 nF C0G/NP0 0603 is catalogued at DigiKey
+#: (API v4, 2026-12-08): KEMET's whole C0603C223 family (179 listings) is X7R, U2J, X5R, X8R or
+#: Y5V; a description search for 0.022 uF C0G 0603 returns nothing; the largest C0G 0603 found
+#: was 18 nF (TDK C1608C0G1V183J080AC, 35 V). Murata GRM1885C1H223JA01D, the brief's example,
+#: is not catalogued at DigiKey, Newark or Farnell. The value and the dielectric are the
+#: electrical requirement; the case size is not, so the case grows: Murata GRM21B5C1H223JA01L,
+#: 22 nF +/-5 % 50 V C0G 0805, Active (fab/sources/parts-evidence-2026-12-08.json). The MPN is
+#: pinned because the BOM groups on Value, Footprint and MPN.
+RMS_HF_C_VALUE = "22nF"
+FOOTPRINT_C_RMS_HF = "Capacitor_SMD:C_0805_2012Metric"
+RMS_HF_C = {"Voltage": "50V", "Tolerance": "5%", "Dielectric": "C0G",
+            "MPN": "GRM21B5C1H223JA01L", "Manufacturer": "Murata"}
+
+
+def find_max_refs_before_reroute(sch_text: str) -> dict[str, int]:
+    """find_max_refs() of detector.kicad_sch with REROUTE_ADDED_REFS left out: what the
+    indicators sheet, generated after this one, seeds its reference counters from, so the four
+    post-lock references move nothing (see REROUTE_ADDED_REFS)."""
+    for ref in REROUTE_ADDED_REFS:
+        sch_text = sch_text.replace(f'(property "Reference" "{ref}"', '(property "Reference" "_"')
+    return find_max_refs(sch_text)
+
+
+# ---------------------------------------------------------------------------
 # Contract nets -- see module docstring, "NET-NAME CONTRACT".
 # ---------------------------------------------------------------------------
 CONTRACT_NETS = [
@@ -773,10 +820,14 @@ def _assert_notes_fit_the_page(*columns) -> None:
         )
 
 
-def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint="", extra_props=None):
+def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprint="", extra_props=None,
+            ref=None):
     """Place a 2-pin part between two labeled nets -- local copy of the same helper
     every earlier generator in this project carries (kicad_sch.py is this project's
     shared machinery, not something to import a helper out of).
+
+    `ref`, when given, is used as-is instead of the next counter value: only for
+    REROUTE_ADDED_REFS (the 2026-12-08 layout review), the parts added after the BOM lock.
 
     TASK 9 (BOM lock): every Device:R placed through this helper gets a structured
     "Tolerance" property of "1%" by default -- this sheet's own module docstring tags
@@ -793,7 +844,11 @@ def two_pin(sch, libname, symname, ref_prefix, value, x, y, net1, net2, footprin
     """
     if libname == "Device" and symname == "R":
         extra_props = {"Tolerance": "1%", **(extra_props or {})}
-    ref = sch.next_ref(ref_prefix)
+    if ref is None:
+        ref = sch.next_ref(ref_prefix)
+    else:
+        assert ref in REROUTE_ADDED_REFS, f"{ref}: an explicit reference must be a post-lock one"
+        assert ref not in sch.footprints, f"{ref} is already placed on this sheet"
     pins = sch.place(libname, symname, ref, value, x, y, footprint=footprint, extra_props=extra_props)
     x1, y1 = pin_pos(x, y, pins["1"])
     sch.label(net1, x1, y1)
@@ -1687,6 +1742,30 @@ def _place_annotations(sch):
         f"the SWAP MARKER note runs to y={y:.2f}mm, into the note columns at {Y_NOTE0}mm")
 
 
+def _place_reroute_capacitors(sch, refs):
+    """The layout review's capacitors (see REROUTE_ADDED_REFS), placed LAST on the sheet with
+    explicit post-lock references, so no existing designator anywhere moves:
+
+    - R1: a 22 nF C0G (RMS_HF_C) from each converter's OUT (RMS_<axis>, pin 5) to AGND, in
+      parallel with that axis's averaging capacitor -- drawn under its VDD bypass;
+    - N9: a 0.1 uF from +5V5 to AGND at the BAT54S output clamp, whose +5V5 (high-rail) pin
+      had no capacitor nearer than 21.3 mm of track (derived from the 067a328 board). The same
+      unrated 0603 0.1 uF as every other one on the board (parts-map.csv's 0.1uF row).
+
+    refs["rms_hf_c"] lists the 22 nF in axis order (X, Y, Z), refs["clamp_byp_c"] the 0.1 uF:
+    gen_shook_pcb.py places each beside the pin it serves."""
+    hf = []
+    for ref, axis, y in zip(REROUTE_ADDED_REFS[:3], ("X", "Y", "Z"), (Y_X, Y_Y, Y_Z)):
+        two_pin(sch, "Device", "C", "C", RMS_HF_C_VALUE, X_C1 + SAT_DX, y + 2 * SAT_DY,
+                f"RMS_{axis}", "AGND", footprint=FOOTPRINT_C_RMS_HF, extra_props=dict(RMS_HF_C),
+                ref=ref)
+        hf.append(ref)
+    refs["rms_hf_c"] = hf
+    refs["clamp_byp_c"] = two_pin(sch, "Device", "C", "C", "0.1uF", X_C4 + 2 * SAT_DX,
+                                  Y_UPPER + 2 * SAT_DY, "+5V5", "AGND",
+                                  footprint=FOOTPRINT_C_SMALL, ref=REROUTE_ADDED_REFS[3])
+
+
 def build() -> tuple[Sch, dict]:
     """Returns (sch, refs). See module docstring for instance_path_prefix / ref_start
     sourcing (this file's own ancestor path read off shook.kicad_sch; reference
@@ -1721,6 +1800,7 @@ def build() -> tuple[Sch, dict]:
     _place_output_buffer(sch, refs, X_C4, Y_UPPER, u_sum)
     _place_swap_marker(sch, refs, X_C4, Y_LOWER)
     _place_rail_fail(sch, refs)
+    _place_reroute_capacitors(sch, refs)  # last: post-lock references (2026-12-08 review)
 
     _place_annotations(sch)
 
@@ -1736,6 +1816,12 @@ def build() -> tuple[Sch, dict]:
     # (passive) nodes feeding inputs, which ERC accepts as driven.
     clash = set(sch.footprints) & set(FIGURE_58_ADDED_REFS)
     assert not clash, f"{sorted(clash)} are the frontend's post-lock references (fab-prep Task 8c)"
+    # No sibling sheet may already hold one of this sheet's post-lock references.
+    for sib in (POWER_SCH, FRONTEND_SCH, OUT / "indicators.kicad_sch"):
+        if sib.exists():
+            clash = [r for r in REROUTE_ADDED_REFS
+                     if f'(property "Reference" "{r}"' in sib.read_text()]
+            assert not clash, f"{sib.name} already uses {clash}"
     return sch, refs
 
 

@@ -207,11 +207,25 @@ Board flat and still, JP2 on 1–2.
   about 2.77 V on a nominal unit, derived from the simulated 5.533 V).
 - `RMS_X`, `RMS_Y`, `RMS_Z` (the three LTC1966 outputs): a few hundred microvolts at rest. The
   converter reads the sensor's own noise as motion: about **393 µV rms** per axis (simulated,
-  re-run 2026-12-07 with the REF30E).
+  re-run 2026-12-07 with the REF30E). **Record the three individually, before any
+  calibration** (the 2026-12-08 layout review, W5). Calibration trims the sum, so an axis
+  that rests high, from offset or leakage on its own input, is folded into the trim and
+  disappears from every later reading; this is the only point at which it can be seen per
+  axis. Each reads at its converter's OUT (pin 5), or at its 22 nF beside it.
 - `PEDREF`: **0.2499 V** (derived, design-review row 6).
 - Tap the bench beside the board: each `RMS_` line rises and decays with the 200 ms averaging.
 
 **Stop** if a `RMS_` output sits at a rail, or if one axis does not respond to a tap.
+
+**Once, on the first board: look at the op-amp outputs at 1–10 MHz** (the 2026-12-08 layout
+review, W2). Scope each MCP6004's outputs (U6, U10 and U11: pins 1, 7, 8 and 14) at rest with a
+short ground spring, at a fast timebase and full bandwidth. Expect a quiet trace: each
+op-amp's own 0.1 µF stands beside its pin 4 (its supply: `+3V0REF` on U6, `+5V5` on U10 and
+U11), the one directly left of the package, joined to the pin by its own short track (round 2
+of the review placed it there; `tests/test_routing.py` holds that track to 3.0 mm). **If one oscillates**
+(a sustained tone in the 1–10 MHz range), first check that capacitor is fitted and both its
+pads are wetted, then reflow it; only if the tone stays, ask the owner before adding parts.
+Record it either way.
 
 ## 8. The output, at rest
 
@@ -245,6 +259,14 @@ drifts with handling or humidity, suspect surface leakage before the circuit: `S
 lifts the output by about 11.5 mV at 1.0 g FS and 46 mV at 0.25 g FS (derived; design-review
 row 27). Clean the flux from around U10 and R28–R30 (isopropyl alcohol, dried) and read again.
 
+Clean the converters' inputs too (the 2026-12-08 layout review, W3): **U7–U9 pins 1–3 and the
+three input-coupling capacitors** (`C26`, `C30`, `C34` on this board: the 0.1 µF from each
+`HP_` node to its `RMSIN_` node). `RMSIN_X/Y/Z` is the most leakage-sensitive node on the
+board: the LTC1966's input impedance is about 8 MΩ (typical, cited: 1966fb p.3), the node
+sits at the `BIAS_` mid-supply, about 2.77 V (derived, step 7), and pin 1 (`AGND`) is 0.25 mm
+from pin 2 across the MSOP's pad gap (derived from the footprint). Leakage there is read as
+motion on that axis, which is one reason step 7 records each `RMS_` line on its own.
+
 ## 9. The marker
 
 With the supply standing in for the pack, a "removal" is **disconnecting the lead at J1**, not
@@ -259,6 +281,15 @@ down, where a pack that leaves does neither.
 | After release, no motion | back within **±10 mV** of the rest in step 8 | simulated +2.1 mV (1.0 g FS), +8.5 mV (0.25 g FS), both at RV1's nominal; derived worst case at the highest gain (RV1 = 0) about +2.5 mV / +8.9 mV |
 | SW1 OFF with the supply connected | `SHOOK_OUT` below 50 mV within 1 s; no marker on the way down | simulated 1.5 ms |
 | Switch on with the supply already connected | no 0.125 V step | simulated: none |
+
+**A slow removal** (the 2026-12-08 layout review, W4). A real pack leaves over tens to hundreds
+of milliseconds, not at once, and a comparator whose input crosses its threshold slowly can
+chatter. Once: put the scope on `SWAP` (U12 pin 7) and `PACK_ABSENT` (U12 pin 1), trigger on
+`SWAP` falling, and withdraw the lead from J1 slowly, rocking it out over about a second. Expect
+**one clean edge on each**. If either shows a burst of edges, the bodges are, one at a time,
+each from the named node to the nearest `AGND` pad: **1–10 nF on `HOLD_TH`** (U12 pin 6), for
+chatter on `SWAP`; **100 pF–1 nF on `PACK_SENSE`** (U12 pin 2), for chatter on
+`PACK_ABSENT`. Start at the small end, and re-run the table above after either.
 
 **Stop** if the marker does not appear, appears at the wrong level, or repeats.
 

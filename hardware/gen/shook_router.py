@@ -324,6 +324,31 @@ NPTH_PLANE_CLEARANCE = 0.4
 #: corners, sit at the radius), so the clearance above is a minimum, not an average.
 NPTH_CUTOUT_SIDES = 32
 
+#: No copper of any net -- track, via, pad or pour -- within this radius of an unplated hole's
+#: centre on `F.Cu` or `B.Cu`, mm (the 2026-12-08 layout review, owner-approved). Every unplated
+#: hole on this board is one of the four captive-bolt holes (wl_shook/geometry.py BOLT_XY_MM),
+#: and each is bonded to the primate chair: the bushing in its boss is bolted to the chair
+#: (enclosure/gen_enclosure.py, the comment above LINER_KEEPOUT_R_MM). Until then the router
+#: kept only CLEARANCE from the 2.2 mm hole, and B.Cu ACC_Y ran 1.40 mm from H1's centre,
+#: +3V0REF 1.43 mm from H3's, F.Cu OUT_PROT 1.40 mm from H3's -- solder mask the only thing
+#: between a signal and chair potential (derived from the 067a328 board). The radius is the
+#: largest metal either face can meet, CITED from enclosure/README.md:
+#:   - top face, H2-H4: "a plain washer-and-screw sandwich works there", a DIN 125 M2 washer at
+#:     "5mm OD/2.5mm radius" (section "Caveat on the other three bosses") -> 2.5 mm;
+#:   - bottom face: the boss and its brass bushing "contacting only its bare bottom face",
+#:     the bushing in a BUSHING_D_MM = 3.30 mm bore -> 1.65 mm, inside the washer's radius;
+#:   - top face, H1: no hardware may bear there ("it must never be torqued down against the
+#:     PCB's top surface"), only the bolt shank in the 2.2 mm hole -> 1.1 mm.
+#: One radius on both faces: 2.5 mm, the washer's. The inner planes keep NPTH_PLANE_CLEARANCE
+#: (inner copper cannot touch the bushing). Where a part's OWN pads lie inside the radius --
+#: the sensor's, round H1, by design (U5 sits over the captive bolt) -- the pads stay and only
+#: tracks and vias are kept out; nothing metal can reach them (see `hole_keepouts()`).
+HOLE_COPPER_KEEPOUT_R = 2.5
+#: What the router adds to HOLE_COPPER_KEEPOUT_R so the copper it lays stays outside the rule
+#: area KiCad checks: one grid cell, for the polygon's corners (NPTH_CUTOUT_SIDES-gon,
+#: circumscribed, so its corners reach 2.512 mm) and for grid quantisation.
+HOLE_KEEPOUT_ROUTER_MARGIN = GRID
+
 
 # ---------------------------------------------------------------------------
 # Reading the placed board
@@ -727,7 +752,49 @@ def build_grid(pads: list[Pad], net_ids: dict[str, int], width, height,
         g.stamp_rect(layer, p.x, p.y, p.w, p.h, nid)
     if g.no_via_refs:
         g.via_keepout |= smd_pad_via_keepout(g, [p for p in pads if p.ref in g.no_via_refs])
+    # The chair-bonded holes' copper keep-out (HOLE_COPPER_KEEPOUT_R): no track centre within
+    # R + W_POWER/2 (the widest track's edge then stays outside R), no via centre within
+    # R + VIA_PAD/2, both plus HOLE_KEEPOUT_ROUTER_MARGIN. `hole_cells` is the track mask on its
+    # own, so `_cells_of()` can keep a pad's connection points out of it too.
+    g.hole_cells = np.zeros((g.ny, g.nx), dtype=bool)
+    yy, xx = np.mgrid[0:g.ny, 0:g.nx]
+    for hx, hy, _pads_inside in hole_keepouts(pads):
+        d = np.hypot(xx * GRID - hx, yy * GRID - hy)
+        g.hole_cells |= d < HOLE_COPPER_KEEPOUT_R + HOLE_KEEPOUT_ROUTER_MARGIN + W_POWER / 2
+        g.via_keepout |= d < HOLE_COPPER_KEEPOUT_R + HOLE_KEEPOUT_ROUTER_MARGIN + VIA_PAD / 2
+    g.hard |= g.hole_cells[None, :, :]
     return g
+
+
+def hole_keepouts(pads: list[Pad]) -> list[tuple[float, float, tuple[str, ...]]]:
+    """(x, y, refs) for every unplated hole: its centre, and the parts whose OWN pads have
+    copper inside HOLE_COPPER_KEEPOUT_R of it (pads are placement's, not the router's, so they
+    are reported, not moved). Found by pad type, as npth_cutouts() finds them.
+
+    On this board that list is empty at H2-H4 and is the sensor at H1, by design: U5 sits over
+    the captive bolt (gen_shook_pcb.py) and its pads' inner edges are 1.9 mm from the centre.
+    Nothing metal can reach them: at H1 no fastener, nut or washer may bear on the top face --
+    the bolt threads into the bonded bushing below and "must never be torqued down against the
+    PCB's top surface" (enclosure/README.md, "Is clamping the board directly under an LCC's
+    solder joints acceptable?") -- so the only metal there is the M2 shank inside the 2.2 mm
+    hole (radius 1.0-1.1 mm), 0.8 mm short of the pads, with the hole wall between; the lid's
+    clamp pillar that lands round U5 is resin. The bottom face carries no pads."""
+    out = []
+    for h in pads:
+        if not h.npth:
+            continue
+        inside = sorted({p.ref for p in pads if not p.npth and p.ref != h.ref
+                         and _rect_gap(p, h.x, h.y) < HOLE_COPPER_KEEPOUT_R})
+        out.append((h.x, h.y, tuple(inside)))
+    return sorted(out)
+
+
+def _rect_gap(p: Pad, x: float, y: float) -> float:
+    """Distance from (x, y) to pad `p`'s rectangle (0 inside it) -- conservative for round
+    and roundrect pads, as stamp_rect() is."""
+    dx = max(abs(x - p.x) - p.w / 2, 0.0)
+    dy = max(abs(y - p.y) - p.h / 2, 0.0)
+    return math.hypot(dx, dy)
 
 
 def smd_pad_via_keepout(g: Grid, pads: list[Pad]) -> "np.ndarray":
@@ -792,6 +859,12 @@ class Router:
         self.vias: list[tuple[float, float, str]] = []
         self.failed: list[tuple[str, tuple, tuple]] = []
         self.narrowed: list[tuple[str, str, str]] = []   # power branches that fell back
+        #: {net: [(IC supply pin, its capacitor pad)]} -- `bypass_pairs()`; set by
+        #: `_route_once()`, read by every `route_net()` (repair included).
+        self.bypass: dict[str, list] = {}
+        #: {net: islands} laid by `_route_once()`'s pre-pass and not yet joined by
+        #: `route_net()`, which takes them (see `route_pairs()`).
+        self.islands: dict[str, list] = {}
 
     # -- A* ---------------------------------------------------------------
     def _search(self, net: str, starts: list[tuple[int, int, int]],
@@ -908,13 +981,110 @@ class Router:
                     self.segments.append((x1, y1, x2, y2, layer, width, net))
                 start = i
 
+    # -- the quiet node's distance, kept by the search ---------------------------
+    def _keep_away(self, net: str, width: float):
+        """(track mask, via mask) of cells `net` may not use because they come within
+        QUIET_NODE_MIN_SEPARATION_MM of the copper it must stay away from on the same layer --
+        `QUIET_NODE` from the high-pass nodes (HIGH_PASS_NET_RE), and each high-pass node from
+        `QUIET_NODE` -- or None for every other net (the 2026-12-08 reroute).
+
+        Until then the floor was measured on the finished copper and held only because of the
+        order the nets happened to route in: the reroute's first closing route put
+        `PACK_SENSE` 0.61 mm from `FA_Y` at the Y filter's capacitor (derived from the routed
+        board), the test failed, and no ordering knob said why. The search now keeps the
+        distance itself, both ways round, so neither net can be laid inside it whichever goes
+        first. Radii as `forbidden_for()` builds them: the floor plus half the track (or via
+        pad), on copper `stamp_rect()` already over-covers -- so it is conservative."""
+        if net == QUIET_NODE:
+            others = [i for n, i in self.net_ids.items() if HIGH_PASS_NET_RE.match(n)]
+        elif HIGH_PASS_NET_RE.match(net) and QUIET_NODE in self.net_ids:
+            others = [self.net_ids[QUIET_NODE]]
+        else:
+            return None
+        from scipy import ndimage
+
+        def disc(radius):
+            r = int(math.ceil(radius / GRID))
+            yy, xx = np.ogrid[-r:r + 1, -r:r + 1]
+            return (xx * xx + yy * yy) <= r * r
+        near = np.isin(self.g.copper, others)
+        track = np.empty_like(self.g.hard)
+        via_l = np.empty_like(self.g.hard)
+        for l in (F_CU, B_CU):
+            track[l] = ndimage.binary_dilation(
+                near[l], structure=disc(QUIET_NODE_MIN_SEPARATION_MM + width / 2))
+            via_l[l] = ndimage.binary_dilation(
+                near[l], structure=disc(QUIET_NODE_MIN_SEPARATION_MM + VIA_PAD / 2))
+        via = np.stack([via_l[F_CU] | via_l[B_CU]] * 2)
+        return track, via
+
+    # -- bypass loops first ---------------------------------------------------
+    def route_pairs(self, net: str, pairs: list[tuple[Pad, Pad]], width: float) -> list:
+        """Join each (IC supply pin, its own capacitor pad) pair of `net` directly, on the
+        pin's own layer and WITHOUT A VIA, before anything else of the net is routed (the
+        2026-12-08 layout review, W1; see `bypass_pairs()`). Returns the islands this laid:
+        [((id(pin), id(cap)), [cells])], for `route_net()` to join to the rest of the net --
+        keyed by the Pad objects themselves, because a reference and pad number do not name a
+        pad uniquely (a tactile switch has two pad 1s and two pad 2s).
+
+        A pair with no via-free path is left to the ordinary MST rather than failed: the
+        connection still gets made, only not first -- the measurement (tests/test_routing.py)
+        is what says whether that is good enough."""
+        if not pairs:
+            return []
+        nid = self.net_ids[net]
+        forbidden = self.g.forbidden_for(nid, width)
+        narrow = None
+        islands = []
+        for ic_pad, cap_pad in pairs:
+            starts = self._cells_of(ic_pad, nid)
+            goals = set(self._cells_of(cap_pad, nid))
+            if not starts or not goals:
+                continue
+            # forbidden_via=None: `_search()` takes no layer change at all.
+            path = self._search(net, starts, goals, forbidden, None)
+            used = width
+            if path is None and width > W_SIGNAL:
+                if narrow is None:
+                    narrow = self.g.forbidden_for(nid, W_SIGNAL)
+                path = self._search(net, starts, goals, narrow, None)
+                used = W_SIGNAL
+            if path is None:
+                continue
+            self._commit(net, path, used)
+            if used != width:
+                self.narrowed.append((net, cap_pad.ref, cap_pad.num))
+            islands.append(((id(ic_pad), id(cap_pad)), path))
+        return islands
+
     # -- one net -----------------------------------------------------------
     def route_net(self, net: str, pads: list[Pad], width: float) -> None:
         """Connect every pad of `net` by routing MST-style: repeatedly join the nearest
         not-yet-connected pad to the growing connected set. Routing to the whole existing
-        copper of the net (not just to one pad) is what lets later branches tap the trunk."""
+        copper of the net (not just to one pad) is what lets later branches tap the trunk.
+
+        Bypass loops first (the 2026-12-08 layout review, W1). Minimising total length is what
+        a nearest-pad MST does, and it is the wrong objective for a decoupling capacitor: on
+        067a328 U8's VDD bypass, 2.3 mm from its pin, was reached 12.6 mm round through three
+        vias because the cap had already joined the trunk from another side. So a net's
+        `bypass_pairs()` are laid first (`route_pairs()`, or the pre-pass in `_route_once()`),
+        and the MST then treats each pair as one island: it is joined to the rest as a whole,
+        and never confused with the connected set -- tapping an island's copper is not
+        reaching the trunk."""
         if len(pads) < 2:
             return
+        islands = self.islands.pop(net, None)
+        if islands is None:
+            islands = self.route_pairs(net, self.bypass.get(net, []),
+                                       width) if self.bypass.get(net) else []
+        if not islands:
+            self._route_tree(net, pads, width)
+            return
+        self._route_tree_with_islands(net, pads, width, islands)
+
+    def _route_tree(self, net: str, pads: list[Pad], width: float) -> None:
+        """The MST of `route_net()` for a net with no bypass islands -- unchanged since before
+        the islands, so a net without a pair routes exactly as it always did."""
         nid = self.net_ids[net]
         # One clearance mask per net: other nets' copper does not change while this net routes,
         # and this net's own new copper is never forbidden to it, so recomputing per connection
@@ -923,6 +1093,10 @@ class Router:
         # Two radii, by what the obstacle is: ANTIPAD_D against foreign copper that pierces
         # the planes, VIA_PAD against foreign copper that does not. See `forbidden_via()`.
         forb_via = self.g.forbidden_via(nid)
+        away = self._keep_away(net, width)
+        if away is not None:
+            forbidden = forbidden | away[0]
+            forb_via = forb_via | away[1]
         narrow = None  # lazily built only if a wide branch fails
         connected = [pads[0]]
         remaining = pads[1:]
@@ -951,6 +1125,8 @@ class Router:
                 # which is the trade the first version of this router silently made.
                 if narrow is None:
                     narrow = self.g.forbidden_for(nid, W_SIGNAL)
+                    if away is not None:
+                        narrow = narrow | self._keep_away(net, W_SIGNAL)[0]
                 path = self._search(net, starts, set(goals), narrow, forb_via)
                 used_width = W_SIGNAL
             if path is None:
@@ -961,6 +1137,91 @@ class Router:
                 if used_width != width:
                     self.narrowed.append((net, target.ref, target.num))
             connected.append(target)
+
+    def _route_tree_with_islands(self, net: str, pads: list[Pad], width: float,
+                                 islands: list) -> None:
+        """`_route_tree()` for a net whose bypass pairs are already laid. The same MST --
+        nearest pad to the connected set, by pad centres, ties to the earlier pad -- over
+        COMPONENTS: a pad alone, or a pair with the copper between. The connected set's starts
+        are its pads and the copper laid for it, never an island's; a target's goals are all
+        of its component's pads and copper."""
+        nid = self.net_ids[net]
+        forbidden = self.g.forbidden_for(nid, width)
+        forb_via = self.g.forbidden_via(nid)
+        away = self._keep_away(net, width)
+        if away is not None:
+            forbidden = forbidden | away[0]
+            forb_via = forb_via | away[1]
+        narrow = None
+
+        def key(p):
+            return id(p)   # not (ref, num): see route_pairs()
+        comp = {key(p): i for i, p in enumerate(pads)}
+        cells: dict[int, list] = defaultdict(list)
+        island_cells = set()
+        for (ka, kb), path in islands:
+            island_cells.update(path)
+            if ka not in comp or kb not in comp:
+                continue
+            ca, cb = comp[ka], comp[kb]
+            if ca != cb:
+                for k, c in comp.items():
+                    if c == cb:
+                        comp[k] = ca
+                cells[ca] += cells.pop(cb, [])
+            cells[ca] += path
+        root = comp[key(pads[0])]
+        # Copper of this net laid before this call and not part of an island (none on a
+        # fresh route) belongs to the connected set, as in `_route_tree()`.
+        cells[root] += [c for c in self._cells_of_existing(nid) if c not in island_cells]
+
+        def merge(c):
+            for k, v in comp.items():
+                if v == c:
+                    comp[k] = root
+            cells[root] += cells.pop(c, [])
+
+        while True:
+            connected = [p for p in pads if comp[key(p)] == root]
+            remaining = [p for p in pads if comp[key(p)] != root]
+            if not remaining:
+                break
+            best_i, best_d = 0, float("inf")
+            for i, p in enumerate(remaining):
+                d = min((p.x - q.x) ** 2 + (p.y - q.y) ** 2 for q in connected)
+                if d < best_d:
+                    best_i, best_d = i, d
+            target = remaining[best_i]
+            tc = comp[key(target)]
+            goals = [c for p in pads if comp[key(p)] == tc for c in self._cells_of(p, nid)]
+            goals += cells.get(tc, [])
+            starts = [c for p in connected for c in self._cells_of(p, nid)]
+            run = cells.get(root, [])
+            if len(run) > 4000:   # the same cap `_cells_of_existing()` applies
+                run = run[::len(run) // 4000 + 1]
+            starts += run
+            if not starts or not goals:
+                self.failed.append((net, (target.ref, target.num), ("no-access",)))
+                merge(tc)
+                continue
+            path = self._search(net, starts, set(goals), forbidden, forb_via)
+            used_width = width
+            if path is None and width > W_SIGNAL:
+                if narrow is None:
+                    narrow = self.g.forbidden_for(nid, W_SIGNAL)
+                    if away is not None:
+                        narrow = narrow | self._keep_away(net, W_SIGNAL)[0]
+                path = self._search(net, starts, set(goals), narrow, forb_via)
+                used_width = W_SIGNAL
+            if path is None:
+                self.failed.append((net, (connected[0].ref, connected[0].num),
+                                    (target.ref, target.num)))
+            else:
+                self._commit(net, path, used_width)
+                cells[root] += path
+                if used_width != width:
+                    self.narrowed.append((net, target.ref, target.num))
+            merge(tc)
 
     # -- rip-up support ----------------------------------------------------
     def blockers_on_ideal_path(self, net: str, pa: Pad, pb: Pad, limit: int) -> list[str]:
@@ -1039,14 +1300,21 @@ class Router:
         ix0, ix1 = int(math.ceil(x0 / GRID)), int(math.floor(x1 / GRID))
         iy0, iy1 = int(math.ceil(y0 / GRID)), int(math.floor(y1 / GRID))
         cx, cy = self.g.cell(pad.x, pad.y)
+        # Not inside a chair-bonded hole's keep-out either (HOLE_COPPER_KEEPOUT_R): a track that
+        # starts on a pad cell there starts inside the rule area. The sensor's pads round H1
+        # reach 3.7 mm out, so each keeps cells outside it.
+        hole = getattr(self.g, "hole_cells", None)
         for l in layers:
             found = False
             for x in range(max(ix0, 0), min(ix1, self.g.nx - 1) + 1):
                 for y in range(max(iy0, 0), min(iy1, self.g.ny - 1) + 1):
+                    if hole is not None and hole[y, x]:
+                        continue
                     if self.g.copper[l, y, x] == nid and pad.contains(*self.g.mm(x, y)):
                         out.append((l, x, y))
                         found = True
-            if not found and 0 <= cx < self.g.nx and 0 <= cy < self.g.ny:
+            if (not found and 0 <= cx < self.g.nx and 0 <= cy < self.g.ny
+                    and not (hole is not None and hole[cy, cx])):
                 # Pad smaller than one grid cell in some direction: the cell nearest its
                 # centre is the best available and is inside it by construction.
                 out.append((l, cx, cy))
@@ -1413,6 +1681,54 @@ def render_ground_planes(width, height, net_codes, net="AGND", cutouts=()) -> st
     return "\n".join(_zone(layer) for layer in ("In1.Cu", "In2.Cu"))
 
 
+def render_hole_keepouts(holes) -> str:
+    """One KiCad rule area (keep-out zone) per chair-bonded hole, on `F.Cu` and `B.Cu`, a
+    NPTH_CUTOUT_SIDES-gon circumscribed on HOLE_COPPER_KEEPOUT_R: tracks, vias and copper pour
+    not allowed, so the board's own DRC enforces what the router's grid already keeps out
+    (`build_grid()`). Pads and footprints are ALLOWED, measured rather than assumed: with
+    `(pads not_allowed)` KiCad 10.0.5's DRC reports the hole's own NPTH pad as an item not
+    allowed in its own keep-out (`items_not_allowed`, "NPTH pad of H2"), and the sensor's
+    pads round H1 are placement's by design (`hole_keepouts()`). Pads are placement's, so
+    placement answers for them: tests/test_routing.py measures every pad's copper against
+    HOLE_COPPER_KEEPOUT_R, with the sensor's round H1 the one named exception.
+
+    `holes`: one entry per unplated hole whose first two fields are its centre --
+    `npth_cutouts()`'s (x, y, r), as `inject_copper()` passes it, or `hole_keepouts()`'s.
+    Named by position, never by designator."""
+    n = NPTH_CUTOUT_SIDES
+    # Circumscribed, so every edge is at least the radius from the centre -- plus 0.1 um,
+    # because `_f()` writes 4 decimals: without it the rounded corners put two edges of the
+    # (78, 52) polygon at 2.49998 mm (derived from the written file).
+    rc = (HOLE_COPPER_KEEPOUT_R + 1e-4) / math.cos(math.pi / n)
+    zones = []
+    for cx, cy, *_rest in holes:
+        ring = "\n".join(
+            f"\t\t\t\t(xy {_f(cx + rc * math.cos(2 * math.pi * (k + 0.5) / n))} "
+            f"{_f(cy + rc * math.sin(2 * math.pi * (k + 0.5) / n))})" for k in range(n))
+        zones.append(
+            f"\t(zone\n"
+            f"\t\t(net 0)\n"
+            f'\t\t(net_name "")\n'
+            f'\t\t(layers "F.Cu" "B.Cu")\n'
+            f'\t\t(uuid "{uid(f"hole-keepout:{_f(cx)}:{_f(cy)}")}")\n'
+            f'\t\t(name "chair-bonded hole keep-out ({_f(cx)}, {_f(cy)})")\n'
+            f"\t\t(hatch edge 0.5)\n"
+            f"\t\t(connect_pads\n\t\t\t(clearance 0)\n\t\t)\n"
+            f"\t\t(min_thickness 0.25)\n"
+            f"\t\t(filled_areas_thickness no)\n"
+            f"\t\t(keepout\n"
+            f"\t\t\t(tracks not_allowed)\n"
+            f"\t\t\t(vias not_allowed)\n"
+            f"\t\t\t(pads allowed)\n"
+            f"\t\t\t(copperpour not_allowed)\n"
+            f"\t\t\t(footprints allowed)\n"
+            f"\t\t)\n"
+            f"\t\t(fill\n\t\t\t(thermal_gap 0.5)\n\t\t\t(thermal_bridge_width 0.5)\n\t\t)\n"
+            f"\t\t(polygon\n\t\t\t(pts\n{ring}\n\t\t\t)\n\t\t)\n"
+            f"\t)")
+    return "\n".join(zones)
+
+
 # ---------------------------------------------------------------------------
 # Verification
 # ---------------------------------------------------------------------------
@@ -1507,6 +1823,50 @@ def read_board_nets(pcb_text: str) -> dict[str, int]:
     return {n: i + 1 for i, n in enumerate(names)}
 
 
+#: How far, pad centre to pad centre, an IC's supply pin and a capacitor to AGND may be for
+#: `bypass_pairs()` to call that capacitor the pin's own bypass, mm. gen_shook_pcb.py places each
+#: one beside its pin: the LTC1966 support caps within tests/test_placement.py's 4.0 mm
+#: (LTC1966_SUPPORT_CAP_MAX_MM), the sensor's Figure 58 pairs within 3.25 mm, the 22 nF at
+#: each converter's OUT and the clamp's 0.1 uF within 2 mm. A capacitor further off than this
+#: was not placed as anyone's bypass, and pairing it would only spend copper.
+BYPASS_PAIR_MAX_MM = 4.0
+
+
+def bypass_pairs(pads: list[Pad]) -> dict[str, list[tuple[Pad, Pad]]]:
+    """{net: [(IC pin, capacitor pad)]}: every surface-mount capacitor between a net and AGND,
+    matched to the nearest pin on that net of a part with three or more pads (an IC, a
+    transistor, the BAT54S clamp), pad centre to pad centre, within BYPASS_PAIR_MAX_MM --
+    nearest pairs first, each pin and each capacitor used once (the 2026-12-08 layout review,
+    W1; `Router.route_pairs()` lays them first). Resolved by net and pad count, the capacitor
+    by its designator CLASS ("C"), never by a designator."""
+    by_ref: dict[str, list[Pad]] = defaultdict(list)
+    for p in pads:
+        by_ref[p.ref].append(p)
+    caps, pins = [], []
+    for ref, ps in by_ref.items():
+        nets = {q.net for q in ps}
+        if (ref[:1] == "C" and ref[1:].isdigit() and len(ps) == 2 and "AGND" in nets
+                and len(nets) == 2):
+            (q,) = [q for q in ps if q.net != "AGND"]
+            if not q.is_th:
+                caps.append(q)
+        elif len(ps) >= 3:
+            pins += [q for q in ps if q.net and q.net != "AGND" and not q.is_th
+                     and not q.net.startswith("unconnected-")]
+    cands = sorted((math.dist((a.x, a.y), (c.x, c.y)), a.ref, a.num, c.ref, a, c)
+                   for c in caps for a in pins
+                   if a.net == c.net and math.dist((a.x, a.y), (c.x, c.y)) <= BYPASS_PAIR_MAX_MM)
+    used_pins, used_caps = set(), set()
+    out: dict[str, list[tuple[Pad, Pad]]] = defaultdict(list)
+    for _d, _ar, _an, _cr, a, c in cands:
+        if (a.ref, a.num) in used_pins or c.ref in used_caps:
+            continue
+        used_pins.add((a.ref, a.num))
+        used_caps.add(c.ref)
+        out[a.net].append((a, c))
+    return dict(out)
+
+
 def net_order(pads_by_net: dict[str, list[Pad]], priority: frozenset = frozenset()) -> list[str]:
     """Routing order, and the reasoning is the whole point of the function.
 
@@ -1556,6 +1916,20 @@ def _route_once(pads, pads_by_net, net_codes, width, height, priority, verbose,
     drop_keepout = smd_pad_via_keepout(grid, keep_pads) if keep_pads else None
     if fanout is not None:
         fanout(router, pads, verbose=verbose)
+
+    # Bypass loops FIRST of all (the 2026-12-08 layout review, W1): each IC supply pin to its
+    # own capacitor, direct and via-free, on an empty board -- before even the ground drops,
+    # whose vias would otherwise take the cells between a pin and its capacitor. The MST of
+    # each net later joins these islands to the rest (`Router.route_net()`).
+    router.bypass = bypass_pairs(pads)
+    for net in sorted(router.bypass):
+        if net in pads_by_net:
+            router.islands[net] = router.route_pairs(
+                net, router.bypass[net], W_POWER if net in POWER_NETS else W_SIGNAL)
+    if verbose:
+        n_pairs = sum(len(v) for v in router.bypass.values())
+        n_laid = sum(len(v) for v in router.islands.values())
+        print(f"   bypass loops: {n_laid} of {n_pairs} laid first, via-free")
 
     # Ground vias BEFORE the signals, not after.
     #
@@ -1704,6 +2078,16 @@ def route_board(pcb_text: str, width=96.0, height=66.0, verbose=True, attempts=1
     if verbose and esc["stuck"]:
         print("      still in a pad (VIAS_LEFT_IN_SMD_PADS): " + ", ".join(esc["stuck"]))
 
+    dropped = dedupe_segments(router)
+    if verbose and dropped:
+        print(f"   duplicate segments dropped: {len(dropped)}, "
+              + ", ".join(f"{n} {_LAYER_NAMES[l]} ({x1:g},{y1:g})-({x2:g},{y2:g})"
+                          for x1, y1, x2, y2, l, _w, n in dropped))
+    trimmed = trim_escape_tails(router, pads)
+    if verbose and trimmed:
+        print(f"   escape tails trimmed: {len(trimmed)}, "
+              + ", ".join(f"{n} {_LAYER_NAMES[l]} free end ({x:g},{y:g}) cut {d:.3f}mm"
+                          for n, l, (x, y), d in trimmed))
     pruned = prune_pour_tails(router, pads)
     if verbose and pruned:
         print(f"   pour tails pruned: {len(pruned)} segment(s) with a free end, "
@@ -1771,6 +2155,100 @@ def prune_pour_tails(router, pads) -> list:
             router.segments = [s for s in router.segments if id(s) not in gone]
             removed += free
     return removed
+
+
+def dedupe_segments(router) -> list:
+    """Drop every segment that repeats another -- same net, layer and two ends, either way
+    round -- keeping the widest (the 2026-12-08 reroute). Returns the dropped ones.
+
+    `escape_vias_from_smd_pads()` lays a stub from the old via's centre to the new site and a
+    bridge from the same centre into the pad; where the pad's copper begins one cell from the
+    old centre, both start with the same cell-to-cell step, and the board carries that
+    segment twice (`AGND` on `F.Cu`, (57.125, 28.75)-(56.875, 28.75), beside an LTC1966's pin
+    1). Two copies of one stub anchor each other's free end, so `prune_pour_tails()` kept
+    both and KiCad reported `track_dangling`. A repeated segment is no copper the board does
+    not already have; removing it changes nothing but the count, and lets the tail passes
+    see the end as free."""
+    best: dict = {}
+    for i, s in enumerate(router.segments):
+        k = (s[6], s[4], frozenset({(s[0], s[1]), (s[2], s[3])}))
+        if k not in best or s[5] > router.segments[best[k]][5]:
+            best[k] = i
+    keep = set(best.values())
+    dropped = [s for i, s in enumerate(router.segments) if i not in keep]
+    router.segments = [s for i, s in enumerate(router.segments) if i in keep]
+    return dropped
+
+
+def trim_escape_tails(router, pads) -> list:
+    """Cut back signal and power track that ends on nothing, after the via-in-pad escape (the
+    2026-12-08 reroute). Returns [(net, layer, (x, y) of the free end, length cut)].
+
+    `escape_vias_from_smd_pads()` moves a via out of a pad and carries any `B.Cu` track that
+    met it to the new site. When the new site lies ON that track -- the track ran on past it to
+    the old via -- the track's last stretch now runs from the new via to where the old via
+    was, and ends there on nothing: `+5V5` on `B.Cu`, 0.75 mm from (37.0, 16.375) to
+    (37.0, 17.125), reported by KiCad as `track_dangling`. `prune_pour_tails()` handles the
+    pour nets and removes whole segments; a segment here can carry a via in its middle, so
+    this one SHORTENS a segment to the nearest anchor on it, measured from the free end, and
+    removes it only when nothing anchors it at all. Anchors are those of
+    `prune_pour_tails()`: a same-net via, a same-net pad on that layer, or another same-net
+    segment of that layer (an end, or a T into its middle) -- plus, here, the end of another
+    segment lying on this one. Repeated until no end is free. An end that is free is never
+    an electrical connection, so cutting it changes no net's connectivity."""
+    def on_seg(px, py, s):
+        x1, y1, x2, y2 = s[:4]
+        dx, dy = x2 - x1, y2 - y1
+        L2 = dx * dx + dy * dy
+        t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / L2))
+        return math.hypot(x1 + t * dx - px, y1 + t * dy - py) < 1e-6
+
+    def pad_on(p, layer):
+        if p.is_th:
+            return True
+        return _LAYER_NAMES[layer] in p.layers or ("*.Cu" in p.layers)
+
+    cut = []
+    for net in sorted({s[6] for s in router.segments} - set(POUR_NETS)):
+        vias = [(x, y) for x, y, n in router.vias if n == net]
+        npads = [p for p in pads if p.net == net]
+        changed = True
+        while changed:
+            changed = False
+            segs = [s for s in router.segments if s[6] == net]
+
+            def anchored(px, py, s):
+                return (any(math.hypot(px - vx, py - vy) < 1e-6 for vx, vy in vias)
+                        or any(pad_on(q, s[4]) and q.contains(px, py) for q in npads)
+                        or any(o is not s and o[4] == s[4] and on_seg(px, py, o) for o in segs))
+            for s in segs:
+                for end in (0, 1):
+                    fx, fy = (s[0], s[1]) if end == 0 else (s[2], s[3])
+                    if anchored(fx, fy, s):
+                        continue
+                    ox, oy = (s[2], s[3]) if end == 0 else (s[0], s[1])
+                    # Anchors on this segment, nearest the free end first.
+                    pts = [(vx, vy) for vx, vy in vias if on_seg(vx, vy, s)]
+                    pts += [(e[0], e[1]) for o in segs if o is not s and o[4] == s[4]
+                            for e in ((o[0], o[1]), (o[2], o[3])) if on_seg(e[0], e[1], s)]
+                    pts = [q for q in pts if math.hypot(q[0] - fx, q[1] - fy) > 1e-6]
+                    i = router.segments.index(s)
+                    if not pts:
+                        del router.segments[i]
+                        cut.append((net, s[4], (fx, fy), math.dist((fx, fy), (ox, oy))))
+                    else:
+                        nx, ny = min(pts, key=lambda q: math.hypot(q[0] - fx, q[1] - fy))
+                        if math.hypot(nx - ox, ny - oy) < 1e-6:
+                            del router.segments[i]
+                        else:
+                            router.segments[i] = ((nx, ny, ox, oy) if end == 0
+                                                  else (ox, oy, nx, ny)) + tuple(s[4:])
+                        cut.append((net, s[4], (fx, fy), math.dist((fx, fy), (nx, ny))))
+                    changed = True
+                    break
+                if changed:
+                    break
+    return cut
 
 
 def write_design_rules(project_path: Path) -> dict:
@@ -1910,6 +2388,7 @@ def inject_copper(pcb_text: str, router: Router, net_codes, width, height,
         render_segments(router.segments, net_codes),
         render_vias(router.vias, net_codes),
         render_ground_planes(width, height, net_codes, cutouts=cutouts),
+        render_hole_keepouts(cutouts),
     ) if x)
     # strip any copper from a previous run so this is idempotent
     pcb_text = _strip_existing_copper(pcb_text)
@@ -2024,6 +2503,13 @@ def main() -> int:
     if pour_failed:
         n_pads = sum(len(pour_stats[n]["failed"]) for n in pour_failed)
         print(f"   pour drops that failed: {n_pads} pads across {pour_failed}")
+    n_pairs = sum(len(v) for v in router.bypass.values())
+    print(f"   bypass loops: {n_pairs} (IC pin, capacitor) pairs laid first, via-free where a "
+          f"path existed (bypass_pairs(), BYPASS_PAIR_MAX_MM={BYPASS_PAIR_MAX_MM})")
+    for _hx, _hy, _inside in hole_keepouts(read_pads(text)):
+        print(f"   hole keep-out r={HOLE_COPPER_KEEPOUT_R}mm at ({_hx:g}, {_hy:g}): "
+              + (f"pads of {', '.join(_inside)} inside (placement's), tracks and vias kept out"
+                 if _inside else "tracks, vias and pads kept out"))
     out = inject_copper(text, router, net_codes, width, height)
     BOARD_PATH.write_text(out)
 
@@ -2128,6 +2614,10 @@ def zone_fill_summary(board_text: str) -> list[dict]:
         start = i + m.start()
         block = _find_balanced(board_text, start)
         i = start + len(block)
+        # A rule area (`render_hole_keepouts()`) is a zone that is never filled and carries no
+        # copper: it is not a plane, and this function answers questions about planes.
+        if re.search(r"\(keepout\b", block):
+            continue
 
         # BOTH serialisations, the same trap `parse_segments()` already carries a scar for.
         # This generator writes `(net 13)` plus `(net_name "AGND")`; a pcbnew re-save -- which
@@ -2901,7 +3391,30 @@ ESCAPE_REACH_MM = 3.0
 #: marker's hold cluster moved by it (floorplan.md, "As-built region extents"). The board was
 #: re-routed from scratch, and the pass moved 134 vias and left 67. None is in the sensor's
 #: pads. The count moved because the placement did, not because the pass changed.
-VIAS_LEFT_IN_SMD_PADS = 67
+#:
+#: **The 2026-12-08 reroute: 68, up 1, re-derived, not carried, and not a raise to pass a
+#: test.** Owner-approved layout-review fixes changed the placement by ruling: four parts
+#: added (a 22 nF C0G at each LTC1966's OUT, a 0.1 uF at the output clamp), every converter's
+#: bias divider moved into its cluster, the gain-trim network packed as one cluster, and the
+#: converter clusters reordered (`gen_shook_pcb.py`); the router now lays each IC's bypass
+#: pair first and keeps 2.5 mm round the mounting holes (HOLE_COPPER_KEEPOUT_R). Re-routed
+#: from scratch, the pass moved 147 vias and left 68. None is in the sensor's pads; two are in
+#: new parts' pads (`C54.2`, `C55.2`, both AGND, the 22 nF's ground ends, which the
+#: order's fill-and-cap covers like every other). GROUND_DROPS_KEEP_OUT_OF_PADS was tried
+#: again on this placement, twice, and left `OUT_FILT` open both times, so it stays off.
+#:
+#: **Round 2 of the 2026-12-08 review: 78, up 10, re-derived, not carried, and not a raise to
+#: pass a test.** Placement-only, by ruling: each MCP6004's own 0.1 uF moved beside its pin 4
+#: (`gen_shook_pcb.opamp_bypass_cluster()`), row 1 of the detector region laid by hand to
+#: make room (the buffer and the max op-amp, the clamp's capacitor under the buffer's), the
+#: +3V0REF quad with its capacitor laid at the far end of the sensor shelf's first row, and
+#: the gauge ladder's three top resistors turned 180 deg so GAUGE1_REF closes. Re-routed from
+#: scratch, the pass moved 135 vias and left 78. None is in the sensor's pads; six are in the
+#: turned ladder resistors' pads (three +3V0REF, three taps), all covered by the order's
+#: fill-and-cap like every other. The count is chaotic in placement: the trial placements of
+#: this round left 65 to 80 (route runs, derived), and only the turned ladder closed the
+#: board once the +3V0REF quad's capacitor moved.
+VIAS_LEFT_IN_SMD_PADS = 78
 
 
 #: Whether ground drops (`drop_to_pour()`) keep their via out of EVERY SMD pad, or only the
@@ -3093,7 +3606,12 @@ def _escape_round(router: "Router", pads: list[Pad], reach_mm: float,
                 if (vx, vy, net) in router.vias:
                     router.vias.remove((vx, vy, net))
                 router._commit(net, path, w)
-                if back is not None:
+                # A `B.Cu` track that ran straight THROUGH the old via may run through the new
+                # site too; the carried track is then copper the net already has, and laid on
+                # top of it it ends mid-track where the old via was -- which KiCad reports as
+                # `track_dangling` (GND_SW, the 2026-12-08 reroute). Only new copper is laid.
+                if back is not None and not all(router.routed[B_CU, y, x] == nid
+                                                for _l, x, y in back):
                     router._commit(net, back, w)
                 router._commit(net, bridge, w)
                 if w != width:

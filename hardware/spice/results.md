@@ -181,6 +181,15 @@ part (Finding 1).
 Everything omits **temperature**: all figures are at 25 °C or at the datasheet's stated
 condition, never swept.
 
+**The 22 nF on each LTC1966 output (2026-12-08 reroute, design-review row 28) is in no bench,
+on purpose (derived, not simulated).** It is C_AVE / 100, the companion 1966fb asks for when
+C_AVE's self-resonance is at or below 1 MHz. The behavioural LTC1966 drives `RMS_*` from an
+ideal source after its square root, so a capacitor there does nothing; ADI's model and the
+behavioural one both lack the converter's MHz-range output ripple, which is what the companion
+shunts; and in the averaging time constant it is 1 % of C_AVE. So every bench takes C_AVE as
+the largest capacitor on the converter's output (`Design.averaging_cap()`, which fails if a
+second one is ever more than a fiftieth of it), and no figure on this page changes.
+
 Bench assumptions not in the netlist: pack internal resistance 20 mΩ (no Sony figure found;
 deliberately low, which overstates inrush); receiver load 1 MΩ on the BNC (not specified in this
 repository); RV1 set for Rg_a = 9.87 kΩ (the 1.0 g design nominal with Rf_a = 121 k, G' = 13.26,

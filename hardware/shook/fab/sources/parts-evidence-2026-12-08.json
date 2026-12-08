@@ -1,6 +1,6 @@
 {
  "read": "2026-12-08",
- "about": "Distributor evidence for the two parts-map rows added by the 2026-12-08 resistor-value change (owner-approved: Rf_a 100k -> 121k, R_sum 200k -> 2.00M; design-review.md row 27), read 2026-12-08. Nothing here is measured. Built the same way as parts-evidence-2026-12-07.json: 'digikey': DigiKey Product Information API v4 productdetails, the record of the BOM's own maker (lifecycle status, parameters); 'newark'/'farnell': element14 Product Search API (stores www.newark.com and uk.farnell.com), exact MPN and the BOM's maker only, one entry per SKU (stock as reported). One difference: on 2026-12-08 the DigiKey API did return a stock quantity (Product.QuantityAvailable), recorded as digikey.quantity_available and used for the map's DigiKey stock figure; no DigiKey product page was read by hand, so there is no 'digikey_page'. As a control, the same queries for RC0603FR-07200KL (the row these replace) reproduced its 2026-12-07 record (status and all parameters identical; element14 stock within 0.1 %).",
+ "about": "Distributor evidence for the two parts-map rows added by the 2026-12-08 resistor-value change (owner-approved: Rf_a 100k -> 121k, R_sum 200k -> 2.00M; design-review.md row 27), read 2026-12-08. Nothing here is measured. Built the same way as parts-evidence-2026-12-07.json: 'digikey': DigiKey Product Information API v4 productdetails, the record of the BOM's own maker (lifecycle status, parameters); 'newark'/'farnell': element14 Product Search API (stores www.newark.com and uk.farnell.com), exact MPN and the BOM's maker only, one entry per SKU (stock as reported). One difference: on 2026-12-08 the DigiKey API did return a stock quantity (Product.QuantityAvailable), recorded as digikey.quantity_available and used for the map's DigiKey stock figure; no DigiKey product page was read by hand, so there is no 'digikey_page'. As a control, the same queries for RC0603FR-07200KL (the row these replace) reproduced its 2026-12-07 record (status and all parameters identical; element14 stock within 0.1 %). Second read the same day (the 2026-12-08 reroute, design-review.md row 28): GRM21B5C1H223JA01L, the 22 nF C0G 0805 added at each LTC1966's OUT, by the same queries (DigiKey productdetails with QuantityAvailable; element14 exact MPN and Murata only). Murata GRM1885C1H223JA01D, the 0603 part the reroute brief suggested, returned no DigiKey record (HTTP 404) on the same query, so the 0805 of the same Murata series was read instead; why 0805 and not another maker's 0603 is in gen_shook_detector.py (RMS_HF_C) and design-review.md row 28.",
  "parts": {
   "RC0603FR-07121KL": {
    "digikey": {
@@ -138,6 +138,68 @@
     {
      "sku": "4151273",
      "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  },
+  "GRM21B5C1H223JA01L": {
+   "digikey": {
+    "mpn": "GRM21B5C1H223JA01L",
+    "manufacturer": "Murata Electronics",
+    "status": "Active",
+    "description": "CAP CER 0.022UF 50V C0G/NP0 0805",
+    "url": "https://www.digikey.com/en/products/detail/murata-electronics/GRM21B5C1H223JA01L/586677",
+    "datasheet": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/8942/490_Chip_Multilayer_CAT2021_MLCC.pdf",
+    "parameters": {
+     "Capacitance": "0.022 µF",
+     "Tolerance": "±5%",
+     "Voltage - Rated": "50V",
+     "Temperature Coefficient": "C0G, NP0",
+     "Operating Temperature": "-55°C ~ 125°C",
+     "Features": "-",
+     "Ratings": "-",
+     "Applications": "General Purpose",
+     "Mounting Type": "Surface Mount, MLCC",
+     "Package / Case": "0805 (2012 Metric)",
+     "Size / Dimension": "0.079\" L x 0.049\" W (2.00mm x 1.25mm)",
+     "Height - Seated (Max)": "-",
+     "Thickness (Max)": "0.053\" (1.35mm)",
+     "Lead Spacing": "-",
+     "Lead Style": "-"
+    },
+    "quantity_available": 52338
+   },
+   "newark": [
+    {
+     "sku": "14T3352",
+     "stock": 22822,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "08AC2707",
+     "stock": 15000,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "14T3352RL",
+     "stock": 22822,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "1828943",
+     "stock": 21272,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "1828943RL",
+     "stock": 21272,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "2695947",
+     "stock": 15000,
      "status": "STOCKED"
     }
    ]

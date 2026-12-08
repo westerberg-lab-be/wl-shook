@@ -50,7 +50,9 @@ def main() -> int:
         return 2
 
     board = pcbnew.LoadBoard(str(BOARD))
-    zones = list(board.Zones())
+    # Copper zones only: a rule area (the chair-bonded holes' keep-outs, shook_router.py's
+    # render_hole_keepouts()) is never filled and has no area to check.
+    zones = [z for z in board.Zones() if not z.GetIsRuleArea()]
     if not zones:
         print("error: board has no zones to fill -- has the router run?", file=sys.stderr)
         return 1
@@ -63,7 +65,7 @@ def main() -> int:
 
     print(f"filled {len(zones)} zone(s) with pcbnew {pcbnew.GetBuildVersion()}: ok={ok}")
     unfilled = []
-    for z, (name, was_filled, was_area) in zip(board.Zones(), before):
+    for z, (name, was_filled, was_area) in zip(zones, before):
         area_mm2 = z.GetFilledArea() / 1e12  # nm^2 -> mm^2
         print(f"   net {z.GetNetname()!r} on {board.GetLayerName(z.GetLayer())}: "
               f"filled={z.IsFilled()} area={area_mm2:.1f} mm^2 "

@@ -261,7 +261,9 @@ def test_drill_is_one_file_that_marks_plated_and_unplated_holes():
     assert {tools[t] for t, *_ in hits if tools[t][0] == "NonPlated"} == {("NonPlated", 2.2)}
     vias = re.findall(r"^\t\(via\b", BOARD.read_text(), re.M)
     plated_via = [h for h in hits if tools[h[0]] == ("Plated", 0.3)]
-    assert len(plated_via) == len(vias) > 500
+    # a floor, so that an empty drill file and an empty board cannot agree: 481 vias since the
+    # 2026-12-08 reroute (542 before it; the floor was 500)
+    assert len(plated_via) == len(vias) > 400
     assert {k for k, _ in tools.values()} == {"Plated", "NonPlated"}
 
 
@@ -428,13 +430,13 @@ def hidden_on_silk() -> set[str]:
 def test_assembly_drawing_names_every_bom_part():
     """PCBWay: "designators in pick&place file should match the designators in silkscreen layer
     or assembly drawing file" (SMT ordering guide, read 2026-12-07). The silkscreen hides some
-    references; the top drawing names all 155. It is the outline and F.Fab alone (fix round 2):
+    references; the top drawing names all 159 (155 until the 2026-12-08 reroute's four parts). It is the outline and F.Fab alone (fix round 2):
     silk would print a second copy of each reference, and the review found those colliding
     (C27/D3, C31/D5, JP2/U9). No part is on the back, so there is no bottom drawing."""
     assert ef.ASSEMBLY_LAYERS == ["Edge.Cuts", "F.Fab"]
     how, words = drawing_words()
     way = {x for r in bom() for x in refs(r["Designator"])}
-    assert len(way) == 155
+    assert len(way) == 159
     missing = sorted(way - words, key=ref_key)
     assert not missing, f"{how}: not in the drawing: {missing}"
     assert hidden_on_silk(), "no reference is hidden on silk: the drawing would prove nothing extra"
@@ -639,7 +641,7 @@ def test_pcbway_bom_is_every_fitted_part_and_no_test_pad_or_hole():
               and r["PCBWay"] != "off"}
     way = [x for r in bom() for x in refs(r["Designator"])]
     assert len(way) == len(set(way))
-    assert set(way) == fitted and len(way) == 155
+    assert set(way) == fitted and len(way) == 159
     assert not set(way) & {"TP1", "TP2", "H1", "H2", "H3", "H4"}
     tht = {x for r in bom() if r["Type"] == "THT" for x in refs(r["Designator"])}
     fps = board_footprints()
@@ -711,7 +713,7 @@ def test_cpl_is_the_boms_smd_parts_only():
     smd = sorted((x for r in bom() if r["Type"] == "SMD" for x in refs(r["Designator"])),
                  key=ref_key)
     cpl = [r["Designator"] for r in rows(FAB / "shook-cpl-pcbway.csv")]
-    assert cpl == smd and len(cpl) == 133
+    assert cpl == smd and len(cpl) == 137
 
 
 def placement_mismatches(cpl: list[dict], fps: dict[str, dict]) -> list[str]:
@@ -783,7 +785,7 @@ def test_position_file_is_kicads_for_every_placed_footprint():
     pos = {r["Ref"] for r in rows(FAB / "shook-pos.csv")}
     fps = board_footprints()
     assert pos == {x for x, f in fps.items() if "exclude_from_pos_files" not in f["attr"]}
-    assert len(pos) == 155
+    assert len(pos) == 159
     for r in rows(FAB / "shook-pos.csv"):
         x, y = to_board(float(r["PosX"]), float(r["PosY"]))
         f = fps[r["Ref"]]
@@ -944,7 +946,7 @@ def test_export_writes_the_expected_files_and_reports(fresh):
     out, _, summary = fresh
     have = sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file())
     assert have == ef.expected_files()
-    assert summary["pcbway_parts"] == 155 and summary["pcbway_smd"] == 133
+    assert summary["pcbway_parts"] == 159 and summary["pcbway_smd"] == 137
     assert summary["pcbway_lines"] == len(rows(out / "shook-bom-pcbway.csv"))
     assert len(summary["pcbway_no_mpn"]) == NO_MPN_ROWS
     assert summary["pcbway_off"] == []

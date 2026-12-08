@@ -33,7 +33,12 @@ again on the day of the order.
 | C7 Samsung CL31B106KAHNNNE | DigiKey 11; Newark 12,000 | Enough |
 | U4 TI REF3030EAIDBZR | Single source (TI); DigiKey 2,099 | The fitted reference since fab-prep Task 5 fix round 1 |
 
-No BOM line is missing an MPN, and no part is left to hand-fit: PCBWay places all 155.
+No BOM line is missing an MPN, and no part is left to hand-fit: PCBWay places all 159.
+
+The 2026-12-08 reroute added one line: **C53–C55 Murata GRM21B5C1H223JA01L** (22 nF C0G 0805,
+at each RMS converter's output), Active, DigiKey 52,338, Newark 22,822, Farnell 21,272 (read
+2026-12-08, `fab/sources/parts-evidence-2026-12-08.json`); and a 21st part on the 0.1 µF line
+(C56, at the output clamp). Neither needs a look.
 
 **Buy separately: what no BOM carries** (`non-bom-items.csv`; quantities for 5 boards,
 derived from its per-board column; `fab/README.md` §1.4):
@@ -54,18 +59,21 @@ The CSV has stock and price for the shunt only (2026-08-17); the rest are unchec
 
 **Before ordering**
 
-- **Vias in pads: 67**, none in the ADXL354's (derived, `routing.md`). The order *requires*
-  "All vias filled with resin and capped", a board-wide option whose cost PCBWay states only
-  after review (`fab/README.md` §1.1). One of the 67 is `C51.2`, the sensor's VDDIO 0.1 µF
-  ground pad.
-- **26 vias under the back branding**, tented, not plugged. Expect pinholes or uneven patches
+- **Vias in pads: 78**, none in the ADXL354's (derived, `routing.md`; 68 after the
+  2026-12-08 reroute, 67 before it; round 2 of that review moved each op-amp's own bypass
+  beside it and turned the gauge ladder's three top resistors, which hold six of the 78). The order *requires* "All vias filled with resin and capped", a
+  board-wide option whose cost PCBWay states only after review (`fab/README.md` §1.1), and the
+  special-request note asks for the vias that only overlap a pad to be filled and capped like
+  via-in-pad, with flat caps on the 0603 and SOT-23-8 pads.
+- **26 vias under the back branding** (28 by a touch count after round 2 of the 2026-12-08 review, 27 after the reroute; `fab/README.md` §4a), tented, not plugged. Expect pinholes or uneven patches
   in the white ink over them, which is cosmetic. Filling and capping every via should make
   them moot, because the mask then lies flat: confirm with PCBWay (`fab/README.md` §4a).
 - **Two through-hole rings under PCBWay Advanced's 0.254 mm**: SW1 (EG1218) at **0.250 mm**
   and J1 (JST PH) at **0.225 mm** (derived). Both pass the governing 0.20 mm. This is an
   engineering-review item for PCBWay, not a board change (controller ruling, fab-prep Task 3).
-- **27 same-net track pairs closer than JLCPCB's 0.25 mm**, the least 0.05 mm, on 12 nets
-  (derived, approximate scan; PCBWay states no figure). They are router doglegs. No electrical
+- **23 same-net track pairs closer than JLCPCB's 0.25 mm**, the least 0.05 mm, on 13 nets
+  (derived, approximate scan, after round 2 of the 2026-12-08 review; 28 on 14 after the
+  reroute, 27 on 12 before it; PCBWay states no figure). They are router doglegs. No electrical
   fault is possible; listed, not changed (`fab/README.md` §4.2).
 - **No fiducials, and copper features within 3.5 mm of the edge** (derived, taken to the
   `Edge.Cuts` line): the `AGND` planes at 0.5005 mm, pads at 0.755 mm (D8–D10), courtyards at
@@ -83,9 +91,17 @@ The CSV has stock and price for the shunt only (2026-08-17); the rest are unchec
 - **The averaging bank overhangs the Detector region by 1.8 mm** since the four film parts
   moved to TDK's 8.3 mm courtyard (fab-prep Task 5b; `floorplan.md`, "As-built region
   extents").
-- **`PACK_SENSE` runs within 0.30 mm of `HP_Z`** after the re-route (derived from the board).
-  The worst-case pickup is **≤ 34 mV** against a **131 mV** margin and 130 mV hysteresis
-  (derived, design-review row 22). Disclosed, not re-routed (controller ruling).
+- **`PACK_SENSE` keeps 2.67 mm from the nearest high-pass output (`HP_X`)** since round 2 of
+  the 2026-12-08 review (`routing.md`; 2.475 mm by a polygon check of the copper). After the
+  reroute it ran within 0.30 mm of `HP_Y` (0.225 mm by polygon); before it, 0.30 mm of `HP_Z`.
+  Its length within 3 mm of any high-pass output fell from 22.2 mm after the reroute (11.1 mm
+  each by `HP_Y` and `HP_Z`, summed though they overlap) and about 33 mm before it to
+  **3.5 mm** (by `HP_X`), so the worst-case pickup bound falls from **≤ 25 mV** (≤ 34 mV
+  before the reroute) to **≤ 4 mV** (3.5 mm × 1.115 mV/mm = 3.9 mV), against a **131 mV**
+  margin and 130 mV hysteresis (derived, design-review rows 22 and 28). The routes are the
+  router's, not chosen: a new placement can move them back, and the 1.0 mm floor is the only
+  part held. That floor to the filter nodes (`FA_*`/`FB_*`) is kept by the router's search,
+  not by luck of order: 4.05 mm (`FB_Z`) on this board, tested.
 - **The VDDIO 8.05 mm allowance is retired.** Task 8b allowed the sensor's VDDIO pin to share
   VSUPPLY's capacitor 8.05 mm away under a 9.25 mm allowance. Task 8c superseded it: VDDIO now
   has its own pair, 0.1 µF at 2.44 mm and 1 µF at 2.47 mm (derived; design-review row 25).
@@ -122,12 +138,16 @@ From the silk graphics on the board (fab-prep Task 6) and the renders of 2026-12
   and none shows on the render. The housing is keyed, so the plate's plug cannot go in
   reversed, but the part itself could be placed rotated. Check it in PCBWay's placement
   confirmation.
-- **D3's reference sits below its part; D4's is hidden; D5's is to its right.** Read the
-  diode row by its cathode brackets, which all three carry, not by the labels.
+- **The max-select diodes' references all show above their parts since the 2026-12-08
+  reroute; D4's sits 1.95 mm right of its centre** (derived from the
+  board; before it, D3's sat below, D4's was hidden and D5's to its right). Read the diode
+  row by its cathode brackets, which all three carry, not by the labels.
 - **C2–C5 read correctly on the render**: a "+" on the silk beside each, at the left, and the
   part's negative stripe on the right.
-- **Thirteen references are hidden on the silk**: C20, C45, C47, D4, R44, R47, R53, R57, R58,
-  R59, R62, R65 and H1. `fab/shook-assembly-top.pdf` shows every assembled part's reference
+- **Thirteen references are hidden on the silk** since round 2 of the 2026-12-08 review: C45,
+  C47, R23, R34, R44, R47, R53, R57, R58, R59, R62, R65 and H1 (fourteen after the reroute,
+  with C20, the Y-axis high-pass capacitor, which shows again; thirteen before the reroute,
+  with D4 in place of R23 and R34; `floorplan.md` names each by function). `fab/shook-assembly-top.pdf` shows every assembled part's reference
   for PCBWay.
 
 ## 4. Phase 3 Task 11's visual checks, on the final board

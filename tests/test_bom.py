@@ -213,8 +213,10 @@ def test_parser_actually_sees_the_board():
     # rail-failure override (TLV7041, its 909k/1.05M divider, its bypass cap) and the GND_SW
     # snubber (100 ohm, 1 uF): 152. Fab-prep Task 8c (owner, 2026-12-07) adds ADXL354 Rev. B
     # Figure 58's missing capacitors at the sensor -- a 1 uF at each of its four supply pins
-    # and a 0.1 uF at VDDIO: 157.
-    assert len(parts) == 157, f"expected exactly 157 placed components, parsed {len(parts)}"
+    # and a 0.1 uF at VDDIO: 157. The 2026-12-08 reroute (owner-approved layout-review fixes,
+    # design-review.md row 28) adds a 22 nF C0G at each LTC1966's OUT and a 0.1 uF at the
+    # output clamp's +5V5 pin: 161.
+    assert len(parts) == 161, f"expected exactly 161 placed components, parsed {len(parts)}"
     assert any(p["ref"] == "U5" for p in parts), "U5 (ADXL354) not found -- parser is wrong"
 
 

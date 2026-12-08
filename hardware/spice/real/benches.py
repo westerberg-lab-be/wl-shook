@@ -287,7 +287,7 @@ def ltc1966_channel(real: bool, f_hz: float, amp_v: float, step_at: float | None
     hp = f"HP_{axis}"
     cc = cc_f if cc_f is not None else d.value_between(hp, in1, "C")
     r_top, r_bot = d.value_between("+5V5", in2), d.value_between(in2, "AGND")
-    c_bias, c_ave = d.value_between(in2, "AGND", "C"), d.value_between(out, "AGND", "C")
+    c_bias, c_ave = d.value_between(in2, "AGND", "C"), R.parse_value(d.value[d.averaging_cap(out)])
     vdd = R._ldo_params(d)["VSET"]
     gate = f"(time>{step_at:g})" if step_at is not None else "1"
     lines = [f"* {u} channel bench (fab-prep Task 9 (b)) -- SIMULATED, NOT MEASURED",

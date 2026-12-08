@@ -1452,3 +1452,273 @@ def test_pour_tails_with_a_free_end_are_pruned_and_nothing_else_is():
     assert router.segments == [drop, trunk, branch, signal]
     # Nothing left to prune: a second pass removes nothing.
     assert R.prune_pour_tails(router, [pad, tht]) == []
+
+
+# ---------------------------------------------------------------------------
+# The 2026-12-08 reroute (owner-approved layout-review fixes; design-review.md row 28)
+# ---------------------------------------------------------------------------
+#: W1. Each LTC1966's VDD bypass, routed: at most this much track from pin 7 to its capacitor,
+#: on one layer, no via -- the owner's figure, U7's and U9's own on 067a328 (2.8 mm, derived
+#: from the routed board). Data sheet 1966fb p.16: supply caps "immediately adjacent". On
+#: 067a328 U8's ran 12.6 mm through three vias although its capacitor sat 2.3 mm away.
+LTC1966_BYPASS_ROUTED_MAX_MM = 3.0
+
+
+def _same_layer_track_length(segs, a, b) -> float | None:
+    """Length of the shortest TRACK path from pad `a` to pad `b` using only `segs` (parsed
+    segments, one net) on ONE copper layer -- `a`'s own -- or None if there is none. A via is
+    never crossed: there is no layer change. Track ends inside a pad's copper join that pad;
+    a track end on another track's middle joins it there (a T). Lengths are centre-line track
+    lengths, the copper laid between the two pads (derived)."""
+    import heapq
+    layer = '"F.Cu"' if '"F.Cu"' in a.layers else '"B.Cu"'
+    segs = [s for s in segs if f'"{s[5]}"' == layer]
+    ends = {(s[0], s[1]) for s in segs} | {(s[2], s[3]) for s in segs}
+
+    def on(p, s):
+        x1, y1, x2, y2 = s[:4]
+        dx, dy = x2 - x1, y2 - y1
+        L2 = dx * dx + dy * dy
+        t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((p[0] - x1) * dx + (p[1] - y1) * dy) / L2))
+        return math.hypot(x1 + t * dx - p[0], y1 + t * dy - p[1]) < 1e-6
+    adj: dict = {}
+    for s in segs:
+        pts = sorted({p for p in ends if on(p, s)},
+                     key=lambda p: math.hypot(p[0] - s[0], p[1] - s[1]))
+        for u, v in zip(pts, pts[1:]):
+            w = math.dist(u, v)
+            adj.setdefault(u, []).append((v, w))
+            adj.setdefault(v, []).append((u, w))
+    goal = {p for p in ends if b.contains(*p)}
+    dist = {p: 0.0 for p in ends if a.contains(*p)}
+    heap = [(0.0, p) for p in dist]
+    while heap:
+        d, u = heapq.heappop(heap)
+        if u in goal:
+            return d
+        if d > dist.get(u, 1e18):
+            continue
+        for v, w in adj.get(u, []):
+            if d + w < dist.get(v, 1e18):
+                dist[v] = d + w
+                heapq.heappush(heap, (d + w, v))
+    return None
+
+
+def _ltc1966_bypass_lengths(board_text: str) -> dict[str, tuple[str, float | None]]:
+    """{converter: (its VDD bypass, routed length or None)}: the converter is the IC with
+    `RMSIN_<axis>` on pad 2; its bypass the capacitor on pin 7's net, to AGND, whose pad is
+    nearest pin 7 (as tests/test_placement.py finds it). Never by designator."""
+    pads = read_pads(board_text)
+    segs = _segments(board_text)
+    out = {}
+    for axis in ("X", "Y", "Z"):
+        (u,) = {p.ref for p in pads if p.num == "2" and p.net == f"RMSIN_{axis}"
+                and p.ref.startswith("U")}
+        (vdd,) = [p for p in pads if p.ref == u and p.num == "7"]
+        caps = {}
+        for p in pads:
+            if p.ref.startswith("C"):
+                caps.setdefault(p.ref, []).append(p)
+        cands = [next(q for q in ps if q.net == vdd.net) for ps in caps.values()
+                 if {q.net for q in ps} == {vdd.net, "AGND"}]
+        cap = min(cands, key=lambda c: math.dist((c.x, c.y), (vdd.x, vdd.y)))
+        out[u] = (cap.ref, _same_layer_track_length(
+            [s for s in segs if s[6] == vdd.net], vdd, cap))
+    return out
+
+
+@pytest.mark.committed_board
+def test_each_ltc1966_vdd_bypass_is_routed_short_and_without_a_via(board):
+    """W1 of the 2026-12-08 layout review: pin 7 to its own bypass capacitor at most
+    LTC1966_BYPASS_ROUTED_MAX_MM of track on one layer. The router lays these first
+    (shook_router.bypass_pairs(), Router.route_pairs())."""
+    got = _ltc1966_bypass_lengths(board)
+    bad = {u: v for u, v in got.items()
+           if v[1] is None or v[1] > LTC1966_BYPASS_ROUTED_MAX_MM + 1e-9}
+    assert not bad, (f"VDD bypass over {LTC1966_BYPASS_ROUTED_MAX_MM} mm or not on one layer "
+                     f"(None): {bad}; all: {got}")
+
+
+#: W2 (round 2 of the 2026-12-08 layout review). Each MCP6004's OWN supply bypass -- the
+#: 0.1 uF its schematic sheet gives it -- routed from pin 4 (V+) on one layer, no via, in at
+#: most this much track: the LTC1966s' figure (W1), as the owner set it. Microchip
+#: DS20001733L p.14, section 4.4 (CITED): "a local bypass capacitor (i.e., 0.01 uF to 0.1 uF)
+#: within 2 mm". On round 1's board the three capacitors were 18.8-56.6 mm of track and four
+#: to eight vias from pin 4 (shortest copper path, derived from the routed board), and the
+#: nearest 0.1 uF to U10's pin 4 by track was another IC's, 16.8 mm away.
+OPAMP_BYPASS_ROUTED_MAX_MM = LTC1966_BYPASS_ROUTED_MAX_MM
+
+
+def _opamp_own_bypass() -> dict[str, str]:
+    """{op-amp: its own bypass capacitor}, from the sheet generators' own records (the
+    frontend's `u_opamp`/`opamp_byp_c`, the detector's `u_max`/`max_byp_c` and
+    `u_sum`/`sum_byp_c`) -- by function, never by designator."""
+    from hardware.gen import gen_shook_pcb as gen
+    _f, fr = gen._frontend.build()
+    _d, dt = gen._detector.build()
+    return {fr["u_opamp"]: fr["opamp_byp_c"], dt["u_max"]: dt["max_byp_c"],
+            dt["u_sum"]: dt["sum_byp_c"]}
+
+
+def _opamp_bypass_problems(board_text: str, own: dict[str, str]) -> tuple[list[str], dict]:
+    """(problems, {op-amp: (its capacitor, routed length or None)}) on the board `board_text`.
+    The op-amps are every 14-pad part with AGND on pad 11 and a supply on pad 4, and must be
+    exactly `own`'s. Each one's own capacitor must join pin 4's net to AGND, be the capacitor
+    on that net nearest pin 4 (so shook_router.bypass_pairs() pairs the two), and be reached
+    from pin 4 in OPAMP_BYPASS_ROUTED_MAX_MM of track on one layer."""
+    pads = read_pads(board_text)
+    segs = _segments(board_text)
+    by_ref: dict[str, dict] = {}
+    for p in pads:
+        by_ref.setdefault(p.ref, {})[p.num] = p
+    quads = {r for r, ps in by_ref.items() if len(ps) == 14 and "4" in ps and "11" in ps
+             and ps["11"].net == "AGND" and ps["4"].net in ("+5V5", "+3V0REF")}
+    out, got = [], {}
+    if quads != set(own):
+        out.append(f"the board's quad op-amps are {sorted(quads)}, the sheets' {sorted(own)}")
+    for u, c in sorted(own.items()):
+        if u not in by_ref or "4" not in by_ref[u]:
+            out.append(f"{u}: not on the board")
+            continue
+        v = by_ref[u]["4"]
+        if {q.net for q in by_ref.get(c, {}).values()} != {v.net, "AGND"}:
+            out.append(f"{u}: its own capacitor {c} does not join {v.net} to AGND")
+            continue
+        cands = {r: next(q for q in ps.values() if q.net == v.net)
+                 for r, ps in by_ref.items() if r.startswith("C") and len(ps) == 2
+                 and {q.net for q in ps.values()} == {v.net, "AGND"}}
+        nearest = min(cands, key=lambda r: math.dist((cands[r].x, cands[r].y), (v.x, v.y)))
+        if nearest != c:
+            out.append(f"{u}: the capacitor nearest pin 4 is {nearest}, not its own {c}")
+        length = _same_layer_track_length([s for s in segs if s[6] == v.net], v, cands[c])
+        got[u] = (c, length)
+        if length is None or length > OPAMP_BYPASS_ROUTED_MAX_MM + 1e-9:
+            out.append(f"{u}: pin 4 to {c} is {length} mm on one layer "
+                       f"(None: no single-layer path), limit {OPAMP_BYPASS_ROUTED_MAX_MM}")
+    return out, got
+
+
+@pytest.mark.committed_board
+def test_each_opamps_own_bypass_is_routed_short_and_without_a_via(board):
+    """W2 of the 2026-12-08 layout review (round 2): each MCP6004's own 0.1 uF stands beside
+    pin 4 (gen_shook_pcb.opamp_bypass_cluster()), is the capacitor on that net nearest the
+    pin, and is reached in OPAMP_BYPASS_ROUTED_MAX_MM of track on one layer -- the router lays
+    it first (shook_router.bypass_pairs(), Router.route_pairs())."""
+    problems, got = _opamp_bypass_problems(board, _opamp_own_bypass())
+    assert not problems, "\n  ".join(["", *problems, f"all: {got}"])
+
+
+@pytest.mark.committed_board
+def test_the_opamp_bypass_check_sees_a_capacitor_moved_or_misnamed(board):
+    """Controls: each op-amp's own capacitor moved 30 mm off is reported (no longer nearest,
+    no track reaches it), and a record naming another 0.1 uF as the op-amp's own is reported
+    too -- a check that passed these would pass round 1's board."""
+    from tests.test_placement import _with_footprint_moved
+    own = _opamp_own_bypass()
+    for u, c in own.items():
+        moved, _got = _opamp_bypass_problems(_with_footprint_moved(board, c, 60.0, 60.0), own)
+        assert any(p.startswith(f"{u}: the capacitor nearest pin 4 is") for p in moved), moved
+        assert any(p.startswith(f"{u}: pin 4 to {c} is None") for p in moved), moved
+    (u, c), (_u2, c2) = sorted(own.items())[:2]
+    wrong, _got = _opamp_bypass_problems(board, {**own, u: c2})
+    assert any(p.startswith(f"{u}:") for p in wrong), wrong
+
+
+@pytest.mark.committed_board
+def test_each_rms_converters_22nf_is_routed_short_and_without_a_via(board):
+    """D1 of the 2026-12-08 review (round 2). tests/test_placement.py holds each converter's
+    22 nF C0G within RMS_HF_CAP_MAX_MM of OUT (pin 5), pad centre to pad centre; this holds
+    the copper: pin 5 to that capacitor on one layer, no via, in no more track than the same
+    figure (derived on the routed board: 1.10 mm each)."""
+    from tests.test_placement import RMS_HF_CAP, RMS_HF_CAP_MAX_MM, _caps_between
+    pads = read_pads(board)
+    segs = _segments(board)
+    got = {}
+    for axis in ("X", "Y", "Z"):
+        (u,) = {p.ref for p in pads if p.num == "2" and p.net == f"RMSIN_{axis}"
+                and p.ref.startswith("U")}
+        (pin5,) = [p for p in pads if p.ref == u and p.num == "5"]
+        cap, cpad = min(_caps_between(board, RMS_HF_CAP, pin5.net),
+                        key=lambda rc: math.dist((rc[1].x, rc[1].y), (pin5.x, pin5.y)))
+        got[axis] = (u, cap, _same_layer_track_length(
+            [s for s in segs if s[6] == pin5.net], pin5, cpad))
+    bad = {a: v for a, v in got.items() if v[2] is None or v[2] > RMS_HF_CAP_MAX_MM + 1e-9}
+    assert not bad, f"22 nF over {RMS_HF_CAP_MAX_MM} mm of track or not on one layer: {got}"
+
+
+def test_the_bypass_length_measure_sees_a_detour_and_a_via():
+    """Controls for the measure above, on two pads 2.0 mm apart: a straight track is 2.0 mm;
+    a detour is its own length; a path that leaves the layer through a via is no path."""
+    a = R.Pad("U9", "7", "V", 0.0, 0.0, 0.4, 0.4, '"F.Cu" "F.Mask" "F.Paste"', False)
+    b = R.Pad("C9", "1", "V", 2.0, 0.0, 0.4, 0.4, '"F.Cu" "F.Mask" "F.Paste"', False)
+    straight = [(0.0, 0.0, 2.0, 0.0, 0.4, "F.Cu", "V")]
+    assert _same_layer_track_length(straight, a, b) == pytest.approx(2.0)
+    detour = [(0.0, 0.0, 0.0, 3.0, 0.4, "F.Cu", "V"), (0.0, 3.0, 2.0, 3.0, 0.4, "F.Cu", "V"),
+              (2.0, 3.0, 2.0, 0.0, 0.4, "F.Cu", "V")]
+    assert _same_layer_track_length(detour, a, b) == pytest.approx(8.0)
+    tee = [(0.0, 0.0, 2.0, 0.0, 0.4, "F.Cu", "V"),
+           (1.0, 0.0, 1.0, 2.0, 0.4, "F.Cu", "V")]
+    assert _same_layer_track_length(tee, a, b) == pytest.approx(2.0)
+    via = [(0.0, 0.0, 0.0, 1.0, 0.4, "F.Cu", "V"), (0.0, 1.0, 2.0, 1.0, 0.4, "B.Cu", "V"),
+           (2.0, 1.0, 2.0, 0.0, 0.4, "F.Cu", "V")]
+    assert _same_layer_track_length(via, a, b) is None
+
+
+def test_bypass_pairs_match_each_supply_pin_to_its_nearest_capacitor_once():
+    """`bypass_pairs()`: an IC pin (a part with three or more pads) and a capacitor to AGND on
+    its net, nearest first, each used once, none beyond BYPASS_PAIR_MAX_MM; a two-pad part is
+    never the 'IC', and a capacitor not to AGND is never a bypass."""
+    def smd(ref, num, net, x, y):
+        return R.Pad(ref, num, net, x, y, 0.5, 0.5, '"F.Cu" "F.Mask" "F.Paste"', False)
+    pads = [smd("U1", "7", "V", 0, 0), smd("U1", "4", "AGND", 0, 1), smd("U1", "1", "S", 0, 2),
+            smd("C1", "1", "V", 2, 0), smd("C1", "2", "AGND", 3, 0),     # U1.7's, 2 mm
+            smd("C2", "1", "V", 1.5, 2), smd("C2", "2", "AGND", 1.5, 3),  # nearer to nothing
+            smd("C3", "1", "V", 9, 0), smd("C3", "2", "AGND", 10, 0),     # too far
+            smd("C4", "1", "S", 0.5, 2), smd("C4", "2", "T", 1.5, 2),     # not to AGND
+            smd("R1", "1", "V", 0.5, 0), smd("R1", "2", "AGND", 1, 0)]    # two pads, no IC
+    got = {n: [(a.ref, a.num, c.ref) for a, c in v] for n, v in R.bypass_pairs(pads).items()}
+    assert got == {"V": [("U1", "7", "C1")]}, got
+
+
+def test_dedupe_and_tail_trim_leave_a_dangling_end_nowhere():
+    """`dedupe_segments()` drops a segment laid twice (either way round), so the tail passes
+    can see its free end; `trim_escape_tails()` shortens a track that runs on past its last
+    anchor to that anchor -- a via in its middle -- and removes a stub anchored at one end
+    only, while a T into another track and a pad-to-via run stay whole."""
+    from types import SimpleNamespace
+    pad = R.Pad("U1", "5", "SIG", 1.0, 1.0, 0.6, 0.6, '"F.Cu" "F.Mask" "F.Paste"', False)
+    run = (1.0, 1.0, 4.0, 1.0, R.F_CU, 0.2, "SIG")          # pad -> via at (4, 1): kept
+    past = (4.0, 0.0, 4.0, 3.0, R.B_CU, 0.2, "SIG")         # via (4,1) .. via (4,0); runs on to (4,3)
+    stub = (6.0, 1.0, 7.0, 1.0, R.F_CU, 0.2, "SIG")         # free both ends: removed
+    tee = (2.0, 1.0, 2.0, 2.0, R.F_CU, 0.2, "SIG")          # T into `run`, free at (2,2): removed
+    twice = (1.0, 1.0, 4.0, 1.0, R.F_CU, 0.2, "SIG")        # `run` again
+    back = (4.0, 1.0, 1.0, 1.0, R.F_CU, 0.2, "SIG")         # `run` reversed
+    router = SimpleNamespace(segments=[run, past, stub, tee, twice, back],
+                             vias=[(4.0, 1.0, "SIG"), (4.0, 0.0, "SIG")])
+    assert R.dedupe_segments(router) == [twice, back]
+    cut = R.trim_escape_tails(router, [pad])
+    assert router.segments == [run, (4.0, 0.0, 4.0, 1.0, R.B_CU, 0.2, "SIG")], router.segments
+    assert sorted(c[2] for c in cut) == [(2.0, 2.0), (4.0, 3.0), (6.0, 1.0)], cut
+    assert R.trim_escape_tails(router, [pad]) == [] and R.dedupe_segments(router) == []
+
+
+def test_the_quiet_node_keeps_its_distance_in_the_search():
+    """`Router._keep_away()`: routing PACK_SENSE, cells within QUIET_NODE_MIN_SEPARATION_MM of
+    a high-pass node's copper on the same layer are forbidden (and only on that layer for a
+    track); routing a high-pass node, the same round PACK_SENSE; any other net, nothing."""
+    g = R.Grid(10.0, 10.0)
+    ids = {R.QUIET_NODE: 1, "FA_X": 2, "SIG": 3}
+    g.stamp_rect(R.F_CU, 5.0, 5.0, 0.2, 0.2, 2)              # FA_X copper on F.Cu at (5, 5)
+    router = R.Router(g, ids)
+    track, via = router._keep_away(R.QUIET_NODE, R.W_SIGNAL)
+    near = g.cell(5.0 + R.QUIET_NODE_MIN_SEPARATION_MM, 5.0)  # 1.0 mm off: inside 1.0 + w/2
+    far = g.cell(5.0 + R.QUIET_NODE_MIN_SEPARATION_MM + 0.5, 5.0)
+    assert track[R.F_CU, near[1], near[0]] and not track[R.F_CU, far[1], far[0]]
+    assert not track[R.B_CU, near[1], near[0]]               # other layer: a track may pass
+    assert via[R.B_CU, near[1], near[0]]                     # a via reaches both layers
+    g.stamp_rect(R.B_CU, 2.0, 2.0, 0.2, 0.2, 1)              # PACK_SENSE copper on B.Cu
+    t2, _v2 = router._keep_away("FA_X", R.W_SIGNAL)
+    c = g.cell(2.0, 2.0 + R.QUIET_NODE_MIN_SEPARATION_MM)
+    assert t2[R.B_CU, c[1], c[0]] and not t2[R.F_CU, c[1], c[0]]
+    assert router._keep_away("SIG", R.W_SIGNAL) is None

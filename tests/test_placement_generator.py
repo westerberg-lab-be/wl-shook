@@ -255,7 +255,7 @@ def test_every_part_stays_inside_its_own_floorplan_region(generated, sheet_of):
     _w, board_h = BOARD_OUTLINE_MM
 
     outside = []
-    for ref, libmod, x, y, _rot, _value in generated["placed"]:
+    for ref, libmod, x, y, rot, _value in generated["placed"]:
         if ref not in sheet_of:
             continue  # mounting holes: placed at BOLT_XY_MM, not owned by a region
         region_name = ("REGION_EXPFACE" if ref in on_the_face else
@@ -265,6 +265,19 @@ def test_every_part_stays_inside_its_own_floorplan_region(generated, sheet_of):
             rx0 = bank_x0
         lib, mod = libmod.split(":", 1)
         cx0, cy0, cx1, cy1 = gen.local_courtyard(lib, mod)
+        # Turned as kicad_pcb.place_point() turns it (+Y down, positive rotation
+        # counter-clockwise). Until round 2 of the 2026-12-08 review this check read every
+        # courtyard unturned. On the final board no part's in-or-out result changes with the
+        # turn (checked by the round-2 layout review), so this is a correctness fix that
+        # guards later placements, not a change to what this board passes.
+        turn = round(float(rot or 0)) % 360
+        assert turn in (0, 90, 180, 270), (ref, rot)
+        if turn == 90:
+            cx0, cy0, cx1, cy1 = cy0, -cx1, cy1, -cx0
+        elif turn == 180:
+            cx0, cy0, cx1, cy1 = -cx1, -cy1, -cx0, -cy0
+        elif turn == 270:
+            cx0, cy0, cx1, cy1 = -cy1, cx0, -cy0, cx1
         bx0, by0, bx1, by1 = x + cx0, y + cy0, x + cx1, y + cy1
 
         # An edge-mounted connector's courtyard is SUPPOSED to hang past the outline, and so
@@ -526,7 +539,8 @@ def test_fab_references_are_fit_for_the_assembly_drawing():
     reference, its silk one kept; one named in the moves is placed there, angle kept; a second
     pass changes nothing; pcbnew's layout and the generator's own are both read. Then the
     committed board: no Fab reference below the minimum, none on a part outside the BOM, and
-    the X axis's max-select diode (resolved by its net, MAXD_X) at its FAB_REF_AT_BY_NET place."""
+    the Y axis's max-select diode (resolved by its net, MAXD_Y; MAXD_X until the 2026-12-08
+    reroute) at its FAB_REF_AT_BY_NET place."""
     def ref(layer, size, thickness, value="${REFERENCE}"):
         return (f'\t\t(fp_text user "{value}"\n\t\t\t(at 0 -2 90)\n\t\t\t(layer "{layer}")\n'
                 f'\t\t\t(effects\n\t\t\t\t(font\n\t\t\t\t\t(size {size} {size})\n'
@@ -574,6 +588,7 @@ def test_fab_references_are_fit_for_the_assembly_drawing():
     # the max-select diodes: the two-pad parts from each MAXD_ node onto MAXV
     maxd = [r for r, pads in nets.items() if len(pads) == 2 and "MAXV" in pads.values()]
     moves = gen.fab_ref_moves(maxd, nets)
-    assert len(moves) == 1 and list(moves.values()) == [gen.FAB_REF_AT_BY_NET["MAXD_X"]]
+    assert len(moves) == 1 and list(moves.values()) == [gen.FAB_REF_AT_BY_NET["MAXD_Y"]]
     (moved,) = moves
-    assert fab[moved][1][0][0] == "0 2 0"
+    assert "MAXD_Y" in nets[moved].values()
+    assert fab[moved][1][0][0] == "0 0 0"

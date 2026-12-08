@@ -44,7 +44,8 @@ MAP_CSV = SCH_DIR / "fab" / "parts-map.csv"
 EVIDENCE = SCH_DIR / "fab" / "sources" / "parts-evidence-2026-12-07.json"
 #: Every dated evidence file. A row's Checked cell names the one its figures were read into:
 #: 2026-12-07 for the map as built, 2026-12-08 for the 121k and 2.00M rows (Rf_a / R_sum value
-#: change, design-review.md row 27). A row is never checked against a file of another date.
+#: change, design-review.md row 27) and the 22 nF C0G row (the reroute's R1, row 28). A row is
+#: never checked against a file of another date.
 EVIDENCE_FILES = sorted((SCH_DIR / "fab" / "sources").glob("parts-evidence-*.json"))
 BOARD = SCH_DIR / "shook.kicad_pcb"
 
@@ -243,7 +244,7 @@ def test_every_placed_part_matches_exactly_one_row_and_every_row_is_used():
     hit = {(rs[0]["Value"], rs[0]["Footprint"]) for _, rs in assigned.values()}
     assert hit == set(keys), f"rows no part uses: {sorted(set(keys) - hit)}"
     assert len(used) == len(rows)
-    assert len(assigned) == 157
+    assert len(assigned) == 161
 
 
 def _export_description(first_row, refs, values):

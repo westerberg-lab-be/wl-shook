@@ -25,8 +25,9 @@ would be the most damaging possible way to misrepresent this project's actual st
   [`docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md`](docs/superpowers/specs/2026-12-06-wl-shook-npf-power-design.md).
 - **The schematic is complete and ERC-clean** across all four sheets (power, frontend, detector,
   indicators), and every cross-sheet net is covered by a passing contract test. The BOM is
-  **not locked**: 76 lines, 157 components, 32 of the lines with a part number so far (75 lines until
-  the 2026-12-08 Rf_a / R_sum value change); every line's maker part, with stock read on
+  **not locked**: 77 lines, 161 components, 33 of the lines with a part number so far (75 lines until
+  the 2026-12-08 Rf_a / R_sum value change, 76 / 157 until the same day's reroute added a 22 nF C0G
+  at each RMS converter's output and a 0.1 µF at the output clamp); every line's maker part, with stock read on
   2026-12-07/08, is in `hardware/shook/fab/parts-map.csv`.
 - **The board is routed on four layers, and its PCBWay fabrication files exist** in
   `hardware/shook/fab/` (fab-prep, 2026-12-07; regenerated 2026-12-08); nothing has been ordered.

@@ -335,7 +335,7 @@ choose one:
   design (`wl_shook/geometry.py`: `ACC_XY_MM` is `BOLT_XY_MM[0]`; `floorplan.md` "Why the bolt
   sits where the sensor is"). It is the one DRC item, ruled in Task 3.
 - **The 13 hidden references** (`floorplan.md`, silkscreen section). Ruled in Task 3; Task 7's
-  fab-look carries them.
+  fab-look carries them. 14 since the 2026-12-08 reroute's placement (`floorplan.md`).
 - **The tented vias under the back logo.** Ruled in Task 4: tented, not plugged. Pinholes in the
   ink are possible, and the via treatment is an owner choice on the quote.
 - **The 11.4 s worst-case NP-F holdover.** Accepted by the owner (`design-review.md` row 20,

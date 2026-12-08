@@ -175,10 +175,15 @@ FAB_REF_MIN_MM = 0.5
 #: 3): no two references on the assembly drawing may overlap (tests/test_export_fab.py reads
 #: their boxes from the PDF). Keyed by function, not designator (fab-prep Task 7 final review):
 #: each key is a net, and fab_ref_moves() resolves it to the one part of the given role with a
-#: pad on it. "MAXD_X" is the X axis's max-select diode (the detector's "max_d" role; D3 on this
-#: board): its stock place, 2 mm above its SOD-123 body, runs into the reference of the
-#: capacitor just above it; below the body (the mirror place) is clear. The part does not move.
-FAB_REF_AT_BY_NET = {"MAXD_X": (0.0, 2.0)}
+#: pad on it. Until the 2026-12-08 reroute this was "MAXD_X" at (0, 2): the X axis's
+#: max-select diode's stock place, 2 mm above its SOD-123 body, ran into the capacitor
+#: reference above it. The reroute's placement cleared that one (the stock place is now free,
+#: and the mirror place below runs into the summing resistor's), and put the X converter's
+#: 22 nF above the Y axis's diode instead. So the key is "MAXD_Y" (the detector's "max_d" role
+#: on MAXD_Y; D4 on this board), and its reference sits on the body's centre, (0, 0): above
+#: it runs into the 22 nF's reference, below it into the combiner resistor's (derived from the
+#: plotted drawing's reference boxes). The part does not move.
+FAB_REF_AT_BY_NET = {"MAXD_Y": (0.0, 0.0)}
 
 
 def fab_ref_moves(candidates, nets: dict, by_net: dict = FAB_REF_AT_BY_NET) -> dict:
@@ -315,7 +320,9 @@ STACKUP = four_layer_stackup(
 # label 0.20 mm from pads and other silkscreen, the fabs' 0.15 plus 0.05 against the label
 # box being a model: 13 hidden (2026-12-06). At the bare 0.15, 10 would be (C20, R57 and R62
 # find places). 0.20 is kept. hardware/shook/floorplan.md, "Hidden silkscreen references",
-# lists the 13 by function, and tests/test_placement.py pins the set the same way.
+# lists the 13 by function, and tests/test_placement.py pins the set the same way. Since the
+# 2026-12-08 reroute's placement, 14 (D4 shows; R23 and R34, by function the Y converter's bias
+# divider top and the SUMV->COMB_AVG resistor, do not).
 # ===========================================================================
 SILK_STROKE_MIN_MM = 0.15
 REF_TEXT_MM = 0.8
@@ -1045,12 +1052,22 @@ class Cluster:
 #: passes between an 0603's pad and an MSOP-8's (0.745 mm of pad-to-pad gap; 0.5 needed).
 CLUSTER_GAP = 0.15
 
+#: The least courtyard-to-courtyard gap the detector region's row 1 may leave between the
+#: output buffer's cluster and the max op-amp's, mm (round 2 of the 2026-12-08 layout review:
+#: see main(), "ROW 1'S TWO OP-AMPS"). shelf_fill() leaves 1.2 mm between items; that row now
+#: leaves what the region's width allows, and this floor is the via channel the max op-amp's
+#: left-hand pins fan out into: one 0.6 mm via pad and 0.15 mm of clearance to each courtyard
+#: edge's pads is the least a fan-out via needs, set back from the pads by the courtyards.
+ROW1_OPAMP_GAP_MIN_MM = 0.6
 
-def ltc1966_cluster(footprints: dict, u: str, cc: str, c_b: str, c_byp: str) -> Cluster:
-    """One LTC1966 with the three caps that belong at its pins (gen_shook_detector.py's
-    `_place_rms_axis`): the input coupling cap `cc` (pad 2 = `RMSIN_<axis>`, to IN1 = pin 2),
-    the bias bypass `c_b` (pad 1 = `BIAS_<axis>`, to IN2 = pin 3) and the VDD bypass `c_byp`
-    (pad 1 = `+5V5`, to VDD = pin 7).
+
+def ltc1966_cluster(footprints: dict, u: str, cc: str, c_b: str, c_byp: str,
+                    c_hf: str, r_top: str, r_bot: str) -> Cluster:
+    """One LTC1966 with the four caps that belong at its pins (gen_shook_detector.py's
+    `_place_rms_axis` and `_place_reroute_capacitors`): the input coupling cap `cc` (pad 2 =
+    `RMSIN_<axis>`, to IN1 = pin 2), the bias bypass `c_b` (pad 1 = `BIAS_<axis>`, to IN2 =
+    pin 3), the VDD bypass `c_byp` (pad 1 = `+5V5`, to VDD = pin 7) and the 22 nF C0G `c_hf`
+    in parallel with the averaging capacitor (pad 1 = `RMS_<axis>`, to OUT = pin 5).
 
     Every offset is DERIVED from the library footprints' own courtyards and pad positions,
     none typed:
@@ -1067,6 +1084,20 @@ def ltc1966_cluster(footprints: dict, u: str, cc: str, c_b: str, c_byp: str) -> 
     wrapped, and the row of 0603s it displaced spilled one part onto a row of its own --
     +1.2 mm of region height, which pushed REGION_POWER 0.1 mm off the board. Above, the
     cluster is ~9.5 mm wide and ~5.1 mm tall; all three share a row with the film cap.
+
+    - `c_hf` sits BELOW the converter, turned 180 deg so its `RMS_<axis>` pad is the right one
+      and stands directly under pin 5, one CLUSTER_GAP below the courtyard (1.9 mm, pad centre
+      to pad centre, for the 0805 it is); its `AGND` pad lies under the package, towards
+      pins 4 and 6 (both ground). LTC1966 1966fb, "Capacitor Type Selection": the second,
+      smaller capacitor is there for the frequencies at which the averaging capacitor's own
+      track and body are inductive, so it has to be at the pin, not at the averaging cap.
+      Below costs the cluster ~2.1 mm of height and no width (the 2026-12-08 layout review).
+    - the IN2 bias divider `r_top` (+5V5 -> BIAS) and `r_bot` (BIAS -> AGND) side by side,
+      CLUSTER_GAP apart, top-aligned with `c_byp` over the left column and the package's left
+      half, their two BIAS pads facing each other -- space the cluster's box already spanned
+      and left empty. Loose in the shelf they cost the region two rows' worth of 0603 slots
+      and one of them split across rows (PAIRED_BIAS_DIVIDER_NETS); here they cost nothing and
+      the BIAS node, a 50 kohm source, stays a few millimetres long (same review).
     """
     def lm(ref):
         return footprints[ref].split(":", 1)
@@ -1086,17 +1117,78 @@ def ltc1966_cluster(footprints: dict, u: str, cc: str, c_b: str, c_byp: str) -> 
     left_x = ux0 - CLUSTER_GAP - half_w
     mid23 = (pin_y("2") + pin_y("3")) / 2
     above_y = uy0 - CLUSTER_GAP - half_h
+    hx0, hy0, hx1, hy1 = local_courtyard(*lm(c_hf))
+    hf_pads = footprint_pads(*lm(c_hf))
+    assert abs(hx0 + hx1) < 1e-9 and abs(hy0 + hy1) < 1e-9, (
+        f"{footprints[c_hf]} courtyard is not centred on its origin; the 180 deg turn assumes it is")
+    ((hf_p1_x, _hf_p1_y, _a),) = hf_pads["1"]
+    (pin5,) = upads["5"]
+    # Turned 180 deg, pad 1 lands at -hf_p1_x from the cap's origin: put it under pin 5.
+    hf_x = pin5[0] + hf_p1_x
+    hf_y = uy1 + CLUSTER_GAP + hy1
     members = (
         (u, 0.0, 0.0, 0),
         (cc, left_x, mid23 - half_h - CLUSTER_GAP / 2, 0),
         (c_b, left_x, mid23 + half_h + CLUSTER_GAP / 2, 180),
         (c_byp, ux1 - half_w, above_y, 180),
+        (c_hf, hf_x, hf_y, 180),
     )
     boxes = [(ux0, uy0, ux1, uy1)] + [
-        (dx - half_w, dy - half_h, dx + half_w, dy + half_h) for _r, dx, dy, _rot in members[1:]]
+        (dx - half_w, dy - half_h, dx + half_w, dy + half_h) for _r, dx, dy, _rot in members[1:4]] + [
+        (hf_x + hx0, hf_y + hy0, hf_x + hx1, hf_y + hy1)]
+    assert hf_x + hx1 <= ux1 + 1e-9, f"{c_hf} would widen {u}'s cluster past its courtyard"
+    # The divider row: left edge on the left column's, top on c_byp's.
+    row_top = above_y - half_h
+    x = left_x - half_w
+    for r in (r_top, r_bot):
+        rx0, ry0, rx1, ry1 = local_courtyard(*lm(r))
+        members += ((r, x - rx0, row_top - ry0, 0),)
+        boxes.append((x, row_top, x + rx1 - rx0, row_top + ry1 - ry0))
+        x += (rx1 - rx0) + CLUSTER_GAP
+    # Clear of c_byp to its right, and of the left column and the package below it.
+    byp_box, div_box = boxes[3], (left_x - half_w, row_top, x - CLUSTER_GAP, boxes[-1][3])
+    assert div_box[2] + CLUSTER_GAP <= byp_box[0] + 1e-9, (u, div_box, byp_box)
+    assert div_box[3] + CLUSTER_GAP <= min(uy0, boxes[1][1]) + 1e-9, (u, div_box)
     box = (min(b[0] for b in boxes), min(b[1] for b in boxes),
            max(b[2] for b in boxes), max(b[3] for b in boxes))
     return Cluster(name=f"{u} cluster", members=members, box=box)
+
+
+def opamp_bypass_cluster(footprints: dict, u: str, c_byp: str, nets: dict) -> Cluster:
+    """A quad op-amp with its own supply bypass beside its V+ pin, packed as ONE item (round 2
+    of the 2026-12-08 layout review, W2). Microchip DS20001733L, section 4.4: "a local bypass
+    capacitor (i.e., 0.01 uF to 0.1 uF) within 2 mm" of the supply pin; until this cluster the
+    three MCP6004s' own 0.1 uF were packed loose by the shelf, 15.3-35.0 mm (pin 4 to the
+    capacitor's centre) from their pins, and the router reached them through 18.8-56.6 mm of
+    track and four to eight vias (shortest copper path, derived from the round-1 board).
+
+    The capacitor stands on end (90 deg) one CLUSTER_GAP left of the package's courtyard, its
+    supply pad (pad 1, the sheet's `two_pin(..., supply, "AGND")`) level with V+ (pin 4) and
+    its AGND pad above it, beside pin 3. Every offset is derived from the library footprints:
+    with the stock SOIC-14 and 0603 that puts pad 1 2.1 mm from pin 4, pad centre to pad
+    centre, and widens the op-amp's box by one 0603's courtyard height, 1.61 mm. Resolved by
+    the pads' nets, not by designator: pin 4 and the capacitor's pad 1 must share a net, and
+    its pad 2 must be AGND."""
+    def lm(ref):
+        return footprints[ref].split(":", 1)
+    assert nets[c_byp]["2"] == "AGND" and nets[c_byp]["1"] == nets[u]["4"], (
+        u, nets[u].get("4"), c_byp, nets[c_byp])
+    ux0, uy0, ux1, uy1 = local_courtyard(*lm(u))
+    ((p4x, p4y, _a),) = footprint_pads(*lm(u))["4"]
+    assert p4x < 0, f"{u}: pin 4 is not on the package's left side"
+    cx0, cy0, cx1, cy1 = local_courtyard(*lm(c_byp))
+    ((c1x, c1y, _b),) = footprint_pads(*lm(c_byp))["1"]
+    # turned 90 deg: (lx, ly) -> (ly, -lx), as row_cluster() derives it
+    rx0, ry0, rx1, ry1 = cy0, -cx1, cy1, -cx0
+    p1x, p1y = c1y, -c1x
+    dx = ux0 - CLUSTER_GAP - rx1
+    dy = p4y - p1y
+    members = ((u, 0.0, 0.0, 0), (c_byp, dx, dy, 90))
+    boxes = [(ux0, uy0, ux1, uy1), (dx + rx0, dy + ry0, dx + rx1, dy + ry1)]
+    assert boxes[1][1] >= uy0 and boxes[1][3] <= uy1, f"{c_byp} would make {u}'s box taller"
+    box = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+           max(b[2] for b in boxes), max(b[3] for b in boxes))
+    return Cluster(name=f"{u} with its bypass", members=members, box=box)
 
 
 def ic_side_cluster(footprints: dict, ic: str, left_cols: list[list[str]],
@@ -1109,7 +1201,9 @@ def ic_side_cluster(footprints: dict, ic: str, left_cols: list[list[str]],
     Each column is stacked top-down from the IC's own courtyard top, CLUSTER_GAP apart;
     `right_cols` run outward to the right of the IC's courtyard, `left_cols` outward to the
     left. Every offset is derived from the library courtyards, none typed. Members keep
-    rotation 0, so a part's own courtyard box is exactly what the offsets were derived from.
+    rotation 0, so a part's own courtyard box is exactly what the offsets were derived from --
+    except a column entry given as `(ref, 180)`, allowed only for a part whose courtyard is
+    centred on its origin, so its box is the same turned (the gauge ladder, main()).
     """
     def crt(ref):
         lib, mod = footprints[ref].split(":", 1)
@@ -1124,13 +1218,18 @@ def ic_side_cluster(footprints: dict, ic: str, left_cols: list[list[str]],
     def stack(cols, direction):
         edge = ux1 if direction > 0 else ux0
         for col in cols:
+            rots = [r[1] if isinstance(r, tuple) else 0 for r in col]
+            col = [r[0] if isinstance(r, tuple) else r for r in col]
             cboxes = [crt(r) for r in col]
             col_w = max(c[2] - c[0] for c in cboxes)
             left = edge + CLUSTER_GAP if direction > 0 else edge - CLUSTER_GAP - col_w
             y = uy0
-            for ref, (cx0, cy0, cx1, cy1) in zip(col, cboxes):
+            for ref, rot, (cx0, cy0, cx1, cy1) in zip(col, rots, cboxes):
                 dx, dy = left - cx0, y - cy0
-                members.append((ref, dx, dy, 0))
+                assert rot in (0, 180) and (rot == 0 or (abs(cx0 + cx1) < 1e-9
+                                                         and abs(cy0 + cy1) < 1e-9)), (
+                    f"{ref}: turned {rot} deg, but only a centred courtyard may be turned here")
+                members.append((ref, dx, dy, rot))
                 boxes.append((dx + cx0, dy + cy0, dx + cx1, dy + cy1))
                 y += (cy1 - cy0) + CLUSTER_GAP
             edge = left + col_w if direction > 0 else left
@@ -1166,7 +1265,11 @@ BANK_BALANCER_CELL_GAP_MM = 0.2
 #: (route logs, task-8b-report.md). Paired, the divider ends row 1 at x 92.4, inside the
 #: region's 93.0, beside its own converter's row; the bottom resistor's old slot is kept
 #: empty, so no other part moves. Named by net, never by designator.
-PAIRED_BIAS_DIVIDER_NETS = ("BIAS_Z",)
+#:
+#: Since the 2026-12-08 reroute every converter's divider rides in its own cluster, side by
+#: side at one row_cluster pitch above the converter (ltc1966_cluster()), so all three nets
+#: are named: the test that holds this tuple now holds all three pairs.
+PAIRED_BIAS_DIVIDER_NETS = ("BIAS_X", "BIAS_Y", "BIAS_Z")
 
 
 def row_cluster(footprints: dict, name: str, items: list[tuple[str, int]],
@@ -1195,17 +1298,21 @@ def row_cluster(footprints: dict, name: str, items: list[tuple[str, int]],
     return Cluster(name=name, members=tuple(members), box=box)
 
 
-def grid_cluster(footprints: dict, name: str, cols: list[list[list[str]]]) -> Cluster:
+def grid_cluster(footprints: dict, name: str, cols: list[list[list]]) -> Cluster:
     """Parts in columns, left to right; each column a stack of rows, top-down; each row
-    parts side by side -- everything CLUSTER_GAP apart, top- and left-aligned, rotation 0,
-    every offset derived from the library courtyards, none typed. Packed by shelf_fill() as
-    ONE item. Swap marker (plan Task 4): ic_side_cluster() stacks single parts; this lets two
-    0603s share a row under a wider IC, which is what makes the hold timer (a 7.7 mm film box,
-    the TLV7032 and nine small parts) 14.2 x 11.8 mm."""
-    def crt(ref):
+    parts side by side -- everything CLUSTER_GAP apart, top- and left-aligned, every offset
+    derived from the library courtyards, none typed. Packed by shelf_fill() as ONE item.
+    Swap marker (plan Task 4): ic_side_cluster() stacks single parts; this lets two 0603s
+    share a row under a wider IC, which is what makes the hold timer (a 7.7 mm film box, the
+    TLV7032 and nine small parts) 14.2 x 11.8 mm. A part is a reference (rotation 0) or a
+    `(reference, 90)` pair, its turned box derived as row_cluster() derives it."""
+    def crt(ref, rot):
         lib, mod = footprints[ref].split(":", 1)
         c = local_courtyard(lib, mod)
         assert c, f"{ref} ({footprints[ref]}) draws no courtyard"
+        assert rot in (0, 90), f"{ref}: grid_cluster handles rot 0 or 90, not {rot}"
+        if rot == 90:  # (lx, ly) -> (ly, -lx)
+            c = (c[1], -c[2], c[3], -c[0])
         return c
 
     members, boxes, x = [], [], 0.0
@@ -1213,9 +1320,18 @@ def grid_cluster(footprints: dict, name: str, cols: list[list[list[str]]]) -> Cl
         y, col_w = 0.0, 0.0
         for row in col:
             rx, row_h = x, 0.0
-            for ref in row:
-                cx0, cy0, cx1, cy1 = crt(ref)
-                members.append((ref, rx - cx0, y - cy0, 0))
+            for item in row:
+                if isinstance(item, Cluster):   # a cluster nested as one cell, box and all
+                    cx0, cy0, cx1, cy1 = item.box
+                    members += [(r, rx - cx0 + mx, y - cy0 + my, mr)
+                                for r, mx, my, mr in item.members]
+                    boxes.append((rx, y, rx + cx1 - cx0, y + cy1 - cy0))
+                    rx += (cx1 - cx0) + CLUSTER_GAP
+                    row_h = max(row_h, cy1 - cy0)
+                    continue
+                ref, rot = item if isinstance(item, tuple) else (item, 0)
+                cx0, cy0, cx1, cy1 = crt(ref, rot)
+                members.append((ref, rx - cx0, y - cy0, rot))
                 boxes.append((rx, y, rx + cx1 - cx0, y + cy1 - cy0))
                 rx += (cx1 - cx0) + CLUSTER_GAP
                 row_h = max(row_h, cy1 - cy0)
@@ -1673,9 +1789,16 @@ def main() -> int:
                        box=local_courtyard(*footprints[ref].split(":", 1)))
 
     sx0, sy0, sx1, sy1 = REGION_SENSOR
+    u6_cluster = opamp_bypass_cluster(footprints, fr["u_opamp"], fr["opamp_byp_c"], nets)
+    # U6's own height, kept in the shelf's first row by an empty item of no width (U6 itself
+    # is laid at the row's end, below): so the row is as tall as it was and every row under
+    # it, and REGION_EXPFACE chained below the shelf, stays where it was.
+    u6_height = Cluster(name="U6's height (laid at the row's end)", members=(),
+                        box=(0.0, u6_cluster.box[1], 0.0, u6_cluster.box[3]))
     sensor_rest = [
         *(kept_slot(c) for c in fr["sensor_c"]), fr["jp_range"], fr["tp_temp"],
-        fr["u_opamp"], *fr["vbias_r"], fr["vbias_c"], fr["opamp_byp_c"],
+        u6_height,
+        *fr["vbias_r"], fr["vbias_c"], kept_slot(fr["opamp_byp_c"], "beside U6"),
         *fr["filter_r"], *fr["filter_c"], *fr["rfi_r"], *fr["rfi_c"],
     ]  # everything on this sheet except U5 itself: decoupling, RANGE jumper, ACC_TEMP
     # test point, the quad op-amp realising the three HP stages plus its own bias/bypass
@@ -1684,7 +1807,31 @@ def main() -> int:
     # beside them on the same per-axis path -- one sorted shelf,
     # started clear below U5's own 8.4mm courtyard (which reaches to y=22.2) -- see
     # SENSOR_SHELF_Y0_MM's own comment, above, for what else this figure has to clear.
-    y_sensor_end = shelf_fill(lay, footprints, sensor_rest, sx0, SENSOR_SHELF_Y0_MM, sx1 - sx0)
+    #
+    # U6 WITH ITS OWN BYPASS, AT THE FAR END OF THE SHELF'S FIRST ROW (round 2 of the
+    # 2026-12-08 review, W2). U6's own 0.1 uF now stands beside pin 4 (opamp_bypass_cluster()),
+    # which widens U6 by 1.61 mm. Packed first, as U6 was, that pushed the row's last film cap
+    # 1.61 mm right and put its THT pad 0.15 mm inside the back art's clear space
+    # (tests/test_silk_art.py; it cleared by 0.16 mm before). So the cluster is laid by hand
+    # at the row's right end, flush with the region's edge, and handed to the shelf as an
+    # obstacle: the row's THT parts (JP1 and three film caps) pack from the left and end
+    # well short of the art, and U6, all SMD, may stand over the back art as SMD parts do. The
+    # capacitor's old shelf slot is kept EMPTY (kept_slot(), as for the sensor's own
+    # capacitors), and U6's height is kept in the row (u6_height, above), so the rows below
+    # pack exactly as before: routing on this board is chaotic in placement, and the fewer
+    # parts move, the less of it is re-decided.
+    _u6x0, _u6y0, _u6x1, _u6y1 = u6_cluster.box
+    u6_box = (sx1 - (_u6x1 - _u6x0), SENSOR_SHELF_Y0_MM, sx1,
+              SENSOR_SHELF_Y0_MM + (_u6y1 - _u6y0))
+    for _mref, _mdx, _mdy, _mrot in u6_cluster.members:
+        _mx, _my = u6_box[0] - _u6x0 + _mdx, u6_box[1] - _u6y0 + _mdy
+        if _mrot:
+            lay(_mref, round(_mx, 3), round(_my, 3), _mrot)
+        else:
+            lay(_mref, round(_mx, 3), round(_my, 3))
+    y_sensor_end = shelf_fill(lay, footprints, sensor_rest, sx0, SENSOR_SHELF_Y0_MM, sx1 - sx0,
+                              obstacles=[u6_box])
+    assert y_sensor_end >= u6_box[3], (y_sensor_end, u6_box)
     assert y_sensor_end <= sy1, f"sensor region ran to y={y_sensor_end:.1f}, region ends {sy1}"
 
     # === Detector + Output edge (all 57 of detector.kicad_sch's references, was 54 before
@@ -1712,10 +1859,21 @@ def main() -> int:
     _axis_c = dt["axis_c"]
     assert len(_axis_c) == 4 * len(dt["ltc"]), (
         f"expected (cc, c_b, c_ave, c_byp) per converter, got {_axis_c} for {dt['ltc']}")
+    assert len(dt["rms_hf_c"]) == len(dt["ltc"]), (dt["rms_hf_c"], dt["ltc"])
     _rms_clusters, _rms_film = [], []
     for _i, _u in enumerate(dt["ltc"]):
         _cc, _c_b, _c_ave, _c_byp = _axis_c[4 * _i:4 * _i + 4]
-        _rms_clusters.append(ltc1966_cluster(footprints, _u, _cc, _c_b, _c_byp))
+        _c_hf = dt["rms_hf_c"][_i]
+        assert nets[_c_hf]["1"] == nets[_u]["5"], (
+            f"{_c_hf} pad 1 is {nets[_c_hf]['1']}, not {_u}'s OUT net {nets[_u]['5']}")
+        # The converter's own IN2 bias divider, found by its net (pin 3's).
+        _bnet = nets[_u]["3"]
+        _pair = [r for r in dt["axis_r"] if _bnet in nets[r].values()]
+        assert len(_pair) == 2, f"expected one two-resistor divider on {_bnet}, found {_pair}"
+        (_top,) = [r for r in _pair if nets[r] == {"1": "+5V5", "2": _bnet}]
+        (_bot,) = [r for r in _pair if nets[r] == {"1": _bnet, "2": "AGND"}]
+        _rms_clusters.append(ltc1966_cluster(footprints, _u, _cc, _c_b, _c_byp, _c_hf,
+                                             _top, _bot))
         _rms_film.append(_c_ave)
     # THE SWAP MARKER'S SPDT TRAVELS WITH THE OUTPUT BUFFER (plan Task 4). Its common is
     # BUF_IN, the buffer's +in (MCP6004 pin 12, the right-hand row of the SOIC-14), so it
@@ -1768,38 +1926,66 @@ def main() -> int:
     # and the small parts two abreast beneath it -- top to bottom in U11's own pin order:
     # the SPDT (BUF_IN, pin 12) with its bypass and the 100R series resistor (BUF_OUT, pins
     # 13/14), the MARK_V divider, then the low-pass (LPF_B pin 10, OUT_FILT pins 8/9).
-    # 13.6 x 9.8 mm: under J3's 11.0, so row 1 is no taller. Being now taller than U10 (9.16),
-    # it packs before U10, directly right of J3's protection column -- which shortens the
-    # OUT_PROT run from the series resistor to the ferrite, the one trace the chain cannot
-    # avoid crossing row 1 with.
+    # 13.6 x 9.8 mm: under J3's 11.0, so row 1 is no taller. It sits before U10, directly
+    # right of J3's protection column -- which shortens the OUT_PROT run from the series
+    # resistor to the ferrite, the one trace the chain cannot avoid crossing row 1 with. Since
+    # round 2 of the 2026-12-08 review U11's own 0.1 uF leads the cluster, beside pin 4
+    # (opamp_bypass_cluster()), and the cluster is laid by hand beside the column rather than
+    # packed (see "ROW 1'S TWO OP-AMPS" below).
     _lp_r1, _lp_r2, _lp_c1, _lp_c2 = dt["lpf"]
     buffer_cluster = grid_cluster(footprints, f"{dt['u_sum']} buffer", [
-        [[dt["u_sum"]]],
+        [[opamp_bypass_cluster(footprints, dt["u_sum"], dt["sum_byp_c"], nets)]],
         [[dt["u_mark_sw"]], [_sw_byp, dt["r_series"]], list(dt["mark_r"]),
          [_lp_r1, _lp_r2], [_lp_c1, _lp_c2]],
     ])
-    jp_fs_turned = row_cluster(footprints, f"{dt['jp_fs']} turned", [(dt["jp_fs"], 90)])
-    # THE PAIRED BIAS DIVIDERS (fab-prep Task 8b, PAIRED_BIAS_DIVIDER_NETS): each named
-    # divider is one row_cluster, top resistor first, standing in its top resistor's place in
-    # the list; its bottom resistor's place keeps an EMPTY slot, so nothing else moves.
-    _axis_items = list(dt["axis_r"])
-    for _bnet in PAIRED_BIAS_DIVIDER_NETS:
-        _pair = [r for r in dt["axis_r"] if _bnet in nets[r].values()]
-        assert len(_pair) == 2, f"expected one two-resistor divider on {_bnet}, found {_pair}"
-        (_top,) = [r for r in _pair if "+5V5" in nets[r].values()]
-        (_bot,) = [r for r in _pair if "AGND" in nets[r].values()]
-        _axis_items[_axis_items.index(_top)] = row_cluster(
-            footprints, f"{_bnet} divider", [(_top, 0), (_bot, 0)])
-        _axis_items[_axis_items.index(_bot)] = kept_slot(_bot, f"paired with {_top} on {_bnet}")
+    # THE GAIN-TRIM NETWORK IS ONE ITEM (the 2026-12-08 layout review). The converters'
+    # clusters grew 2.1 mm with their 22 nF (ltc1966_cluster()), took the slot beside H3 that
+    # RV1 used to have, and RV1 then pushed JP2 0.2 mm past the region's right edge into a row
+    # of its own: the region ran to y = 43.8 against the 41.0 the power corner can tolerate
+    # (derived with the packer). Packed as one grid_cluster -- the trimmer over the combiner's
+    # three input-side resistors, the full-scale jumper (turned 90 deg, as before) over the two
+    # that meet it at GTRIM_FB -- the network is 18.8 x 6.9 mm and shares the converters' row,
+    # and its five 0603s leave the loose rows. Every part on GTRIM_FB/GTRIM_MID/GTRIM_FS_COM
+    # and COMB_AVG is in it; U11, whose inputs those are, is two rows above, as RV1 was.
+    _r_maxv, _r_sumv, _r_comb, _r_mid = dt["comb_r"]
+    assert nets[_r_mid] == {"1": "GTRIM_FB", "2": "GTRIM_MID"}, nets[_r_mid]
+    assert nets[dt["r_fs"]] == {"1": "GTRIM_FB", "2": "GTRIM_FS_COM"}, nets[dt["r_fs"]]
+    gain_trim = grid_cluster(footprints, "gain trim", [
+        [[dt["rv_gain"]], [_r_maxv, _r_sumv, _r_mid]],
+        [[(dt["jp_fs"], 90)], [_r_comb, dt["r_fs"]]],
+    ])
+    # THE BIAS DIVIDERS ride in their converters' clusters (ltc1966_cluster(); the 2026-12-08
+    # layout review): every axis resistor is in one, so none is left to pack loose.
+    _in_clusters = {m[0] for c in _rms_clusters for m in c.members}
+    assert set(dt["axis_r"]) <= _in_clusters, set(dt["axis_r"]) - _in_clusters
+    _axis_items: list = []
+    # WHICH CONVERTER TAKES THE SLOT BESIDE H3 (the 2026-12-08 reroute). The three clusters
+    # are one height, 7.2 mm with their 22 nF, so they now outrank RV1 for the slot right of
+    # H3 on the averaging caps' row, and among equals shelf_fill() keeps the input order: the
+    # first cluster listed goes there, the next two lead the row below. Listed X, Y, Z, the
+    # X converter landed beside H3, 38 mm from its own film cap at the bank's left end, and
+    # its OUT ran 85.6 mm and 7 vias to it (derived from the routed board); the Y and Z
+    # converters each sat under the wrong axis's cap. So the axis whose film cap is the
+    # bank's RIGHT-hand one goes first, beside H3, and the other two lead the next row in
+    # bank order, each under its own cap. Axes resolved by the converter's OUT net, the
+    # bank's order by the same nets.
+    _bank_axes = [nets[c]["1"] for c in _rms_film]
+    _by_axis = {nets[c.members[0][0]]["5"]: c for c in _rms_clusters}
+    assert all(nets[c.members[0][0]].get("7") == "+5V5" for c in _rms_clusters), (
+        "ltc1966_cluster()'s first member is no longer the converter")
+    assert sorted(_by_axis) == sorted(_bank_axes), (_by_axis.keys(), _bank_axes)
+    _rms_clusters = [_by_axis[_bank_axes[-1]]] + [_by_axis[a] for a in _bank_axes[:-1]]
+    max_cluster = opamp_bypass_cluster(footprints, dt["u_max"], dt["max_byp_c"], nets)
     detector_items = [
         *_rms_clusters, *_axis_items, film_bank,
-        dt["u_max"], *dt["max_d"], dt["r_bleed"], dt["max_byp_c"],
-        *dt["r_sum"], *dt["sumv_gain_r"], buffer_cluster,
-        *dt["comb_r"], dt["rv_gain"], dt["r_fs"], jp_fs_turned,
-        *dt["ped_r"], dt["sum_byp_c"],
+        *dt["max_d"], dt["r_bleed"],
+        *dt["r_sum"], *dt["sumv_gain_r"],
+        gain_trim,
+        *dt["ped_r"],
         dt["j_bnc"],
-    ]  # dt["tp_shield"] (TP2) and the connector-side protection column (the output clamp,
-    # the RF ferrite and its shunt cap) are NOT in this list -- see below.
+    ]  # dt["tp_shield"] (TP2), the connector-side protection column (the output clamp,
+    # the RF ferrite and its shunt cap) and row 1's two op-amps (the buffer cluster and the
+    # max op-amp, each with its own bypass) are NOT in this list -- see below.
 
     # THE SHIELD-BOND PAD'S OWN SLOT, RESERVED BEFORE THIS SHELF PACKS (spec Sec.4.1;
     # floorplan.md's "Phase 3 placement constraints"; Phase 3 Task 4). "One tie point...
@@ -1844,18 +2030,104 @@ def main() -> int:
     # Taking the clamp out of the diode row also drops that row from 3.4 to 2.3 mm, which is
     # what keeps this region inside the 41.0 mm the power corner can tolerate now that the
     # averaging caps are their real 7.7 mm size (see film_bank above).
+    #
+    # THE CLAMP'S OWN +5V5 CAPACITOR (N9, 2026-12-08 layout review). The BAT54S dumps an ESD
+    # or a cable fault into +5V5 through its high-rail pin, which had no capacitor nearer than
+    # 21.3 mm of track. Its 0.1 uF (`clamp_byp_c`) stands upright at the clamp's right,
+    # CLUSTER_GAP off the column, its +5V5 pad up and within 2.0 mm of the clamp's +5V5 pin
+    # (asserted). Round 1 had it level with that pin; since round 2 it stands lower, under
+    # U11's own capacitor in the same strip (see "ROW 1'S TWO OP-AMPS" below). The clamp is
+    # turned 90 deg so that pin (and the AGND one) face down and right, toward the strip: turned
+    # 180 the column is wider (derived with the packer); turned 90 it is 0.46 mm taller, and
+    # the column still ends inside J3's row (asserted below).
     prot_slots = []
     _y = tp_reserved[3]
+    _clamp_c = dt["clamp_byp_c"]
+    assert nets[dt["d_clamp"]] == {"1": "AGND", "2": "+5V5", "3": "SHOOK_OUT"}, nets[dt["d_clamp"]]
+    assert nets[_clamp_c] == {"1": "+5V5", "2": "AGND"}, nets[_clamp_c]
     for _ref in (dt["d_clamp"], dt["fb_out"], dt["c_out_rf"]):
         _lib, _mod = footprints[_ref].split(":", 1)
         _cx0, _cy0, _cx1, _cy1 = local_courtyard(_lib, _mod)
+        _rot = 0
+        if _ref == dt["d_clamp"]:
+            assert abs(_cx0 + _cx1) < 1e-9 and abs(_cy0 + _cy1) < 1e-9, (_ref, _cx0, _cx1)
+            _rot = 90  # turned, its x extent is its y extent and the other way round
+            _cx0, _cy0, _cx1, _cy1 = _cy0, _cx0, _cy1, _cx1
         _x = tp_reserved[0] - _cx0
         _py = _y + CLUSTER_GAP - _cy0
-        prot_slots.append((_ref, _x, _py, (_x + _cx0, _py + _cy0, _x + _cx1, _py + _cy1)))
+        prot_slots.append((_ref, _x, _py, (_x + _cx0, _py + _cy0, _x + _cx1, _py + _cy1), _rot))
         _y = _py + _cy1
     assert _y <= dy0 + (_j3_y1 - j3_y0), (
         f"the protection column under TP2 reaches y={_y:.2f}, below J3's row (which ends at "
         f"y={dy0 + _j3_y1 - j3_y0:.2f}) -- it would no longer sit beside J3")
+
+    # ROW 1'S TWO OP-AMPS, EACH WITH ITS OWN BYPASS, AND THE CLAMP'S CAPACITOR BETWEEN THEM AND
+    # THE COLUMN (round 2 of the 2026-12-08 layout review, W2). Row 1 is J3, the protection
+    # column, the output buffer (U11's cluster) and the max op-amp, and it was full: 0.37 mm
+    # of the region's width was left after the max op-amp (derived with the packer). Each
+    # MCP6004's own 0.1 uF beside its V+ pin (opamp_bypass_cluster()) widens its op-amp by
+    # 1.61 mm, 3.22 mm for the two, and with shelf_fill()'s 1.2 mm between items the max
+    # op-amp wrapped to a row of its own: the region ran to y = 48.4 against the 41.0 the
+    # power corner can tolerate. No other row has the width (each ends within 1.9 mm of the
+    # region's edge) and no row has the height to spare for a 9.2 mm part.
+    #
+    # So the strip between the column and the buffer, which held only the clamp's capacitor
+    # beside the clamp (N9), now holds two capacitors on end, one above the other, both
+    # CLUSTER_GAP off the column: the buffer's own bypass (the top one, its supply pad level
+    # with U11's pin 4, a member of the buffer's cluster) and the clamp's (below it, turned so
+    # its supply pad faces up, toward the clamp's +5V5 pin; their two +5V5 pads face each
+    # other). The buffer cluster stands CLUSTER_GAP right of the strip, and the max op-amp's
+    # cluster follows the buffer at whatever of shelf_fill()'s 1.2 mm the region's width
+    # still allows, asserted not under ROW1_OPAMP_GAP_MIN_MM. Both are laid here, as TP2 and
+    # the column are, and handed to the shelf as obstacles: shelf_fill() keeps 1.2 mm between
+    # every pair of items and cannot lay this row. Its tallest-first order is unchanged: J3
+    # still leads the row, and the next item (the averaging bank) still wraps to row 2.
+    _clamp_lib, _clamp_mod = footprints[_clamp_c].split(":", 1)
+    _kx0, _ky0, _kx1, _ky1 = local_courtyard(_clamp_lib, _clamp_mod)
+    assert (_kx0, _ky0) == (-_kx1, -_ky1), (_clamp_c, _kx0, _kx1, _ky0, _ky1)
+    _strip_x0 = max(slot[3][2] for slot in prot_slots) + CLUSTER_GAP
+    _strip_x0 = max(_strip_x0, tp_reserved[2] + CLUSTER_GAP)
+    _buf_x0, _buf_y0, _buf_x1, _buf_y1 = buffer_cluster.box
+    _u_sum_m = [m for m in buffer_cluster.members if m[0] == dt["u_sum"]]
+    _sum_c_m = [m for m in buffer_cluster.members if m[0] == dt["sum_byp_c"]]
+    assert len(_u_sum_m) == 1 and len(_sum_c_m) == 1, buffer_cluster.members
+    # The buffer's own capacitor leads the cluster: its box's left edge is the cluster's.
+    _sc_lib, _sc_mod = footprints[dt["sum_byp_c"]].split(":", 1)
+    _scx0, _scy0, _scx1, _scy1 = local_courtyard(_sc_lib, _sc_mod)
+    _sum_c_box_x0 = _sum_c_m[0][1] + _scy0  # turned 90 deg: (lx, ly) -> (ly, -lx)
+    assert abs(_sum_c_box_x0 - _buf_x0) < 1e-9, (
+        f"{dt['sum_byp_c']} is not the buffer cluster's leftmost member")
+    _sum_c_bottom = dy0 - _buf_y0 + _sum_c_m[0][2] - _scx0
+    # The clamp's capacitor, turned 270 deg: pad 1 (+5V5) on top, its courtyard CLUSTER_GAP
+    # below the buffer's capacitor, its left edge on the strip's.
+    ((_c1x, _c1y, _a),) = footprint_pads(_clamp_lib, _clamp_mod)["1"]
+    _clamp_c_x = _strip_x0 + _ky1
+    _clamp_c_y = _sum_c_bottom + CLUSTER_GAP + _kx1
+    _clamp_c_box = (_clamp_c_x - _ky1, _clamp_c_y - _kx1, _clamp_c_x + _ky1, _clamp_c_y + _kx1)
+    _d6_ref, _d6_x, _d6_y, _d6_box, _d6_rot = next(s for s in prot_slots if s[0] == dt["d_clamp"])
+    ((_p2x, _p2y, _a),) = footprint_pads(*footprints[_d6_ref].split(":", 1))["2"]
+    _d6_pin2 = place_point(_d6_x, _d6_y, _d6_rot, _p2x, _p2y)
+    _clamp_pad1 = place_point(_clamp_c_x, _clamp_c_y, 270, _c1x, _c1y)
+    _clamp_d = math.dist(_d6_pin2, _clamp_pad1)
+    assert _clamp_d <= 2.0, (
+        f"{_clamp_c}'s +5V5 pad is {_clamp_d:.2f} mm from the clamp's +5V5 pin, over the 2.0 mm "
+        f"N9 asks for (tests/test_placement.py, CLAMP_BYPASS_MAX_MM)")
+    for _slot in prot_slots:
+        _sb = _slot[3]
+        assert (_clamp_c_box[0] >= _sb[2] + CLUSTER_GAP - 1e-9 or _clamp_c_box[3] <= _sb[1]
+                or _clamp_c_box[1] >= _sb[3]), f"{_clamp_c} would crowd {_slot[0]}"
+    _clamp_c_box = tuple(round(v, 6) for v in _clamp_c_box)
+    _buf_box = (_strip_x0, dy0, _strip_x0 + _buf_x1 - _buf_x0, dy0 + _buf_y1 - _buf_y0)
+    _max_x0, _max_y0, _max_x1, _max_y1 = max_cluster.box
+    _row1_gap = min(1.2, dx1 - _buf_box[2] - (_max_x1 - _max_x0))
+    assert _row1_gap >= ROW1_OPAMP_GAP_MIN_MM - 1e-9, (
+        f"the max op-amp's cluster would stand {_row1_gap:.2f} mm right of the buffer's, under "
+        f"ROW1_OPAMP_GAP_MIN_MM ({ROW1_OPAMP_GAP_MIN_MM}) -- the row no longer fits the region")
+    _max_box = (_buf_box[2] + _row1_gap, dy0, _buf_box[2] + _row1_gap + _max_x1 - _max_x0,
+                dy0 + _max_y1 - _max_y0)
+    assert _max_box[2] <= dx1 + 1e-9, (_max_box, dx1)
+    assert _clamp_c_box[3] <= _buf_box[3], (
+        f"{_clamp_c} reaches y={_clamp_c_box[3]:.2f}, below the buffer's row")
 
     # The coupling-nut keep-out round the BNC (see bnc_nut_keepout()): its axis is pad 1, the
     # centre pin, which is this footprint's own origin. The reserved protection column under
@@ -1865,7 +2137,8 @@ def main() -> int:
     nut_keepout = bnc_nut_keepout((j3_x, j3_y))
     y_detector_end = shelf_fill(
         lay, footprints, detector_items, dx0, dy0, dx1 - dx0,
-        obstacles=[hole_bbox(2), tp_reserved, *(slot[3] for slot in prot_slots)],
+        obstacles=[hole_bbox(2), tp_reserved, *(slot[3] for slot in prot_slots),
+                   _clamp_c_box, _buf_box, _max_box],
         keepouts=[(*nut_keepout, dt["j_bnc"])],
     )  # BOLT_XY_MM[2] == (78, 18) falls inside this region -- H3.
     assert y_detector_end <= dy1, f"detector region ran to y={y_detector_end:.1f}, region ends {dy1}"
@@ -1888,8 +2161,16 @@ def main() -> int:
         f"TP2's reserved slot is no longer beside it"
     )
     lay(dt["tp_shield"], round(tp_x, 3), round(tp_y, 3))
-    for _ref, _x, _py, _box in prot_slots:
-        lay(_ref, round(_x, 3), round(_py, 3))
+    for _ref, _x, _py, _box, _rot in prot_slots:
+        lay(_ref, round(_x, 3), round(_py, 3), _rot)
+    lay(_clamp_c, round(_clamp_c_x, 3), round(_clamp_c_y, 3), 270)
+    for _cl, _bx in ((buffer_cluster, _buf_box), (max_cluster, _max_box)):
+        _ox, _oy = _bx[0] - _cl.box[0], _bx[1] - _cl.box[1]
+        for _mref, _mdx, _mdy, _mrot in _cl.members:
+            if _mrot:
+                lay(_mref, round(_ox + _mdx, 3), round(_oy + _mdy, 3), _mrot)
+            else:
+                lay(_mref, round(_ox + _mdx, 3), round(_oy + _mdy, 3))
     _tp_j3_d = math.dist(b.ref_positions[dt["tp_shield"]][:2], b.ref_positions[dt["j_bnc"]][:2])
     assert _tp_j3_d < 15.0, (
         f"TP2 (shield tie) is {_tp_j3_d:.2f}mm from J3's shell bond -- spec Sec.4.1 wants one "
@@ -2056,9 +2337,23 @@ def main() -> int:
     # width the holdover bank needs (see REGION_POWER).
     gauge_smalls = [*ind["vbat_sense_r"], ind["gauge_byp_c"], *ind["gauge_ref_r"],
                     *ind["gauge_led_r"]]
+    # EACH THRESHOLD DIVIDER'S TOP RESISTOR IS TURNED 180 DEG (round 2 of the 2026-12-08
+    # review). Each divider's two 0603s stand one above the other in a column; unturned, the
+    # top one's tap (pad 2) sat at the column's right and the bottom one's (pad 1) at its
+    # left, so every tap was a diagonal across +3V0REF and AGND pads. With U6's own capacitor
+    # beside U6 (opamp_bypass_cluster()), +3V0REF reached the ladder from the east, along the
+    # column, and walled in the GAUGE1_REF tap: the router left it open on all fourteen placements
+    # tried with that capacitor moved and the ladder unturned (fifteen route runs, derived).
+    # Turned, each top resistor's tap sits directly above its bottom one's and its +3V0REF
+    # pad faces outward, and the board closes. Resolved by net: the ladder's resistors whose
+    # pad 1 is +3V0REF.
+    _tops = {r for r in ind["gauge_ref_r"] if nets[r].get("1") == "+3V0REF"}
+    assert len(_tops) == 3 and all(nets[r]["2"].startswith("GAUGE") for r in _tops), (
+        {r: nets[r] for r in ind["gauge_ref_r"]})
     gauge_cluster = ic_side_cluster(
         footprints, ind["u_gauge"], left_cols=[],
-        right_cols=[gauge_smalls[i:i + 5] for i in range(0, len(gauge_smalls), 5)],
+        right_cols=[[(r, 180) if r in _tops else r for r in gauge_smalls[i:i + 5]]
+                    for i in range(0, len(gauge_smalls), 5)],
     )
     exp_items = [
         pw["switch"][0],   # SW1: a power-sheet part that floorplan.md places on this face

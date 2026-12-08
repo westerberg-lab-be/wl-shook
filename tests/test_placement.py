@@ -681,10 +681,8 @@ def test_every_silkscreen_reference_meets_the_fabs_minimums():
 _R = "Resistor_SMD:R_0603_1608Metric"
 _C = "Capacitor_SMD:C_0603_1608Metric"
 HIDDEN_REFERENCES = sorted([
-    (_C, "300pF", ("ACC_Y_F", "AGND")),            # Y-axis high-pass filter cap
     (_C, "0.1uF", ("+5V5", "AGND")),               # marker SPDT bypass, output-buffer column
     (_C, "0.1uF", ("AGND", "TEST_BTN")),           # TEST button cap
-    ("Diode_SMD:D_SOD-123", "1N4148W-7-F", ("MAXD_Y", "MAXV")),   # max network, Y axis
     (_BOLT_HOLE_FP, "M2 captive-bolt clearance", ()),             # under the sensor
     (_R, "158k", ("LPF_A", "OUT_SUM")),            # output low-pass, first R
     (_R, "237k", ("+3V0REF", "PACK_REF")),         # hold-timer PACK_REF divider, top
@@ -694,6 +692,15 @@ HIDDEN_REFERENCES = sorted([
     (_R, "243k", ("+3V0REF", "GAUGE1_REF")),       # gauge threshold ladder
     (_R, "226k", ("+3V0REF", "GAUGE2_REF")),
     (_R, "210k", ("+3V0REF", "GAUGE3_REF")),
+    # The 2026-12-08 reroute (design-review.md row 28): the Y converter's bias divider, top,
+    # now packed in its converter's cluster beside the 22 nF; and the SUMV->COMB_AVG
+    # resistor, which the reshuffled detector rows put between two parts with no clear side.
+    # The max network's Y diode, hidden until then, is shown again. 13 -> 14.
+    (_R, "100k", ("+5V5", "BIAS_Y")),
+    (_R, "140k", ("COMB_AVG", "SUMV")),
+    # Round 2 of the 2026-12-08 review: U6's own 0.1 uF left the sensor shelf's loose rows
+    # for U6's side (opamp_bypass_cluster()), the rows below repacked, and the Y-axis
+    # high-pass filter's 300 pF, hidden until then, is shown again. 14 -> 13.
 ])
 
 
@@ -1019,3 +1026,313 @@ def test_each_paired_bias_divider_sits_as_one_pair():
         assert ya == yb and abs(abs(xa - xb) - pitch) < 0.01, (
             f"{net} divider {res}: at ({xa}, {ya}) and ({xb}, {yb}), not one pair "
             f"{pitch:.2f} mm apart")
+
+
+# ---------------------------------------------------------------------------
+# The 2026-12-08 reroute (owner-approved layout-review fixes; design-review.md row 28)
+# ---------------------------------------------------------------------------
+#: R1. LTC1966 data sheet 1966fb, "Capacitor Type Selection" (CITED): "If the self resonant
+#: frequency of the averaging capacitor is 1MHz or less, a second smaller capacitor should be
+#: added in parallel ... A capacitor 100 times smaller than the averaging capacitor". 2.2 uF
+#: / 100 = 22 nF, C0G (owner). "Within 2 mm of pin 5" is the owner's figure, pad centre to pad
+#: centre, as every distance in this file is measured.
+RMS_HF_CAP = "22nF"
+RMS_HF_CAP_DIELECTRIC = "C0G"
+RMS_HF_CAP_MAX_MM = 2.0
+#: N9. The output clamp's own +5V5 capacitor: 0.1 uF within 2 mm of its +5V5 pin (owner's
+#: figure). Until the reroute the nearest was 21.3 mm of track away (the layout review's
+#: decap measurement, derived).
+CLAMP_BYPASS_CAP = "0.1uF"
+CLAMP_BYPASS_MAX_MM = 2.0
+
+
+def _caps_between(text: str, value: str, net: str, other: str = "AGND"):
+    """[(reference, the pad on `net`)] for every capacitor of `value` between `net` and
+    `other` on the board `text` -- by footprint class, value and nets, never by designator."""
+    caps = {r for r, lib, _x, _y, _rot, v in _placed_footprints(text)
+            if lib.startswith("Capacitor_") and v == value}
+    pads = [p for p in read_pads(text) if p.ref in caps]
+    nets: dict[str, set] = {}
+    for p in pads:
+        nets.setdefault(p.ref, set()).add(p.net)
+    return [(p.ref, p) for p in pads if p.net == net and nets[p.ref] == {net, other}]
+
+
+def _rms_hf_cap_problems(text: str, bom: dict | None = None) -> list[str]:
+    """Where an LTC1966's OUT (pin 5) lacks its 22 nF C0G to AGND within RMS_HF_CAP_MAX_MM on
+    the board `text`. The converter is the IC with `RMSIN_<axis>` on pad 2; its OUT net is
+    read from pad 5, not assumed; the dielectric from `bom`, by default the committed BOM a
+    purchaser reads."""
+    from tests.test_bom import _bom_rows
+    bom = _bom_rows() if bom is None else bom
+    pads = read_pads(text)
+    out = []
+    for axis in ("X", "Y", "Z"):
+        conv = {p.ref for p in pads if p.num == "2" and p.net == f"RMSIN_{axis}"
+                and p.ref.startswith("U")}
+        if len(conv) != 1:
+            out.append(f"{axis}: expected one converter with RMSIN_{axis} on pad 2, got {conv}")
+            continue
+        (pin5,) = [p for p in pads if p.ref in conv and p.num == "5"]
+        hits = sorted((math.dist((c.x, c.y), (pin5.x, pin5.y)), r)
+                      for r, c in _caps_between(text, RMS_HF_CAP, pin5.net))
+        if not hits:
+            out.append(f"{axis}: no {RMS_HF_CAP} capacitor from {pin5.net} to AGND")
+            continue
+        d, ref = hits[0]
+        if d > RMS_HF_CAP_MAX_MM + 1e-9:
+            out.append(f"{axis}: its {RMS_HF_CAP} ({ref}) is {d:.2f} mm from OUT, "
+                       f"limit {RMS_HF_CAP_MAX_MM} mm")
+        if bom[ref]["Dielectric"] != RMS_HF_CAP_DIELECTRIC:
+            out.append(f"{axis}: its {RMS_HF_CAP} ({ref}) is {bom[ref]['Dielectric']!r} "
+                       f"in the BOM, not {RMS_HF_CAP_DIELECTRIC}")
+    return out
+
+
+@pytest.mark.committed_board
+def test_each_rms_converters_out_has_its_22nf_c0g_beside_it():
+    """R1 of the 2026-12-08 layout review: each RMS_* net carries a 22 nF C0G to AGND within
+    2 mm of its converter's OUT pin (see RMS_HF_CAP_MAX_MM for the datasheet passage)."""
+    problems = _rms_hf_cap_problems(BOARD.read_text())
+    assert not problems, "\n  ".join([""] + problems)
+
+
+@pytest.mark.committed_board
+def test_the_22nf_check_sees_a_capacitor_moved_away_or_missing():
+    """Controls: each converter's 22 nF moved 30 mm off, its value changed, or its dielectric
+    in the BOM changed to X7R, is reported for that axis -- a check that passes these would
+    pass a board without R1."""
+    from tests.test_bom import _bom_rows
+    text = BOARD.read_text()
+    pads = read_pads(text)
+    bom = _bom_rows()
+    for axis in ("X", "Y", "Z"):
+        (conv,) = {p.ref for p in pads if p.num == "2" and p.net == f"RMSIN_{axis}"
+                   and p.ref.startswith("U")}
+        (pin5,) = [p for p in pads if p.ref == conv and p.num == "5"]
+        ((ref, _p),) = [(r, c) for r, c in _caps_between(text, RMS_HF_CAP, pin5.net)]
+        moved = _rms_hf_cap_problems(_with_footprint_moved(text, ref, 60.0, 60.0))
+        assert any(p.startswith(f"{axis}:") and "mm from OUT" in p for p in moved), moved
+        renamed = re.sub(r'(\(property "Reference" "%s"(?:(?!\(footprint ).)*?'
+                         r'\(property "Value" ")22nF"' % re.escape(ref), r'\g<1>22pF"', text,
+                         count=1, flags=re.S)
+        assert renamed != text, "the value-change control changed nothing"
+        assert f"{axis}: no 22nF capacitor from {pin5.net} to AGND" in _rms_hf_cap_problems(renamed)
+        assert bom[ref]["Dielectric"] == RMS_HF_CAP_DIELECTRIC, (ref, bom[ref]["Dielectric"])
+        x7r = {**bom, ref: {**bom[ref], "Dielectric": "X7R"}}
+        assert _rms_hf_cap_problems(text, x7r) == [
+            f"{axis}: its {RMS_HF_CAP} ({ref}) is 'X7R' in the BOM, not {RMS_HF_CAP_DIELECTRIC}"]
+
+
+def _clamp_bypass_problems(text: str) -> list[str]:
+    """Where the output clamp's +5V5 pin lacks a 0.1 uF to AGND within CLAMP_BYPASS_MAX_MM on
+    the board `text`. The clamp is the three-pad part joining AGND, +5V5 and SHOOK_OUT (the
+    BAT54S at the BNC), found by its nets."""
+    pads = read_pads(text)
+    by_ref: dict[str, list] = {}
+    for p in pads:
+        by_ref.setdefault(p.ref, []).append(p)
+    clamps = [r for r, ps in by_ref.items()
+              if len(ps) == 3 and {p.net for p in ps} == {"AGND", "+5V5", "SHOOK_OUT"}]
+    if len(clamps) != 1:
+        return [f"expected one output clamp on AGND/+5V5/SHOOK_OUT, found {clamps}"]
+    (pin,) = [p for p in by_ref[clamps[0]] if p.net == "+5V5"]
+    hits = sorted((math.dist((c.x, c.y), (pin.x, pin.y)), r)
+                  for r, c in _caps_between(text, CLAMP_BYPASS_CAP, "+5V5"))
+    if not hits or hits[0][0] > CLAMP_BYPASS_MAX_MM + 1e-9:
+        near = f"nearest {hits[0][1]} at {hits[0][0]:.2f} mm" if hits else "none on the board"
+        return [f"clamp {clamps[0]}: no {CLAMP_BYPASS_CAP} within {CLAMP_BYPASS_MAX_MM} mm of "
+                f"its +5V5 pin ({near})"]
+    return []
+
+
+@pytest.mark.committed_board
+def test_the_output_clamp_has_its_own_5v5_capacitor():
+    """N9 of the 2026-12-08 layout review: the BNC clamp's +5V5 pin has a 0.1 uF to AGND
+    within 2 mm, so a clamped transient on SHOOK_OUT returns locally rather than through
+    21 mm of +5V5 track to the nearest bypass."""
+    problems = _clamp_bypass_problems(BOARD.read_text())
+    assert not problems, problems
+
+
+@pytest.mark.committed_board
+def test_the_clamp_check_sees_its_capacitor_moved_away():
+    """Control: the capacitor the check finds, moved 30 mm off, is reported."""
+    text = BOARD.read_text()
+    pads = read_pads(text)
+    (clamp,) = {p.ref for p in pads if p.net == "SHOOK_OUT" and p.ref.startswith("D")}
+    (pin,) = [p for p in pads if p.ref == clamp and p.net == "+5V5"]
+    _d, ref = min((math.dist((c.x, c.y), (pin.x, pin.y)), r)
+                  for r, c in _caps_between(text, CLAMP_BYPASS_CAP, "+5V5"))
+    problems = _clamp_bypass_problems(_with_footprint_moved(text, ref, 60.0, 60.0))
+    assert problems and "no 0.1uF within" in problems[0], problems
+
+
+#: R2. No copper of any net within this radius of a chair-bonded mounting hole's centre, on
+#: F.Cu or B.Cu, mm -- the owner's figure (2026-12-08), restated here rather than imported so a
+#: change to the router cannot move what this test enforces. Derived in
+#: shook_router.HOLE_COPPER_KEEPOUT_R from enclosure/README.md: the DIN 125 M2 washer that may
+#: sit on the top face at H2-H4 ("5mm OD/2.5mm radius"); the bushing on the bottom face is
+#: inside it.
+HOLE_KEEPOUT_R_MM = 2.5
+#: The sensor's own pads round H1 are exempt from HOLE_KEEPOUT_R_MM (see the test), but not
+#: without a floor: the nearest of them is 1.90 mm from the hole's centre on the board today
+#: (pad rectangle to centre, derived), and a footprint change that brought one nearer than
+#: this is a new geometry to reason about, not the one the exemption was written for (round 2
+#: of the 2026-12-08 layout review, D2).
+SENSOR_PAD_HOLE_FLOOR_MM = 1.85
+_VIA_AT_RE = re.compile(r'\(via\s+\(at ([-\d.]+) ([-\d.]+)\)\s+\(size ([-\d.]+)\)')
+
+
+def _hole_keepout_intrusions(text: str) -> list[str]:
+    """Copper on F.Cu or B.Cu within HOLE_KEEPOUT_R_MM of an unplated hole's centre on the
+    board `text`: track edges, via pads, pads (their rectangle -- conservative for round
+    ones) and any copper zone on an outer layer. The ONE exception is by footprint and place:
+    the sensor's own pads round the hole it is centred on (see the test's docstring), which
+    may come no nearer than SENSOR_PAD_HOLE_FLOOR_MM."""
+    from hardware.gen.shook_router import parse_segments
+    pads = read_pads(text)
+    lib_of = {r: lib for r, lib, *_rest in _placed_footprints(text)}
+    sensor_at = {(x, y) for _r, lib, x, y, _rot, _v in _placed_footprints(text)
+                 if lib == _SENSOR_FP}
+    holes = [(p.x, p.y) for p in pads if p.npth]
+    out = []
+    if not holes:
+        return ["no unplated hole on the board: the check looked at nothing"]
+    for hx, hy in holes:
+        for x1, y1, x2, y2, w, layer, net in parse_segments(text):
+            dx, dy = x2 - x1, y2 - y1
+            L2 = dx * dx + dy * dy
+            t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((hx - x1) * dx + (hy - y1) * dy) / L2))
+            d = math.hypot(x1 + t * dx - hx, y1 + t * dy - hy) - w / 2
+            if d < HOLE_KEEPOUT_R_MM:
+                out.append(f"({hx}, {hy}): {layer} track of {net} at {d:.3f} mm")
+        for m in _VIA_AT_RE.finditer(text):
+            x, y, size = (float(v) for v in m.groups())
+            d = math.hypot(x - hx, y - hy) - size / 2
+            if d < HOLE_KEEPOUT_R_MM:
+                out.append(f"({hx}, {hy}): via at ({x}, {y}), {d:.3f} mm")
+        for p in pads:
+            if p.npth or not ('"F.Cu"' in p.layers or '"B.Cu"' in p.layers or p.is_th
+                              or "*.Cu" in p.layers):
+                continue
+            gx = max(abs(hx - p.x) - p.w / 2, 0.0)
+            gy = max(abs(hy - p.y) - p.h / 2, 0.0)
+            d = math.hypot(gx, gy)
+            if lib_of.get(p.ref) == _SENSOR_FP and (hx, hy) in sensor_at:
+                if d < SENSOR_PAD_HOLE_FLOOR_MM:
+                    out.append(f"({hx}, {hy}): sensor pad {p.ref}.{p.num} at {d:.3f} mm, "
+                               f"under the exemption's {SENSOR_PAD_HOLE_FLOOR_MM} mm floor")
+                continue
+            if d < HOLE_KEEPOUT_R_MM:
+                out.append(f"({hx}, {hy}): pad {p.ref}.{p.num} ({p.net}) at {d:.3f} mm")
+    i = 0
+    while (i := text.find("\t(zone", i)) != -1:
+        block = _find_balanced(text, i + 1)
+        i += 1
+        if "(keepout" not in block and re.search(r'\(layers? [^)]*"[FB]\.Cu"', block):
+            out.append("a copper zone on an outer layer: " + block.splitlines()[0][:60])
+    return out
+
+
+@pytest.mark.committed_board
+def test_no_copper_within_the_keepout_of_a_chair_bonded_hole():
+    """R2 of the 2026-12-08 layout review. Each of the four captive-bolt holes is bonded to
+    the primate chair (the bushing in its boss is bolted to it: enclosure/gen_enclosure.py,
+    the comment above LINER_KEEPOUT_R_MM), and on 067a328 a signal ran 1.40 mm from two of
+    them with only solder mask between it and chair potential (derived from the routed board).
+
+    The one exception is the sensor's own pads round H1, where it sits over the captive bolt
+    by design (floorplan.md, "Why the bolt sits where the sensor is"): placement's, not the
+    router's, and nothing metal reaches them -- at that hole no fastener may bear on the top
+    face (enclosure/README.md: it "must never be torqued down against the PCB's top surface"),
+    so the only metal there is the M2 shank inside the 2.2 mm hole, and the lid's clamp pillar
+    is resin. Tracks and vias are kept out there too."""
+    problems = _hole_keepout_intrusions(BOARD.read_text())
+    assert not problems, "\n  ".join([""] + problems)
+
+
+def test_the_hole_keepout_check_sees_a_track_a_via_and_a_pad():
+    """Controls on a minimal board: one hole, with a track, a via and a pad each 2.4 mm from
+    its centre (inside 2.5) -- each reported -- and the same three at 2.6 mm, none reported."""
+    def board(gap):
+        hole = ('\t(footprint "MountingHole:MountingHole_2.2mm_M2"\n\t\t(layer "F.Cu")\n'
+                '\t\t(at 10 10)\n\t\t(property "Reference" "H9"\n\t\t)\n'
+                '\t\t(property "Value" "hole"\n\t\t)\n'
+                '\t\t(pad "" np_thru_hole circle\n\t\t\t(at 0 0)\n\t\t\t(size 2.2 2.2)\n'
+                '\t\t\t(drill 2.2)\n\t\t\t(layers "*.Cu" "*.Mask")\n\t\t)\n\t)\n')
+        part = ('\t(footprint "Resistor_SMD:R_0603_1608Metric"\n\t\t(layer "F.Cu")\n'
+                f'\t\t(at 10 {10 - gap - 0.475})\n\t\t(property "Reference" "R9"\n\t\t)\n'
+                '\t\t(property "Value" "1k"\n\t\t)\n'
+                '\t\t(pad "1" smd roundrect\n\t\t\t(at 0 0)\n\t\t\t(size 0.8 0.95)\n'
+                '\t\t\t(layers "F.Cu" "F.Mask" "F.Paste")\n\t\t\t(net 1 "SIG")\n\t\t)\n\t)\n')
+        seg = (f'\t(segment\n\t\t(start {10 + gap + 0.1} 5)\n\t\t(end {10 + gap + 0.1} 15)\n'
+               '\t\t(width 0.2)\n\t\t(layer "B.Cu")\n\t\t(net 1)\n\t)\n')
+        via = (f'\t(via\n\t\t(at {10 - gap - 0.3} 10)\n\t\t(size 0.6)\n\t\t(drill 0.3)\n'
+               '\t\t(layers "F.Cu" "B.Cu")\n\t\t(net 1)\n\t)\n')
+        return "(kicad_pcb\n\t(net 0 \"\")\n\t(net 1 \"SIG\")\n" + hole + part + seg + via + ")\n"
+    near = _hole_keepout_intrusions(board(2.4))
+    assert len(near) == 3 and any("track" in p for p in near) and any("via" in p for p in near) \
+        and any("pad R9.1" in p for p in near), near
+    assert _hole_keepout_intrusions(board(2.6)) == []
+
+
+def test_the_sensor_pad_exemption_has_a_floor():
+    """Control for D2: the sensor's footprint centred on a hole, with one pad 1.90 mm from the
+    hole's centre (as on the board) -- exempt, not reported -- and the same pad at 1.80 mm,
+    under SENSOR_PAD_HOLE_FLOOR_MM, reported. An exemption without a floor would pass both."""
+    def board(gap):
+        hole = ('\t(footprint "MountingHole:MountingHole_2.2mm_M2"\n\t\t(layer "F.Cu")\n'
+                '\t\t(at 10 10)\n\t\t(property "Reference" "H9"\n\t\t)\n'
+                '\t\t(property "Value" "hole"\n\t\t)\n'
+                '\t\t(pad "" np_thru_hole circle\n\t\t\t(at 0 0)\n\t\t\t(size 2.2 2.2)\n'
+                '\t\t\t(drill 2.2)\n\t\t\t(layers "*.Cu" "*.Mask")\n\t\t)\n\t)\n')
+        sensor = (f'\t(footprint "{_SENSOR_FP}"\n\t\t(layer "F.Cu")\n'
+                  '\t\t(at 10 10)\n\t\t(property "Reference" "U9"\n\t\t)\n'
+                  '\t\t(property "Value" "ADXL354"\n\t\t)\n'
+                  f'\t\t(pad "1" smd rect\n\t\t\t(at 0 {-(gap + 0.4)})\n\t\t\t(size 0.6 0.8)\n'
+                  '\t\t\t(layers "F.Cu" "F.Mask" "F.Paste")\n\t\t\t(net 1 "SIG")\n\t\t)\n\t)\n')
+        return "(kicad_pcb\n\t(net 0 \"\")\n\t(net 1 \"SIG\")\n" + hole + sensor + ")\n"
+    assert _hole_keepout_intrusions(board(1.9)) == []
+    near = _hole_keepout_intrusions(board(1.8))
+    assert len(near) == 1 and "sensor pad U9.1" in near[0] and "floor" in near[0], near
+
+
+@pytest.mark.committed_board
+def test_each_chair_bonded_hole_carries_a_keepout_rule_area():
+    """DRC enforces R2 as well as the router: one rule area per unplated hole, on F.Cu and
+    B.Cu, forbidding tracks, vias and copper pour, whose polygon clears HOLE_KEEPOUT_R_MM all
+    round the hole's centre (shook_router.render_hole_keepouts()). Found by position."""
+    text = BOARD.read_text()
+    areas = []
+    i = 0
+    while (i := text.find("\t(zone", i)) != -1:
+        block = _find_balanced(text, i + 1)
+        i += 1
+        if "(keepout" in block:
+            areas.append(block)
+    holes = [(p.x, p.y) for p in read_pads(text) if p.npth]
+    assert len(holes) == 4 and len(areas) == len(holes), (holes, len(areas))
+    for hx, hy in holes:
+        mine = []
+        for a in areas:
+            pts = [(float(x), float(y)) for x, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", a)]
+            if pts and all(math.dist(p, (hx, hy)) < HOLE_KEEPOUT_R_MM + 0.5 for p in pts):
+                mine.append((a, pts))
+        assert len(mine) == 1, f"({hx}, {hy}): {len(mine)} rule areas round it"
+        a, pts = mine[0]
+        # The polygon's inscribed radius: the least distance from the centre to an edge.
+        inner = min(_point_to_segment(hx, hy, pts[k], pts[(k + 1) % len(pts)])
+                    for k in range(len(pts)))
+        assert inner >= HOLE_KEEPOUT_R_MM - 1e-6, f"({hx}, {hy}): inscribed {inner:.4f} mm"
+        assert re.search(r'\(layers "F\.Cu" "B\.Cu"\)', a), f"({hx}, {hy}): layers"
+        for rule in ("tracks", "vias", "copperpour"):
+            assert re.search(rf"\({rule} not_allowed\)", a), f"({hx}, {hy}): {rule} allowed"
+
+
+def _point_to_segment(px, py, a, b):
+    (x1, y1), (x2, y2) = a, b
+    dx, dy = x2 - x1, y2 - y1
+    L2 = dx * dx + dy * dy
+    t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / L2))
+    return math.hypot(x1 + t * dx - px, y1 + t * dy - py)

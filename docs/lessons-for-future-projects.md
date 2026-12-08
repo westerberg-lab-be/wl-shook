@@ -692,6 +692,56 @@ measured, and both cost a value change at the last moment rather than a respin:
   same net and check it there too
   (`::test_rms_nodes_are_not_pulled_toward_the_mean_by_the_sum_branches`).
 
+Two more, paid for at the reroute before the PCBWay order (2026-12-08; found by an independent
+layout review; owner-approved; `hardware/shook/design-review.md` row 28). Figures derived from
+the routed boards, not measured:
+
+- **A router that minimises total length does not minimise a bypass loop.** This board's
+  router joins each net's pads nearest-first and taps whatever copper the net already has.
+  That is right for total length and wrong for a decoupling capacitor: U8's VDD bypass, 2.3 mm
+  from its pin, was reached by 12.6 mm of track and two layer changes, because by the time the
+  pin was joined the capacitor already hung off the trunk from another side; and the three
+  averaging capacitors ended up 18.6, 21.1 and 58.1 mm of track from their converters. Every
+  placement test passed, because they measured pad-to-pad *distance*, and nothing measured
+  the *routed* loop. The fix is in the router, not by hand: each IC supply pin and its
+  nearest capacitor to ground are laid first, on one layer, with no via
+  (`shook_router.bypass_pairs()`, `Router.route_pairs()`), and the rest of the net joins
+  that pair as a unit; `tests/test_routing.py::test_each_ltc1966_vdd_bypass_is_routed_short_and_without_a_via`
+  measures the copper path. For any board: test decoupling on the routed copper (track
+  length between the two pads, vias counted), not on placement.
+- **A mounting hole bonded to a chassis needs a copper keep-out on every face metal can
+  touch.** The four captive-bolt holes' bushings are bolted to the primate chair; the router
+  kept only its ordinary clearance from the hole, and signals ran 1.40 mm from two hole
+  centres with only solder mask between them and chair potential. DRC was clean, because no
+  rule said otherwise. The keep-out radius comes from the enclosure, face by face (here the
+  2.5 mm of a DIN 125 M2 washer on the top face, the bushing inside it on the bottom), and it
+  is enforced twice: as an obstacle in the router's grid, and as a KiCad rule area on the
+  board, so DRC fails if anything is laid there by hand later. A part placed over a hole on
+  purpose (the sensor over its bolt) is the named exception, argued from what metal can reach
+  it (`shook_router.hole_keepouts()`).
+
+Also from the reroute, smaller: **a floor held by routing order is not held.** The 1.0 mm
+floor between `PACK_SENSE` and the high-pass nodes was measured on the finished copper and
+had passed only because the nets happened to route in that order; the reroute's first
+closing route put `PACK_SENSE` 0.61 mm from `FA_Y`. The search now keeps the distance itself,
+both ways round (`Router._keep_away()`). And: **a value and a dielectric are the requirement,
+a case size is not.** No 22 nF C0G 0603 was found at DigiKey (the largest C0G 0603 found was
+18 nF), so the part is an 0805; checking that the suggested part exists, before placing for
+it, cost one placement iteration.
+
+From round 2 of the same review (each op-amp's bypass beside its pin), two more. **A local
+placement change can open a net on the far side of the board, and the fix can be just as far
+away.** Moving the `+3V0REF` quad's own capacitor left `GAUGE1_REF`, on the Experimenter face,
+unrouted on every one of about fifteen placements tried near the quad; turning the gauge
+ladder's three top resistors 180 deg in place closed it. When routing is chaotic in placement,
+look at the net that fails, not only at the parts that moved. **A placement test that ignores
+rotation passes until something is turned.** The region test compared each part's unrotated
+courtyard with its region; the first part placed at 90 deg near a region edge failed it for the
+wrong reason. Turn the courtyard by the part's rotation before testing it. And: a length
+is not reproducible unless its method travels with it. The round-1 bypass lengths were first
+written down as "32.7-71.6 mm", with no method named, and could not be re-derived; the shortest
+copper path reads 18.8-56.6 mm, so the documents now give that figure and name the method.
+
 ---
 
 ## 11. Suggested order of operations for a new board

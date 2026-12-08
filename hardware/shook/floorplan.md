@@ -361,6 +361,78 @@ section above.
 > docstring carries the list) -- which is what lets this fix land before Task 9 regenerates the
 > board rather than after it breaks.
 
+## The 2026-12-08 reroute: four parts, and what moved for them
+
+**What changed.** Owner-approved layout-review fixes (`design-review.md` row 28). The detector
+sheet gained four parts, numbered after its last (`REROUTE_ADDED_REFS`, `gen_shook_detector.py`,
+so no other part on any sheet renumbers): `C53`, `C54`, `C55`, a 22 nF C0G 0805 (Murata
+GRM21B5C1H223JA01L) from each LTC1966's OUT (`RMS_X/Y/Z`, pin 5) to `AGND`, the averaging
+capacitor's high-frequency companion the data sheet asks for (1966fb, "Capacitor Type
+Selection"); and `C56`, a 0.1 µF from `+5V5` to `AGND` at the output clamp's `+5V5` pin.
+
+**Where they went, and what moved for them.** Distances pad centre to pad centre, *derived*
+from the generated board:
+
+* **Each converter's cluster** (`ltc1966_cluster()`) now carries its 22 nF under the converter,
+  pad 1 facing pin 5 (**1.91 mm** from it on all three), and its own 100 k/100 k bias divider,
+  side by side above the converter beside the VDD bypass. The 22 nF made each cluster 7.2 mm
+  tall; with the dividers still loose, the region ran to y = 46.4 against the 41.0 the power
+  corner can tolerate. With them inside (every divider is one pair now, so
+  `PAIRED_BIAS_DIVIDER_NETS`'s single row_cluster for `BIAS_Z` is superseded; the test still
+  holds all three), it ran to 43.8.
+* **The gain-trim network is one cluster** (`gain_trim`): `RV1` over the combiner's three
+  input-side resistors, and `JP2` (turned 90°, as before) over the two that meet it at
+  `GTRIM_FB`; 18.8 × 6.9 mm, sharing the converters' row. That took the region to **39.88**.
+* **Which converter sits beside `H3`.** The three clusters are one height, so the first listed
+  takes the slot right of `H3` on the averaging caps' row. Listed X, Y, Z, the X converter
+  went there, 38 mm from its own film cap, and its OUT ran 85.6 mm and 7 vias to it (derived,
+  the first route). Now the converter of the bank's right-hand cap (Z) takes the slot, and X
+  and Y lead the next row, each under its own cap: OUT to averaging cap 12.9 / 14.5 / 21.3 mm
+  centre to centre (X / Y / Z).
+* **The output clamp** (`D6`, BAT54S) is turned 90°, and `C56` stands beside it, **1.63 mm**
+  from its `+5V5` pin. Turned 180° instead (the other way to face that pin to the capacitor),
+  the protection row is 5.5 mm wide and pushes `U10` 0.2 mm over the region's edge (derived
+  with the packer).
+
+**Region extents**: detector **39.88** (40.43 before); sensor 45.7, power 65.5, Experimenter
+face 61.5 unchanged. **Hidden references: 14** (13 before): the Y converter's bias divider top
+(`R23`, 100 k, `+5V5`/`BIAS_Y`) and the `SUMV`→`COMB_AVG` resistor (`R34`, 140 k) lost their
+places; `D4` (max network, Y) found one. The table in "Hidden silkscreen references" is
+updated.
+
+**The router, for the same review.** Each IC supply pin and its own capacitor are laid first,
+on one layer, no via (`shook_router.bypass_pairs()`); no track or via comes within 2.5 mm of a
+mounting hole's centre on either outer layer, with a KiCad rule area on each hole so DRC holds
+it too (`HOLE_COPPER_KEEPOUT_R`; the sensor's own pads round `H1` are the one exception,
+argued in `hole_keepouts()`); and `PACK_SENSE` keeps its 1.0 mm from the high-pass nodes in
+the search itself (`Router._keep_away()`). `routing.md` has the resulting board.
+
+## Round 2 of the 2026-12-08 review: each op-amp's own bypass beside its V+ pin
+
+**What changed** (owner-approved, placement only; `design-review.md` row 28, "Round 2"). The
+three MCP6004 quads (`U6` on `+3V0REF`, `U10` and `U11` on `+5V5`) each pack as one cluster
+with the 0.1 µF their own sheet gives them (`opamp_bypass_cluster()`): the capacitor stands on
+end one courtyard gap left of the package, its supply pad level with pin 4, so
+`bypass_pairs()` lays that pair first. No part was added. Distances *derived* from the board:
+
+* **Detector, first row**, laid by rule rather than by the shelf: the protection column, then
+  the buffer (`U11`) with its capacitor and the clamp's `C56` stacked beneath it (`C56`'s
+  `+5V5` pad stays within 2.0 mm of `D6`'s, asserted), then the max op-amp (`U10`) with its
+  capacitor, at least 0.6 mm apart (`ROW1_OPAMP_GAP_MIN_MM`). The rest of the region packs
+  round them; its extent is unchanged at **39.88**.
+* **Sensor shelf**: `U6`'s cluster sits at the far (right) end of the shelf's first row, and
+  the row's other members (`JP1`, then the high-pass film capacitors `C18`, `C19`, `C21`) close
+  up 7.4 mm to its left. `U6`'s old slot keeps a spacer of the cluster's height, so the
+  shelf's later rows and the sensor region's extent (**45.68**) are unchanged.
+* **Gauge ladder**: the three threshold dividers' top resistors (pin 1 on `+3V0REF`) are
+  turned 180° (`ic_side_cluster()` takes `(ref, 180)` for parts with centred courtyards).
+  Without the turn, `GAUGE1_REF` stayed open on every placement tried with `U6`'s capacitor
+  moved (fifteen route runs, derived). The three turn in place; nothing else on the
+  Experimenter face moved.
+
+34 parts moved in all; none the enclosure locates (`SW1`, `SW2`, `J1`, `J2`, the bank, the
+LEDs). **Hidden references: 13** (14 before): `C20` shows again.
+
 ## As-built region extents
 
 The table above states intent; `gen_shook_pcb.py`'s own `REGION_*` constants are what actually
@@ -383,7 +455,7 @@ Phase 2's six axis RF filters had taken it to `45.68`.
 |---|---|---|---|
 | Sensor corner | (3, 3, 49, 47) | shelf runs y=25.0 → **45.68** (unchanged) | 1.32mm |
 | Swap marker | (34, 3, 49, 24) | y=3 → **20.64** (**21.08** since fab-prep Task 5 fix round 1, **21.68** since Task 5b, below) | 3.36mm (2.92mm; 2.32mm) |
-| Detector (+ Output edge) | (52, 3, 93, 45) | to y=**39.83** (38.03 before the BNC nut keep-out; **40.43** since fab-prep Task 5b, whose averaging bank overhangs `x0` to 50.2, below) | 5.17mm nominal (4.57mm since Task 5b); the Power corner's `y0 = max(43.0, detector_end + 2.0)` stays at 43.0 until the detector passes 41.0, so 1.17mm is spendable (0.57mm since Task 5b) |
+| Detector (+ Output edge) | (52, 3, 93, 45) | to y=**39.83** (38.03 before the BNC nut keep-out; **40.43** since fab-prep Task 5b, whose averaging bank overhangs `x0` to 50.2, below; **39.88** since the 2026-12-08 reroute, above) | 5.17mm nominal (4.57mm since Task 5b); the Power corner's `y0 = max(43.0, detector_end + 2.0)` stays at 43.0 until the detector passes 41.0, so 1.17mm is spendable (0.57mm since Task 5b) |
 | Power corner | (**39**, 43, 93, 66) | shelf 43.0 → **55.62**; pack-connector + bank strip **56.9** → **65.5** | 0.08mm between the shelf and the strip's reservation at 55.7; 0.5mm to the board edge |
 | Experimenter face | (3, 43.3, **38**, 66) | starts y=**46.18**, runs to y=**61.54**; LED bar reserved at 63.24-65.5 | 0.5mm to the board edge |
 
@@ -482,7 +554,11 @@ grounded mounting hole to bond *to* even if the floating design allowed one.)
 ## Hidden silkscreen references (fab-prep Task 3, 2026-12-06; until Task 7)
 
 The silkscreen pass shows 143 of 156 references (148 of 161 on the fab-prep Task 8c board: its
-five new capacitors all show, and the hidden set is the same 13). These 13 have no place where 0.8 mm text clears
+five new capacitors all show, and the hidden set is the same 13; 151 of 165 since the
+2026-12-08 reroute, 14 hidden: `D4` shows again, `R23` and `R34` are hidden, see the table;
+152 of 165 since round 2 of that review, 13 hidden: `C20`, the Y-axis high-pass cap, shows
+again once U6's own 0.1 µF left the sensor shelf's loose rows for U6's side).
+These have no place where 0.8 mm text clears
 pads, holes, the outline and other silkscreen by the label solver's 0.20 mm margin, and are written
 hidden. They are named here by what each part is, with its designator on the board as generated
 2026-12-06; designators can change on regeneration, and `tests/test_placement.py`
@@ -492,10 +568,8 @@ the assembly drawing must carry them.
 
 | Ref | Footprint | Value | Nets | What it is |
 |---|---|---|---|---|
-| C20 | C_0603 | 300pF | ACC_Y_F / AGND | Y-axis high-pass filter cap |
 | C45 | C_0603 | 0.1uF | +5V5 / AGND | marker SPDT bypass |
 | C47 | C_0603 | 0.1uF | TEST_BTN / AGND | TEST button cap |
-| D4 | D_SOD-123 | 1N4148W-7-F | MAXV / MAXD_Y | max network, Y axis |
 | H1 | MountingHole_2.2mm_M2 | M2 captive-bolt clearance | none | the bolt hole under the sensor |
 | R44 | R_0603 | 158k | OUT_SUM / LPF_A | output low-pass, first R |
 | R47 | R_0603 | 237k | +3V0REF / PACK_REF | hold-timer PACK_REF divider, top |
@@ -505,6 +579,8 @@ the assembly drawing must carry them.
 | R59 | R_0603 | 243k | +3V0REF / GAUGE1_REF | gauge threshold ladder |
 | R62 | R_0603 | 226k | +3V0REF / GAUGE2_REF | gauge threshold ladder |
 | R65 | R_0603 | 210k | +3V0REF / GAUGE3_REF | gauge threshold ladder |
+| R23 | R_0603 | 100k | +5V5 / BIAS_Y | Y converter's bias divider, top (since 2026-12-08) |
+| R34 | R_0603 | 140k | SUMV / COMB_AVG | combiner input from SUMV (since 2026-12-08) |
 
 ## Why the doubler is in the far corner
 

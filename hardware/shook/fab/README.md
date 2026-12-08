@@ -37,14 +37,14 @@ where it has one; the rest say what to ask for.
 | Surface finish | **Immersion gold (ENIG)** | flat pads for the 0.65 mm-pitch parts and the ADXL354's LCC (§4) |
 | Via process | Tenting vias | the board's own setting; the form notes "For Gerber files this choice will not affect anything" |
 | **Additional options: "All vias filled with resin and capped"** | **Yes. A requirement, not a preference.** | §1.1 |
-| Additional options: "Via in pad" | **No**: the form makes it exclusive with "All vias filled with resin and capped", and the fill is the one to keep | §1.1: the fill covers every via, the 67 in SMD pads included ("If a customer wants all through-holes resin-filled, the surface-mount vias are also treated as via-in-pad", PCBWay's "PCB Via in Pad" page). Say so in the special-request note |
+| Additional options: "Via in pad" | **No**: the form makes it exclusive with "All vias filled with resin and capped", and the fill is the one to keep | §1.1: the fill covers every via, the 78 in SMD pads included ("If a customer wants all through-holes resin-filled, the surface-mount vias are also treated as via-in-pad", PCBWay's "PCB Via in Pad" page). Say so in the special-request note |
 | Additional options: "Paper between PCBs" | Yes, if the price is small | keeps the ENIG surfaces of the 4 spare boards from scuffing in transit |
 | Every other additional option | **No** | none applies: no castellations, edge plating, press-fit or countersunk holes (M2 pan-head screws), Z-axis milling or cavities; no controlled-impedance nets (the signals are low-frequency analog), so no impedance control or custom stack-up; halogen-free, carbon ink, black core, embedded copper, semi-flex, hybrid, back drill and hard gold are not needed |
 | Remove product No. | **"Yes (extra+$ 1.5)"** | the owner: no fabricator's mark (fab-prep design spec, 2026-12-06); the back carries the lab's branding (§4a) |
 | Quantity | **5 boards** | |
 | Assembly | **Turnkey, top side, 1 board** | §1.2: confirm that 1 of 5 is accepted |
-| Assembly type | SMT and through-hole | 133 SMD parts and 22 through-hole parts, all on the top (§5) |
-| Unique parts / SMD / through-hole | **68 lines** (58 SMD, 10 through-hole); **133** SMD and **22** through-hole parts placed; BGA 0 | derived, `shook-bom-pcbway.csv` |
+| Assembly type | SMT and through-hole | 137 SMD parts and 22 through-hole parts, all on the top (§5) |
+| Unique parts / SMD / through-hole | **69 lines** (59 SMD, 10 through-hole); **137** SMD and **22** through-hole parts placed; BGA 0 | derived, `shook-bom-pcbway.csv` |
 | Surface finish thickness (ENIG gold) | **Default** (the thinnest) | the gold only protects the pads until reflow; thicker gold is for wire bonding or contact surfaces, and this board has neither. PCBWay's Advanced table gives Au 1–8 µin over Ni 100–150 µin (§4) |
 | Function test | **No** | it needs the owner's test procedure and fixture; for one board, `../bring-up.md` is the function test |
 | Firmware loading | **No** | nothing on the board is programmable: no microcontroller, the design is analog (BOM, §5) |
@@ -53,7 +53,7 @@ where it has one; the rest say what to ask for.
 | Cable / wire harness assembly | **No** (the owner makes J1's lead) | the J1 battery lead (JST PHR-2 plug, 2 × SPH-002T-P0.5S, §1.4) is the only harness. PCBWay could make it, but its length and far-end termination at the NP-F plate are not specified here |
 | Flying probe test | **Yes**, on the bare boards, if offered | an open/short test of a 4-layer board with filled vias; check the price PCBWay shows |
 | X-ray inspection | **1** | the ADXL354 (U5, LCC-14) is the only part with joints hidden under its body, on the one assembled board; every other part has visible leads (SOIC, MSOP, VSSOP, SOT, SOD, SMA) |
-| Conformal coating | **No** | it hinders probing and rework of the first board, and must be kept off JP1/JP2, RV1, SW1/SW2, J1 and J2. Revisit for later builds that will see humidity: it protects the hold capacitor and the high-impedance sense nodes from surface leakage, among them `SUMV_AVG` (U10 pin 12, the three R_sum's common node), about 0.69 MΩ since the 2026-12-08 value change: 1 nA of leakage there lifts the resting output by about 11.5 mV at 1.0 g FS and 46 mV at 0.25 g FS (derived; about 1.3 mV at the old 200 k). Flux residue around U10 and R28–R30 is the near-term risk; `../bring-up.md` §8 says what to do if the resting output reads high |
+| Conformal coating | **No** | it hinders probing and rework of the first board, and must be kept off JP1/JP2, RV1, SW1/SW2, J1 and J2. Revisit for later builds that will see humidity: it protects the hold capacitor and the high-impedance sense nodes from surface leakage, among them `RMSIN_X/Y/Z` (each LTC1966's input, pins 1–3 of U7–U9 and the input-coupling capacitors' `RMSIN_` pads: about 8 MΩ, typical, 1966fb p.3, with `AGND` on pin 1 0.25 mm from pin 2; added by the 2026-12-08 layout review, W3) and `SUMV_AVG` (U10 pin 12, the three R_sum's common node), about 0.69 MΩ since the 2026-12-08 value change: 1 nA of leakage there lifts the resting output by about 11.5 mV at 1.0 g FS and 46 mV at 0.25 g FS (derived; about 1.3 mV at the old 200 k). Flux residue around U10 and R28–R30, and round U7–U9's pins 1–3 and their coupling capacitors, is the near-term risk; `../bring-up.md` §8 says what to do if the resting output reads high |
 | Box build | **No** | the enclosure is printed by the owner (`enclosure/`, Form 4B) |
 
 Uploads: `shook-gerber.zip` (Gerbers and the one drill file), `shook-bom-pcbway.csv` (the
@@ -72,10 +72,11 @@ them from the separate buy (§1.4), and `../bring-up.md` sets them before power.
 
 ### 1.1 Vias in pads: filled and capped, board-wide
 
-**67 vias remain in SMD pads** (`VIAS_LEFT_IN_SMD_PADS` in `hardware/gen/shook_router.py`;
-derived, `routing.md`), none of them in the ADXL354's. An open via in a pad wicks solder away
-from the joint during reflow. One of them is `C51.2`, the `AGND` pad of the sensor's VDDIO
-0.1 µF (design-review row 25).
+**78 vias remain in SMD pads** (`VIAS_LEFT_IN_SMD_PADS` in `hardware/gen/shook_router.py`;
+derived, `routing.md`), none of them in the ADXL354's; 68 on the board of the 2026-12-08
+reroute, before round 2 of that review moved each op-amp's own bypass beside it. Six are in
+the gauge ladder's three top resistors, which round 2 turned 180° (three on `+3V0REF`, three
+on the taps). An open via in a pad wicks solder away from the joint during reflow.
 
 So the order **requires filled-and-capped vias** (IPC-4761 Type VII). It is a board-wide
 process, not a per-via choice. What PCBWay's pages say, all read 2026-12-07:
@@ -96,7 +97,15 @@ process, not a per-via choice. What PCBWay's pages say, all read 2026-12-07:
   plugged vias as 0.20–0.40 mm holes at 70 % fullness (Advanced table, row 23). The board's
   vias are all 0.3 mm holes on 0.6 mm pads (§4), inside that range.
 
-If PCBWay will not fill and cap at a price the owner accepts, the fallback is the 67 open
+**Special-request note** (the order's notes field; the last clause is the 2026-12-08 layout
+review's N6): *"All vias filled with resin and capped (IPC-4761 Type VII), board-wide,
+including the vias in SMD pads; vias partially overlapping SMD pads to be filled and capped
+like via-in-pad; please confirm cap planarity on the 0603 and SOT-23-8 pads."* A via whose
+ring only overlaps a pad's edge is still inside that pad's mask opening, so it needs the same
+fill; and a cap that is not flat under an 0603 or the SOT-23-8 switch (U13) can tilt the part
+at reflow.
+
+If PCBWay will not fill and cap at a price the owner accepts, the fallback is the 68 open
 vias, and bring-up then inspects `C51.2` after reflow (`../bring-up.md`, step 6).
 
 ### 1.2 Quantity: assembling 1 of 5 is to be confirmed, not assumed
@@ -169,8 +178,8 @@ runs give the same bytes; `tests/test_export_fab.py` holds every file current wi
 | `gerber/shook.drl` | **one** Excellon file, plated and unplated together, as PCBWay's screenshot asks; the only unplated holes are the four 2.2 mm M2 holes |
 | `shook-gerber.zip` | the `gerber/` folder, zipped, with fixed stamps |
 | `shook-pos.csv` | KiCad's position file, every footprint, from the place origin |
-| `shook-bom-pcbway.csv` | PCBWay's turnkey BOM: **68 lines, 155 parts** (§5) |
-| `shook-cpl-pcbway.csv` | PCBWay's centroid: the **133 SMD parts** only (§5) |
+| `shook-bom-pcbway.csv` | PCBWay's turnkey BOM: **69 lines, 159 parts** (§5) |
+| `shook-cpl-pcbway.csv` | PCBWay's centroid: the **137 SMD parts** only (§5) |
 | `shook-assembly-top.pdf` | the assembly drawing: Edge.Cuts and F.Fab, every assembled part's reference (§5.1) |
 | `parts-map.csv` | the hand-kept map from each BOM line to a maker part, with stock and the checks behind it (fab-prep Task 5). Not uploaded |
 | `fab-dfm.kicad_dru` | the DFM rules of §4. Not uploaded |
@@ -238,25 +247,25 @@ asserts that.
 | Track width | 0.10 mm | PCBWay Standard, "Min Trace 0.1mm/4mil" | **0.20 mm** least (0.20 and 0.40 mm tracks only) |
 | Copper clearance | 0.10 mm | PCBWay Standard, "Min manufacturable spacing is 4mil(0.1mm)" | **0.1505 mm** least (the router keeps 0.15) |
 | SMD pad to pad, different nets | 0.15 mm | JLCPCB (PCBWay silent) | **0.15 mm** least, at U12 and U13 (0.65 mm pitch) |
-| Via hole | 0.15 mm | PCBWay Standard, "Drill Sizes (CNC) 0.15-6.0mm" | **0.30 mm**, all 542 vias |
-| Via diameter | 0.25 mm | JLCPCB (PCBWay silent) | **0.60 mm**, all 542 |
+| Via hole | 0.15 mm | PCBWay Standard, "Drill Sizes (CNC) 0.15-6.0mm" | **0.30 mm**, all 484 vias |
+| Via diameter | 0.25 mm | JLCPCB (PCBWay silent) | **0.60 mm**, all 484 |
 | Via annular ring | 0.15 mm | PCBWay Standard, "Min Width of Annular Ring 0.15mm(6mil)" | **0.15 mm** (0.6 / 0.3), at the figure |
 | Component-hole annular ring | 0.20 mm (held); PCBWay Advanced row 17 asks 0.254 | JLCPCB recommended; the exception above | **0.225 mm** J1 (JST PH), **0.250 mm** SW1 (EG1218), then 0.32 mm RV1. **J1 and SW1 are under 0.254: engineering-review item** |
 | Plated holes | 0.15–6.0 mm | PCBWay Standard | 0.70, 0.75 ×2, 0.80 ×31, 0.90 ×3, 1.00 ×6, 1.10 ×4, 1.20 ×2, 1.27, 1.524 ×4 mm |
 | Unplated holes | 0.50 mm least | JLCPCB (PCBWay's drill row names no NPTH figure) | **2.2 mm** ×4 (M2 bolts) |
 | Hole tolerance | PTH ±0.08 mm, NPTH ±0.05 mm | PCBWay Standard | (for the bolts: 2.2 mm holes for M2) |
 | Via hole to copper | 0.20 mm | JLCPCB (stricter than PCBWay Advanced row 13's 0.178) | **0.3005 mm** least |
-| Plated hole to copper | 0.30 mm | JLCPCB inner-layer figure | **0.3755 mm** least, J1 pad 1's hole to the inner `AGND` planes (DRC on a scratch copy); to tracks and pads, **0.560 mm** least (SW1 pad 3's hole to a `VHOLD` track; next J1 pad 1 to an `HP_Z` track, 0.600 mm) |
-| Unplated hole to copper | 0.20 mm | JLCPCB | **0.30 mm** least (an `OUT_PROT` track to H3) |
+| Plated hole to copper | 0.30 mm | JLCPCB inner-layer figure | **0.3755 mm** least, J1 pad 1's hole to the inner `AGND` planes (DRC on a scratch copy); to tracks and pads, **0.560 mm** least on the board before the 2026-12-08 reroute (SW1 pad 3's hole to a `VHOLD` track; next J1 pad 1 to an `HP_Z` track, 0.600 mm). After round 2 of the 2026-12-08 review a DRC probe on a scratch copy (plated-hole clearance raised to 0.8 mm) reads **0.560 mm** least, SW1 pad 3's hole to a `VHOLD` track again (derived); the same probe reads 0.710 mm on round 1's board (JP1 pad 2's hole to a `VBIAS_RAW` track). The 0.655 mm this row gave for round 1 came from an earlier probe run and is not reproduced by this one |
+| Unplated hole to copper | 0.20 mm | JLCPCB | tracks and vias **1.55 mm** least (a `+5V5` track to H4, derived, round 2 of the 2026-12-08 review; 1.63 mm, a `GTRIM_FB` track to H3, on round 1's board; 0.30 mm, an `OUT_PROT` track, before the 2026-12-08 reroute's 2.5 mm keep-out round each hole's centre); the sensor's own pads round `H1` **0.80 mm** from its hole's edge (1.90 mm from the centre, the one named exception, `shook_router.hole_keepouts()`) |
 | Via hole to via hole | 0.28 mm | PCBWay Advanced row 10, ≥ 11 mil (stricter than JLCPCB's 0.2) | **0.3374 mm** least |
-| Pad hole to hole | 0.45 mm | JLCPCB (stricter than PCBWay Advanced row 10's 0.406) | **0.6905 mm** least (H3 to a `MARK_V` via) |
+| Pad hole to hole | 0.45 mm | JLCPCB (stricter than PCBWay Advanced row 10's 0.406) | **0.8106 mm** least (an `AGND` via to C43's `AGND` pad hole, round 2 of the 2026-12-08 review; 0.8591 mm, the same pair, on round 1's board; 0.6905 mm, H3 to a `MARK_V` via, before the 2026-12-08 reroute) |
 | Copper to board edge | 0.25 mm | PCBWay Advanced row 19 (stricter than JLCPCB's 0.2) | **0.5005 mm** least (the `AGND` planes) |
 | Solder mask bridge, black | 0.13 mm | JLCPCB, black or white mask (stricter than PCBWay Advanced row 23's 4.5 mil, 0.114) | **0.15 mm** least web: the least different-net SMD pad gap, U12 and U13, with no mask expansion. A check at 0.20 finds 12 bridges, all at U12 and U13 |
 | Silk text height | 0.8 mm | PCBWay Standard, "Minimum Character Height (Legend) 0.8mm" | **0.8 mm** references; 1.2 mm back text |
 | Silk line width | 0.15 mm | PCBWay Standard, "Minimum Character Width(Legend) 0.15mm" | **0.15 mm** references; 0.18 mm back text |
 | Silk to pad | 0.15 mm | JLCPCB (PCBWay silent) | DRC at 0.15: clean |
 | Silk to silk | none published | | 0.18 mm least |
-| Same-net spacing, same layer | 0.25 mm | JLCPCB, "0.25mm" (PCBWay silent) | **27 pairs on 12 nets below it, least 0.05 mm** (§4.2) |
+| Same-net spacing, same layer | 0.25 mm | JLCPCB, "0.25mm" (PCBWay silent) | **23 pairs on 13 nets below it, least 0.05 mm** since round 2 of the 2026-12-08 review (28 on 14 after the reroute, 27 on 12 before it) (§4.2) |
 | Board size | 3 × 3 mm least | PCBWay Standard | 96 × 66 mm |
 | Finest pitch | | | **0.65 mm**: U12 (VSSOP-8), U13 (SOT-23-8), U7–U9 (MSOP-8); the ADXL354 is a 14-terminal LCC |
 | Finish | ENIG, Ni 100–150 µin, Au 1–8 µin | PCBWay Advanced row 20 | ENIG, the flat finish the 0.65 mm parts and the LCC want |
@@ -276,7 +285,14 @@ figure. An approximate scan (derived, 2026-12-07: pairs of track segments on one
 that share no end and lie at least 3 mm apart along the copper; pads are not counted as joins)
 finds **27 pairs on 12 nets below 0.25 mm, the least 0.05 mm**: `HOLD_TH` 6, `AGND` 4,
 `BANK_2` 3, `PACK_REF` 2, `BANK_1` 2, `PACK_F` 2, `MAXV` 2, `SUMV_FB` 2, and `GND_SW`, `SUMV`,
-`TEST_BTN`, `ACC_1V8A` one each. They are the router's doglegs folding back beside themselves.
+`TEST_BTN`, `ACC_1V8A` one each. **After the 2026-12-08 reroute** (derived, the same rule
+re-implemented: it reads 26 pairs on 11 nets on the board before the reroute, one `SUMV` pair
+short of the figure above): **28 pairs on 14 nets, the least 0.05 mm**: `+5V5` 7,
+`GAUGE1_LED_A` 3, `BANK_2` 3, `PACK_F` 2, `PACK_REF` 2, `BANK_1` 2, `LDO_FB` 2, and
+`ACC_1V8A`, `OUT_SUM`, `SUMV`, `MAXV`, `SHOOK_OUT`, `RMS_X`, `BANK_3` one each. **After round 2
+of that review** (derived, the same re-implemented rule): **23 pairs on 13 nets, the least
+0.05 mm**: `+5V5` 3, `BANK_2` 3, `AGND` 2, `PACK_F` 2, `MARK_V` 2, `PACK_REF` 2, `HOLD` 2,
+`BANK_1` 2, and `HP_X`, `ACC_1V8A`, `MAXV`, `RMS_X`, `BANK_3` one each. They are the router's doglegs folding back beside themselves.
 Same net, so no electrical fault is possible; the risk is a mask sliver or an etch trap in a
 0.05 mm slot. **Listed, not changed** (no hand edits to the board). PCBWay's review may flag
 them; `../fab-look.md` carries it.
@@ -290,7 +306,9 @@ most that clears the through-hole pads), with "Westerberg Lab", "westerberglab.b
 Task 4). It clears every pad, hole and keep-out; the board DRC and the DFM check both pass with
 it.
 
-**26 vias lie under the art, all tented** (controller ruling, fab-prep Task 4: no via
+**26 vias lay under the art, all tented** (28 whose pad touches a back-silk shape after round 2 of
+the 2026-12-08 review, 27 after the reroute, derived; the same count reads 32 on the board before it, so it is not the
+count that gave 26) (controller ruling, fab-prep Task 4: no via
 keep-out, which left 8–15 nets unrouted). Over a tented 0.3 mm via the mask dips, and white
 ink printed on it can show a **pinhole or an uneven patch**. That is cosmetic.
 **Filling and capping every via (§1.1) should make it moot**: a capped via is flat under the
@@ -304,14 +322,16 @@ There is no fabricator's mark: "Remove product No." is set to Yes (§1).
 - **Turnkey**: PCBWay buys every part by the maker part number in `shook-bom-pcbway.csv`. It
   offers "Surface Mount (SMT), Thru-Hole (THT) and hybrid" and fine pitch to 0.25 mm
   (assembly-capabilities.html, read 2026-12-07). Every part is on the top side.
-- **The BOM**: 68 lines, 155 parts (67 lines until 2026-12-08, when the owner-approved value
-  change gave Rf_a, `R35`, its own 121k line; `../design-review.md` row 27): 58 SMD lines (133 parts) and 10 through-hole lines (22
+- **The BOM**: 69 lines, 159 parts (67 lines until 2026-12-08, when the owner-approved value
+  change gave Rf_a, `R35`, its own 121k line, `../design-review.md` row 27; 68 lines and 155
+  parts until the same day's reroute added the 22 nF C0G line, three parts, and a 21st 0.1 µF,
+  row 28): 59 SMD lines (137 parts) and 10 through-hole lines (22
   parts: the four supercapacitors, six 0.47 µF film capacitors, four 2.2 µF film capacitors,
   J1, J2, JP1, JP2, R5, RV1, SW1, SW2). `TP1` and `TP2` are copper only, with no part, and are
-  left off. The Substitutes column says Yes or No on every line; 26 lines say No: the parts
+  left off. The Substitutes column says Yes or No on every line; 27 lines say No (26 before the 22 nF, whose MPN is locked): the parts
   with no substitute the design allows, among them most ICs, the connectors, the switches and
   the supercapacitors (`parts-map.csv` says why for each).
-- **The centroid**: Designator, Mid X, Mid Y (mm), Layer, Rotation, for the 133 SMD parts
+- **The centroid**: Designator, Mid X, Mid Y (mm), Layer, Rotation, for the 137 SMD parts
   only ("Only surface mounting parts are listed in the Centroid", PCBWay's centroid page). The
   through-hole parts are in the BOM only, and PCBWay places them from the drawing and the
   silk ("THT designators can be excluded", smt_ordering_guide.html, read 2026-12-07).
@@ -323,12 +343,14 @@ There is no fabricator's mark: "Remove product No." is set to Yes (§1).
 
 ### 5.1 Hidden references and the assembly drawing
 
-Thirteen silk references are hidden for want of a clear place: C20, C45, C47, D4, R44, R47,
-R53, R57, R58, R59, R62, R65, and H1 (not assembled). PCBWay asks that the centroid's
+Thirteen silk references are hidden for want of a clear place: C45, C47, R23, R34, R44,
+R47, R53, R57, R58, R59, R62, R65, and H1 (not assembled); fourteen after the 2026-12-08
+reroute, with C20 as well, which shows again since round 2 of that review; thirteen before
+the reroute, with D4 where R23 and R34 are now. PCBWay asks that the centroid's
 designators "match the designators in silkscreen layer or assembly drawing file"
 (smt_ordering_guide.html). So `shook-assembly-top.pdf` draws the outline and the fab layer with
-**every assembled part's reference**, and is uploaded with the BOM. D4 is a polarized diode: its
-cathode bracket is on the silk, only its reference is not.
+**every assembled part's reference**, and is uploaded with the BOM. None of the thirteen is
+polarized (D4, the one that was, shows again).
 
 ### 5.2 Rails, panels and fiducials
 
@@ -384,7 +406,7 @@ and the silk. Pin 1 or the cathode is the mark to look for:
 
 - The quote itself: price, the fill-and-cap cost (§1.1), and the answer on 1 assembled of 5
   (§1.2), rails, panel and fiducials (§5.2).
-- PCBWay's engineering review: the J1 and SW1 rings (§4), the 27 same-net gaps (§4.2), and
+- PCBWay's engineering review: the J1 and SW1 rings (§4), the 23 same-net gaps (§4.2), and
   the drill origin (§1.3).
 - Parts stock at the moment of ordering: `../fab-look.md` lists every part that is
   unstocked, single-source or end-of-life, and **U12 (TLV7032DGKR) has no stock and no second
