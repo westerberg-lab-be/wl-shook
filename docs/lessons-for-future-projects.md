@@ -751,6 +751,13 @@ resistor fixed it, but the value is boxed in from below by a comparator trip der
 rail. And a window that names only the reference's spread is not a worst case: the two 1 %
 feedback resistors add about 1.5 % more. Say what a tolerance window leaves out.
 
+And from the enclosure's fit check the same day. **Check the board going in, and check under
+it.** Thirty-four enclosure tests passed on a base the board could not drop into (the cavity was
+the board's exact size) and could not sit flat in (leads of two parts stood over bosses). Every
+test looked at the lid, or at features drawn from the board's own coordinates. Sweep the
+oversize board from the opening to its seat, and every through-hole pad's lead down from the
+board, against the produced solid (`tests/test_enclosure.py`).
+
 ---
 
 ## 11. Suggested order of operations for a new board

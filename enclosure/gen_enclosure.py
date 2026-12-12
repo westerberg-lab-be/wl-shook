@@ -251,6 +251,23 @@ BOSS_D_MM = 11.5
 #: Boss height above the cavity floor, millimetres.
 BOSS_H_MM = 6.0
 
+#: Gap between the board's edge and the wall, millimetres, on every side. It was zero until
+#: 2026-12-12 ("the board is located by its four bolts, not by the walls" -- true, and no
+#: reason for the walls to touch it): a board at any positive tolerance, or with a stub left
+#: by the break-away rails on its two long edges, could not drop in. 0.5 covers, per side,
+#: PCBWay's +-0.2 mm routed outline halved by centring on the bolts (0.1), the M2 bolts' own
+#: 0.1 mm float in the 2.2 mm holes, Form 4B's +-0.1, and ~0.2 mm of stub (assumed; file a
+#: longer one off).
+BOARD_SIDE_GAP_MM = 0.5
+#: The cavity's plan size, millimetres: the board plus the gap. The SHELL is sized from this;
+#: board_to_part() and everything placed on the board still use BOARD_OUTLINE_MM.
+CAVITY_MM = (BOARD_OUTLINE_MM[0] + 2 * BOARD_SIDE_GAP_MM,
+             BOARD_OUTLINE_MM[1] + 2 * BOARD_SIDE_GAP_MM)
+
+#: Clearance round a through-hole pad that stands over a bolt boss, millimetres radial: room
+#: for the solder fillet and a slightly bent lead tail (see boss_reliefs()).
+BOSS_RELIEF_CLEARANCE_MM = 0.5
+
 #: Bushing bore diameter, millimetres -- the location hole in the resin that takes
 #: the brass insert. SOURCED 2026-09-12 against the manufacturer's own table; the
 #: insert's internal thread is M2 and its internal bore is not a parameter here.
@@ -1213,6 +1230,33 @@ def board_xy_all(footprint_id: str, expect: int) -> list[tuple[float, float]]:
     return [(x, y) for x, y, _r in board_placements(footprint_id, expect)]
 
 
+def through_hole_pads() -> list[tuple[float, float, float]]:
+    """Every plated through-hole pad on the committed board, as `(x, y, radius)` in board
+    millimetres (radius: half the pad's longer side). Leads and solder fillets stand BELOW the
+    board there. Same plain parsing as board_placements(); a footprint's first `(at ...)` is
+    its own placement, and a pad's `(at ...)` is footprint-local."""
+    pads = []
+    for block in BOARD_PATH.read_text().split('(footprint "')[1:]:
+        fx, fy, rot = (float(v or 0.0) for v in re.search(
+            r"\(at ([-\d.]+) ([-\d.]+)(?: ([-\d.]+))?\)", block).groups())
+        for lx, ly, sx, sy in re.findall(
+                r'\(pad "[^"]*" thru_hole \w+\s*\(at ([-\d.]+) ([-\d.]+)[^)]*\)\s*'
+                r"\(size ([\d.]+) ([\d.]+)\)", block):
+            pads.append((*_place_point(fx, fy, rot, float(lx), float(ly)),
+                         max(float(sx), float(sy)) / 2))
+    return pads
+
+
+def boss_reliefs() -> list[tuple[float, float, float]]:
+    """`(x, y, radius)`, board millimetres, of each cut the bosses need: one round every
+    through-hole pad whose solder joint, plus BOSS_RELIEF_CLEARANCE_MM, reaches a boss. Found
+    from the board, not listed: on the 2026-12-08 layout they are SW2's two pads and one lead
+    of an averaging film capacitor, and a lead on a boss holds the board off it."""
+    return [(x, y, r + BOSS_RELIEF_CLEARANCE_MM) for x, y, r in through_hole_pads()
+            if any(math.dist((x, y), c) < r + BOSS_RELIEF_CLEARANCE_MM + BOSS_D_MM / 2
+                   for c in boss_centres())]
+
+
 def lid_opening_features() -> list[tuple[LidOpening, tuple[float, float, float]]]:
     """Every lid opening's served feature as `(opening, (x, y, angle))`: board millimetres,
     and the BOARD-frame angle in degrees of the footprint's local +X (a slot's long axis).
@@ -1248,7 +1292,7 @@ def pack_saddle_frame() -> dict[str, float]:
     """The pack-lead saddle's key extents in the BASE frame: its X span and the cable-tie
     tunnel's Y and Z spans (tunnel_y0 nearer the wall). Shared by build_base() and the test
     that probes the produced solid."""
-    w, h = BOARD_OUTLINE_MM
+    h = BOARD_OUTLINE_MM[1] + BOARD_SIDE_GAP_MM    # the wall's inner face, board millimetres
     ex, ey = pack_entry_board_xy()
     floor_z = WALL_MM + BOSS_H_MM + BOARD_THICKNESS_MM
     half = PACK_APERTURE_W_MM / 2 + PACK_SADDLE_CHEEK_MM
@@ -1301,7 +1345,7 @@ def build_npf_plate_mount():
     short of the relieved inner face; and a nut slot inside the wing's thickness, from the
     hole out to the wing's own +-Y edge, so the nut slides in from the side. See PLATE_FACE
     for why this face, and LID_SIDE_GAP_MM's block for why the nuts are captive."""
-    w, h = BOARD_OUTLINE_MM
+    w, h = CAVITY_MM
     ow = w + 2 * WALL_MM
     xa, xb = ow / 2, ow / 2 + PLATE_WING_T_MM
     half = PLATE_ENVELOPE_MM / 2
@@ -1329,7 +1373,7 @@ def plate_fastener_hardware() -> list:
     rule allows (PLATE_SCREW_GRIP_MAX_MM past the wing's outer face). Not printed -- built so
     tests can check that none of it reaches into the seated lid's lift-off column, and that
     all of it fits the wing's bores and slots."""
-    w, _h = BOARD_OUTLINE_MM
+    w, _h = CAVITY_MM
     xb = w / 2 + WALL_MM + PLATE_WING_T_MM
     parts = []
     for y, z in PLATE_HOLES:
@@ -1346,7 +1390,7 @@ def npf_keepout():
     pack's own L x W (70.8 x 39.3) lies inside that square in any orientation and with any
     slide stroke that keeps it on the plate -- the stroke is not published, so the square is
     the bound."""
-    w, _h = BOARD_OUTLINE_MM
+    w, _h = CAVITY_MM
     ow = w + 2 * WALL_MM
     x0 = ow / 2 + PLATE_WING_T_MM
     half = PLATE_ENVELOPE_MM / 2
@@ -1361,10 +1405,10 @@ def build_base():
     Open-topped -- the lid (build_lid()) closes over it rather than this function drawing a
     ceiling, so INNER_H_MM (the cavity) plus WALL_MM (the floor) equals the shell's own full
     height. NP-F power (plan Task 7) removed the 18650 bay that grew it in Y and the
-    recessed USB-C port: the shell is the board's own footprint plus one wall each side
-    again, and the only things outside that are the saddle and the wing.
+    recessed USB-C port: the shell is the board plus BOARD_SIDE_GAP_MM and one wall each
+    side, and the only things outside that are the saddle and the wing.
     """
-    w, h = BOARD_OUTLINE_MM
+    w, h = CAVITY_MM
     ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
     offsets = [board_to_part(x, y) for x, y in boss_centres()]
 
@@ -1382,9 +1426,16 @@ def build_base():
                      align=(Align.CENTER, Align.CENTER, Align.MIN), mode=Mode.SUBTRACT)
     part = base.part
 
+    # --- Reliefs in the bosses under any through-hole lead, boss top down to the floor.
+    for x, y, r in boss_reliefs():
+        px, py = board_to_part(x, y)
+        part = part - Pos(px, py, WALL_MM) * Cylinder(
+            r, BOSS_H_MM + 1.0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+
     # --- The pack-lead entry (spec Sec.7). Built in BOARD coordinates and mapped, so it lands
     # in whichever wall board_to_part() puts the board's y = h edge in.
     ex, ey = pack_entry_board_xy()
+    h = BOARD_OUTLINE_MM[1] + BOARD_SIDE_GAP_MM    # the wall's inner face, board millimetres
     floor_z = WALL_MM + BOSS_H_MM + BOARD_THICKNESS_MM
     t = pack_saddle_frame()
 
@@ -1440,7 +1491,7 @@ def build_lid():
     board -- and so the clearance to U5's real package -- is always PILLAR_NECK_H_MM,
     independent of whatever interference is chosen. Only the pillar's own TIP moves.
     """
-    w, h = BOARD_OUTLINE_MM
+    w, h = CAVITY_MM
     ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
     with BuildPart() as lid:
         Box(ow, oh, WALL_MM, align=(Align.CENTER, Align.CENTER, Align.MIN))

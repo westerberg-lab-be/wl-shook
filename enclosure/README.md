@@ -1353,7 +1353,7 @@ fails if any `BAY_*`, `CELL_*`, `HATCH_*` or `USB_*` name, `build_battery_hatch(
 `usb_port_board_x()` comes back.
 
 - **The 18650 bay** and the −Y growth of the shell it caused. The shell is the board plus one
-  wall each side again, 102 × 72 mm in plan. `test_shell_returns_to_the_board_footprint_in_y`
+  wall each side again, 102 × 72 mm in plan (103 × 73 since the 0.5 mm side gap, 2026-12-12). `test_shell_returns_to_the_board_footprint_in_y`
   checks the floor slab exactly. It also checks that the only features outside that footprint
   are the saddle, on J1's wall, and the plate wing, on +X.
 - **The battery hatch**, a third printed part. `main()` now writes only the base and the lid.
@@ -1383,7 +1383,7 @@ suggest and no dimension states. That assumption is labelled in the code and is 
 first-article check.
 
 **Spec §7 named the lid top as the expected face. It cannot work.** The plate is 89 × 96 mm
-and the lid is 102 × 72. A plate on the lid would cover every opening in it: the BNC, SW1, SW2,
+and the lid is 102 × 72 (103 × 73 since 2026-12-12). A plate on the lid would cover every opening in it: the BNC, SW1, SW2,
 RV1 and the gauge. §7 forbids that outright. A pack pushed onto the plate would also push on
 the lid that carries the clamp pillar's preload, which §7 also forbids. The underside is the
 chair face. That leaves the walls. None of them is anywhere near 89 mm tall, so the plate
@@ -1399,7 +1399,7 @@ from the outer face to the nearest opening:
 
 `PLATE_FACE = "+X"`. The geometry, in the base's frame with z up from the chair face:
 
-- **The wing.** It runs x 51–58.8 and is 96 mm wide in y. It is fused to the wall up to the base's
+- **The wing.** It runs x 51.5–59.3 and is 96 mm wide in y. It is fused to the wall up to the base's
   top at z 24.5. Above that it stands `LID_SIDE_GAP_MM` = 0.2 mm (2 × Form 4B's ±0.1) off the
   lid's edge, so a seated lid never touches it. That makes pack insertion a load on the
   **base**, and so on the chair bolts, never on the lid's preload.
@@ -1473,7 +1473,7 @@ from the outer face to the nearest opening:
   Sony's own pages refused the fetch (HTTP 403), so Sony is not a source. A search summary
   quoted Sony's own figures inside this envelope.
 - **The keep-clear volume** (`npf_keepout()`). The 96 mm square stands 16 + 60 = 76 mm off the
-  wing, x 58.8–134.8, z 15.95–111.95. Its lowest point is **15.95 mm above the chair face**.
+  wing, x 59.3–135.3, z 15.95–111.95. Its lowest point is **15.95 mm above the chair face**.
   `test_npf_plate_is_not_on_the_chair_mounting_face` holds that above z = 0.
   `test_npf_plate_mount_does_not_cover_any_lid_opening` drives every opening's access column
   up through the wing and the keep-clear volume.
@@ -1483,10 +1483,10 @@ from the outer face to the nearest opening:
   face's plane. If the owner's bracket rises up the +X side of the box, this is the first thing
   to check.
 
-The base is now **109.8 × 96 × 111.95 mm**. That is inside the Form 4B's build volume as a search
+The base is now **110.8 × 96 × 111.95 mm** (109.8 until the 2026-12-12 side gap). That is inside the Form 4B's build volume as a search
 summary of formlabs.com gave it (20.0 × 12.5 × 21.0 cm). The page itself did not render the
 figure, so confirm it before the first print. The base will need supports under the wing's
-outboard face. The lid is 102 × 72 × 17.05 mm including the pillar.
+outboard face. The lid is 103 × 73 × 17.05 mm including the pillar.
 
 **The mass of an F970 on the box is the owner's open item** (spec §2 non-goals). Up to 348 g
 (a 320 g pack plus the 28 g plate) hangs off one side of a resin box bolted to a primate chair.
@@ -1783,22 +1783,25 @@ expected to matter, but it has not been measured against a specific tape product
 
 Stated plainly rather than left to be discovered by a missing feature:
 
-- **Fit check against the final board, 2026-12-12 (derived, no part measured). Two faults in the
-  printed base, both open; fix them before printing. The board is not affected.**
-  - **No side clearance.** The cavity is 96.0 × 66.0 mm and so is the board. Any positive outline
-    tolerance, print tolerance (±0.1 mm) or stub left by the break-away rails on the two long
-    edges stops the board dropping in. `test_shell_returns_to_the_board_footprint_in_y` pins the
-    zero on purpose ("located by its four bolts"), so the fix has to change that test too.
-  - **Two leads land on bosses.** Under the board, `SW2` (TEST button) pad 2 is 5.15 mm from the
-    (24, 52) bolt centre, and the `RMS_Z` averaging film capacitor's pad 2 (`C36` on this board)
-    is 5.29 mm from the (78, 18) one. The boss radius is 5.75 mm and the board sits on the boss,
-    so a lead tail or solder fillet holds it off. No test looks under the board:
-    `test_every_part_clears_the_seated_lid` checks the lid only. Each boss needs a local relief.
-  - **Clear:** every other through-hole pad misses the bosses by 0.6 mm or more to the pad edge,
-    except `SW2` pad 1, whose pad edge touches the same boss's edge (pin 0.42 mm clear); every
-    KiCad model clears the lid (the BNC has no model; its height is in `PART_HEIGHTS_MM`).
-  - **`enclosure/out/` is stale** on any machine that generated it before the last board change:
-    it is git-ignored, so re-run the generator before printing.
+- **Fit check against the final board, 2026-12-12: two faults in the printed base, both fixed the
+  same day (owner-approved). Derived from the board file and the solids; no part measured, nothing
+  printed.**
+  - **Side clearance.** The cavity was 96.0 × 66.0 mm, exactly the board, so any positive
+    tolerance or rail stub jammed it. `BOARD_SIDE_GAP_MM` = 0.5 mm a side now
+    (`CAVITY_MM` 97.0 × 67.0). The box grew 1.0 mm in x; the base's overall y is set by the wing
+    and did not. A rail stub longer than about 0.2 mm still has to be filed off.
+  - **Leads on bosses.** `SW2`'s two pads and one lead of the `RMS_Z` averaging film capacitor
+    stood over the (24, 52) and (78, 18) bosses. `boss_reliefs()` finds every through-hole pad
+    within 0.5 mm of a boss from the board file and cuts the boss away there, down to the floor.
+    At least 1.35 mm of resin (Tappex's minimum) stays round each insert, and the sensor boss,
+    the one in the clamp load path, is whole.
+  - **Tests:** `test_the_board_drops_into_the_base_with_side_clearance`,
+    `test_no_lead_or_solder_joint_lands_on_the_base` (it found exactly those three pads on the old
+    base), `test_boss_reliefs_leave_the_insert_its_wall_and_the_sensor_boss_whole`. KiCad's own
+    3-D export of the board intersects neither the new base nor the lid (the BNC has no model
+    there; its height is in `PART_HEIGHTS_MM` and its leads are in the second test).
+  - **`enclosure/out/` is git-ignored**, so a machine that generated it before this has the old
+    parts. Re-run the generator before printing.
 
 - **NP-F power (plan Task 7) open items:**
   - the F970's mass on the box and the chair coupling (owner, spec §2);

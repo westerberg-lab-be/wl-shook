@@ -10,6 +10,7 @@ build123d = pytest.importorskip("build123d")
 from enclosure.gen_enclosure import (  # noqa: E402
     BOSS_D_MM,
     BOSS_H_MM,
+    CAVITY_MM,
     FORM4B_PRINT_TOLERANCE_MM,
     INNER_H_MM,
     PILLAR_CENTRE_R_MM,
@@ -101,11 +102,11 @@ def test_the_18650_bay_hatch_and_usb_port_are_gone():
 
 @pytest.mark.committed_board
 def test_shell_returns_to_the_board_footprint_in_y():
-    """No bay: the shell body is the board plus one wall each side in Y, exactly.
+    """No bay: the shell body is the cavity plus one wall each side in Y, exactly.
 
-    The cavity has always been the board's own outline (zero clearance -- the board is
-    located by its four bolts, not by the walls), so "board + 2 x (wall + clearance)" is
-    `h + 2 * WALL_MM` here. Checked on the FLOOR slab (z 0..WALL_MM) so the two features
+    The cavity is the board plus BOARD_SIDE_GAP_MM each side (CAVITY_MM; the board is located
+    by its four bolts, not by the walls -- the gap was zero until 2026-12-12), so "board +
+    2 x (wall + clearance)" is `h + 2 * WALL_MM` here. Checked on the FLOOR slab (z 0..WALL_MM) so the two features
     that are allowed outside the envelope cannot hide a third: the plate wing on +X, and the
     pack-lead saddle on the wall in front of `J1`. Each of those is then pinned, separately,
     to the face it belongs on -- the same discipline the test this replaces held for the
@@ -116,14 +117,14 @@ def test_shell_returns_to_the_board_footprint_in_y():
     )
 
     base = build_base()
-    w, h = BOARD_OUTLINE_MM
+    w, h = CAVITY_MM
     ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
 
     floor = shape_volume(base.intersect(_slab(-ow / 2, ow / 2, -200, 200, 0.0, WALL_MM)))
     assert floor == pytest.approx(ow * oh * WALL_MM - 4 * math.pi * (BUSHING_D_MM / 2) ** 2 * WALL_MM,
                                   rel=1e-6), (
-        "the floor is not exactly the board plus one wall all round (less the four bushing "
-        "bores) -- the shell has grown in X or Y beyond the board's own footprint"
+        "the floor is not exactly the cavity plus one wall all round (less the four bushing "
+        "bores) -- the shell has grown in X or Y beyond the cavity"
     )
     shell = base.intersect(_slab(-ow / 2, ow / 2, -200, 200, 0.0, 400))
     bb = build123d.Compound(list(shell)).bounding_box()
@@ -240,6 +241,84 @@ def test_every_part_clears_the_seated_lid():
 
 
 # ---------------------------------------------------------------------------------------
+# The board going IN (fit check against the final board, 2026-12-12). The tests above look at
+# the lid; until these two, nothing checked that the board drops into the base, or looked
+# underneath it.
+# ---------------------------------------------------------------------------------------
+
+
+def test_the_board_drops_into_the_base_with_side_clearance():
+    """The produced solid: a board BOARD_SIDE_GAP_MM oversize on every side must pass from the
+    open top down to its seat on the bosses. The cavity used to be the board's own 96 x 66 mm,
+    so any positive tolerance, or a stub left by the break-away rails, jammed it."""
+    from enclosure.gen_enclosure import BOARD_SIDE_GAP_MM
+
+    # Half a millimetre: PCBWay's routed outline +-0.2, Form 4B +-0.1, rail stubs ~0.2.
+    assert BOARD_SIDE_GAP_MM >= 0.5
+    w, h = BOARD_OUTLINE_MM
+    g = BOARD_SIDE_GAP_MM - 0.01
+    seat = WALL_MM + BOSS_H_MM
+    base = build_base()
+    column = _slab(-w / 2 - g, w / 2 + g, -h / 2 - g, h / 2 + g, seat + 0.01, WALL_MM + INNER_H_MM)
+    assert shape_volume(base.intersect(column)) == pytest.approx(0.0, abs=1e-6)
+    # Control: the check sees the wall just past the gap.
+    past = _slab(-w / 2 - g - 0.1, w / 2 + g + 0.1, -10, 10, seat + 0.01, seat + 1.0)
+    assert shape_volume(base.intersect(past)) > 0.1
+
+
+@pytest.mark.committed_board
+def test_no_lead_or_solder_joint_lands_on_the_base():
+    """Every plated through-hole pad on the committed board, read with kicad_pcb.py's own
+    parser (not the generator's), as a cylinder of the pad's size plus a print tolerance reaching LEAD_MAX_MM
+    below the board, must miss the produced base: SW2 and an averaging film capacitor used to
+    have a lead over a boss, which holds the board off it. LEAD_MAX_MM is the longest lead on
+    the board, the BNC's 4.50 mm (Amphenol 112404 drawing, see PART_HEIGHTS_MM)."""
+    from enclosure.gen_enclosure import BOARD_PATH, board_to_part
+    from hardware.gen.kicad_pcb import _child_at, _find_balanced, _split_children, place_point
+
+    LEAD_MAX_MM = 4.5
+    text = BOARD_PATH.read_text()
+    base = build_base()
+    seat = WALL_MM + BOSS_H_MM
+    seen, fouled = 0, []
+    for m in re.finditer(r'\(footprint "([^"]+)"', text):
+        children = _split_children(_find_balanced(text, m.start()))
+        fx, fy, rot = _child_at(next(c for c in children if c.startswith("(at ")))
+        for c in children:
+            if not re.match(r'\(pad "[^"]*" thru_hole', c):
+                continue
+            seen += 1
+            lx, ly = map(float, re.search(r"\(at ([-\d.]+) ([-\d.]+)", c).groups())
+            size = max(map(float, re.search(r"\(size ([\d.]+) ([\d.]+)\)", c).groups()))
+            x, y = board_to_part(*place_point(fx, fy, rot, lx, ly))
+            with build123d.BuildPart() as lead:
+                with build123d.Locations((x, y, seat - LEAD_MAX_MM)):
+                    build123d.Cylinder(size / 2 + FORM4B_PRINT_TOLERANCE_MM, LEAD_MAX_MM,
+                                       align=(build123d.Align.CENTER, build123d.Align.CENTER,
+                                              build123d.Align.MIN))
+            v = shape_volume(base.intersect(lead.part))
+            if v > 1e-6:
+                fouled.append(f"{m.group(1)} pad at board ({x + 48:.2f}, {33 - y:.2f}): {v:.2f} mm^3")
+    assert seen >= 40, f"only {seen} through-hole pads found -- a parser failure"
+    assert not fouled, "leads that land on the base:\n  " + "\n  ".join(fouled)
+
+
+@pytest.mark.committed_board
+def test_boss_reliefs_leave_the_insert_its_wall_and_the_sensor_boss_whole():
+    """A relief may not eat the resin round the brass insert (Tappex 002M2: 1.35 mm minimum
+    wall), and the boss under the accelerometer, the one in the clamp load path, has none."""
+    from enclosure.gen_enclosure import BUSHING_D_MM, boss_reliefs
+
+    reliefs = boss_reliefs()
+    assert reliefs, "the committed board has leads over bosses; no relief was cut"
+    for x, y, r in reliefs:
+        for bx, by in BOLT_XY_MM:
+            wall = math.dist((x, y), (bx, by)) - r - BUSHING_D_MM / 2
+            assert wall >= 1.35, f"relief at ({x:.2f}, {y:.2f}) leaves {wall:.2f} mm round an insert"
+        assert math.dist((x, y), ACC_XY_MM) > r + BOSS_D_MM / 2, "a relief cuts the sensor boss"
+
+
+# ---------------------------------------------------------------------------------------
 # The NP-F plate (spec Sec.7). Adafruit 2089 on a wing of the base's +X wall; see
 # PLATE_FACE's own comment for why that face and not the lid top.
 # ---------------------------------------------------------------------------------------
@@ -334,7 +413,7 @@ def test_the_plate_holes_are_on_the_published_pattern_and_blind():
     assert len(PLATE_HOLES) == 4 and len(ys) == 2 and len(zs) == 2
     assert sorted([ys[1] - ys[0], zs[1] - zs[0]]) == sorted(PLATE_HOLE_PITCH_MM)
     wing = build_npf_plate_mount()
-    xb = BOARD_OUTLINE_MM[0] / 2 + WALL_MM + PLATE_WING_T_MM
+    xb = CAVITY_MM[0] / 2 + WALL_MM + PLATE_WING_T_MM
 
     def rod(x0, x1, y, z, r):
         with build123d.BuildPart() as p:
@@ -373,7 +452,7 @@ def test_the_lid_lifts_off_with_the_plate_bolted_on():
     length rule allows -- and that hardware must fit the wing it is in."""
     from enclosure.gen_enclosure import build_npf_plate_mount, plate_fastener_hardware
 
-    w, h = BOARD_OUTLINE_MM
+    w, h = CAVITY_MM
     ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
     column = _slab(-ow / 2, ow / 2, -oh / 2, oh / 2, WALL_MM + INNER_H_MM, 1000.0)
     wing = build_npf_plate_mount()
@@ -429,7 +508,7 @@ def test_cable_entry_has_strain_relief():
     )
 
     base = build_base()
-    w, h = BOARD_OUTLINE_MM
+    w, h = CAVITY_MM
     oh = h + 2 * WALL_MM
     floor_z = WALL_MM + BOSS_H_MM + BOARD_THICKNESS_MM
     ex, ey = board_to_part(*pack_entry_board_xy())
@@ -478,7 +557,7 @@ def test_the_plate_lead_reaches_the_cable_entry():
         PLATE_WING_T_MM, board_to_part, npf_keepout, pack_entry_board_xy,
     )
 
-    w, h = BOARD_OUTLINE_MM
+    w, h = CAVITY_MM
     ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
     ex, ey = board_to_part(*pack_entry_board_xy())
     s = 1.0 if ey > 0 else -1.0
@@ -556,7 +635,7 @@ def test_lid_gains_a_clamp_pillar_over_the_sensor_boss():
     # if the pillar disappears, shrinks, or is built at the wrong length, one of these
     # two independent checks catches it.
     lid = build_lid()
-    w, h = BOARD_OUTLINE_MM
+    w, h = CAVITY_MM
     ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
 
     # PILLAR_INTERFERENCE_MM (Task 12b fix round 1) is part of the pillar's real,
@@ -800,7 +879,7 @@ def test_fat_neck_step_clears_u5s_real_package_height():
     )
 
     lid = build_lid()
-    w, h = BOARD_OUTLINE_MM
+    w, h = CAVITY_MM
     ow, oh = w + 2 * WALL_MM, h + 2 * WALL_MM
     ax, ay = ACC_XY_MM
     from enclosure.gen_enclosure import board_to_part
