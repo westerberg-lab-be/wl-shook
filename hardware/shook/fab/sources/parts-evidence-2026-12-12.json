@@ -1,0 +1,77 @@
+{
+ "read": "2026-12-12",
+ "about": "Distributor evidence for the parts-map row changed by the 2026-12-12 rail change (owner-approved: the LP2951 feedback resistor 34.8k -> 34.0k; design-review.md row 29). Nothing here is measured. Same queries and layout as parts-evidence-2026-12-08.json: DigiKey Product Information API v4 productdetails (stock from QuantityAvailable), element14 Product Search API (www.newark.com, uk.farnell.com), exact MPN and the BOM's maker only, one entry per SKU.",
+ "parts": {
+  "RC0603FR-0734KL": {
+   "digikey": {
+    "mpn": "RC0603FR-0734KL",
+    "manufacturer": "YAGEO",
+    "status": "Active",
+    "description": "RES 34K OHM 1% 1/10W 0603",
+    "url": "https://www.digikey.com/en/products/detail/yageo/RC0603FR-0734KL/727167",
+    "datasheet": "https://yageogroup.com/content/datasheet/asset/file/PYU-RC_GROUP_51_ROHS_L",
+    "parameters": {
+     "Resistance": "34 kOhms",
+     "Tolerance": "±1%",
+     "Power (Watts)": "0.1W, 1/10W",
+     "Composition": "Thick Film",
+     "Features": "Moisture Resistant",
+     "Temperature Coefficient": "±100ppm/°C",
+     "Operating Temperature": "-55°C ~ 155°C",
+     "Package / Case": "0603 (1608 Metric)",
+     "Supplier Device Package": "0603",
+     "Size / Dimension": "0.063\" L x 0.031\" W (1.60mm x 0.80mm)",
+     "Height - Seated (Max)": "0.022\" (0.55mm)",
+     "Number of Terminations": "2",
+     "Failure Rate": "-"
+    },
+    "quantity_available": 73853
+   },
+   "newark": [
+    {
+     "sku": "49AK2029",
+     "stock": 2494,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "82AH8142",
+     "stock": 32223,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "68AK7243",
+     "stock": 0,
+     "status": "DIRECT_SHIP"
+    },
+    {
+     "sku": "49AK2029RL",
+     "stock": 2494,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "82AH8142RL",
+     "stock": 32223,
+     "status": "DIRECT_SHIP"
+    }
+   ],
+   "farnell": [
+    {
+     "sku": "3495821RL",
+     "stock": 31931,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "3495821",
+     "stock": 31931,
+     "status": "STOCKED"
+    },
+    {
+     "sku": "4151304",
+     "stock": 0,
+     "status": "STOCKED"
+    }
+   ]
+  }
+ },
+ "datasheets": {}
+}

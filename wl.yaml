@@ -12,9 +12,9 @@ summary: >-
 status:
   phase: >-
     Board final and fab outputs generated for PCBWay (5 boards, 1 assembled,
-    turnkey) on branch fab-prep, re-routed 2026-12-08 for the owner-approved
-    layout-review fixes (design-review row 28); nothing quoted, ordered,
-    built or measured.
+    turnkey), re-routed 2026-12-08 (design-review row 28), +5V5 lowered by one
+    resistor 2026-12-12 (row 29; only the BOM changed); not ordered, built or
+    measured.
   next: >-
     The owner's one look (hardware/shook/fab-look.md: U12 has no stock), the
     PCBWay quote (hardware/shook/fab/README.md), the design-review sign-off,

@@ -15,9 +15,27 @@ def test_gauge_thresholds_are_twice_todays_per_cell_thresholds():
 
 
 def test_v_min_ldo_is_built_on_the_existing_headroom_budget():
-    assert 5.72 <= B.v_min_ldo() <= 5.85
-    # Fab-prep Task 9b: +5V5 max 5.609 V + Fig. 6-12's typical 200 mV + SW1's 0.5 mV.
-    assert B.v_min_ldo() == pytest.approx(5.8095, abs=0.0005)
+    # +5V5 max 5.509 V (34.0k since 2026-12-12; 5.609 V at 34.8k) + Fig. 6-12's typical 200 mV
+    # + SW1's 0.5 mV.
+    assert B.v_min_ldo() == pytest.approx(5.7095, abs=0.0005)
+
+
+def test_the_rail_window_is_the_netlists_own_divider_and_a_nominal_board_is_inside_5v5():
+    """2026-12-12: the LTC1966's operating maximum is 5.5 V. The window in npf_budget is
+    Vref (1.192-1.252 V) times the gain of the feedback divider actually in the netlist, and a
+    nominal board (Vref 1.235 V) sits below 5.5 V. The resistors' 1 % is NOT in the window;
+    with it stacked on top an extreme unit reaches ~5.60 V, which is asserted so nobody reads
+    the window as a guarantee."""
+    from hardware.spice.run import Design, LP2951_VREF
+
+    d = Design.load()
+    hi, lo = d.value_between("+5V5", "LDO_FB"), d.value_between("LDO_FB", "AGND")
+    gain = 1 + hi / lo
+    assert B.V5V5_MIN == pytest.approx(1.192 * gain, abs=0.001)
+    assert B.V5V5_MAX == pytest.approx(1.252 * gain, abs=0.001)
+    assert LP2951_VREF * gain < 5.5
+    assert LP2951_VREF * (1 + 34.8e3 / lo) > 5.5          # the value this replaced
+    assert 1.252 * (1 + hi * 1.01 / (lo * 0.99)) == pytest.approx(5.595, abs=0.002)
 
 
 def test_lp2951_dropout_at_the_design_load_is_figure_6_12s_typical():
@@ -168,14 +186,14 @@ def test_the_rail_failure_trip_sits_between_the_regulation_floor_and_the_swap_cu
     worst-case high trip stays below v_min_ldo() (so a 15 s swap on an end-of-life bank never
     trips it).
 
-    Fab-prep Task 9b: with Fig. 6-12's typical dropout (200 mV at 10 mA, not the 117 mV the
-    R*I interpolation gave) the earliest unit's +5V5 can leave its 5.340 V floor at VBAT
-    5.5405 V, 4 mV above the lowest trip (5.537 V with the REF30E's figures, fab-prep Task 5
-    fix round 1; 23 mV above 5.517 V with the REF30's). The override then acts after the rail
-    leaves regulation, not before; rail_fail_late_s() is how long after, at the slowest droop
-    (a new bank at +30 %), searched over 0.1-100 mA. That -- not trip > floor -- is what C1
-    requires."""
-    assert B.rail_fail_trip_v("min") < B.rail_fail_trip_floor_v()     # the corrected fact
+    Since 2026-12-12 (+5V5 from 34.0k) the earliest unit's +5V5 leaves its 5.245 V floor at
+    VBAT 5.4455 V at the 10 mA design load, 91 mV below the lowest trip (5.537 V), so the
+    override acts first. At 34.8k the floor was 5.5405 V, 4 mV above that trip (fab-prep Task
+    9b). Above ~32 mA the larger dropout still lifts the floor past the trip;
+    rail_fail_late_s() is how long the override then lags, at the slowest droop (a new bank at
+    +30 %), searched over 0.1-100 mA. That -- not trip > floor -- is what C1 requires."""
+    assert B.rail_fail_trip_v("min") > B.rail_fail_trip_floor_v()     # at the design load
+    assert B.rail_fail_trip_v("min") < B.rail_fail_trip_floor_v(0.050)  # not at every load
     assert 0.0 < B.rail_fail_late_s() <= 2.0
     assert B.rail_fail_trip_v("max") < B.v_min_ldo()
     assert B.rail_fail_trip_v("min") < B.rail_fail_trip_v("nom") < B.rail_fail_trip_v("max")

@@ -231,11 +231,11 @@ that threshold with no pack seated, so the signal chain keeps its state and ther
 power-on settling transient after the swap. (15 s is at the threshold's nominal 6.98 V. At its
 worst-case low, 6.612 V over 0–70 °C (6.678 V at 25 °C), an end-of-life bank holds 15 s only
 if the real load is below the 10 mA design floor, as the datasheet maxima say it is: derived,
-11.63 s at 10 mA and 20.01 s at the datasheet-maximum load, the 6.01 mA sum of the parts'
+13.20 s at 10 mA and 22.64 s at the datasheet-maximum load, the 6.01 mA sum of the parts'
 data-sheet maxima (`hardware/gen/npf_budget.py`: `gauge1_cue_min_v()`, `holdover_eol_s()`,
-`LOAD_MA`). The 11.63 s rests on the LP2951's *typical* dropout. At its data-sheet bound,
-taken one temperature span at a time, it is 8.73 s with everything at 25 °C, and at least
-5.33 s over 0–70 °C (the only bound the data sheet gives for that span is the −40 to 125 °C
+`LOAD_MA`). The 13.20 s (11.63 s until `+5V5` came down to 5.434 V, 2026-12-12) rests on the LP2951's *typical* dropout. At its data-sheet bound,
+taken one temperature span at a time, it is 10.31 s with everything at 25 °C, and at least
+6.90 s over 0–70 °C (the only bound the data sheet gives for that span is the −40 to 125 °C
 one, so this is conservative). The owner accepted the holdover on 2026-12-07, against the
 11.26 s derived then with the REF30 reference, to be checked on unit 1 by a timed 15 s swap
 from the low-battery cue. A quick swap is the margin.) **Port-less packs only,
@@ -262,7 +262,7 @@ this project designed and what it has actually generated.
 **The swap-marker row (2026-12-06) is checked the same way.** 124 mV is
 `hardware/gen/npf_budget.py`'s `mark_v()`: the 23.2 k / 1.00 k divider from `+3V0REF`, which
 `hardware/spice/run.py` refuses to simulate unless the netlist still carries it. The hold window
-is `npf_budget.t_hold_s()`'s worst-case corners, 1.61–2.68 s for any absence from 0.1 s to a
+is `npf_budget.t_hold_s()`'s worst-case corners, 1.60–2.69 s for any absence from 0.1 s to a
 15 s swap (1.60 s at 70 ms), inside the row's 1.5–3.0 s; below ~70 ms see the detection-edge
 exception above. The
 onset and overlong-swap figures are ngspice results in `hardware/spice/results.md`, labelled

@@ -424,7 +424,7 @@ REF30E, ordered as `REF3030EAIDBZR`, the SOT-23 (DBZ) orderable; `Value` and `MP
 (`gen_shook_power.py`, `_place_reference`). The reasons, from TI SBVS032K:
 
 - the REF30E's recommended input runs from VOUT + 0.2 V to 5.75 V (§6.3, p. 4); the REF30's
-  stops at 5.5 V, and `+5V5` reaches 5.609 V;
+  stops at 5.5 V, and `+5V5` reached 5.609 V (5.509 V since 2026-12-12, when `R6` went to 34.0k: still over);
 - it is the family `_place_reference`'s docstring already described (±0.1 % initial, p. 6;
   15 ppm/°C over 0–70 °C, p. 7), so the stale-accuracy hazard this section warned of is closed by
   choosing the part the claim was written for, not by rewriting the claim;

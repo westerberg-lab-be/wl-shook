@@ -112,16 +112,16 @@ The CSV has stock and price for the shunt only (2026-08-17); the rest are unchec
   own wideband noise, about 393 µV rms per axis, as motion. Design decision 2 accepts the
   offset; `docs/interface-note.md` states it.
 - **Holdover from the low-battery cue, at end of life.** From the worst-case cue (**6.612 V**,
-  0–70 °C, with the REF30E) an end-of-life bank carries 10 mA for **11.63 s** at the LP2951's
-  typical dropout (derived; it was 11.26 s with the REF30, which the owner accepted on
+  0–70 °C, with the REF30E) an end-of-life bank carries 10 mA for **13.20 s** at the LP2951's
+  typical dropout (derived; 11.63 s until `+5V5` came down to 5.434 V on 2026-12-12, design-review row 29; it was 11.26 s with the REF30, which the owner accepted on
   2026-12-07, "check on unit 1"). The data sheet bounds the dropout only at 25 °C and over
   −40 to 125 °C (TI SNVS764R §6.6), so the bound is quoted at one temperature span at a time:
-  **8.73 s** with everything at 25 °C (the 25 °C cue, 6.678 V, and the 25 °C dropout bound,
-  +250 mV); **≥ 5.33 s** over 0–70 °C (the 6.612 V cue with the −40 to 125 °C bound, +400 mV,
+  **10.31 s** with everything at 25 °C (the 25 °C cue, 6.678 V, and the 25 °C dropout bound,
+  +250 mV); **≥ 6.90 s** over 0–70 °C (the 6.612 V cue with the −40 to 125 °C bound, +400 mV,
   the only bound that covers 0–70 °C, so conservative) (derived 2026-12-07 from `npf_budget`'s
   `gauge1_cue_min_v()`, `holdover_eol_s()` and `lp2951_dropout_margin_v()`). The behavioural 15 s swap from
   6.612 V holds the marker for **13.4 s**, after which the rail-fail override reads dead; `+5V5`
-  leaves 5.340 V at **14.2 s** (simulated, re-run 2026-12-07). So **15 s at end of life from
+  stays above its 5.245 V floor for the whole 15 s (simulated, re-run 2026-12-12). So **15 s at end of life from
   the lowest bar relies on the 10 mA design load being pessimistic**. Unit 1's timed swap is
   the check (`bring-up.md`, step 12).
 

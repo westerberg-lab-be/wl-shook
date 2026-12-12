@@ -420,16 +420,20 @@ def _place_ldo(sch, refs):
     #   condition; independently corroborated by TI SNVS764Q Rev Q -- the Legacy-chip-only
     #   "-N" version of this same part -- which gives 1.220/1.235/1.250 V for the identical
     #   condition, within 2mV of SLVS582L's own Legacy-chip row.)
-    # Combined worst case: Vref = 1.192 .. 1.252 V. R1=34.8k, R2=10.0k (both E96 1%, chosen so
-    # 1+R1/R2=4.48 lands the typical output within ~0.6% of the 5.500V target -- LP2951's
-    # 1.235V typ reference does not divide as evenly into 5.500V as AP1117-ADJ's own 1.25V
-    # did): +5V5 = Vref*4.48 = 5.340V (worst-case low) .. 5.609V (worst-case high) across
-    # either die. FEEDBACK bias-current error (Legacy MAX 60nA over temp * R1=34.8k) is
+    # Combined worst case: Vref = 1.192 .. 1.252 V. R1=34.0k, R2=10.0k (both E96 1%;
+    # 1+R1/R2=4.40): +5V5 = Vref*4.40 = 5.434V typical (Legacy chip), 5.245V (worst-case low)
+    # .. 5.509V (worst-case high) across either die. R1 was 34.8k (5.533V typical, 5.340 ..
+    # 5.609V) until 2026-12-12 (owner-approved): that put a NOMINAL board above the LTC1966's
+    # 5.5V operating maximum (its absolute maximum is 7V). NOT INCLUDED in the window: the two
+    # 1% resistors' own tolerance, which stacked on top gives 5.165 .. 5.595V, so an extreme
+    # unit can still exceed 5.5V; bring-up.md measures the rail. Not lowered further: at 33.2k
+    # v_min_ldo() (5.609V) falls below the rail-failure override's highest trip (5.635V).
+    # FEEDBACK bias-current error (Legacy MAX 60nA over temp * R1=34.0k) is
     # <=2.1mV -- negligible next to the ~270mV Vref-driven spread, the same conclusion fix
     # round 1 reached for AP1117-ADJ's own equivalent term.
     # Satellite layout: every LDO satellite stays within a single SAT_DX of X_U_LDO, the
     # third left-side part (cff) in its own third row rather than a second column.
-    r1 = two_pin(sch, "Device", "R", "R", "34.8k", X_U_LDO - SAT_DX, Y_U_LDO, "+5V5", "LDO_FB", footprint=FOOTPRINT_R)
+    r1 = two_pin(sch, "Device", "R", "R", "34.0k", X_U_LDO - SAT_DX, Y_U_LDO, "+5V5", "LDO_FB", footprint=FOOTPRINT_R)
     r2 = two_pin(sch, "Device", "R", "R", "10.0k", X_U_LDO - SAT_DX, Y_U_LDO + SAT_DY, "LDO_FB", "AGND", footprint=FOOTPRINT_R)
     cff = two_pin(sch, "Device", "C", "C", "10nF", X_U_LDO - SAT_DX, Y_U_LDO + 2 * SAT_DY, "+5V5", "LDO_FB", footprint=FOOTPRINT_C_SMALL)
     refs["ldo_r"] = [r1, r2]
@@ -517,7 +521,7 @@ def _place_reference(sch, refs):
         # REF30E, Value and MPN alike: controller ruling 1, fab-prep Task 5 fix round 1
         # (2026-12-07), closing the Value/MPN mismatch task-6-report.md left open. The REF30E is
         # the family this docstring's accuracy and drift describe and the one whose recommended
-        # VIN (VOUT + 0.2 V to 5.75 V, SBVS032K p. 4) covers +5V5's 5.609 V high; the REF30's
+        # VIN (VOUT + 0.2 V to 5.75 V, SBVS032K p. 4) covers +5V5's 5.509 V high; the REF30's
         # stops at 5.5 V. REF3030EAIDBZR is TI's SOT-23 (DBZ) orderable (SBVS032K packaging
         # addendum: Active), on the same DBZ pinout as the REF30 (p. 3: IN 1, OUT 2, GND 3), so
         # the symbol and footprint stand. npf_budget carries its figures (initial 0.1 %, p. 6;
@@ -597,7 +601,7 @@ def _place_annotations(sch):
         f"Swap cue (GAUGE1) {B.v_start():.2f} V; bank sized to hold +5V5 for "
         f"{B.T_HOLD_SWAP_S:g} s from there at end of life",
         f"({B.bank_c_end_of_life_f():.4f} F available, {B.required_bank_c_f():.4f} F required).",
-        "R1=34.8k/R2=10.0k (E96): +5V5 = Vref*4.48 = 5.340-5.609V across either LP2951 die.",
+        "R1=34.0k/R2=10.0k (E96): +5V5 = Vref*4.40 = 5.245-5.509V across either LP2951 die.",
         "Output cap behind a 1.0 ohm series R (LDO_OUT_ESR): the legacy die needs minimum",
         "output-cap ESR (SLVS582L Sec 7.2.1.1.1.1). 1 uF input cap on VBAT: the bank's",
         "1.6-6.4 ohm source impedance exceeds the 0.5 ohm SLVS582L Sec 7.1.2 names.",
@@ -618,7 +622,7 @@ def _place_annotations(sch):
         f"{B.rail_fail_trip_v('min'):.3f}-{B.rail_fail_trip_v('max'):.3f} V",
         f"(nominal {B.rail_fail_trip_v('nom'):.3f} V; 909k/1.05M 0.1 % against +3V0REF), so an "
         "exhausted holdover reads dead, not swapping.",
-        f"+5V5 can leave its 5.340 V floor at VBAT {B.rail_fail_trip_floor_v():.3f} V (typical dropout + SW1), "
+        f"+5V5 can leave its {B.V5V5_MIN:.3f} V floor at VBAT {B.rail_fail_trip_floor_v():.3f} V (typical dropout + SW1), "
         f"so the override can act up to {B.rail_fail_late_s():.1f} s after (C1 allows 2 s)",
         f"and below V_min_LDO {B.v_min_ldo():.3f} V (never during a 15 s swap). Normal operation: "
         "MARK_V is off the output (SPDT NO open).",

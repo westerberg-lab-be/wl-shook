@@ -46,23 +46,33 @@ pack seated at 16 s (a 15 s absence).
 
 | Spec item / test | Criterion | Simulated |
 |---|---|---|
-| §8.4(a) rails through a 15 s swap | `+5V5` ptp < 10 mV and inside 5.340–5.609 V; `+3V0REF` ptp < 1 mV | `+5V5` 5.5294–5.5321 V, ptp **2.7 mV**; `+3V0REF` ptp **0.43 mV** (Task 8c); `VBAT` 6.910 V at removal, **5.858 V** lowest (V_min_LDO 5.8095 V; Task 9b: 5.866 V / 5.726 V before the 69.8 k / 10.0 k divider and the LP2951's typical dropout) |
+| §8.4(a) rails through a 15 s swap | `+5V5` ptp < 10 mV and inside 5.245–5.509 V; `+3V0REF` ptp < 1 mV | `+5V5` 5.4306–5.4334 V, ptp **2.7 mV** (2026-12-12, R6 34.0 k; 5.5294–5.5321 V before); `+3V0REF` ptp **0.43 mV** (Task 8c); `VBAT` 6.910 V at removal, **5.855 V** lowest (V_min_LDO 5.7095 V, 5.8095 V until 2026-12-12; Task 9b: 5.866 V / 5.726 V before the 69.8 k / 10.0 k divider and the LP2951's typical dropout) |
 | §8.4(b) marker appears | at 0.125 ± 0.025 V within 100 ms of removal | **33 ms** (pack-present output rises at 33 ms; `npf_budget` worst case for that detection is 59.9 ms) |
 | §8.4(b) marker level | mean 0.125 ± 0.025 V over the absence | **124.0 mV**, flat (124.006 mV min and max) |
 | §8.4(b) hold after re-seating | release 1.5–3.0 s after the pack returns | **2.04 s** (`npf_budget.t_hold_s('nom')` 2.040 s); one marker, one `SWAP` rising edge |
-| §8.4(c) back to rest after the hold, no motion, JP2 default (1.0 g FS) | within ±10 mV of the pre-swap rest | rest 249.84 mV; largest deviation after release **+2.1 mV**, +0.6 mV at the end of the run (2026-12-08, Rf_a 121 k: +1.75 / +0.51 mV before; was 6.5 mV with 1 µF coupling) |
-| §8.4(c), JP2 alternative (0.25 g FS) | same | **+8.5 mV** (2026-12-08, Rf_a 121 k: the post-RMS gain is 1.2× higher; +7.0 mV from Task 8c until then; was +26.0 mV with 1 µF coupling: Finding 3). 1.5 mV inside the ±10 mV criterion at the bench's nominal RV1 (G′ 53.46). Derived worst case at the highest 0.25 g gain (RV1 = 0, G′ 56.21): +8.50 × 56.21 / 53.46 ≈ **+8.9 mV**, still inside ±10 mV (the 1.0 g setting's at G′ 16.01: about +2.5 mV) |
+| §8.4(c) back to rest after the hold, no motion, JP2 default (1.0 g FS) | within ±10 mV of the pre-swap rest | rest 249.84 mV; largest deviation after release **+2.0 mV**, +0.6 mV at the end of the run (2026-12-08, Rf_a 121 k: +1.75 / +0.51 mV before; was 6.5 mV with 1 µF coupling) |
+| §8.4(c), JP2 alternative (0.25 g FS) | same | **+8.25 mV** (2026-12-12, R6 34.0 k; +8.50 mV from 2026-12-08, Rf_a 121 k: the post-RMS gain is 1.2× higher; +7.0 mV from Task 8c until then; was +26.0 mV with 1 µF coupling: Finding 3). 1.75 mV inside the ±10 mV criterion at the bench's nominal RV1 (G′ 53.46). Derived worst case at the highest 0.25 g gain (RV1 = 0, G′ 56.21): +8.25 × 56.21 / 53.46 ≈ **+8.7 mV**, still inside ±10 mV (the 1.0 g setting's at G′ 16.01: about +2.5 mV) |
 | In-band gain with the 0.1 µF coupling capacitors (ruling C3) | output above rest within 1 % of the 1 µF design, 0.25 g sine on all axes | 2 Hz: 767.4 vs 771.1 mV, **−0.49 %**; 10 Hz: 1381.6 vs 1381.9 mV, **−0.02 %** (2026-12-08, Rf_a 121 k; 636.7 vs 639.8 and 1146.2 vs 1146.5 mV before: the ratios did not move) |
 | §8.4(d) override path in normal operation | `SHOOK_OUT` with the switch vs a wire, < 1 mV, OUT_FILT swept 0.25–5.0 V at 2 Hz | **0.62 µV** largest difference |
 | Contact bounce on seating | one marker; release 1.5–3.0 s after the last of 5 edges in 20 ms | one `SWAP` edge; release **2.02 s** after the last edge |
-| First insertion into an empty bank | pack current ≤ `npf_budget.inrush_peak_a()` 1.881 A | **1.709 A** from 2 µs after contact (body diode, LTC4412HV unpowered); normal power-on, `+5V5` in regulation 1.62 s after contact (1.58 s before Task 9b's 200 mV dropout), no marker (`SWAP` stays 0 V) |
+| First insertion into an empty bank | pack current ≤ `npf_budget.inrush_peak_a()` 1.881 A | **1.709 A** from 2 µs after contact (body diode, LTC4412HV unpowered); normal power-on, `+5V5` in regulation 1.57 s after contact (1.62 s until 2026-12-12), no marker (`SWAP` stays 0 V) |
 | — the same insertion, first microsecond — not a test | — | **420 A** peak for ~0.7 µs: the 1 µF entry capacitor charging through 20 mΩ (Finding 2) |
-| Overlong swap (60 s), nominal and end-of-life bank (ruling C1) | `SHOOK_OUT` < 50 mV from 2 s after `+5V5` leaves regulation until re-seating | override trips **31.4 s / 19.1 s** after removal (`VBAT` 5.592 V), **1.2 s / 0.8 s before** `+5V5` leaves 5.340 V (32.7 s / 19.8 s); `SHOOK_OUT` then **13.5 mV** at most to 60 s. (Task 9b, 200 mV dropout; it was 31.7 / 19.2 s, 3.3 / 2.1 s before, with 117 mV.) Without the TLV7041: 124 mV (the test's guard) |
+| Overlong swap (60 s), nominal and end-of-life bank (ruling C1) | `SHOOK_OUT` < 50 mV from 2 s after `+5V5` leaves regulation until re-seating | override trips **31.4 s / 19.0 s** after removal (`VBAT` 5.592 V), **3.5 s / 2.2 s before** `+5V5` leaves 5.245 V (34.9 s / 21.2 s; 1.2 s / 0.8 s before 5.340 V until 2026-12-12); `SHOOK_OUT` then **13.5 mV** at most to 60 s. (Task 9b, 200 mV dropout; it was 31.7 / 19.2 s, 3.3 / 2.1 s before, with 117 mV.) Without the TLV7041: 124 mV (the test's guard) |
 | Switch OFF with a pack seated | `SHOOK_OUT` < 50 mV within 1 s | **1.5 ms** (1.47 ms since Task 9b's dropout; 1.52 ms before it; this row said 1.4 ms until 2026-12-07, which no run reproduced); no marker on the way down |
 | Plate contacts after removal, **`SW1` ON** (the swap scenario) | `PACK_RAW` < 0.5 V within 1 s | below 0.5 V at **399 ms**; settles at **0.391 V**, held up by the 4 µA back-feed bound (`npf_budget.PACK_F_BACKFEED_A`) through the 100 k bleed |
 | Plate contacts after removal, **`SW1` OFF**, bank charged *(row added 2026-12-06, final review)* | — | **Not simulated; open.** With the BSS138 off, the LTC4412HV is powered from `SENSE` (the bank) and its GND current returns only through the 100 k bleed into `PACK_F` and the 4.01 MΩ sense divider to `AGND`, so `PACK_RAW` may sit at a µA-limited voltage, ~0.4 V to several volts (derived). This model enables the controller only above 2.5 V across it, so it cannot settle the value. Bench item, original spec §8.2a |
 | LTC4412HV GATE − GND at switch-off (abs. max −0.3 V; ruling C4) | ≥ −0.3 V, with and without the assumed GND–GATE junction | **−0.038 V** (junction) / **−0.043 V** (no junction), the BAT54 clamp's steady state. Without the snubber: −0.40 V for 0.45 ms (junction) / −2.31 V for 6.7 ms (no junction) |
 | LTC4412HV GATE − GND, first insertion | — | −0.11 V lowest (`GND_SW` is held at `AGND` by the BSS138; the snubber does not act) |
+
+**Re-run 2026-12-12, the rail change** (simulated, not measured; owner-approved,
+`shook/design-review.md` row 29). The LP2951's feedback resistor 34.8 k → 34.0 k. `run.py
+--results` on the netlists before and after: `+5V5` through the swap 5.5294–5.5321 →
+5.4306–5.4334 V (ripple unchanged, 2.73 mV); return to rest +2.11 → +2.05 mV at 1.0 g FS and
++8.50 → +8.25 mV at 0.25 g FS; `+5V5` in regulation after the first insertion 1.62 → 1.57 s; and
+in an overlong swap `+5V5` leaves its (new) floor 2.3 s / 1.5 s later while the override trips at
+the same moment. Marker level, hold, onset, inrush, in-band gain and the gate excursions moved by
+under 1 %, bar the no-snubber comparison's durations (up to 4 %). The vendor-model and LTspice tests in `tests/test_spice.py` pass at the new value; the
+vendor-model table below still quotes the runs at 34.8 k.
 
 **Re-run 2026-12-08, the Rf_a / R_sum value change** (simulated, not measured; owner-approved,
 `shook/design-review.md` row 27). Rf_a 100 k → 121 k, R_sum 200 k → 2.00 M, and the bench's RV1
@@ -103,6 +113,9 @@ below the MCP6004's 1.8 V minimum supply there, so the number describes the mode
 part (Finding 1).
 
 ## Findings
+
+The rail figures inside these findings (`V_min_LDO` 5.8095 V, the 5.340 V floor, the 0.99 s lag)
+are those of R6 34.8 k; `shook/design-review.md` rows 20, 23 and 29 carry the 2026-12-12 ones.
 
 1. **An overlong swap now reads as dead (ruling C1).** Before the fix nothing turned the marker
    off when the holdover ran out: the marker is a ratio of `+3V0REF`, which stays regulated until
@@ -244,12 +257,13 @@ dropout correction (12.57 s with the old 117 mV). The 11.26 s pairs the 0–70 �
 
 | Swap from the worst-case cue, behavioural bench, ngspice (simulated) | Result |
 |---|---|
-| 15 s absence from **6.612 V** (the REF30E-era cue; re-run 2026-12-07, fab-prep Task 7), end-of-life bank, 10 mA | marker held **13.4 s**, then the override reads dead (`VBAT` 5.592 V, `SHOOK_OUT` 13.5 mV); `+5V5` 5.288 V lowest, below 5.340 V from **14.2 s**; `VBAT` 5.488 V lowest |
+| 15 s absence from **6.612 V** (the REF30E-era cue; re-run 2026-12-12, R6 34.0 k), end-of-life bank, 10 mA | marker held **13.4 s**, then the override reads dead (`VBAT` 5.592 V); `+5V5` 5.288 V lowest, **inside its 5.245 V floor for the whole 15 s** (at 34.8 k it fell below that day's 5.340 V floor from 14.2 s); `VBAT` 5.488 V lowest |
 | 15 s absence from **6.589 V**, end-of-life bank, 10 mA | marker held **13.1 s**, then the override reads dead (`VBAT` 5.592 V, `SHOOK_OUT` 13.5 mV); `+5V5` 5.267 V lowest, below 5.340 V from 13.9 s; `VBAT` 5.467 V lowest |
 | 15 s absence from the nominal **6.980 V**, same bank | `+5V5` 5.5294–5.5321 V (2.73 mV ptp), `+3V0REF` 432 µV ptp, `VBAT` 5.858 V lowest, marker held throughout |
 
-The bench's `+5V5` is the nominal unit's 5.533 V, not the budget's worst-case 5.609 V, which is
-why it holds longer than the 11.26 s derived (11.63 s from 6.612 V).
+The rows from 6.589 V and 6.980 V are at R6 34.8 k. The bench's `+5V5` is the nominal unit's
+(5.434 V; 5.533 V then), not the budget's worst case (5.509 V; 5.609 V), which is why it holds
+longer than derived (13.20 s from 6.612 V; 11.63 s at 34.8 k).
 
 **How it runs.** `hardware/spice/real/benches.py` takes the bench `run.py` generates for the same
 scenario and swaps named parts for the makers' models: ADI's LTC4412 and LTC1966 (LTspice only;
@@ -338,14 +352,15 @@ and the design spec's §8.2 acceptance test "Noise floor at rest" measures it.
 **Monte Carlo (`hardware/spice/tolerance.py`; 1000 copies, seed 1; uniform draws inside each
 bound, which is a choice: the data sheets give bounds, not distributions).** Re-run 2026-12-07
 (fab-prep Task 5 fix round 1) with the REF30E's reference figures; the shared random stream means
-every row moved slightly, not only the two that use the reference.
+every row moved slightly, not only the two that use the reference. `PACK_PRESENT` rising re-run
+2026-12-12 at the lower `+5V5`; no other row moved.
 
 | Threshold | min | median | max | npf_budget worst case |
 |---|---|---|---|---|
 | GAUGE1 cue (`VBAT`, V) | 6.7499 | 7.0506 | 7.3285 | 6.6118 low (all three inputs, 0–70 °C) |
 | Rail-fail trip (`VBAT`, V) | 5.5546 | — | 5.6156 | 5.5365 – 5.6347 |
 | Marker level (V) | 0.11796 | — | 0.13008 | 0.125 ± 0.025 contract |
-| `PACK_PRESENT` rising (PACK_F, V) | 5.3528 | — | 5.6369 | nominal 5.4971; all below the 6.0 V flattest pack |
+| `PACK_PRESENT` rising (PACK_F, V) | 5.3440 | — | 5.6275 | nominal 5.4878; all below the 6.0 V flattest pack |
 | `PACK_PRESENT` falling (PACK_F, V) | 4.8166 | — | 5.1195 | nominal 4.9747 |
 | `HOLD_TH` / `+5V5` | 0.19625 | — | 0.20246 | 0.19619 – 0.20257 |
 

@@ -1783,11 +1783,30 @@ expected to matter, but it has not been measured against a specific tape product
 
 Stated plainly rather than left to be discovered by a missing feature:
 
+- **Fit check against the final board, 2026-12-12 (derived, no part measured). Two faults in the
+  printed base, both open; fix them before printing. The board is not affected.**
+  - **No side clearance.** The cavity is 96.0 × 66.0 mm and so is the board. Any positive outline
+    tolerance, print tolerance (±0.1 mm) or stub left by the break-away rails on the two long
+    edges stops the board dropping in. `test_shell_returns_to_the_board_footprint_in_y` pins the
+    zero on purpose ("located by its four bolts"), so the fix has to change that test too.
+  - **Two leads land on bosses.** Under the board, `SW2` (TEST button) pad 2 is 5.15 mm from the
+    (24, 52) bolt centre, and the `RMS_Z` averaging film capacitor's pad 2 (`C36` on this board)
+    is 5.29 mm from the (78, 18) one. The boss radius is 5.75 mm and the board sits on the boss,
+    so a lead tail or solder fillet holds it off. No test looks under the board:
+    `test_every_part_clears_the_seated_lid` checks the lid only. Each boss needs a local relief.
+  - **Clear:** every other through-hole pad misses the bosses by 0.6 mm or more to the pad edge,
+    except `SW2` pad 1, whose pad edge touches the same boss's edge (pin 0.42 mm clear); every
+    KiCad model clears the lid (the BNC has no model; its height is in `PART_HEIGHTS_MM`).
+  - **`enclosure/out/` is stale** on any machine that generated it before the last board change:
+    it is git-ignored, so re-run the generator before printing.
+
 - **NP-F power (plan Task 7) open items:**
   - the F970's mass on the box and the chair coupling (owner, spec §2);
   - the plate's real outline against the assumed 96 × 96 centred square;
   - the plate lead's real exit point and jacket against the 6.5 mm channel;
-  - the BNC coupling nut against `C28`/`C32` (a board question);
+  - ~~the BNC coupling nut against `C28`/`C32` (a board question)~~ closed: on the final board
+    the capacitor bodies are 8.70 and 8.80 mm from the BNC's axis (F.Fab outlines, 2026-12-12),
+    outside the nut's 7.25 mm swept radius;
   - light pipes for `D8`–`D10`, still unsourced.
 
   See "NP-F power". The `J2`/`J3`, `D7`–`D11` and USB coordinates in the next bullet are

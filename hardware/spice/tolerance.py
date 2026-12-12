@@ -26,7 +26,7 @@ Networks (per copy):
   mark_v      the marker level at SHOOK_OUT before the output's own divider: MARK_V from
               +3V0REF -> R53/R54, the switch's 50 nA leakage, the buffer's 4.5 mV offset
   pack_rise   PACK_F at which a seated pack reads present (comparator output high at a +5V5
-              drawn over 5.340-5.609 V less 0..0.35 V VOH drop, through R49)
+              drawn over 5.245-5.509 V less 0..0.35 V VOH drop, through R49)
   pack_fall   PACK_F at which a leaving pack reads absent (output low, 0..0.35 V VOL)
   hold_ratio  HOLD_TH / +5V5 (R51/R52)
 """

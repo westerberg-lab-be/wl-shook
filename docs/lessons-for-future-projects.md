@@ -742,6 +742,15 @@ is not reproducible unless its method travels with it. The round-1 bypass length
 written down as "32.7-71.6 mm", with no method named, and could not be re-derived; the shortest
 copper path reads 18.8-56.6 mm, so the documents now give that figure and name the method.
 
+One more, from the week of the order (2026-12-12; owner-approved; `hardware/shook/design-review.md`
+row 29). **Check a supply rail against the operating maximum of every part on it, at the rail's
+high end, when the rail is chosen.** `+5V5` was set from the headroom it had to give; its maximum
+was then compared with each part that raised the question (the reference, the op-amps), never with
+all of them, and the three RMS converters stop at 5.5 V while a nominal board ran at 5.533 V. One
+resistor fixed it, but the value is boxed in from below by a comparator trip derived from the old
+rail. And a window that names only the reference's spread is not a worst case: the two 1 %
+feedback resistors add about 1.5 % more. Say what a tolerance window leaves out.
+
 ---
 
 ## 11. Suggested order of operations for a new board

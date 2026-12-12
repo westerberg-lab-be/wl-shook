@@ -135,7 +135,7 @@ rating, a precision voltage reference is the wrong thing to run switched LED cur
 through in any case). VBAT is the one supply this circuit is explicitly chartered to
 measure AND the one documented net left that can plausibly source LED current -- using
 it for both jobs costs headroom (VBAT's own 3.0-4.2V full-discharge range is a much
-smaller design constraint than +5V5's ~5.34-5.61V) but stays inside the documented
+smaller design constraint than +5V5's ~5.25-5.51V) but stays inside the documented
 contract. The consequence -- gauge LED brightness itself varies with VBAT, dimmer near
 end of discharge -- is accepted and stated plainly on the sheet and below, not hidden;
 see "GAUGE-LED SERIES RESISTOR".

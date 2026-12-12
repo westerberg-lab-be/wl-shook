@@ -14,7 +14,7 @@ designator; the two checks that need one particular part find it by the nets it 
 
 Every distributor figure is a read on the date in the evidence file its row's Checked cell names
 (`hardware/shook/fab/sources/parts-evidence-<date>.json`: 2026-12-07 for the map as built, and
-2026-12-08 for the two rows the owner-approved Rf_a / R_sum value change added), and every
+2026-12-08 for the two rows the owner-approved Rf_a / R_sum value change added, 2026-12-12 for the 34.0k row), and every
 datasheet figure carries its document and page. Nothing is measured.
 
 Fix round 1 (2026-12-07) added two things. Checked second sources (controller ruling 3): a row

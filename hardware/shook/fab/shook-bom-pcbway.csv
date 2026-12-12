@@ -27,7 +27,7 @@ Line#,Qty,Designator,MPN,Manufacturer,Description,Package,Type,Substitutes
 26,14,"R3,R21,R22,R23,R24,R25,R26,R27,R33,R42,R43,R60,R63,R66",RC0603FR-07100KL,YAGEO,"Resistor, 100k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 27,1,R4,RC0603FR-071M5L,YAGEO,"Resistor, 1.50M ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 28,1,R5,PNP300JR-73-4R7,YAGEO,"Resistor, 4.7 ohm +/-5 %, 3 W axial wirewound, 15.24 mm lead pitch",R_Axial_PNP300_L12.5mm_D5.1mm_P15.24mm_Horizontal,THT,No
-29,1,R6,RC0603FR-0734K8L,YAGEO,"Resistor, 34.8k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
+29,1,R6,RC0603FR-0734KL,YAGEO,"Resistor, 34.0k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 30,5,"R7,R10,R11,R32,R58",RC0603FR-0710KL,YAGEO,"Resistor, 10.0k ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes
 31,1,R8,RC0603FR-071RL,YAGEO,"Resistor, 1.0 ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-200 ppm/C",R_0603_1608Metric,SMD,Yes
 32,2,"R9,R46",RC0603FR-07100RL,YAGEO,"Resistor, 100 ohm +/-1 %, 0603 thick film, >=0.1 W, <=+/-100 ppm/C",R_0603_1608Metric,SMD,Yes

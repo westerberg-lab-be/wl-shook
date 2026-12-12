@@ -232,10 +232,12 @@ NON_SWITCHING: dict[str, str] = {
 # ---------------------------------------------------------------------------------------------
 V_PACK_MAX = 8.4          # 2S Li-ion full charge (spec §4.2 item 2).
 V_REF3V0 = 3.000          # +3V0REF nominal (REF3030).
-# gen_shook_power.py lines_headroom: "+5V5 = Vref*4.48 = 5.340-5.609V across either die"
-# (SLVS582L / SNVS764Q Vref min 1.192 V, max 1.252 V; R1 34.8k / R2 10.0k).
-V5V5_MIN = 5.340
-V5V5_MAX = 5.609
+# gen_shook_power.py lines_headroom: "+5V5 = Vref*4.40 = 5.245-5.509V across either die"
+# (SLVS582L / SNVS764Q Vref min 1.192 V, max 1.252 V; R1 34.0k / R2 10.0k). The reference's
+# spread only: the 1 % resistors' tolerance is not in it (5.165-5.595 V with it stacked on).
+# R1 was 34.8k and the window 5.340-5.609 V until 2026-12-12 (LTC1966 operating maximum 5.5 V).
+V5V5_MIN = 5.245
+V5V5_MAX = 5.509
 
 # LP2951 dropout: a TYPICAL curve (fab-prep Task 9b, 2026-12-07). TI SNVS764R (Dec 2026)
 # Figure 6-12 "Dropout Voltage", TJ = 25 C, typical, read off the graph at 1 mA (~110 mV) and
@@ -296,7 +298,7 @@ LOAD_MA: dict[str, float] = {
     # ("155 uA typ / 170 uA max").
     "LTC1966CMS8#PBF": 3 * 0.170,
     # 3 packages x 4 amplifiers x 170 uA: Microchip DS20001733L, DC Electrical
-    # Specifications, IQ 50/100/170 uA @ VDD 5.5 V (+5V5 reaches 5.609 V, 0.1 V past that test
+    # Specifications, IQ 50/100/170 uA @ VDD 5.5 V (+5V5 reaches 5.509 V, 9 mV past that test
     # condition and inside the part's 6.0 V operating range).
     "MCP6004-I/SL": 12 * 0.170,
     # ADXL354 Rev. B Table 1 (Farnell mirror 4097455), Supply current, measurement mode,
@@ -323,7 +325,7 @@ LOAD_MA: dict[str, float] = {
     "LTC4412HVIS6#TRMPBF": 0.032,
     # --- dividers (mA), each at its own rail's maximum ---
     "divider VBAT_SENSE 69.8k/10.0k @ 8.4 V": V_PACK_MAX / (VBAT_SENSE_R_HI + VBAT_SENSE_R_LO) * 1e3,
-    "divider LDO feedback 34.8k/10.0k @ +5V5 max": V5V5_MAX / (34.8e3 + 10.0e3) * 1e3,
+    "divider LDO feedback 34.0k/10.0k @ +5V5 max": V5V5_MAX / (34.0e3 + 10.0e3) * 1e3,
     "dividers LTC1966 input bias 3x 100k/100k @ +5V5 max": 3 * V5V5_MAX / 200e3 * 1e3,
     "divider VBIAS 10.0k/10.0k @ +3V0REF": V_REF3V0 / 20.0e3 * 1e3,
     "divider PEDREF 11.0k/1.0k @ +3V0REF": V_REF3V0 / 12.0e3 * 1e3,
@@ -339,7 +341,7 @@ LOAD_MA: dict[str, float] = {
     "divider pack-sense 3.01M/1.00M @ 8.4 V": V_PACK_MAX / (3.01e6 + 1.00e6) * 1e3,
     "bleed PACK_F 100k @ 8.4 V": V_PACK_MAX / 100e3 * 1e3,
     # Op-amp output networks: every resistor on an MCP6004 or LTC1966 output in today's netlist,
-    # each taken with the full 5.609 V across it (a bound, not an estimate): 0.757 mA. The BNC
+    # each taken with the full 5.509 V across it (a bound, not an estimate): 0.757 mA. The BNC
     # load itself (the receiver's input impedance) is not specified anywhere in this repository;
     # the 10 mA floor below leaves room for it down to ~1.2 kohm at 5.0 V.
     "signal-chain resistor networks on op-amp outputs (bound)": 0.757,
@@ -520,19 +522,20 @@ def mark_v() -> float:
 # Why not the LP2951's ERROR output: it trips at a fixed fraction below the unit's OWN output
 # (75 mV typ, 95 mV max at 25 C, 140 mV max over temperature, referred to Vref; SLVS582L §5.5
 # note 4: "6% below nominal (typ) and 7.7% (max)"), i.e. at +5V5 ~5.20 V typ, 4.91 V worst.
-# From the 5.340 V floor that is >= 0.14 V of further droop: 2.2 s at the end-of-life bank's
+# From the 5.340 V floor of the day (34.8k) that was >= 0.14 V more droop: 2.2 s at the end-of-life bank's
 # 63 mV/s and 3.5 s at the nominal bank's 40 mV/s (10 mA) -- outside the 2 s requirement at
 # the typical threshold already, and unbounded at lighter loads.
 #
 # The trip must fall inside a window set by two existing numbers:
 #   - above rail_fail_trip_floor_v(): the VBAT at which the earliest unit's +5V5 can leave its
-#     5.340 V floor (V5V5_MIN + dropout + SW1). Trip at or above it and the override
+#     floor (V5V5_MIN, 5.245 V, + dropout + SW1). Trip at or above it and the override
 #     always acts BEFORE +5V5 leaves regulation, at any load -- the 2 s allowance is not spent.
-#     Fab-prep Task 9b: with the typical dropout (200 mV at 10 mA, not 117 mV) the floor is
-#     5.5405 V and the lowest trip 5.537 V (5.517 V with the REF30's figures, before fab-prep
-#     Task 5 fix round 1), so the earliest unit's override can trail the rail;
-#     rail_fail_late_s() bounds by how long (0.99 s; was 1.27 s), inside C1's 2 s;
-#   - below v_min_ldo(): the bank is sized so VBAT stays above it for 15 s from the swap cue at
+#     Since 2026-12-12 (+5V5 set by 34.0k, not 34.8k) the floor is 5.4455 V at the 10 mA design
+#     load, 91 mV below the lowest trip (5.537 V), so the override acts first. Before that the
+#     floor was 5.5405 V (fab-prep Task 9b: 200 mV typical dropout, not 117 mV) and the earliest
+#     unit's override could trail the rail by up to 0.99 s. It still can above ~32 mA, where the
+#     dropout is larger; rail_fail_late_s() bounds that over 0.1-100 mA (0.31 s), inside C1's 2 s;
+#   - below v_min_ldo() (5.7095 V, 75 mV above the highest trip): the bank is sized so VBAT stays above it for 15 s from the swap cue at
 #     end of life, so a trip below it never blanks the marker during a legitimate swap.
 # Tolerances: REF30E (U4 is REF3030EAIDBZR, controller ruling 1, 2026-12-07) initial 0.1 %
 # (SBVS032K p. 6, REF3030E row: 2.997-3.003 V) and its 0..70 C box drift 15 ppm/C max (p. 7,
@@ -551,7 +554,7 @@ T_AMB_RANGE_C = (0.0, 70.0)
 
 
 def rail_fail_trip_floor_v(i_a: float | None = None) -> float:
-    """VBAT at which the earliest unit's +5V5 leaves its 5.340 V floor, at load `i_a` (default
+    """VBAT at which the earliest unit's +5V5 leaves its floor (V5V5_MIN), at load `i_a` (default
     the design load), with the LP2951's typical dropout."""
     i = design_load_a() if i_a is None else i_a
     return V5V5_MIN + lp2951_dropout_v(i) + SW1_CONTACT_OHM * i
@@ -563,8 +566,8 @@ BANK_C_TOL_HI = 0.30
 
 def rail_fail_late_s() -> float:
     """Ruling C1 allows the output 2 s after +5V5 leaves regulation to read dead. With the
-    typical dropout (fab-prep Task 9b) the lowest trip can sit below rail_fail_trip_floor_v(),
-    so the override can act after the rail leaves 5.340 V. The longest that lag can be: the
+    typical dropout the lowest trip can, at high load, sit below rail_fail_trip_floor_v(),
+    so the override can act after the rail leaves V5V5_MIN. The longest that lag can be: the
     gap (floor - lowest trip) crossed at the slowest droop, I / C for a new +30 % bank, searched
     over 0.1-100 mA (Fig. 6-12's range). A lag of zero means it acts first."""
     c_max = BANK_CELL_C_F / BANK_CELLS_IN_SERIES * (1 + BANK_C_TOL_HI)
@@ -727,7 +730,7 @@ def pack_f_fall_time_s() -> float:
 #   3. residual: the remaining HOLD_D_VF_MAX_V decays through HOLD_R (and the film's insulation
 #      resistance, which pulls the other way) with tau = R x C.
 # During the hold the reverse-biased diode leaks HOLD_D_IR_MAX_A out of HOLD, in parallel with
-# HOLD_R; at most 5.609 V is across it, under the 20 V the maximum is stated at.
+# HOLD_R; at most 5.509 V is across it, under the 20 V the maximum is stated at.
 #
 # Diode: 1N4148W, a silicon switching diode, not a Schottky. A BAT54's lower Vf (320 mV max at
 # 1 mA, Diodes DS11005 Rev. 35-2) would shrink the residual, but its reverse leakage (2.0 uA max
@@ -801,7 +804,7 @@ def _hold_th_ratio_bounds() -> tuple[float, float]:
 def t_hold_s(worst: str, absence_s: float = T_ABSENCE_SWAP_S) -> float:
     """Marker hold after the pack returns from an absence of `absence_s` seconds, at the nominal
     point or at the worst corner across R, C, threshold-divider tolerance, comparator offset and
-    hysteresis, output levels and +5V5 (5.340-5.609 V).
+    hysteresis, output levels and +5V5 (V5V5_MIN-V5V5_MAX).
 
     'min' starts the discharge from hold_set_v()'s lower bound (worst-case detection delay,
     diode residual at its 1 mA maximum Vf, recovery through HOLD_R only) and adds the diode's

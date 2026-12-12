@@ -570,7 +570,7 @@ SENSOR_SHELF_Y0_MM = 25.0
 #: at (24, 18)) reaches x = 29.75. x0 = 34.0 clears all three by >= 4.25 mm, and y1 stops
 #: above SENSOR_SHELF_Y0_MM. tests/test_placement_generator.py asserts both against the
 #: enclosure's own constants. The hold timer is slow DC logic -- PACK_SENSE (a static
-#: divider), HOLD (tau = R x C = 1.27 s; the hold it sets is 2.04 s nominal, 1.61-2.68 s worst
+#: divider), HOLD (tau = R x C = 1.27 s; the hold it sets is 2.04 s nominal, 1.60-2.69 s worst
 #: case, npf_budget.t_hold_s()), and outputs that switch only at a swap -- so its distance from the
 #: output buffer costs nothing; only the SPDT has to sit at the buffer (see main()).
 #:

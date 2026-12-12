@@ -107,8 +107,11 @@ SW1 ON. Q2 grounds the controller (`GND_SW` to `AGND`), and U1 (LTC4412HV) turns
 - The series drop from `PACK_ID` to `VHOLD` through R5 is **≤ 49.4 mV** at the 10 mA design
   load (derived, `inrush_drop_v()`; the spec's limit is 50 mV).
 - `VBAT` equals `VHOLD` less SW1's contact drop (50 mΩ, `SW1_CONTACT_OHM`).
-- **`+5V5` within 5.340–5.609 V** (derived, the budget's window); about **5.533 V** on a
-  nominal unit (simulated).
+- **`+5V5` within 5.245–5.509 V** (derived, the budget's window); about **5.434 V** on a
+  nominal unit (derived). The window leaves out the 1 % tolerance of `R6` (34.0 k) and the
+  10.0 k under it; with that stacked on, 5.165–5.595 V. **Record the reading:** above 5.50 V the
+  three LTC1966 run past their operating maximum (their absolute maximum is 7 V), so their
+  accuracy on that unit rests on the spin test, not the data sheet.
 - **Supply current**: the parts' data-sheet maxima sum to **6.01 mA** (derived; the ADXL354 at
   its typical, the only figure ADI gives). The design load is the 10 mA floor.
 
@@ -145,9 +148,9 @@ bank above nominal (derived). So the measurement is taken while the bank drains:
 2026-12-07 from `npf_budget`: `gauge1_cue_min_v()`, `holdover_eol_s()`,
 `lp2951_dropout_margin_v()`):
 
-- **11.63 s** at the typical dropout, from the 0–70 °C worst-case cue, 6.612 V;
-- **8.73 s** with everything at 25 °C: the 25 °C cue, 6.678 V, and the 25 °C dropout bound;
-- **≥ 5.33 s** over 0–70 °C: the 6.612 V cue with the −40 to 125 °C bound (+400 mV). SNVS764R
+- **13.20 s** at the typical dropout, from the 0–70 °C worst-case cue, 6.612 V;
+- **10.31 s** with everything at 25 °C: the 25 °C cue, 6.678 V, and the 25 °C dropout bound;
+- **≥ 6.90 s** over 0–70 °C: the 6.612 V cue with the −40 to 125 °C bound (+400 mV). SNVS764R
   §6.6 tabulates the dropout only at 25 °C and over −40 to 125 °C, so this is the only bound
   that covers 0–70 °C, and it is conservative.
 
@@ -204,7 +207,7 @@ Board flat and still, JP2 on 1–2.
 - `VBIAS`: **1.500 V**, half of `+3V0REF` (10.0 k / 10.0 k, buffered by U6; derived from the
   netlist).
 - `BIAS_X`, `BIAS_Y`, `BIAS_Z` (each LTC1966's second input): half of `+5V5` (100 k / 100 k;
-  about 2.77 V on a nominal unit, derived from the simulated 5.533 V).
+  about 2.72 V on a nominal unit, derived from 5.434 V).
 - `RMS_X`, `RMS_Y`, `RMS_Z` (the three LTC1966 outputs): a few hundred microvolts at rest. The
   converter reads the sensor's own noise as motion: about **393 µV rms** per axis (simulated,
   re-run 2026-12-07 with the REF30E). **Record the three individually, before any
@@ -277,8 +280,8 @@ down, where a pack that leaves does neither.
 |---|---|---|
 | Disconnect | `SHOOK_OUT` at **0.125 ± 0.025 V** within 100 ms | simulated 33 ms; derived worst case 59.9 ms for the detection |
 | Marker level | about **124 mV**, flat | derived 123.97 mV; simulated 124.0 mV |
-| Reconnect at 8.4 V | the marker holds, then releases **1.5–3.0 s** later; one marker, not several | derived 1.785 / 2.040 / 2.681 s (min / nominal / max after a 15 s absence); simulated 2.04 s |
-| After release, no motion | back within **±10 mV** of the rest in step 8 | simulated +2.1 mV (1.0 g FS), +8.5 mV (0.25 g FS), both at RV1's nominal; derived worst case at the highest gain (RV1 = 0) about +2.5 mV / +8.9 mV |
+| Reconnect at 8.4 V | the marker holds, then releases **1.5–3.0 s** later; one marker, not several | derived 1.783 / 2.040 / 2.692 s (min / nominal / max after a 15 s absence); simulated 2.04 s |
+| After release, no motion | back within **±10 mV** of the rest in step 8 | simulated +2.0 mV (1.0 g FS), +8.25 mV (0.25 g FS), both at RV1's nominal; derived worst case at the highest gain (RV1 = 0) about +2.5 mV / +8.7 mV |
 | SW1 OFF with the supply connected | `SHOOK_OUT` below 50 mV within 1 s; no marker on the way down | simulated 1.5 ms |
 | Switch on with the supply already connected | no 0.125 V step | simulated: none |
 
@@ -306,13 +309,13 @@ also the real case: an absence too long for the bank.
 2. Log `VBAT`, `+5V5` and `SHOOK_OUT` together. **Disconnect the lead at J1.** The marker
    appears; then, as the bank drains, the override pulls the output dead.
 3. Record the `VBAT` at which `SHOOK_OUT` drops below 50 mV, and the `VBAT` at which `+5V5`
-   leaves 5.340 V. Then reconnect at 8.4 V.
+   leaves 5.245 V. Then reconnect at 8.4 V.
 
 | Expect | Figure | Basis |
 |---|---|---|
 | The trip, on `VBAT` | **5.5365–5.6347 V**, nominal 5.5971 V | derived, `rail_fail_trip_v()` with the REF30E |
 | The output once tripped | **13.5 mV** at most | simulated |
-| The lag after `+5V5` leaves regulation | at most **0.99 s** | derived, `rail_fail_late_s()` |
+| The lag after `+5V5` leaves regulation | none at 10 mA (the override acts first); at most **0.31 s** at any load to 100 mA | derived, `rail_fail_trip_floor_v()`, `rail_fail_late_s()` |
 
 **Stop** if the output still shows a live reading, or the marker, with `+5V5` out of
 regulation.
@@ -350,7 +353,7 @@ floating box".)
 ## 12. A timed 15 s swap on unit 1
 
 The owner accepted the end-of-life holdover on condition that unit 1 checks it ("Accept
-11.26 s, check on unit 1", 2026-12-07; the figure is 11.63 s since the REF30E). This is spec
+11.26 s, check on unit 1", 2026-12-07; the figure is 13.20 s since `+5V5` came down to 5.434 V, 2026-12-12). This is spec
 §8.2a item 1, with what a fresh bank can and cannot show added.
 
 1. **Find this unit's cue.** The supply sets `VBAT` only from above: while the supply is
@@ -372,7 +375,7 @@ The owner accepted the end-of-life holdover on condition that unit 1 checks it (
 2. **Swap from there.** At that `VBAT`, device ON, no motion, record `SHOOK_OUT` at the BNC
    and scope `+5V5`, `+3V0REF` and `VBAT`. Disconnect J1, wait 15 s by the clock, and connect
    at 8.4 V. Do it at both JP2 settings.
-   - Expect: `+5V5` within 5.340–5.609 V throughout; `+3V0REF` peak-to-peak under 1 mV; the
+   - Expect: `+5V5` within 5.245–5.509 V throughout; `+3V0REF` peak-to-peak under 1 mV; the
      marker for the whole absence; and the release and return to rest as in step 9.
 3. **Measure the bank while it carries the load.** During the absence, record the board's
    current (from step 3) and `VBAT`'s slope.
@@ -381,14 +384,15 @@ The owner accepted the end-of-life holdover on condition that unit 1 checks it (
    - The effective capacitance is the current divided by the slope.
 
 **What this can and cannot show.** A new bank is not an end-of-life one. From 6.612 V a
-nominal bank carries 10 mA for about **19.7 s**, where an end-of-life bank carries it for
-**11.63 s** (derived). So unit 1 will most likely pass 15 s even if an aged one would not. The
+nominal bank carries 10 mA for about **22.2 s**, where an end-of-life bank carries it for
+**13.20 s** (derived). So unit 1 will most likely pass 15 s even if an aged one would not. The
 numbers that carry over are this unit's **cue**, its **current** and its **dropout** (step 4).
 Put them into `npf_budget.holdover_eol_s()` in place of the worst cases, and the result is the
 end-of-life holdover for this unit, at the 25 °C typical. Record it in `design-review.md` row 20.
 
 For comparison, the behavioural bench from 6.612 V with an end-of-life bank at 10 mA holds the
-marker for **13.4 s**, and `+5V5` leaves 5.340 V at **14.2 s** (simulated, re-run 2026-12-07).
+marker for **13.4 s**, and `+5V5` stays above its 5.245 V floor for the whole 15 s (simulated,
+re-run 2026-12-12).
 
 **Stop** if the rails leave regulation within the 15 s on a fresh bank: that is well outside
 every figure above.
